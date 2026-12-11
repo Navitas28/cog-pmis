@@ -6,7 +6,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
-storage/
+/storage/
 .DS_Store
 demo.mp4
 product-walkthrough/work/
@@ -14,3 +14,4 @@ product-walkthrough/work/
 docs/samples/*
 !docs/samples/sample-*.xlsx
 !docs/samples/sample-*.xls
+!docs/samples/sample-*.xml

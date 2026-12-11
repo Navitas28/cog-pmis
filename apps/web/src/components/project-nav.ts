@@ -1,4 +1,4 @@
-import { FileSpreadsheet, Gauge, type LucideIcon, MapPinned } from "lucide-react";
+import { CalendarRange, ClipboardCheck, FileSpreadsheet, Gauge, type LucideIcon, MapPinned } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -14,4 +14,6 @@ export const PROJECT_NAV: ProjectNavItem[] = [
   { to: "/projects/$projectId", label: "Overview", icon: Gauge },
   { to: "/projects/$projectId/locations", labelKey: "location", icon: MapPinned },
   { to: "/projects/$projectId/boq", label: "BOQ", icon: FileSpreadsheet },
+  { to: "/projects/$projectId/schedule", label: "Schedule", icon: CalendarRange },
+  { to: "/projects/$projectId/progress", label: "Progress", icon: ClipboardCheck },
 ];

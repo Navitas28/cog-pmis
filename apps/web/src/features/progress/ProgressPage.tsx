@@ -1,0 +1,243 @@
+import { useQuery } from "@tanstack/react-query";
+import { formatChainage } from "@pmis/shared";
+import { Camera, ChevronDown, ChevronRight, ClipboardCheck, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Page } from "@/components/Page";
+import { SCurve } from "@/components/SCurve";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
+import { useProject, useProjectId } from "@/features/project/useProject";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
+import { useLabels } from "@/lib/labels";
+import type { LocationProgress, LocationProgressResponse, ProgressCurve, ProgressEntryRow } from "@/lib/types";
+import { RecordProgressDrawer } from "./RecordProgressDrawer";
+
+export function ProgressPage() {
+  const projectId = useProjectId();
+  const project = useProject();
+  const L = useLabels();
+  const locations = useQuery({ queryKey: ["progress-locations", projectId], queryFn: () => api.get<LocationProgressResponse>(`/projects/${projectId}/progress/locations`) });
+  const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
+  const [selected, setSelected] = useState<LocationProgress | null>(null);
+  const entries = useQuery({
+    queryKey: ["progress-entries", projectId, selected?.id ?? null],
+    queryFn: () => api.get<ProgressEntryRow[]>(`/projects/${projectId}/progress-entries?limit=30${selected ? `&locationNodeId=${selected.id}` : ""}`),
+  });
+  const [record, setRecord] = useState<{ locationId: string | null } | null>(null);
+
+  if (project.isLoading || locations.isLoading) return <PageLoading />;
+  if (project.error || locations.error) return <ErrorNote error={project.error ?? locations.error} />;
+  const data = locations.data!;
+  const roots = data.locations.filter((l) => !l.parentId);
+  const value = roots.reduce((s, l) => s + Number(l.value), 0);
+  const achieved = roots.reduce((s, l) => s + Number(l.achievedValue), 0);
+  const planned = roots.reduce((s, l) => s + Number(l.plannedValue), 0);
+  const achievedPct = value > 0 ? (achieved / value) * 100 : null;
+  const plannedPct = data.hasPlan && value > 0 ? (planned / value) * 100 : null;
+  const gap = achievedPct !== null && plannedPct !== null ? achievedPct - plannedPct : null;
+
+  return (
+    <Page
+      title="Progress"
+      subtitle={`Weighted by value, as of ${formatDate(data.asOf)}`}
+      actions={
+        <Button variant="primary" onClick={() => setRecord({ locationId: selected?.id ?? null })}>
+          <Plus className="size-4" /> Record {L("progress_entry").toLowerCase()}
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
+        <StatTile tone="lavender" label="Achieved" value={formatPercent(achievedPct)} sub={`${formatMoneyShort(achieved)} of ${formatMoneyShort(value)}`} />
+        <StatTile tone="blue" label="Planned by today" value={formatPercent(plannedPct)} sub={data.hasPlan ? "From the active baseline" : "Freeze a baseline to compare"} />
+        <StatTile tone="mint" label="Ahead or behind" value={gap === null ? "-" : `${gap >= 0 ? "+" : ""}${gap.toFixed(1)} pts`} valueTone={gap === null ? undefined : gap < -5 ? "bad" : gap < 0 ? "warn" : "ok"} sub="Achieved minus planned" />
+        <StatTile tone="peach" label="Latest update" value={formatDate(entries.data?.[0]?.workDate)} sub={entries.data?.[0] ? `${entries.data[0].author ?? ""} · ${entries.data[0].locationName}` : "No updates yet"} />
+      </div>
+
+      {curve.data && curve.data.months.length > 0 && (
+        <Card>
+          <CardHeader title="S-curve" subtitle={curve.data.baseline ? `Planned from ${curve.data.baseline.name}; achieved from ${L("progress_entry", "many").toLowerCase()}` : "Achieved only. Freeze a baseline to see the plan."} />
+          <CardBody>
+            <SCurve curve={curve.data} height={300} />
+          </CardBody>
+        </Card>
+      )}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card>
+          <CardHeader title={`Progress by ${L("location").toLowerCase()}`} subtitle="Bar: achieved. Dark mark: planned by today. Click a row to see its updates." />
+          <CardBody className="px-0 pb-2">
+            {data.locations.length === 0 ? (
+              <div className="px-7 pb-5">
+                <EmptyState title={`No ${L("location", "many").toLowerCase()} yet`} />
+              </div>
+            ) : (
+              <LocationProgressTree rows={data.locations} selectedId={selected?.id ?? null} onSelect={(l) => setSelected((s) => (s?.id === l.id ? null : l))} onRecord={(l) => setRecord({ locationId: l.id })} />
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title={selected ? `Updates at ${selected.name}` : "Latest updates"}
+            actions={
+              selected && (
+                <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                  Show all
+                </Button>
+              )
+            }
+          />
+          <CardBody className="pt-2">
+            {entries.isLoading ? (
+              <PageLoading />
+            ) : !entries.data?.length ? (
+              <EmptyState icon={ClipboardCheck} title={`No ${L("progress_entry", "many").toLowerCase()} yet`} body="Updates recorded on site appear here with their photos." />
+            ) : (
+              <ul className="-mr-3 max-h-[640px] divide-y divide-line overflow-y-auto pr-3">
+                {entries.data.map((e) => (
+                  <EntryItem key={e.id} e={e} projectId={projectId} />
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+
+      {record && <RecordProgressDrawer projectId={projectId} vertical={project.data!.vertical} initialLocationId={record.locationId} onClose={() => setRecord(null)} />}
+    </Page>
+  );
+}
+
+function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: LocationProgress[]; selectedId: string | null; onSelect: (l: LocationProgress) => void; onRecord: (l: LocationProgress) => void }) {
+  const L = useLabels();
+  const children = useMemo(() => {
+    const m = new Map<string | null, LocationProgress[]>();
+    for (const r of rows) m.set(r.parentId, [...(m.get(r.parentId) ?? []), r]);
+    return m;
+  }, [rows]);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.depth >= 2 && children.has(r.id)).map((r) => r.id)));
+  const toggle = (id: string) =>
+    setCollapsed((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const out: React.ReactNode[] = [];
+  const walk = (parentId: string | null) => {
+    for (const r of children.get(parentId) ?? []) {
+      const kids = children.get(r.id) ?? [];
+      const behind = r.percent !== null && r.plannedPercent !== null && r.plannedPercent - r.percent >= 10;
+      out.push(
+        <div
+          key={r.id}
+          role="group"
+          aria-label={r.name}
+          className={cn("group flex cursor-pointer items-center gap-3 border-b border-line px-7 py-2.5 last:border-b-0 hover:bg-slate-50", selectedId === r.id && "bg-brand-50 hover:bg-brand-50")}
+          onClick={() => onSelect(r)}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: r.depth * 20 }}>
+            {kids.length > 0 ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle(r.id);
+                }}
+                className="rounded p-0.5 text-muted hover:bg-slate-200"
+                aria-label={collapsed.has(r.id) ? "Expand" : "Collapse"}
+              >
+                {collapsed.has(r.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+              </button>
+            ) : (
+              <span className="w-5 shrink-0" />
+            )}
+            <span className="min-w-0">
+              <span className="block truncate text-[15px] font-medium">{r.name}</span>
+              <span className="block truncate text-xs text-muted">
+                {L(r.nodeType)}
+                {/* Generated stretch names already carry their chainage; show it only when the name does not. */}
+                {r.fromChainage !== null && r.toChainage !== null && Number(r.toChainage) > Number(r.fromChainage) && !r.name.includes(formatChainage(Number(r.fromChainage))) && ` · ${formatChainage(Number(r.fromChainage))} to ${formatChainage(Number(r.toChainage))}`}
+                {Number(r.value) > 0 && ` · ${formatMoneyShort(r.value)}`}
+              </span>
+            </span>
+          </div>
+          {r.percent !== null ? (
+            <div className="flex w-[260px] shrink-0 items-center gap-3">
+              <ProgressBar value={r.percent} planned={r.plannedPercent ?? undefined} className="flex-1" />
+              <span className={cn("tabular w-14 text-right text-sm font-medium", behind && "text-warn")} title={r.plannedPercent !== null ? `Planned ${r.plannedPercent.toFixed(1)}%` : undefined}>
+                {r.percent.toFixed(1)}%
+              </span>
+            </div>
+          ) : (
+            <span className="w-[260px] shrink-0 text-right text-[13px] text-muted">No work placed</span>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            className={cn("opacity-0 group-hover:opacity-100 focus:opacity-100", r.percent === null && "invisible")}
+            aria-label={`Record progress at ${r.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRecord(r);
+            }}
+          >
+            <Plus className="size-4" />
+          </Button>
+        </div>,
+      );
+      if (!collapsed.has(r.id)) walk(r.id);
+    }
+  };
+  walk(null);
+  return <div>{out}</div>;
+}
+
+function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string }) {
+  const L = useLabels();
+  const qty = Number(e.quantity);
+  const what = e.stage
+    ? `${L("stage")}: ${L(e.stage)}`
+    : e.fromChainage !== null && e.toChainage !== null
+      ? `${formatChainage(Number(e.fromChainage))} to ${formatChainage(Number(e.toChainage))}${e.side && e.side !== "both" ? ` ${e.side.toUpperCase()}` : ""}`
+      : null;
+  return (
+    <li className="py-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">
+            {e.itemCode} {e.itemName}
+          </p>
+          <p className="text-[13px] text-muted">
+            {e.locationName}
+            {e.layer && ` · ${L(e.layer)}`}
+            {what && ` · ${what}`}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={cn("tabular text-sm font-semibold", qty < 0 && "text-bad")}>
+            {qty > 0 ? "+" : ""}
+            {formatQty(qty)} {e.unit}
+          </p>
+          <p className="text-[13px] text-muted">{formatDate(e.workDate)}</p>
+        </div>
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+        <Badge tone={e.source === "ai_accepted" ? "ai" : "neutral"}>{L(e.source)}</Badge>
+        {e.author && <span>{e.author}</span>}
+        {e.note && <span className="truncate italic">"{e.note}"</span>}
+      </div>
+      {e.photos.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {e.photos.map((p) => (
+            <a key={p.id} href={`/api/v1/projects/${projectId}/media/${p.id}`} target="_blank" rel="noreferrer" className="group relative block size-16 overflow-hidden rounded-lg border border-line bg-slate-50" title={p.fileName}>
+              <img src={`/api/v1/projects/${projectId}/media/${p.id}`} alt={p.fileName} className="size-full object-cover" loading="lazy" />
+              <Camera className="absolute bottom-1 right-1 size-3.5 text-white drop-shadow" />
+            </a>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}

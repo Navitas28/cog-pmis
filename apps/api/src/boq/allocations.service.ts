@@ -35,14 +35,14 @@ export class AllocationsService {
     const res = await this.db.execute(sql`
       select a.id, a.boq_item_id, a.location_node_id, a.quantity, a.from_chainage, a.to_chainage, a.side, a.layer,
              n.code as location_code, n.name as location_name, n.node_type,
-             b.code as item_code, b.name as item_name, b.unit, b.rate,
-             coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id), 0) as done
+             b.code as item_code, b.name as item_name, b.unit, b.rate, b.category,
+             coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
       from allocations a
       join location_nodes n on n.id = a.location_node_id
       join boq_items b on b.id = a.boq_item_id
       where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
         ${filter.boqItemId ? sql`and a.boq_item_id = ${filter.boqItemId}` : sql``}
-        ${filter.locationNodeId ? sql`and n.path <@ (select path from location_nodes where id = ${filter.locationNodeId})` : sql``}
+        ${filter.locationNodeId ? sql`and n.path <@ (select path from location_nodes where id = ${filter.locationNodeId} and tenant_id = ${ctx.tenantId})` : sql``}
       order by b.path, a.from_chainage nulls first, n.path
     `);
     return res.rows.map((r: Record<string, unknown>) => ({
@@ -61,6 +61,7 @@ export class AllocationsService {
       itemName: String(r.item_name),
       unit: (r.unit as string) ?? null,
       rate: (r.rate as string) ?? null,
+      category: (r.category as string) ?? null,
       doneQuantity: String(r.done),
     }));
   }
@@ -140,7 +141,7 @@ export class AllocationsService {
     const a = await this.get(ctx, projectId, allocationId);
     const item = await this.boq.getItem(ctx, projectId, a.boqItemId);
     await this.ensureRemaining(a.boqItemId, Number(item.quantity), input.quantity - Number(a.quantity));
-    const done = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from progress_entries where allocation_id = ${allocationId}`);
+    const done = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from progress_entries where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
     if (input.quantity + EPS < Number(done.rows[0]?.q ?? 0)) throw new ConflictException(`Quantity cannot be less than the ${Number(done.rows[0]?.q)} already reported as done`);
     const [row] = await this.db.update(allocations).set({ quantity: String(input.quantity) }).where(eq(allocations.id, allocationId)).returning();
     await this.audit.record(ctx, { action: "update", entityType: "allocation", entityId: allocationId, before: a, after: row });
@@ -150,8 +151,10 @@ export class AllocationsService {
   async remove(ctx: RequestContext, projectId: string, allocationId: string) {
     await this.access.get(ctx, projectId);
     const a = await this.get(ctx, projectId, allocationId);
-    const used = await this.db.execute(sql`select count(*)::int as n from progress_entries where allocation_id = ${allocationId}`);
+    const used = await this.db.execute(sql`select count(*)::int as n from progress_entries where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("Progress has been reported here, so it cannot be removed");
+    const planned = await this.db.execute(sql`select count(*)::int as n from baseline_allocations where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
+    if (Number(planned.rows[0]?.n) > 0) throw new ConflictException("This is part of a frozen baseline, so it cannot be removed");
     await this.db.delete(allocations).where(eq(allocations.id, allocationId));
     await this.audit.record(ctx, { action: "delete", entityType: "allocation", entityId: allocationId, before: a });
   }

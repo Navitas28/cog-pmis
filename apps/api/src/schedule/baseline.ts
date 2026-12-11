@@ -6,29 +6,40 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type DbOrTx = Db | Tx;
 
 /**
- * Freezes the current schedule as the active baseline.
- * Cost loading: each activity's planned value is the value of its linked allocations (quantity x item rate).
- * The value is spread linearly over the activity's planned dates when curves are computed (domain model 11).
+ * Freezes the current schedule as the active baseline (domain model 11). Earlier baselines stay for comparison.
+ * Cost loading: each linked allocation's value (quantity x item rate) is planned by the activities it is linked to.
+ * An allocation linked to several activities is split evenly between them, so no value is counted twice.
+ * The value is spread linearly over each activity's planned dates when curves are computed (see cost-loading.ts).
  */
 export async function freezeBaseline(db: DbOrTx, tenantId: string, projectId: string, actorId: string | null, name?: string) {
   await db.update(s.baselines).set({ active: false }).where(and(eq(s.baselines.projectId, projectId), eq(s.baselines.tenantId, tenantId)));
-  const count = await db.execute(sql`select count(*)::int as n from baselines where project_id = ${projectId}`);
+  const count = await db.execute(sql`select count(*)::int as n from baselines where project_id = ${projectId} and tenant_id = ${tenantId}`);
   const [baseline] = await db
     .insert(s.baselines)
     .values({ tenantId, projectId, name: name ?? `Baseline ${Number(count.rows[0]?.n ?? 0) + 1}`, active: true, frozenBy: actorId })
     .returning();
   await db.execute(sql`
+    with links as (
+      select aa.activity_id, aa.allocation_id,
+             count(*) over (partition by aa.allocation_id) as shares
+      from activity_allocations aa
+      join activities act on act.id = aa.activity_id
+      where act.project_id = ${projectId} and act.tenant_id = ${tenantId} and not act.is_summary
+        and act.planned_start is not null and act.planned_finish is not null
+    )
+    insert into baseline_allocations (baseline_id, activity_id, allocation_id, tenant_id, planned_quantity, planned_value)
+    select ${baseline!.id}, l.activity_id, l.allocation_id, ${tenantId},
+           a.quantity / l.shares, round(a.quantity * coalesce(b.rate, 0) / l.shares, 2)
+    from links l
+    join allocations a on a.id = l.allocation_id
+    join boq_items b on b.id = a.boq_item_id
+  `);
+  await db.execute(sql`
     insert into baseline_activities (baseline_id, activity_id, tenant_id, planned_start, planned_finish, planned_value)
     select ${baseline!.id}, act.id, act.tenant_id, act.planned_start, act.planned_finish,
-           coalesce((
-             select sum(a.quantity * coalesce(b.rate, 0))
-             from activity_allocations aa
-             join allocations a on a.id = aa.allocation_id
-             join boq_items b on b.id = a.boq_item_id
-             where aa.activity_id = act.id
-           ), 0)
+           coalesce((select sum(ba.planned_value) from baseline_allocations ba where ba.baseline_id = ${baseline!.id} and ba.activity_id = act.id), 0)
     from activities act
-    where act.project_id = ${projectId} and act.tenant_id = ${tenantId} and not act.is_summary
+    where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
   `);
   return baseline!;
 }

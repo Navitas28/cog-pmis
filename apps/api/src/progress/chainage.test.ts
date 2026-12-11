@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { coveredLength } from "./chainage";
+
+describe("chainage coverage", () => {
+  it("merges overlapping and touching ranges on both sides", () => {
+    expect(
+      coveredLength(
+        [
+          { from: 0, to: 300, side: "both" },
+          { from: 200, to: 500, side: "both" },
+          { from: 500, to: 600, side: "both" },
+          { from: 900, to: 1000, side: "both" },
+        ],
+        "both",
+      ),
+    ).toBe(700);
+  });
+
+  it("counts one side as half of a two-sided carriageway", () => {
+    expect(coveredLength([{ from: 0, to: 400, side: "lhs" }], "both")).toBe(200);
+    expect(coveredLength([{ from: 0, to: 400, side: "lhs" }, { from: 0, to: 400, side: "rhs" }], "both")).toBe(400);
+    expect(coveredLength([{ from: 0, to: 400, side: "lhs" }, { from: 100, to: 300, side: "both" }], "both")).toBe(300);
+  });
+
+  it("counts only the allocation's own side when the allocation covers one side", () => {
+    expect(coveredLength([{ from: 0, to: 400, side: "lhs" }, { from: 0, to: 1000, side: "rhs" }], "lhs")).toBe(400);
+    expect(coveredLength([{ from: 0, to: 400, side: "both" }], "rhs")).toBe(400);
+  });
+
+  it("ignores empty and reversed ranges", () => {
+    expect(coveredLength([{ from: 100, to: 100, side: "both" }, { from: 300, to: 200, side: "both" }], "both")).toBe(0);
+  });
+});

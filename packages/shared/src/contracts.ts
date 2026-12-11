@@ -50,3 +50,41 @@ export type ObservationStatus = (typeof OBSERVATION_STATUSES)[number];
 
 /** Observations at or above this confidence show directly as AI estimate; below go to the review queue. */
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.75;
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+/**
+ * Progress entry input (domain model 12.2). Every call adds new entries; nothing is overwritten.
+ * - allocations: quantity done (negative = correction, needs a note) or the stage reached, per allocation.
+ * - range: linear work done over a chainage range for one BOQ item (and layer); the range is split over the
+ *   allocations it crosses and already-reported stretches are not counted again.
+ */
+export const progressInput = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("allocations"),
+    workDate: isoDate,
+    note: z.string().trim().max(2000).optional(),
+    entries: z
+      .array(
+        z.union([
+          z.object({ allocationId: z.string().uuid(), quantity: z.number().refine((n) => n !== 0, "Quantity cannot be zero") }),
+          z.object({ allocationId: z.string().uuid(), stage: z.string().min(1) }),
+        ]),
+      )
+      .min(1)
+      .max(500),
+  }),
+  z
+    .object({
+      mode: z.literal("range"),
+      workDate: isoDate,
+      note: z.string().trim().max(2000).optional(),
+      boqItemId: z.string().uuid(),
+      layer: z.string().nullish(),
+      fromChainage: z.number().nonnegative(),
+      toChainage: z.number().nonnegative(),
+      side: z.enum(SIDES),
+    })
+    .refine((o) => o.toChainage > o.fromChainage, { message: "End chainage must be greater than start chainage", path: ["toChainage"] }),
+]);
+export type ProgressInput = z.infer<typeof progressInput>;

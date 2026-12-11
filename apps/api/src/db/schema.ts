@@ -351,6 +351,31 @@ export const baselineActivities = pgTable(
   (t) => [primaryKey({ columns: [t.baselineId, t.activityId] })],
 );
 
+/**
+ * Frozen cost loading per allocation: which share of an allocation each baseline activity plans.
+ * An allocation linked to several activities is split evenly between them, so its value is never counted twice.
+ * Planned progress per location comes from these rows and the baseline activity dates, so later link changes
+ * never move a frozen plan.
+ */
+export const baselineAllocations = pgTable(
+  "baseline_allocations",
+  {
+    baselineId: uuid("baseline_id")
+      .notNull()
+      .references(() => baselines.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+    plannedQuantity: qty("planned_quantity").notNull(),
+    plannedValue: money("planned_value").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.baselineId, t.activityId, t.allocationId] }), index("baseline_allocations_allocation").on(t.allocationId)],
+);
+
 // ---------- Progress and AI ----------
 
 /** Append-only. Current progress is the sum of entries (domain model 12.2). */

@@ -106,6 +106,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Sub-item | A child BOQ item; items form a tree and only leaf items carry quantity and rate. |
 | Rate analysis | Internal breakdown of one unit's cost into material, labour and equipment. Never billed. |
 | Cost loading | Spreading each activity's BOQ value over its planned dates to get planned value per period. |
+| Coverage | The done length of linear work for one allocation: reported chainage ranges merged per side, so a stretch reported twice counts once. |
 | Activity | A schedule task with dates, duration, dependencies and an owner. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
 | Period | A weekly or monthly review cycle with a fixed close day. |
@@ -400,7 +401,7 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
 - Activities may link to allocations.
   When linked, activity progress can be derived from allocation progress.
 - Activities may also be non-physical: approvals, design, procurement, clearances.
-- **Baseline:** a frozen copy of planned dates.
+- **Baseline:** a frozen copy of planned dates and of the cost loading per allocation (see `adr/0005-frozen-cost-loading.md`).
   Multiple baselines allowed; one is active.
   Planned progress curves come from the active baseline.
 - **Cost loading:** each activity's linked allocation value is spread over its planned dates (linear by default, or a configured curve).

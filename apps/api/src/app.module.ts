@@ -4,9 +4,12 @@ import { BoqModule } from "./boq/boq.module";
 import { CommonModule } from "./common/common.module";
 import { DbModule } from "./common/db.module";
 import { LocationsModule } from "./locations/locations.module";
+import { ProgressModule } from "./progress/progress.module";
 import { ProjectsModule } from "./projects/projects.module";
+import { ScheduleModule } from "./schedule/schedule.module";
+import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, LocationsModule, BoqModule],
+  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, LocationsModule, BoqModule, StorageModule, ScheduleModule, ProgressModule],
 })
 export class AppModule {}
