@@ -135,11 +135,23 @@ function MapCanvas({ data, layer }: { data: LinearMap; layer: string | null }) {
       const html = `<div style="font:13px Inter,system-ui;min-width:200px"><b>${p.itemCode ?? ""} ${p.itemName ?? ""}</b><br/>${p.locationName ?? ""}${p.layer ? ` · ${L(p.layer)}` : ""}<br/>${range}<br/>Done <b>${formatPercent(p.percent ?? 0)}</b>${p.aiPercent !== null && p.aiPercent !== undefined && String(p.aiPercent) !== "null" ? ` · AI ${formatPercent(Number(p.aiPercent))}` : ""}</div>`;
       new Popup({ closeButton: false }).setLngLat(e.lngLat).setHTML(html).addTo(m);
     };
-    m.on("click", "work-line", onClick);
-    m.on("click", "work-point", onClick);
+    const onEnter = () => {
+      m.getCanvas().style.cursor = "pointer";
+    };
+    const onLeave = () => {
+      m.getCanvas().style.cursor = "";
+    };
+    for (const layer of ["work-line", "work-point"]) {
+      m.on("click", layer, onClick);
+      m.on("mouseenter", layer, onEnter);
+      m.on("mouseleave", layer, onLeave);
+    }
     return () => {
-      m.off("click", "work-line", onClick);
-      m.off("click", "work-point", onClick);
+      for (const layer of ["work-line", "work-point"]) {
+        m.off("click", layer, onClick);
+        m.off("mouseenter", layer, onEnter);
+        m.off("mouseleave", layer, onLeave);
+      }
     };
   }, [ready, L]);
 

@@ -30,3 +30,24 @@ html { font-size: 14px; }
 html, body, #root { height: 100%; }
 body { @apply bg-canvas text-ink antialiased; font-size: 0.9375rem; }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* Tailwind v4 resets buttons to the default cursor. Every interactive control shows a pointer; disabled ones show not-allowed. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="option"]:not([data-disabled]),
+  [role="menuitem"]:not([data-disabled]),
+  [role="combobox"]:not([data-disabled]),
+  select:not(:disabled),
+  summary,
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)),
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]):not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+}

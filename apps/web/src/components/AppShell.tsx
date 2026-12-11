@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
-import { Building2, ChevronDown, LayoutDashboard, LogOut, Route as RoadIcon, UserRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { Building2, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
+import markUrl from "@/assets/cognecto-mark.svg";
 import { useLogout, useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { LabelScope, useLabels } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
+import { Dropdown } from "./dropdown";
 import { PROJECT_NAV } from "./project-nav";
 
 export function AppShell() {
@@ -20,63 +22,104 @@ export function AppShell() {
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
 
+  const [collapsed, setCollapsed] = useSidebarCollapsed();
+
   return (
     <LabelScope tenant={me?.tenant?.labelOverrides}>
       <div className="flex h-full bg-canvas">
-        <aside className="flex w-[17.5rem] shrink-0 flex-col border-r border-line bg-white">
-          <Link to="/" className="flex items-center gap-3 px-7 pb-6 pt-7">
-            <div className="min-w-0">
-              <img src={logoUrl} alt="Cognecto" className="h-6 w-auto" />
-              <p className="mt-1.5 truncate text-xs text-muted">{me?.tenant?.name}</p>
-            </div>
-          </Link>
+        <aside
+          aria-label="Main navigation"
+          className={cn("flex shrink-0 flex-col border-r border-line bg-white transition-[width] duration-200", collapsed ? "w-[4.5rem]" : "w-[17.5rem]")}
+        >
+          <div className={cn("flex items-center pb-6 pt-7", collapsed ? "flex-col gap-4 px-3" : "gap-2 pl-7 pr-4")}>
+            <Link to="/" title={collapsed ? "Portfolio" : undefined} className={cn("min-w-0", collapsed ? "grid place-items-center" : "flex-1")}>
+              {collapsed ? (
+                <img src={markUrl} alt="Cognecto" className="size-7" />
+              ) : (
+                <>
+                  <img src={logoUrl} alt="Cognecto" className="h-6 w-auto" />
+                  <p className="mt-1.5 truncate text-xs text-muted">{me?.tenant?.name}</p>
+                </>
+              )}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink"
+            >
+              {collapsed ? <PanelLeftOpen className="size-5" strokeWidth={1.75} /> : <PanelLeftClose className="size-5" strokeWidth={1.75} />}
+            </button>
+          </div>
 
-          <nav className="flex-1 overflow-y-auto px-4">
-            <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
-              Portfolio
-            </NavItem>
+          <SidebarContext.Provider value={collapsed}>
+            <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden", collapsed ? "px-3" : "px-4")}>
+              <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
+                Portfolio
+              </NavItem>
 
-            {projects.data && projects.data.length > 0 && (
-              <div className="mt-6 px-1">
-                <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted">{L("project")}</p>
-                <div className="relative">
-                  <select
-                    aria-label="Switch project"
-                    className="h-11 w-full appearance-none truncate rounded-xl border border-line bg-white pl-3.5 pr-9 text-[0.9375rem] font-medium focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
-                    value={current?.id ?? ""}
-                    onChange={(e) => e.target.value && navigate({ to: "/projects/$projectId", params: { projectId: e.target.value } })}
+              {projects.data && projects.data.length > 0 &&
+                (collapsed ? (
+                  <button
+                    type="button"
+                    onClick={() => setCollapsed(false)}
+                    aria-label={current ? `${L("project")}: ${current.name}. Expand sidebar to switch` : `Expand sidebar to select a ${L("project").toLowerCase()}`}
+                    title={current?.name ?? `Select a ${L("project").toLowerCase()}`}
+                    className="mt-6 grid h-11 w-full place-items-center rounded-xl border border-line text-brand-600 hover:border-slate-300"
                   >
-                    {!current && <option value="">Select a project</option>}
-                    {projects.data.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-3.5 size-4 text-muted" />
+                    {current ? <VerticalIcon vertical={current.vertical} className="size-5" /> : <Building2 className="size-5 text-slate-400" />}
+                  </button>
+                ) : (
+                  <div className="mt-6 px-1">
+                    <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted">{L("project")}</p>
+                    <Dropdown
+                      ariaLabel="Switch project"
+                      size="lg"
+                      placeholder={`Select a ${L("project").toLowerCase()}`}
+                      value={current?.id ?? null}
+                      onChange={(id) => navigate({ to: "/projects/$projectId", params: { projectId: id } })}
+                      options={projects.data.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        hint: [p.code, p.city].filter(Boolean).join(" · "),
+                        icon: <VerticalIcon vertical={p.vertical} className="size-4" />,
+                      }))}
+                    />
+                  </div>
+                ))}
+
+              {current && (
+                <LabelScope vertical={current.vertical}>
+                  <ProjectNav projectId={current.id} />
+                </LabelScope>
+              )}
+            </nav>
+          </SidebarContext.Provider>
+
+          <div className={cn("border-t border-line", collapsed ? "mx-3" : "mx-7")} />
+          <div className={cn("space-y-1 py-5", collapsed ? "px-3" : "px-4")}>
+            <div
+              title={collapsed ? [me?.identity?.name, me && L(me.role)].filter(Boolean).join(", ") : undefined}
+              className={cn("flex items-center gap-3 py-2.5 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
+            >
+              <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
+              {!collapsed && (
+                <div className="min-w-0">
+                  <p className="truncate">{me?.identity?.name}</p>
+                  <p className="truncate text-xs text-muted">{me && L(me.role)}</p>
                 </div>
-              </div>
-            )}
-
-            {current && (
-              <LabelScope vertical={current.vertical}>
-                <ProjectNav projectId={current.id} />
-              </LabelScope>
-            )}
-          </nav>
-
-          <div className="mx-7 border-t border-line" />
-          <div className="space-y-1 px-4 py-5">
-            <div className="flex items-center gap-3 px-3 py-2.5 text-[0.9375rem] text-ink">
-              <UserRound className="size-5 text-slate-500" strokeWidth={1.75} />
-              <div className="min-w-0">
-                <p className="truncate">{me?.identity?.name}</p>
-                <p className="truncate text-xs text-muted">{me && L(me.role)}</p>
-              </div>
+              )}
             </div>
-            <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[0.9375rem] text-ink hover:bg-slate-50">
-              <LogOut className="size-5 text-slate-500" strokeWidth={1.75} />
-              Log out
+            <button
+              onClick={logout}
+              aria-label="Log out"
+              title={collapsed ? "Log out" : undefined}
+              className={cn("flex w-full items-center gap-3 rounded-xl py-2.5 text-[0.9375rem] text-ink hover:bg-slate-50", collapsed ? "justify-center" : "px-3")}
+            >
+              <LogOut className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
+              {!collapsed && "Log out"}
             </button>
           </div>
         </aside>
@@ -115,18 +158,34 @@ function ProjectNav({ projectId }: { projectId: string }) {
   );
 }
 
+const SIDEBAR_KEY = "pmis.sidebar.collapsed";
+
+/** Whether the sidebar shows as an icon rail. Remembered per browser. */
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "1");
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+  }, [collapsed]);
+  return [collapsed, setCollapsed] as const;
+}
+
+const SidebarContext = createContext(false);
+
 function NavItem({ to, params, active, icon: Icon, children }: { to: string; params?: Record<string, string>; active: boolean; icon: typeof LayoutDashboard; children: ReactNode }) {
+  const collapsed = useContext(SidebarContext);
   return (
     <Link
       to={to}
       params={params}
+      title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.9375rem]",
+        "flex items-center gap-3 rounded-xl py-2.5 text-[0.9375rem]",
+        collapsed ? "justify-center" : "px-3",
         active ? "bg-brand-50 font-medium text-brand-600" : "text-ink hover:bg-slate-50",
       )}
     >
-      <Icon className={cn("size-5", active ? "text-brand-600" : "text-slate-500")} strokeWidth={1.75} />
-      <span className="truncate">{children}</span>
+      <Icon className={cn("size-5 shrink-0", active ? "text-brand-600" : "text-slate-500")} strokeWidth={1.75} />
+      <span className={cn("truncate", collapsed && "sr-only")}>{children}</span>
     </Link>
   );
 }

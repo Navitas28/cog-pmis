@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { importBoq, login, newProject, spread, watchConsole, testCode } from "./helpers";
+import { importBoq, login, newProject, spread, watchConsole, testCode, pick } from "./helpers";
 
 /**
  * Day 4 acceptance: Photon posts an observation that disagrees with site progress through the public API,
@@ -90,7 +90,7 @@ test("building: a Photon observation that disagrees with the site is reviewed an
 test("dashboards: floor stack, cash flow by month, quarter and year, and the road map", async ({ page }) => {
   const noErrors = watchConsole(page);
   await login(page);
-  await page.getByLabel("Switch project").selectOption({ label: "Whitefield Residences" });
+  await pick(page, "Switch project", /^Whitefield Residences/);
   await expect(page.getByLabel("Tower 1 stack")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Cash flow" })).toBeVisible();
   const table = page.getByRole("table", { name: "Cash flow table" });
@@ -100,7 +100,7 @@ test("dashboards: floor stack, cash flow by month, quarter and year, and the roa
   await page.getByRole("tab", { name: "Yearly" }).click();
   await expect(table.getByRole("columnheader", { name: /^FY \d{4}-\d{2}$/ }).first()).toBeVisible();
 
-  await page.getByLabel("Switch project").selectOption({ label: "SH-17 Widening, km 0 to 24" });
+  await pick(page, "Switch project", /^SH-17 Widening, km 0 to 24/);
   await expect(page.getByLabel("Map", { exact: true }).locator("canvas")).toBeVisible();
   await page.getByRole("tab", { name: /^GSB \d+%$/ }).click();
   await expect(page.getByRole("tab", { name: /^GSB \d+%$/ })).toHaveAttribute("aria-selected", "true");

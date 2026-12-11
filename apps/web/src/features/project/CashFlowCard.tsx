@@ -5,7 +5,8 @@ import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useMemo, useState } from "react";
-import { Card, CardBody, CardHeader, ErrorNote, PageLoading, Segmented, Select } from "@/components/ui";
+import { Dropdown } from "@/components/dropdown";
+import { Card, CardBody, CardHeader, ErrorNote, PageLoading, Segmented } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatMoneyShort } from "@/lib/format";
@@ -70,26 +71,14 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
       />
       <CardBody>
         <div className="mb-4 flex flex-wrap items-end gap-4">
-          <label className="w-44">
+          <div className="w-44">
             <span className="mb-1 block text-[0.8125rem] text-muted">Inflow actual</span>
-            <Select aria-label="Inflow actual basis" value={inflowBasis} onChange={(e) => setInflowBasis(e.target.value as CashFlow["inflowBasis"])}>
-              {INFLOW.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="w-44">
+            <Dropdown ariaLabel="Inflow actual basis" value={inflowBasis} onChange={setInflowBasis} options={INFLOW} />
+          </div>
+          <div className="w-44">
             <span className="mb-1 block text-[0.8125rem] text-muted">Outflow actual</span>
-            <Select aria-label="Outflow actual basis" value={outflowBasis} onChange={(e) => setOutflowBasis(e.target.value as CashFlow["outflowBasis"])}>
-              {OUTFLOW.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          </label>
+            <Dropdown ariaLabel="Outflow actual basis" value={outflowBasis} onChange={setOutflowBasis} options={OUTFLOW} />
+          </div>
           <span className="pb-2.5 text-[0.8125rem] text-muted">{granularity === "month" ? "Calendar months" : "Financial year April to March"}</span>
         </div>
         {cf.isLoading ? (

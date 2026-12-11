@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatChainage, VARIANCE_REASONS, type VarianceReason } from "@pmis/shared";
 import { CalendarCheck, CalendarPlus, Check, ListChecks, Lock, RotateCcw, Save } from "lucide-react";
 import { useState } from "react";
+import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Segmented, Select, StatTile } from "@/components/ui";
@@ -84,13 +85,13 @@ export function PeriodsPage() {
       actions={
         <>
           {data.periods.length > 0 && (
-            <Select aria-label={L("period")} className="w-56" value={periodId ?? ""} onChange={(e) => setChosen(e.target.value)}>
-              {data.periods.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {periodLabel(p)} · {p.status === "open" ? "Open" : "Closed"}
-                </option>
-              ))}
-            </Select>
+            <Dropdown
+              ariaLabel={L("period")}
+              className="w-60"
+              value={periodId}
+              onChange={setChosen}
+              options={data.periods.map((p) => ({ value: p.id, label: periodLabel(p), hint: p.status === "open" ? "Open" : "Closed" }))}
+            />
           )}
           {canManage && closable && (
             <Button variant="primary" onClick={() => setConfirmClose(true)}>

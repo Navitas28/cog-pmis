@@ -33,9 +33,8 @@ async function walkProject(page: Page, name: string, spatial: string) {
   await page.getByRole("link", { name: "Period reviews" }).click();
   await expect(page.getByRole("heading", { name: "Period review", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Plan, target and achieved$|^Variance review$/ })).toBeVisible();
-  const period = page.getByLabel("Period", { exact: true });
-  const closed = period.locator("option", { hasText: "Closed" }).first();
-  await period.selectOption((await closed.getAttribute("value"))!);
+  await page.getByRole("combobox", { name: "Period", exact: true }).click();
+  await page.getByRole("option").filter({ hasText: "Closed" }).first().click();
   await expect(page.getByRole("heading", { name: "Variance review" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: /Hindrance|Material|Labour|Design|Customer/ }).first()).toBeVisible();
 
