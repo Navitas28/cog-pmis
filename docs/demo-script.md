@@ -1,0 +1,69 @@
+# Demo script - First Working Model
+
+A 25-minute walkthrough for a contractor audience, on the seeded demo data.
+It follows the customer-facing flow in `flow-demo.html`, from login to period review, on both verticals.
+
+## Before the demo
+
+- Reset the demo database the morning of the demo, so seeded history ends today: `npm run db:reset` (for Supabase, set `CONFIRM_RESET` as the command asks).
+- Start the app with `npm run dev` and open http://localhost:5180.
+- Keep three browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`) and site engineer (`site@navkar.demo`), password `demo1234`.
+- The seed leaves last month's period open and the month before closed and reviewed, so the period close can be shown live.
+- Do not run `npm run e2e` against the demo database after the reset: end-to-end tests add and delete their own projects, but the walkthrough is better on clean data.
+
+## 1. Director home (3 minutes) - `admin@navkar.demo`
+
+- Portfolio: two projects, one building and one road, each with a status (on track, delayed, critical) from progress against the baseline plan.
+- Point at the marker on each progress bar: where the baseline says the project should be today.
+- Money position: contract value, billed, certified, due from customers, received, paid to vendors and net cash, from the same records as each project's cash flow.
+- Needs attention, grouped by project: overdue recovery actions, periods waiting to close, delays, and places where the site reports more than the AI sees.
+
+## 2. Building setup (4 minutes) - `pm@navkar.demo`, Whitefield Residences
+
+- Locations: Site > Building > Towers > Floors; show "Duplicate" to copy a floor N times.
+- BOQ: the item tree with roll-up totals, Draft to Confirmed, and quantities assigned to towers and floors.
+- Mention the Excel import with column matching and a validation preview (sample file in `docs/samples`).
+
+## 3. Schedule and progress (4 minutes)
+
+- Schedule: imported programme, linked BOQ work, baseline frozen, planned S-curve.
+- Progress: record progress at a floor by stage ("Slab cast") or by quantity, with a photo.
+- Show that progress is never overwritten: every update is a new entry with its source.
+- Overview: floor stack coloured by progress, physical S-curve and cash flow (monthly, quarterly, yearly).
+
+## 4. AI observations (4 minutes)
+
+- AI observations: reported vs AI estimate per location; locations that differ by 10 points or more are flagged.
+- Click "Simulate Photon" to receive observations through the public API rules.
+- Accept one: progress moves, with source "AI accepted".
+  Reject one with a reason: Photon gets it back as feedback.
+- Key message: AI informs, people decide.
+
+## 5. Period review (5 minutes) - the centre of the demo
+
+- Period reviews: last month is open, with a target per item proposed from the baseline plan.
+- Show plan, target and achieved side by side, weighted by value, and the items behind target.
+- Adjust a target to show that the plan never changes.
+- Click "Close <month>": figures are frozen.
+  Late updates dated in that month will not change them.
+- Switch to "Behind": record a reason (hindrance, material, labour, design, customer) and a recovery action with owner and due date for one item.
+  It becomes a task.
+- Open the next period: the recovery actions from the last review appear at the top, with their status.
+- On the home screen of the task owner, the task is in "My tasks"; mark it done.
+
+## 6. Road (4 minutes) - SH-17 Widening
+
+- Locations: package split into stretches by chainage; layers (subgrade, GSB, WMM, DBM, BC).
+- Progress: record a layer over a chainage range; a stretch reported twice counts once.
+- Overview: the map along the alignment coloured by layer coverage per side.
+- Period reviews: rows show layer and chainage; the closed period shows reasons such as utility shifting.
+
+## 7. Close (1 minute)
+
+- Everything shown comes from one set of records, so the dashboard, the period review and the reports always agree.
+- Next on the roadmap: measurement book and running bills, then variations and the approval engine.
+
+## Known limits to mention if asked
+
+See `shortcuts.md`.
+The ones most likely to come up: periods have no close-day setting yet (25), tasks have no notifications (28), and the director home has no site map or approvals yet (29).

@@ -155,6 +155,8 @@ export class AllocationsService {
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("Progress has been reported here, so it cannot be removed");
     const planned = await this.db.execute(sql`select count(*)::int as n from baseline_allocations where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
     if (Number(planned.rows[0]?.n) > 0) throw new ConflictException("This is part of a frozen baseline, so it cannot be removed");
+    const reviewed = await this.db.execute(sql`select count(*)::int as n from period_snapshots where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
+    if (Number(reviewed.rows[0]?.n) > 0) throw new ConflictException("This is part of a closed period review, so it cannot be removed");
     await this.db.delete(allocations).where(eq(allocations.id, allocationId));
     await this.audit.record(ctx, { action: "delete", entityType: "allocation", entityId: allocationId, before: a });
   }

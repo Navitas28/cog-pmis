@@ -4,15 +4,16 @@ export function formatMoneyShort(value: number | string, currency = "INR"): stri
   if (!Number.isFinite(v)) return "-";
   if (currency !== "INR") return new Intl.NumberFormat("en", { style: "currency", currency, notation: "compact" }).format(v);
   const abs = Math.abs(v);
-  if (abs >= 1e7) return `₹${(v / 1e7).toFixed(2)} Cr`;
-  if (abs >= 1e5) return `₹${(v / 1e5).toFixed(2)} L`;
-  return `₹${Math.round(v).toLocaleString("en-IN")}`;
+  const sign = v < 0 ? "-" : "";
+  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
+  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`;
+  return `${sign}₹${Math.round(abs).toLocaleString("en-IN")}`;
 }
 
 export function formatMoney(value: number | string): string {
   const v = Number(value);
   if (!Number.isFinite(v)) return "-";
-  return `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  return `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
 export function formatQty(value: number | string | null | undefined, digits = 2): string {

@@ -11,6 +11,7 @@ Team: the product owner (human) and Claude (architect and developer).
 - `docs/shortcuts.md` - deliberate shortcuts taken for the first model. Add one whenever you take a shortcut.
 - `docs/adr/` - architecture decisions. Add a new ADR for any decision that is expensive to reverse.
 - `docs/flow-demo.html` - the customer-facing end-to-end flow (open in a browser).
+- `docs/demo-script.md` - the walkthrough for customer demos on the seeded data.
 
 ## Stack
 
@@ -31,7 +32,7 @@ Run from the repo root.
 - `npm run db:seed` - load demo data (one building project, one road project).
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.
-- `npm run e2e` - Playwright end-to-end tests (needs `npm run dev` running).
+- `npm run e2e` - Playwright end-to-end tests (needs `npm run dev` running). To run them against a second stack on its own database, start the API with `PORT` and `DATABASE_URL`, the web app with `WEB_PORT` and `API_PORT`, and set `E2E_BASE_URL`.
 - `npm run check` - lint, typecheck and tests. Must pass before any commit.
 
 ## Rules

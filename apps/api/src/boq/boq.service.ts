@@ -258,15 +258,27 @@ export class BoqService {
       });
       if (withLoc.length) {
         const ids = withLoc.map((r) => r.id!);
-        const progressed = await tx.execute(sql`select distinct a.boq_item_id from allocations a join progress_entries pe on pe.allocation_id = a.id where a.boq_item_id in ${sql.raw(`('${ids.join("','")}')`)}`);
-        const locked = new Set(progressed.rows.map((r: Record<string, unknown>) => String(r.boq_item_id)));
+        // Allocations with reported progress, a frozen baseline or period history are records others depend on: keep them.
+        const kept = await tx.execute(sql`
+          select k.boq_item_id, bool_or(k.progressed) as progressed from (
+            select a.boq_item_id,
+                   exists (select 1 from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id) as progressed,
+                   exists (select 1 from baseline_allocations bal where bal.allocation_id = a.id and bal.tenant_id = a.tenant_id)
+                     or exists (select 1 from period_snapshots ps where ps.allocation_id = a.id and ps.tenant_id = a.tenant_id) as history
+            from allocations a
+            where a.tenant_id = ${ctx.tenantId} and a.boq_item_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+          ) k
+          where k.progressed or k.history
+          group by k.boq_item_id
+        `);
+        const locked = new Map(kept.rows.map((r: Record<string, unknown>) => [String(r.boq_item_id), r.progressed ? "progress" : "history"]));
         const replace = ids.filter((id) => !locked.has(id));
         if (replace.length) await tx.delete(allocations).where(inArray(allocations.boqItemId, replace));
         const allocRows: (typeof allocations.$inferInsert)[] = [];
         for (const r of withLoc) {
           const it = result.items.find((i) => i.code === r.code)!;
           if (locked.has(r.id!)) {
-            allocationsSkipped.push(`${it.code}: progress already reported`);
+            allocationsSkipped.push(`${it.code}: ${locked.get(r.id!) === "progress" ? "progress already reported" : "part of a frozen baseline or a closed period"}`);
             continue;
           }
           const sum = Object.values(it.locationQuantities).reduce((a, b) => a + b, 0);

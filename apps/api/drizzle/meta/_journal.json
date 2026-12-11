@@ -36,6 +36,13 @@
       "when": 1797000959185,
       "tag": "0004_project_timezone",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797003681163,
+      "tag": "0005_period_review",
+      "breakpoints": true
     }
   ]
 }

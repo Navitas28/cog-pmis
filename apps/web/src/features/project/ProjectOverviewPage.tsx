@@ -2,11 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { getPack } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
-import { Card, CardBody, CardHeader, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, ErrorNote, PageLoading, PillAction, ProgressBar, StatTile } from "@/components/ui";
+import { periodLabel } from "@/features/periods/PeriodsPage";
+import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { LocationProgressResponse, ProgressCurve, ProjectSummary } from "@/lib/types";
+import type { LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, TaskRow } from "@/lib/types";
 import { CashFlowCard } from "./CashFlowCard";
 import { RoadMap } from "./RoadMap";
 import { StackView } from "./StackView";
@@ -46,6 +48,12 @@ export function ProjectOverviewPage() {
           </CardBody>
         </Card>
       )}
+      {p && (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <ThisPeriodCard projectId={projectId} />
+          <OpenActionsCard projectId={projectId} />
+        </div>
+      )}
       {p && <SpatialCard projectId={projectId} vertical={p.vertical} />}
       {p && curve.data && curve.data.months.length > 0 && (
         <Card>
@@ -84,6 +92,85 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
       <CardHeader title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`} subtitle="Coloured by progress, weighted by value. Hover for planned and AI figures." />
       <CardBody>
         {locations.isLoading ? <PageLoading /> : locations.error ? <ErrorNote error={locations.error} /> : <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} />}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** Current period at a glance: target vs achieved and items behind (domain model 19, project manager home). */
+function ThisPeriodCard({ projectId }: { projectId: string }) {
+  const L = useLabels();
+  const navigate = useNavigate();
+  const list = useQuery({ queryKey: ["periods", projectId], queryFn: () => api.get<PeriodList>(`/projects/${projectId}/periods`) });
+  const p = list.data?.periods[0];
+  const s = p?.summary;
+  const pct = s && s.targetValue > 0 ? (s.achievedValue / s.targetValue) * 100 : null;
+  const ended = p?.status === "open" && list.data && p.end < list.data.today;
+  return (
+    <Card>
+      <CardHeader
+        title={p ? `${L("period")}: ${periodLabel(p)}` : L("period_review")}
+        subtitle={p ? (p.status === "closed" ? "Closed and frozen" : ended ? "Ended; ready to close and review" : `Open until ${formatDate(p.end)}`) : `No ${inSentence(L("period", "many"))} yet`}
+        actions={<PillAction onClick={() => navigate({ to: "/projects/$projectId/periods", params: { projectId } })}>Review</PillAction>}
+      />
+      <CardBody>
+        {list.isLoading ? (
+          <PageLoading />
+        ) : !p || !s ? (
+          <p className="text-sm text-muted">Open a {inSentence(L("period"))} to set {inSentence(L("target", "many"))} from the baseline plan.</p>
+        ) : (
+          <>
+            <div className="mb-2 flex justify-between text-sm">
+              <span className="font-medium">
+                Achieved {formatMoneyShort(s.achievedValue)} of {formatMoneyShort(s.targetValue)} {inSentence(L("target"))}
+              </span>
+              <span className="tabular text-muted">{pct === null ? "-" : `${pct.toFixed(0)}%`}</span>
+            </div>
+            <ProgressBar value={pct ?? 0} />
+            <div className="mt-4 flex flex-wrap gap-2 text-sm">
+              <Badge tone={s.behind ? "warn" : "ok"}>{s.behind} behind {inSentence(L("target"))}</Badge>
+              <Badge tone="neutral">Plan {formatMoneyShort(s.planValue)}</Badge>
+              {ended && <Badge tone="brand">Waiting to close</Badge>}
+            </div>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** Open recovery actions and other tasks on this project. */
+function OpenActionsCard({ projectId }: { projectId: string }) {
+  const L = useLabels();
+  const tasks = useQuery({ queryKey: ["tasks", "project", projectId], queryFn: () => api.get<TaskRow[]>(`/tasks?scope=all&status=open&projectId=${projectId}`) });
+  const rows = tasks.data ?? [];
+  return (
+    <Card>
+      <CardHeader title={`Open ${inSentence(L("recovery_action", "many"))}`} subtitle={`${rows.filter((t) => t.overdue).length} overdue`} />
+      <CardBody className="pt-1">
+        {tasks.isLoading ? (
+          <PageLoading />
+        ) : rows.length === 0 ? (
+          <p className="py-2 text-sm text-muted">Nothing open.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {rows.slice(0, 5).map((t) => (
+              <li key={t.id} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium" title={t.title}>
+                    {t.title}
+                  </p>
+                  <p className="text-[0.8125rem] text-muted">
+                    {t.assigneeName ?? "-"} · due {formatDate(t.dueDate)}
+                  </p>
+                </div>
+                <Badge tone={t.overdue ? "bad" : "neutral"} className="shrink-0">
+                  {t.overdue ? "Overdue" : "Open"}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
       </CardBody>
     </Card>
   );

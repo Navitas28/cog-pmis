@@ -499,6 +499,8 @@ export const periods = pgTable(
     endDate: date("end_date").notNull(),
     /** open or closed */
     status: text("status").notNull().default("open"),
+    /** The baseline active when the period opened. Its plan is the period's plan, even if a new baseline is frozen later. */
+    baselineId: uuid("baseline_id").references(() => baselines.id),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     closedBy: uuid("closed_by").references(() => identities.id),
   },
@@ -527,15 +529,25 @@ export const periodSnapshots = pgTable(
     periodId: uuid("period_id")
       .notNull()
       .references(() => periods.id, { onDelete: "cascade" }),
+    /** No cascade: an allocation with period history cannot be deleted, so snapshots stay append-only. */
     allocationId: uuid("allocation_id")
       .notNull()
-      .references(() => allocations.id, { onDelete: "cascade" }),
+      .references(() => allocations.id),
     tenantId: tenantId(),
+    /** Allocated quantity and rate at close, so value-weighted totals regenerate exactly. */
+    allocatedQuantity: qty("allocated_quantity").notNull().default("0"),
+    rate: money("rate"),
+    /** Planned in the period, from the active baseline. */
     planQuantity: qty("plan_quantity").notNull(),
+    /** Planned by period end, cumulative. */
+    planCumulativeQuantity: qty("plan_cumulative_quantity").notNull().default("0"),
     targetQuantity: qty("target_quantity"),
+    /** Sum of progress entries dated in the period. */
     achievedQuantity: qty("achieved_quantity").notNull(),
+    /** Sum of progress entries dated up to period end. */
     cumulativeQuantity: qty("cumulative_quantity").notNull(),
     aiPercent: numeric("ai_percent", { precision: 6, scale: 2 }),
+    /** Variance reason key (VARIANCE_REASONS) and recovery action, recorded at review. */
     reason: text("reason"),
     recoveryAction: text("recovery_action"),
     taskId: uuid("task_id"),
@@ -552,11 +564,16 @@ export const tasks = pgTable("tasks", {
   title: text("title").notNull(),
   assigneeId: uuid("assignee_id").references(() => identities.id),
   dueDate: date("due_date"),
+  /** open or done */
   status: text("status").notNull().default("open"),
+  /** What the task is about, for example an allocation reviewed in a period. */
   entityType: text("entity_type"),
   entityId: uuid("entity_id"),
+  /** Period whose review created the task, for recovery actions. */
+  periodId: uuid("period_id").references(() => periods.id, { onDelete: "cascade" }),
   createdBy: uuid("created_by").references(() => identities.id),
   createdAt: createdAt(),
+  doneAt: timestamp("done_at", { withTimezone: true }),
 });
 
 /** Append-only audit trail (domain model section 23). */

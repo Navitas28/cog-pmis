@@ -1,4 +1,4 @@
-import type { RoleKey } from "@pmis/shared";
+import type { AttentionKind, ProjectHealth, RoleKey } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -336,4 +336,110 @@ export interface LinearMap {
   alignment: { id: string; name: string; startChainage: number; endChainage: number; geometry: LineString } | null;
   layers: string[];
   features: FeatureCollection<Geometry, LinearFeatureProps>;
+}
+
+export interface PeriodTotals {
+  planValue: number;
+  targetValue: number;
+  achievedValue: number;
+  behind: number;
+}
+
+export interface PeriodItem {
+  id: string;
+  kind: string;
+  start: string;
+  end: string;
+  status: "open" | "closed";
+  closedAt: string | null;
+  summary: PeriodTotals;
+}
+
+export interface PeriodList {
+  kind: string;
+  today: string;
+  next: { start: string; end: string; canOpen: boolean; blockedBy: string | null };
+  periods: PeriodItem[];
+}
+
+export interface TaskRef {
+  id: string;
+  title: string;
+  status: string;
+  dueDate: string | null;
+  allocationId: string | null;
+  assigneeName: string | null;
+}
+
+export interface PeriodReviewRow {
+  allocationId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  locationName: string;
+  locationTrail: string;
+  locationOrder: number;
+  layer: string | null;
+  fromChainage: number | null;
+  toChainage: number | null;
+  side: string | null;
+  allocated: number;
+  rate: number | null;
+  plan: number;
+  planCumulative: number;
+  target: number | null;
+  achieved: number;
+  cumulative: number;
+  aiPercent: number | null;
+  variance: number | null;
+  behind: boolean;
+  reason: string | null;
+  recoveryAction: string | null;
+  task: TaskRef | null;
+}
+
+export interface PeriodReview {
+  period: PeriodItem;
+  thresholdPct: number;
+  rows: PeriodReviewRow[];
+  carriedActions: TaskRef[];
+  previousPeriodId: string | null;
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  role: RoleKey;
+}
+
+export interface TaskRow {
+  id: string;
+  title: string;
+  status: "open" | "done";
+  dueDate: string | null;
+  overdue: boolean;
+  projectId: string | null;
+  projectName: string | null;
+  projectCode: string | null;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  periodId: string | null;
+}
+
+export interface HomeProject extends ProjectSummary {
+  plannedPercent: number | null;
+  health: ProjectHealth;
+  aiFlags: number;
+  pendingReview: number;
+  overdueActions: number;
+  period: { id: string; kind: string; start: string; end: string; status: "open" | "closed"; targetValue: number; achievedValue: number; behind: number } | null;
+}
+
+export interface Home {
+  today: string;
+  projects: HomeProject[];
+  money: { contractValue: number; workDone: number; billed: number; certified: number; received: number; paid: number; receivable: number; netCash: number };
+  attention: { kind: AttentionKind; projectId: string; projectName: string; count: number; periodId?: string }[];
 }

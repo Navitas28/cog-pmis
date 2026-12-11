@@ -1,0 +1,140 @@
+import { expect, test } from "@playwright/test";
+import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, roadStretches, spread, tileValue, watchConsole, testCode } from "./helpers";
+
+/**
+ * Day 5: period review on a building. Open the first period from the plan, adjust a target, record progress dated
+ * inside it, close it into a frozen snapshot, review a variance into a recovery task, and check that task at the
+ * next review and on the owner's home screen.
+ */
+test("building: target, close, variance review and recovery task", async ({ page }) => {
+  test.setTimeout(150_000);
+  const noErrors = watchConsole(page);
+  const code = testCode("E2E");
+  await login(page);
+  await newProject(page, "Building", code, `E2E Period ${code}`);
+  const projectId = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  const row = (name: string) => page.getByRole("group", { name, exact: true });
+  await buildingTower(page);
+  await importBoq(page, "sample-building-boq.xlsx");
+  await spread(page, "2.2", "      Tower 1", "Floor");
+  await spread(page, "2.3", "      Tower 1", "Floor");
+  // The sample programme builds Floor 3's structure in November 2026.
+  await importScheduleAndFreeze(page, "sample-building-schedule.xlsx", 21);
+
+  // First period: the month of 15 November 2026, with targets proposed from the plan.
+  await page.getByRole("link", { name: "Period reviews" }).click();
+  await expect(page.getByText("No periods yet")).toBeVisible();
+  await page.getByLabel("Start from the period containing").fill("2026-11-15");
+  await page.getByRole("button", { name: "Open first period" }).click();
+  await expect(page.getByText("November 2026 opened with targets proposed from the plan")).toBeVisible();
+  const slab3 = page.getByRole("row", { name: "2.2 at Floor 3" });
+  const steel3 = page.getByRole("row", { name: "2.3 at Floor 3" });
+  await expect(slab3).toBeVisible();
+  await expect(slab3.getByLabel("Target for 2.2 at Floor 3")).not.toHaveValue("");
+
+  // The project manager lowers one target to what is realistic.
+  await steel3.getByLabel("Target for 2.3 at Floor 3").fill("2");
+  await page.getByRole("button", { name: "Save 1 target" }).click();
+  await expect(page.getByText("1 target saved")).toBeVisible();
+  await expect(steel3.getByLabel("Target for 2.3 at Floor 3")).toHaveValue("2");
+
+  // Site progress dated inside the period counts as achieved.
+  await page.getByRole("link", { name: "Progress" }).click();
+  await row("Tower 1").getByRole("button", { name: "Expand" }).click();
+  await row("Floor 3").hover();
+  await row("Floor 3").getByRole("button", { name: "Record progress at Floor 3" }).click();
+  await page.getByLabel("Date of work").fill("2026-11-20");
+  await page.getByLabel("Quantity done for 2.3").fill("2.5");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();
+  await page.getByRole("link", { name: "Period reviews" }).click();
+  await expect(steel3).toContainText("2.5");
+  await expect(steel3).toContainText("On target");
+  await expect(slab3).toContainText("Behind");
+
+  // Close: figures freeze.
+  await page.getByRole("button", { name: "Close November 2026" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close and freeze" }).click();
+  await expect(page.getByText("Period closed. Its figures are frozen.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Variance review" })).toBeVisible();
+  await expect(tileValue(page, "Behind target")).not.toHaveText("0");
+
+  // Variance review: reason and recovery action become a task.
+  await slab3.getByRole("button", { name: "Record reason" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Reason" }).selectOption({ label: "Labour" });
+  await dialog.getByLabel("Recovery action").fill("Add a second shuttering gang");
+  await dialog.getByRole("combobox", { name: "Owner" }).selectOption({ label: "Vikram Shetty (Project manager)" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Recovery action saved as a task")).toBeVisible();
+  await expect(slab3).toContainText("Labour");
+  await expect(slab3).toContainText("Add a second shuttering gang");
+  await expect(slab3).toContainText("Vikram Shetty");
+  noErrors();
+
+  // The owner sees it on their home screen.
+  await page.getByRole("link", { name: "Portfolio" }).click();
+  const task = page.getByRole("listitem", { name: /Add a second shuttering gang \(2\.2 at Floor 3\)/ });
+  await expect(task).toBeVisible();
+
+  // Next review: the action is carried over and checked off.
+  await page.goto(`/projects/${projectId}/periods`);
+  await page.getByRole("button", { name: "Open December 2026" }).click();
+  await expect(page.getByText("December 2026 opened with targets proposed from the plan")).toBeVisible();
+  const carried = page.getByRole("listitem", { name: /Add a second shuttering gang/ });
+  await expect(carried).toContainText("Open");
+  await carried.getByRole("button", { name: "Mark done" }).click();
+  await expect(carried).toContainText("Done");
+  await expect(page.getByText("1 of 1 done")).toBeVisible();
+  noErrors();
+});
+
+/** Road: rows carry layer and chainage; a range update counts as achieved; a shortfall is reviewed after close. */
+test("road: layer progress over a chainage range against a target, closed and reviewed", async ({ page }) => {
+  test.setTimeout(150_000);
+  const noErrors = watchConsole(page);
+  const code = testCode("E2R");
+  await login(page);
+  await newProject(page, "Road", code, `E2E Road Period ${code}`);
+  await roadStretches(page);
+  await importBoq(page, "sample-road-boq.xlsx");
+  await spread(page, "B1", "Package 1", "Stretch", "GSB");
+  await importScheduleAndFreeze(page, "sample-road-schedule.xml", 26);
+
+  await page.getByRole("link", { name: "Period reviews" }).click();
+  await page.getByLabel("Start from the period containing").fill("2026-11-15");
+  await page.getByRole("button", { name: "Open first period" }).click();
+  await expect(page.getByText("November 2026 opened with targets proposed from the plan")).toBeVisible();
+
+  // GSB over 0+000 to 3+000 on 20 November: all of the first stretch and part of the second.
+  await page.getByRole("link", { name: "Progress" }).click();
+  await page.getByRole("button", { name: "Record progress update" }).click();
+  await page.getByLabel("Date of work").fill("2026-11-20");
+  await page.getByRole("combobox", { name: /^Work/ }).selectOption({ label: "GSB: B1 Granular sub-base, grading III" });
+  await page.getByLabel("From chainage").fill("0+000");
+  await page.getByLabel("To chainage").fill("3+000");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Progress update saved: 2 entries")).toBeVisible();
+
+  // Target the whole second stretch for November: only 0.5 km of it was laid.
+  await page.getByRole("link", { name: "Period reviews" }).click();
+  const second = page.getByRole("row").filter({ hasText: "2+500 to 5+000" });
+  await expect(second).toContainText("GSB");
+  const target = second.getByLabel(/^Target for B1/);
+  await target.fill((await target.getAttribute("max"))!);
+  await page.getByRole("button", { name: "Save 1 target" }).click();
+  await expect(page.getByText("1 target saved")).toBeVisible();
+  await expect(second).toContainText("Behind");
+
+  await page.getByRole("button", { name: "Close November 2026" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close and freeze" }).click();
+  await expect(page.getByText("Period closed. Its figures are frozen.")).toBeVisible();
+  await second.getByRole("button", { name: "Record reason" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Reason" }).selectOption({ label: "Hindrance" });
+  await dialog.getByLabel("Recovery action").fill("Clear utility shifting at km 3");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Recovery action saved as a task")).toBeVisible();
+  await expect(second).toContainText("Hindrance");
+  noErrors();
+});

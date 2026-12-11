@@ -17,6 +17,9 @@ export function watchConsole(page: Page) {
   return () => expect(errors, "browser console errors").toEqual([]);
 }
 
+/** A unique project code for a test run; `npm run e2e` deletes projects with these prefixes afterwards. */
+export const testCode = (prefix: "E2E" | "E2R" | "E2T") => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+
 export const SAMPLES = path.join(__dirname, "../docs/samples");
 /** A tiny but real PNG (1x1 pixel), so the browser can show the thumbnail. */
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -54,3 +57,52 @@ export async function spread(page: Page, code: string, under: string, type: stri
   await page.getByRole("button", { name: "Close" }).click();
 }
 
+
+/** Main site > Block A > Tower 1 > Floor 1..5, the tree the sample building schedule expects. */
+export async function buildingTower(page: Page) {
+  const row = (name: string) => page.getByRole("group", { name, exact: true });
+  await page.getByRole("button", { name: "Add site" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Main site");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  for (const [parent, name, type] of [["Main site", "Block A"], ["Block A", "Tower 1", "Tower"], ["Tower 1", "Floor 1"]] as const) {
+    await row(parent).hover();
+    await row(parent).getByRole("button", { name: "Add inside" }).click();
+    if (type) await page.getByLabel("Type").selectOption({ label: type });
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+    await expect(row(name)).toBeVisible();
+  }
+  await row("Floor 1").hover();
+  await row("Floor 1").getByRole("button", { name: "Duplicate" }).click();
+  await page.getByLabel("Number of copies").fill("4");
+  await page.getByRole("button", { name: "Create copies" }).click();
+  await expect(page.getByText("Floor 5", { exact: true })).toBeVisible();
+}
+
+export async function importScheduleAndFreeze(page: Page, file: string, count: number) {
+  await page.getByRole("link", { name: "Schedule" }).click();
+  await expect(page.getByText("No schedule yet")).toBeVisible();
+  await page.getByRole("button", { name: "Import schedule" }).first().click();
+  await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
+  await expect(page.getByText("Ready to import")).toBeVisible();
+  await page.getByRole("button", { name: `Import ${count} activities` }).click();
+  await expect(page.getByText(new RegExp(`Schedule imported: ${count} new`))).toBeVisible();
+
+  await page.getByRole("button", { name: "Freeze baseline" }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Contract baseline");
+  await page.getByRole("dialog").getByRole("button", { name: "Freeze" }).click();
+  await expect(page.getByText(/Contract baseline frozen/)).toBeVisible();
+  await expect(page.getByText("Contract baseline: value of linked work spread over planned dates, by month")).toBeVisible();
+  await expect(page.locator("canvas").first()).toBeVisible();
+}
+
+
+/** Splits a new road's Package 1 into 2.5 km stretches, the tree the sample road schedule expects. */
+export async function roadStretches(page: Page) {
+  const pkg = page.getByRole("group", { name: "Package 1", exact: true });
+  await pkg.hover();
+  await pkg.getByRole("button", { name: "Split by length" }).click();
+  await page.getByLabel(/Length of each/).fill("2.5");
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(page.getByText("7+500 to 10+000", { exact: true }).first()).toBeVisible();
+}

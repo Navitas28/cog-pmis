@@ -60,4 +60,10 @@ export class ProjectsController {
     const { geom: _geom, ...project } = await this.access.get(ctx, projectId);
     return project;
   }
+
+  @Get(":projectId/members")
+  async members(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    await this.access.get(ctx, projectId);
+    return this.projects.members(ctx, projectId);
+  }
 }

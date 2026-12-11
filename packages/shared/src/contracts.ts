@@ -101,3 +101,51 @@ export const progressInput = z.discriminatedUnion("mode", [
     .refine((o) => o.toChainage > o.fromChainage, { message: "End chainage must be greater than start chainage", path: ["toChainage"] }),
 ]);
 export type ProgressInput = z.infer<typeof progressInput>;
+
+// ---------- Period review (domain model 12.6) ----------
+
+export const PERIOD_KINDS = ["month", "week"] as const;
+export type PeriodKind = (typeof PERIOD_KINDS)[number];
+
+/** An item is behind when it achieved less than its target by more than this share of the target, in percent. */
+export const PERIOD_BEHIND_THRESHOLD_PCT = 10;
+
+/** Configured list of variance reasons. Keys resolve to labels through the label helper. */
+export const VARIANCE_REASONS = ["hindrance", "material", "labour", "design", "customer_hold"] as const;
+export type VarianceReason = (typeof VARIANCE_REASONS)[number];
+
+/** Opens the next period. startDate is only used for a project's first period, to start reviews from a past period. */
+export const periodOpenInput = z.object({ startDate: isoDate.optional() });
+export type PeriodOpenInput = z.infer<typeof periodOpenInput>;
+
+export const periodTargetsInput = z.object({
+  targets: z
+    .array(z.object({ allocationId: z.string().uuid(), targetQuantity: z.number().nonnegative() }))
+    .min(1)
+    .max(5000),
+});
+export type PeriodTargetsInput = z.infer<typeof periodTargetsInput>;
+
+export const varianceReviewInput = z.object({
+  reason: z.enum(VARIANCE_REASONS),
+  recoveryAction: z.string().trim().min(3, "Describe the recovery action in at least 3 characters").max(500),
+  ownerId: z.string().uuid(),
+  dueDate: isoDate,
+});
+export type VarianceReviewInput = z.infer<typeof varianceReviewInput>;
+
+export const TASK_STATUSES = ["open", "done"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export const taskUpdateInput = z.object({ status: z.enum(TASK_STATUSES) });
+
+// ---------- Project status (domain model 19) ----------
+
+export const PROJECT_HEALTH = ["on_track", "delayed", "critical", "no_plan"] as const;
+export type ProjectHealth = (typeof PROJECT_HEALTH)[number];
+/** Achieved trailing planned progress to date by more than this many percentage points is delayed; by more than the second, critical. */
+export const HEALTH_DELAYED_PTS = 5;
+export const HEALTH_CRITICAL_PTS = 15;
+
+/** What the home screen lists under "Needs attention", worst first. */
+export const ATTENTION_KINDS = ["critical", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;
+export type AttentionKind = (typeof ATTENTION_KINDS)[number];

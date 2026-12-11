@@ -8,8 +8,9 @@ export default defineConfig({
   // MapLibre's worker is an ES module (imported with ?worker&url in RoadMap.tsx).
   worker: { format: "es" },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  // WEB_PORT and API_PORT let a second stack (for example end-to-end tests on their own database) run beside `npm run dev`.
   server: {
-    port: 5180,
-    proxy: { "/api": "http://localhost:3101" },
+    port: Number(process.env.WEB_PORT ?? 5180),
+    proxy: { "/api": `http://localhost:${process.env.API_PORT ?? 3101}` },
   },
 });

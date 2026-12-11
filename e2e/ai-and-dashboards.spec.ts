@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { importBoq, login, newProject, spread, watchConsole } from "./helpers";
+import { importBoq, login, newProject, spread, watchConsole, testCode } from "./helpers";
 
 /**
  * Day 4 acceptance: Photon posts an observation that disagrees with site progress through the public API,
@@ -7,7 +7,7 @@ import { importBoq, login, newProject, spread, watchConsole } from "./helpers";
  */
 test("building: a Photon observation that disagrees with the site is reviewed and accepted", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
+  const code = testCode("E2E");
   await login(page, "admin@navkar.demo");
   await newProject(page, "Building", code, `E2E AI ${code}`);
   const projectId = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;

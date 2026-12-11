@@ -6,7 +6,9 @@ import { eq, sql } from "drizzle-orm";
 import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
 import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import { DEFAULT_CONFIDENCE_THRESHOLD, getPack, type StageDef, stagesFor } from "@pmis/shared";
+import { DEFAULT_CONFIDENCE_THRESHOLD, getPack, type StageDef, stagesFor, type VarianceReason } from "@pmis/shared";
+import { periodContaining } from "../../periods/period-math";
+import { behindTarget, closePeriod, openPeriod, snapshotFigures } from "../../periods/periods";
 import { sampleObservations } from "../../observations/sample";
 
 export interface AllocSeed {
@@ -218,3 +220,52 @@ export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, 
     })),
   );
 }
+
+/**
+ * Period review history: the month before last is closed and reviewed (a few items behind target have a reason
+ * and a recovery task, one of them overdue), and last month is open with its proposed targets, ready to close in
+ * the demo.
+ */
+export async function seedPeriods(tx: Tx, ctx: SeedCtx, projectId: string, reviews: { reason: VarianceReason; action: string }[]) {
+  const today = iso(todayUtc());
+  const lastMonth = periodContaining("month", addIsoDays(periodContaining("month", today).start, -1));
+  const before = periodContaining("month", addIsoDays(lastMonth.start, -1));
+
+  const first = await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: "month", range: before });
+  await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId: first.period.id, range: before, actorId: ctx.actorId });
+  const behind = (await snapshotFigures(tx, ctx.tenantId, first.period.id))
+    .filter(behindTarget)
+    .sort((a, b) => ((b.target ?? 0) - b.achieved) * (b.rate ?? 0) - ((a.target ?? 0) - a.achieved) * (a.rate ?? 0));
+  for (const [i, r] of reviews.entries()) {
+    const f = behind[i];
+    if (!f) break;
+    // First action is overdue, second is done, the rest are due after today.
+    const due = i === 0 ? addIsoDays(today, -4) : i === 1 ? addIsoDays(before.end, 10) : addIsoDays(today, 7 * i);
+    const where = (
+      await tx.execute(sql`select b.code, n.name from allocations a join boq_items b on b.id = a.boq_item_id join location_nodes n on n.id = a.location_node_id where a.id = ${f.allocationId} and a.tenant_id = ${ctx.tenantId}`)
+    ).rows[0] as { code: string; name: string };
+    const [task] = await tx
+      .insert(s.tasks)
+      .values({
+        tenantId: ctx.tenantId,
+        projectId,
+        title: `${r.action} (${where.code} at ${where.name})`,
+        assigneeId: ctx.actorId,
+        dueDate: due,
+        status: i === 1 ? "done" : "open",
+        doneAt: i === 1 ? new Date() : null,
+        entityType: "allocation",
+        entityId: f.allocationId,
+        periodId: first.period.id,
+        createdBy: ctx.actorId,
+      })
+      .returning({ id: s.tasks.id });
+    await tx.execute(sql`
+      update period_snapshots set reason = ${r.reason}, recovery_action = ${r.action}, task_id = ${task!.id}
+      where period_id = ${first.period.id} and allocation_id = ${f.allocationId} and tenant_id = ${ctx.tenantId}
+    `);
+  }
+  await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: "month", range: lastMonth });
+}
+
+const addIsoDays = (d: string, n: number) => iso(addDays(new Date(`${d}T00:00:00Z`), n));

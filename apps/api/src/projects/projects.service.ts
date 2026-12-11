@@ -63,6 +63,16 @@ export class ProjectsService {
       if (!g) throw new NotFoundException("Region not found");
     }
 
+    try {
+      return await this.createInTx(ctx, input, pack);
+    } catch (e) {
+      // Two requests with the same new code can both pass the check above; the unique index decides.
+      if (String((e as { cause?: unknown })?.cause ?? e).includes("projects_tenant_code")) throw new ConflictException(`Project code "${input.code}" is already used`);
+      throw e;
+    }
+  }
+
+  private createInTx(ctx: RequestContext, input: CreateProjectInput, pack: ReturnType<typeof getPack>) {
     return this.db.transaction(async (tx) => {
       let customerId = input.customerPartyId ?? null;
       if (!customerId && input.newCustomerName) {
@@ -116,6 +126,18 @@ export class ProjectsService {
       await this.audit.record(ctx, { action: "create", entityType: "project", entityId: projectId, after: project }, tx);
       return project!;
     });
+  }
+
+  /** People who can own work on a project: its members and the tenant's admins. */
+  async members(ctx: RequestContext, projectId: string) {
+    const res = await this.db.execute(sql`
+      select distinct i.id, i.name, m.role
+      from memberships m join identities i on i.id = m.identity_id
+      where m.tenant_id = ${ctx.tenantId} and m.active
+        and (m.role = 'admin' or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${ctx.tenantId}))
+      order by i.name
+    `);
+    return (res.rows as Record<string, unknown>[]).map((r) => ({ id: String(r.id), name: String(r.name), role: String(r.role) }));
   }
 
   async parties(ctx: RequestContext, role?: string) {

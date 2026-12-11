@@ -112,6 +112,10 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Period | A weekly or monthly review cycle with a fixed close day. |
 | Target | The realistic goal for one period, set from the plan and adjusted by the project manager. |
 | Period snapshot | Frozen plan, target, achieved and variance values at period close. Never edited. |
+| Variance reason | Why an item fell behind its target in a period, from a configured list (hindrance, material, labour, design, customer). |
+| Recovery action | What the project manager will do to recover a shortfall. Each one becomes a task with an owner and due date. |
+| Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. |
+| Project status | On track, delayed or critical, from how far achieved progress trails planned progress to date. |
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
 | Observation | An AI result received from Photon or another vision source. Not progress until accepted. |
 | AI estimate | Per allocation, the estimated percent of its latest observation that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |

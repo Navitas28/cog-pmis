@@ -1,47 +1,14 @@
-import { expect, type Page, test } from "@playwright/test";
-import path from "node:path";
-import { importBoq, login, newProject, PNG, SAMPLES, spread, tileValue, watchConsole } from "./helpers";
-
-async function importScheduleAndFreeze(page: Page, file: string, count: number) {
-  await page.getByRole("link", { name: "Schedule" }).click();
-  await expect(page.getByText("No schedule yet")).toBeVisible();
-  await page.getByRole("button", { name: "Import schedule" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
-  await expect(page.getByText("Ready to import")).toBeVisible();
-  await page.getByRole("button", { name: `Import ${count} activities` }).click();
-  await expect(page.getByText(new RegExp(`Schedule imported: ${count} new`))).toBeVisible();
-
-  await page.getByRole("button", { name: "Freeze baseline" }).click();
-  await expect(page.getByLabel("Name")).toHaveValue("Contract baseline");
-  await page.getByRole("dialog").getByRole("button", { name: "Freeze" }).click();
-  await expect(page.getByText(/Contract baseline frozen/)).toBeVisible();
-  await expect(page.getByText("Contract baseline: value of linked work spread over planned dates, by month")).toBeVisible();
-  await expect(page.locator("canvas").first()).toBeVisible();
-}
+import { expect, test } from "@playwright/test";
+import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, testCode } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
+  const code = testCode("E2E");
   await login(page);
   await newProject(page, "Building", code, `E2E Schedule ${code}`);
 
   const row = (name: string) => page.getByRole("group", { name, exact: true });
-  await page.getByRole("button", { name: "Add site" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill("Main site");
-  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
-  for (const [parent, name, type] of [["Main site", "Block A"], ["Block A", "Tower 1", "Tower"], ["Tower 1", "Floor 1"]] as const) {
-    await row(parent).hover();
-    await row(parent).getByRole("button", { name: "Add inside" }).click();
-    if (type) await page.getByLabel("Type").selectOption({ label: type });
-    await page.getByLabel("Name", { exact: true }).fill(name);
-    await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
-    await expect(row(name)).toBeVisible();
-  }
-  await row("Floor 1").hover();
-  await row("Floor 1").getByRole("button", { name: "Duplicate" }).click();
-  await page.getByLabel("Number of copies").fill("4");
-  await page.getByRole("button", { name: "Create copies" }).click();
-  await expect(page.getByText("Floor 5", { exact: true })).toBeVisible();
+  await buildingTower(page);
 
   await importBoq(page, "sample-building-boq.xlsx");
   await spread(page, "2.2", "      Tower 1", "Floor");
@@ -80,15 +47,10 @@ test("building: import schedule, freeze baseline, record floor progress with a p
 
 test("road: import MS Project schedule, record a layer over a chainage range", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = `E2R-${Date.now().toString(36).toUpperCase()}`;
+  const code = testCode("E2R");
   await login(page);
   await newProject(page, "Road", code, `E2E Road Schedule ${code}`);
-  const pkg = page.getByRole("group", { name: "Package 1", exact: true });
-  await pkg.hover();
-  await pkg.getByRole("button", { name: "Split by length" }).click();
-  await page.getByLabel(/Length of each/).fill("2.5");
-  await page.getByRole("button", { name: "Split", exact: true }).click();
-  await expect(page.getByText("7+500 to 10+000", { exact: true }).first()).toBeVisible();
+  await roadStretches(page);
 
   await importBoq(page, "sample-road-boq.xlsx");
   await spread(page, "B1", "Package 1", "Stretch", "GSB");

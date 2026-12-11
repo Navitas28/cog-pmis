@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { login, watchConsole } from "./helpers";
+import { login, watchConsole, testCode } from "./helpers";
 
 const SAMPLES = path.join(__dirname, "../docs/samples");
 
 test("building: create project, build locations, import BOQ, assign quantities", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = `E2E-${Date.now().toString(36).toUpperCase()}`;
+  const code = testCode("E2E");
   await login(page);
 
   await page.getByRole("button", { name: "New project" }).click();
@@ -69,7 +69,7 @@ test("building: create project, build locations, import BOQ, assign quantities",
 
 test("road: split package into stretches", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = `E2R-${Date.now().toString(36).toUpperCase()}`;
+  const code = testCode("E2R");
   await login(page);
   await page.getByRole("button", { name: "New project" }).click();
   await page.getByRole("button", { name: /^Road/ }).click();
@@ -90,7 +90,7 @@ test("road: split package into stretches", async ({ page }) => {
 
 test("building: tower-wise .xls BOQ places quantities at towers automatically", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = `E2T-${Date.now().toString(36).toUpperCase()}`;
+  const code = testCode("E2T");
   await login(page);
   await page.getByRole("button", { name: "New project" }).click();
   await page.getByRole("button", { name: /^Building/ }).click();

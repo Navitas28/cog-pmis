@@ -40,6 +40,12 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
       await pm.post("/api/v1/projects").send({ code: "T-X", name: "X", vertical: "building", startDate: "2027-01-01", endDate: "2026-01-01" }).expect(400);
     });
 
+    it("answers 409, not 500, when two requests create the same new code at once", async () => {
+      const body = { code: "T-RACE", name: "Race", vertical: "building" };
+      const statuses = (await Promise.all([1, 2, 3].map(() => pm.post("/api/v1/projects").send(body)))).map((r) => r.status).sort();
+      expect(statuses).toEqual([201, 409, 409]);
+    });
+
     it("does not let a site engineer create projects", async () => {
       await site.post("/api/v1/projects").send({ code: "T-S", name: "S", vertical: "building" }).expect(403);
     });
