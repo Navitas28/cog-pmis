@@ -32,7 +32,7 @@ describe("auth and tenant isolation", () => {
   it("shows a project member both demo projects with value-weighted progress", async () => {
     const agent = await loginAs(app, "pm@navkar.demo");
     const res = await agent.get("/api/v1/projects").expect(200);
-    expect(res.body.map((p: { code: string }) => p.code).sort()).toEqual(["SH17-W", "WFR-01"]);
+    expect(res.body.map((p: { code: string }) => p.code)).toEqual(expect.arrayContaining(["SH17-W", "WFR-01"]));
     for (const p of res.body) {
       expect(p.progressPercent).toBeGreaterThan(0);
       expect(p.progressPercent).toBeLessThan(100);

@@ -50,7 +50,7 @@ export function LoginPage() {
         <div className="mb-8 flex items-center gap-3">
           <div className="grid size-10 place-items-center rounded-lg bg-brand-600 text-base font-bold text-white">C</div>
           <div>
-            <p className="text-base font-semibold text-ink">Cognecto PMIS</p>
+            <p className="text-lg font-semibold text-brand-600">Cognecto PMIS</p>
             <p className="text-xs text-muted">Project management for physical infrastructure</p>
           </div>
         </div>

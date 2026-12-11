@@ -9,7 +9,15 @@
     "rootDir": "src",
     "sourceMap": true,
     "isolatedModules": false,
-    "types": ["node"]
+    "types": [
+      "node",
+      "multer"
+    ],
+    "lib": [
+      "ES2023"
+    ]
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

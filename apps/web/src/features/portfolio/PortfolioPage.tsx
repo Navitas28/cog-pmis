@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MapPin } from "lucide-react";
+import { ChevronRight, FolderKanban, MapPin } from "lucide-react";
 import { VerticalIcon } from "@/components/AppShell";
-import { Badge, Card, EmptyState, ErrorNote, PageHeader, PageLoading, ProgressBar, Stat } from "@/components/ui";
+import { Page } from "@/components/Page";
+import { Badge, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { LabelScope, useLabels } from "@/lib/labels";
@@ -12,82 +13,100 @@ export function PortfolioPage() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
   const L = useLabels();
 
-  if (projects.isLoading) return <PageLoading />;
-  if (projects.error) return <ErrorNote error={projects.error} />;
-  const list = projects.data ?? [];
-  const totalValue = list.reduce((a, p) => a + Number(p.boqValue), 0);
-  const achieved = list.reduce((a, p) => a + Number(p.achievedValue), 0);
-  const allocated = list.reduce((a, p) => a + Number(p.allocatedValue), 0);
-
   return (
-    <div className="mx-auto max-w-6xl px-8 py-7">
-      <PageHeader title="Portfolio" subtitle={`${list.length} ${L("project", list.length === 1 ? "one" : "many").toLowerCase()}`} />
-
-      <Card className="mb-6 grid grid-cols-2 gap-6 px-6 py-5 md:grid-cols-4">
-        <Stat label={L("project", "many")} value={list.length} />
-        <Stat label="Contract value" value={formatMoneyShort(totalValue)} />
-        <Stat label="Work done (value)" value={formatMoneyShort(achieved)} />
-        <Stat label="Overall progress" value={`${allocated > 0 ? ((achieved / allocated) * 100).toFixed(1) : "0.0"}%`} sub="Weighted by value" />
-      </Card>
-
-      {list.length === 0 ? (
-        <Card>
-          <EmptyState title={`No ${L("project", "many").toLowerCase()} yet`} body="Projects you are added to appear here." />
-        </Card>
+    <Page title="Portfolio">
+      {projects.isLoading ? (
+        <PageLoading />
+      ) : projects.error ? (
+        <ErrorNote error={projects.error} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {list.map((p) => (
-            <LabelScope key={p.id} vertical={p.vertical}>
-              <ProjectCard p={p} />
-            </LabelScope>
-          ))}
-        </div>
+        <PortfolioBody list={projects.data ?? []} />
       )}
-    </div>
+    </Page>
   );
+
+  function PortfolioBody({ list }: { list: ProjectSummary[] }) {
+    const totalValue = list.reduce((a, p) => a + Number(p.boqValue), 0);
+    const achieved = list.reduce((a, p) => a + Number(p.achievedValue), 0);
+    const allocated = list.reduce((a, p) => a + Number(p.allocatedValue), 0);
+    return (
+      <>
+        <Card>
+          <CardHeader title="Portfolio summary" subtitle="All projects you can access" />
+          <CardBody className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <StatTile tone="lavender" label={L("project", "many")} value={list.length} />
+            <StatTile tone="blue" label="Contract value" value={formatMoneyShort(totalValue)} />
+            <StatTile tone="mint" label="Work done (value)" value={formatMoneyShort(achieved)} />
+            <StatTile tone="peach" label="Overall progress" value={`${allocated > 0 ? ((achieved / allocated) * 100).toFixed(1) : "0.0"}%`} sub="Weighted by value" />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title={L("project", "many")} />
+          <CardBody>
+            {list.length === 0 ? (
+              <EmptyState icon={FolderKanban} title={`No ${L("project", "many").toLowerCase()} yet`} body="Projects you are added to appear here." />
+            ) : (
+              <div className="grid gap-5 lg:grid-cols-2">
+                {list.map((p) => (
+                  <LabelScope key={p.id} vertical={p.vertical}>
+                    <ProjectCard p={p} />
+                  </LabelScope>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      </>
+    );
+  }
 }
 
 function ProjectCard({ p }: { p: ProjectSummary }) {
   const L = useLabels();
   return (
-    <Link to="/projects/$projectId" params={{ projectId: p.id }} className="group block">
-      <Card className="p-5 transition-shadow group-hover:shadow-md">
-        <div className="flex items-start gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-            <VerticalIcon vertical={p.vertical} className="size-5" />
+    <Link to="/projects/$projectId" params={{ projectId: p.id }} className="group block rounded-xl border border-line bg-white p-6 transition-shadow hover:shadow-md">
+      <div className="flex items-start gap-4">
+        <div className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-600">
+          <VerticalIcon vertical={p.vertical} className="size-6" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="truncate text-[17px] font-semibold text-ink">{p.name}</h3>
+            <Badge tone="brand">{L(p.vertical)}</Badge>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h3 className="truncate text-[15px] font-semibold text-ink">{p.name}</h3>
-              <Badge tone="neutral">{p.code}</Badge>
-            </div>
-            <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] text-muted">
-              <MapPin className="size-3.5" />
-              {[...new Set([p.groupName, p.city].filter(Boolean))].join(", ")}
-              {p.customerName && <span className="truncate"> · {L("customer")}: {p.customerName}</span>}
+          <p className="mt-1 flex items-center gap-1 truncate text-sm text-muted">
+            <MapPin className="size-3.5 shrink-0" />
+            <span className="truncate">
+              {[...new Set([p.groupName, p.city].filter(Boolean))].join(", ")} · {p.code}
+            </span>
+          </p>
+          {p.customerName && (
+            <p className="mt-0.5 truncate text-sm text-muted">
+              {L("customer")}: {p.customerName}
             </p>
-          </div>
-          <Badge tone="brand">{L(p.vertical)}</Badge>
+          )}
         </div>
-        <div className="mt-5 flex items-end justify-between">
-          <div>
-            <p className="text-xs text-muted">Progress</p>
-            <p className="tabular text-2xl font-semibold">{p.progressPercent.toFixed(1)}%</p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-muted">Contract value</p>
-            <p className="tabular text-[15px] font-semibold">{formatMoneyShort(p.boqValue)}</p>
-          </div>
+        <ChevronRight className="size-5 shrink-0 text-slate-400 transition-colors group-hover:text-brand-600" />
+      </div>
+      <div className="mt-6 flex items-end justify-between">
+        <div>
+          <p className="text-sm text-muted">Progress</p>
+          <p className="tabular text-[26px] font-semibold leading-tight">{p.progressPercent.toFixed(1)}%</p>
         </div>
-        <ProgressBar value={p.progressPercent} className="mt-2" />
-        <div className="mt-3 flex justify-between text-xs text-muted">
-          <span>Start {formatDate(p.startDate)}</span>
-          <span>
-            {p.locationCount} {L("location", "many").toLowerCase()}
-          </span>
-          <span>Finish {formatDate(p.endDate)}</span>
+        <div className="text-right">
+          <p className="text-sm text-muted">Contract value</p>
+          <p className="tabular text-[17px] font-semibold">{formatMoneyShort(p.boqValue)}</p>
         </div>
-      </Card>
+      </div>
+      <ProgressBar value={p.progressPercent} className="mt-3" />
+      <div className="mt-3 flex justify-between text-[13px] text-muted">
+        <span>Start {formatDate(p.startDate)}</span>
+        <span>
+          {p.locationCount} {L("location", "many").toLowerCase()}
+        </span>
+        <span>Finish {formatDate(p.endDate)}</span>
+      </div>
     </Link>
   );
 }

@@ -1,7 +1,41 @@
-import { Controller, Get, Param } from "@nestjs/common";
-import { Ctx, type RequestContext } from "../common/request-context";
+import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { VERTICAL_KEYS } from "@pmis/shared";
+import { z } from "zod";
+import { parseInput } from "../common/errors";
+import { Ctx, type RequestContext, Roles } from "../common/request-context";
 import { ProjectAccessService } from "./project-access.service";
 import { ProjectsService } from "./projects.service";
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+const createInput = z
+  .object({
+    code: z.string().trim().min(1).max(30),
+    name: z.string().trim().min(1).max(200),
+    vertical: z.enum(VERTICAL_KEYS),
+    customerPartyId: z.string().uuid().optional(),
+    newCustomerName: z.string().trim().min(1).max(200).optional(),
+    portfolioGroupId: z.string().uuid().nullish(),
+    city: z.string().trim().max(100).optional(),
+    startDate: isoDate.optional(),
+    endDate: isoDate.optional(),
+    lengthM: z.number().positive().max(2_000_000).optional(),
+  })
+  .refine((v) => !(v.startDate && v.endDate) || v.endDate > v.startDate, { message: "Finish date must be after start date", path: ["endDate"] });
+
+@Controller()
+export class LookupsController {
+  constructor(private readonly projects: ProjectsService) {}
+
+  @Get("parties")
+  parties(@Ctx() ctx: RequestContext, @Query("role") role?: string) {
+    return this.projects.parties(ctx, role);
+  }
+
+  @Get("portfolio-groups")
+  groups(@Ctx() ctx: RequestContext) {
+    return this.projects.portfolioGroups(ctx);
+  }
+}
 
 @Controller("projects")
 export class ProjectsController {
@@ -13,6 +47,12 @@ export class ProjectsController {
   @Get()
   list(@Ctx() ctx: RequestContext) {
     return this.projects.list(ctx);
+  }
+
+  @Post()
+  @Roles("project_manager")
+  create(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+    return this.projects.create(ctx, parseInput(createInput, body));
   }
 
   @Get(":projectId")

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
-import { Building2, ChevronDown, LayoutGrid, LogOut, Route as RoadIcon } from "lucide-react";
+import { Building2, ChevronDown, LayoutDashboard, LogOut, Route as RoadIcon, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLogout, useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
@@ -21,28 +21,28 @@ export function AppShell() {
 
   return (
     <LabelScope tenant={me?.tenant?.labelOverrides}>
-      <div className="flex h-full">
-        <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-white">
-          <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
-            <div className="grid size-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold text-white">C</div>
+      <div className="flex h-full bg-canvas">
+        <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-white">
+          <Link to="/" className="flex items-center gap-3 px-7 pb-6 pt-7">
+            <div className="grid size-9 place-items-center rounded-xl bg-brand-600 text-base font-bold text-white">C</div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">Cognecto PMIS</p>
+              <p className="truncate text-[19px] font-semibold leading-tight text-brand-600">Cognecto PMIS</p>
               <p className="truncate text-xs text-muted">{me?.tenant?.name}</p>
             </div>
-          </div>
+          </Link>
 
-          <nav className="flex-1 overflow-y-auto px-3 py-3">
-            <NavLink to="/" active={!!matchRoute({ to: "/" })} icon={<LayoutGrid className="size-4" />}>
+          <nav className="flex-1 overflow-y-auto px-4">
+            <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
               Portfolio
-            </NavLink>
+            </NavItem>
 
             {projects.data && projects.data.length > 0 && (
-              <div className="mt-5">
-                <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{L("project")}</p>
+              <div className="mt-6 px-1">
+                <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted">{L("project")}</p>
                 <div className="relative">
                   <select
                     aria-label="Switch project"
-                    className="h-9 w-full appearance-none truncate rounded-lg border border-line bg-white pl-2.5 pr-8 text-[13px] font-medium focus:border-brand-500 focus:outline-none"
+                    className="h-11 w-full appearance-none truncate rounded-xl border border-line bg-white pl-3.5 pr-9 text-[15px] font-medium focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
                     value={current?.id ?? ""}
                     onChange={(e) => e.target.value && navigate({ to: "/projects/$projectId", params: { projectId: e.target.value } })}
                   >
@@ -53,7 +53,7 @@ export function AppShell() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 size-4 text-muted" />
+                  <ChevronDown className="pointer-events-none absolute right-3 top-3.5 size-4 text-muted" />
                 </div>
               </div>
             )}
@@ -65,20 +65,18 @@ export function AppShell() {
             )}
           </nav>
 
-          <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
-            <div className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">
-              {me?.identity?.name
-                .split(" ")
-                .map((w) => w[0])
-                .slice(0, 2)
-                .join("")}
+          <div className="mx-7 border-t border-line" />
+          <div className="space-y-1 px-4 py-5">
+            <div className="flex items-center gap-3 px-3 py-2.5 text-[15px] text-ink">
+              <UserRound className="size-5 text-slate-500" strokeWidth={1.75} />
+              <div className="min-w-0">
+                <p className="truncate">{me?.identity?.name}</p>
+                <p className="truncate text-xs text-muted">{me && L(me.role)}</p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium">{me?.identity?.name}</p>
-              <p className="truncate text-xs text-muted">{me && L(me.role)}</p>
-            </div>
-            <button onClick={logout} className="rounded-md p-1.5 text-muted hover:bg-slate-100 hover:text-ink" title="Sign out" aria-label="Sign out">
-              <LogOut className="size-4" />
+            <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-ink hover:bg-slate-50">
+              <LogOut className="size-5 text-slate-500" strokeWidth={1.75} />
+              Log out
             </button>
           </div>
         </aside>
@@ -101,33 +99,33 @@ function ProjectNav({ projectId }: { projectId: string }) {
   const matchRoute = useMatchRoute();
   const L = useLabels();
   return (
-    <div className="mt-2 space-y-0.5">
+    <div className="mt-3 space-y-1">
       {PROJECT_NAV.map((item) => (
-        <NavLink
+        <NavItem
           key={item.to}
           to={item.to}
           params={{ projectId }}
           active={!!matchRoute({ to: item.to, params: { projectId }, fuzzy: item.fuzzy })}
-          icon={<item.icon className="size-4" />}
+          icon={item.icon}
         >
           {item.labelKey ? L(item.labelKey, "many") : item.label}
-        </NavLink>
+        </NavItem>
       ))}
     </div>
   );
 }
 
-function NavLink({ to, params, active, icon, children }: { to: string; params?: Record<string, string>; active: boolean; icon: ReactNode; children: ReactNode }) {
+function NavItem({ to, params, active, icon: Icon, children }: { to: string; params?: Record<string, string>; active: boolean; icon: typeof LayoutDashboard; children: ReactNode }) {
   return (
     <Link
       to={to}
       params={params}
       className={cn(
-        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium",
-        active ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50 hover:text-ink",
+        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px]",
+        active ? "bg-brand-50 font-medium text-brand-600" : "text-ink hover:bg-slate-50",
       )}
     >
-      {icon}
+      <Icon className={cn("size-5", active ? "text-brand-600" : "text-slate-500")} strokeWidth={1.75} />
       <span className="truncate">{children}</span>
     </Link>
   );

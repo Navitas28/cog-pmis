@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, ErrorNote, PageHeader, PageLoading, ProgressBar, Stat } from "@/components/ui";
+import { Page } from "@/components/Page";
+import { Card, CardBody, CardHeader, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
@@ -10,23 +11,34 @@ export function ProjectOverviewPage() {
   const projectId = useProjectId();
   const L = useLabels();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
-  if (projects.isLoading) return <PageLoading />;
-  if (projects.error) return <ErrorNote error={projects.error} />;
   const p = projects.data?.find((x) => x.id === projectId);
-  if (!p) return <ErrorNote error={new Error("Project not found")} />;
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-7">
-      <PageHeader title={p.name} subtitle={`${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}`} />
-      <Card className="grid grid-cols-2 gap-6 px-6 py-5 md:grid-cols-4">
-        <Stat label="Contract value" value={formatMoneyShort(p.boqValue)} />
-        <Stat label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
-        <Stat label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub="Weighted by value" />
-        <Stat label="Finish" value={formatDate(p.endDate)} sub={`Started ${formatDate(p.startDate)}`} />
-        <div className="col-span-2 md:col-span-4">
-          <ProgressBar value={p.progressPercent} />
-        </div>
-      </Card>
-    </div>
+    <Page title={p?.name ?? "Project"} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
+      {projects.isLoading ? (
+        <PageLoading />
+      ) : !p ? (
+        <ErrorNote error={projects.error ?? new Error("Project not found")} />
+      ) : (
+        <Card>
+          <CardHeader title="Project status" />
+          <CardBody>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              <StatTile tone="lavender" label="Contract value" value={formatMoneyShort(p.boqValue)} />
+              <StatTile tone="blue" label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
+              <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub="Weighted by value" />
+              <StatTile tone="peach" label="Finish" value={formatDate(p.endDate)} sub={`Started ${formatDate(p.startDate)}`} />
+            </div>
+            <div className="mt-7">
+              <div className="mb-2 flex justify-between text-sm">
+                <span className="font-medium">Work done</span>
+                <span className="tabular text-muted">{p.progressPercent.toFixed(1)}%</span>
+              </div>
+              <ProgressBar value={p.progressPercent} />
+            </div>
+          </CardBody>
+        </Card>
+      )}
+    </Page>
   );
 }

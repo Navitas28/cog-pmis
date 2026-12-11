@@ -1,7 +1,25 @@
-import { Injectable } from "@nestjs/common";
-import { sql } from "drizzle-orm";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { getPack, type VerticalKey } from "@pmis/shared";
+import { and, eq, sql } from "drizzle-orm";
+import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
+import { childPath, newId } from "../common/tree";
+import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
+
+export interface CreateProjectInput {
+  code: string;
+  name: string;
+  vertical: VerticalKey;
+  customerPartyId?: string;
+  newCustomerName?: string;
+  portfolioGroupId?: string | null;
+  city?: string;
+  startDate?: string;
+  endDate?: string;
+  /** Road projects: total length in metres, used to create the alignment and the first package. */
+  lengthM?: number;
+}
 
 export interface ProjectSummary {
   id: string;
@@ -23,7 +41,96 @@ export interface ProjectSummary {
 
 @Injectable()
 export class ProjectsService {
-  constructor(@InjectDb() private readonly db: Db) {}
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * Creates a project with its upstream (customer) contract and adds the creator as a member.
+   * Road projects also get an alignment and a first package covering the full length.
+   */
+  async create(ctx: RequestContext, input: CreateProjectInput) {
+    const pack = getPack(input.vertical);
+    const exists = await this.db.query.projects.findFirst({ where: and(eq(projects.tenantId, ctx.tenantId), eq(projects.code, input.code)) });
+    if (exists) throw new ConflictException(`Project code "${input.code}" is already used`);
+    if (input.customerPartyId) {
+      const party = await this.db.query.parties.findFirst({ where: and(eq(parties.id, input.customerPartyId), eq(parties.tenantId, ctx.tenantId)) });
+      if (!party) throw new NotFoundException("Customer not found");
+    }
+    if (input.portfolioGroupId) {
+      const g = await this.db.query.portfolioGroups.findFirst({ where: and(eq(portfolioGroups.id, input.portfolioGroupId), eq(portfolioGroups.tenantId, ctx.tenantId)) });
+      if (!g) throw new NotFoundException("Region not found");
+    }
+
+    return this.db.transaction(async (tx) => {
+      let customerId = input.customerPartyId ?? null;
+      if (!customerId && input.newCustomerName) {
+        customerId = newId();
+        await tx.insert(parties).values({ id: customerId, tenantId: ctx.tenantId, name: input.newCustomerName.trim(), roles: ["customer"] });
+      }
+      const projectId = newId();
+      const [project] = await tx
+        .insert(projects)
+        .values({
+          id: projectId,
+          tenantId: ctx.tenantId,
+          code: input.code.trim(),
+          name: input.name.trim(),
+          vertical: input.vertical,
+          packVersion: pack.version,
+          customerPartyId: customerId,
+          portfolioGroupId: input.portfolioGroupId ?? null,
+          city: input.city?.trim() || null,
+          startDate: input.startDate ?? null,
+          endDate: input.endDate ?? null,
+        })
+        .returning();
+      if (ctx.membershipId) await tx.insert(projectMembers).values({ projectId, membershipId: ctx.membershipId, tenantId: ctx.tenantId });
+      await tx.insert(contracts).values({
+        tenantId: ctx.tenantId,
+        projectId,
+        partyId: customerId,
+        direction: "upstream",
+        code: `${input.code.trim()}-MAIN`,
+        name: "Main contract",
+      });
+      if (input.vertical === "road" && input.lengthM) {
+        const alignmentId = newId();
+        await tx.insert(alignments).values({ id: alignmentId, tenantId: ctx.tenantId, projectId, name: "Centreline", endChainage: String(input.lengthM) });
+        const rootId = newId();
+        await tx.insert(locationNodes).values({
+          id: rootId,
+          tenantId: ctx.tenantId,
+          projectId,
+          nodeType: pack.rootNodeType,
+          code: "P1",
+          name: "Package 1",
+          path: childPath(null, rootId),
+          alignmentId,
+          fromChainage: "0",
+          toChainage: String(input.lengthM),
+          side: "both",
+        });
+      }
+      await this.audit.record(ctx, { action: "create", entityType: "project", entityId: projectId, after: project }, tx);
+      return project!;
+    });
+  }
+
+  async parties(ctx: RequestContext, role?: string) {
+    const rows = await this.db.query.parties.findMany({ where: eq(parties.tenantId, ctx.tenantId), orderBy: (p, { asc }) => asc(p.name) });
+    return rows.filter((p) => !role || p.roles.includes(role)).map((p) => ({ id: p.id, name: p.name, roles: p.roles }));
+  }
+
+  async portfolioGroups(ctx: RequestContext) {
+    const res = await this.db.execute(sql`
+      select g.id, g.name, g.parent_id, nlevel(g.path) - 1 as depth,
+             (select string_agg(a.name, ' > ' order by nlevel(a.path)) from portfolio_groups a where g.path <@ a.path and a.tenant_id = g.tenant_id) as full_name
+      from portfolio_groups g where g.tenant_id = ${ctx.tenantId} order by full_name
+    `);
+    return res.rows.map((r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name), parentId: (r.parent_id as string) ?? null, depth: Number(r.depth), fullName: String(r.full_name) }));
+  }
 
   /**
    * Projects visible to the caller with headline figures.

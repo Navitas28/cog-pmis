@@ -1,8 +1,12 @@
-import { Loader2 } from "lucide-react";
+/**
+ * UI kit. Visual language follows the product owner's chosen reference (clean white dashboard, violet accent,
+ * pastel stat tiles, outlined pill actions). Keep new screens on these components.
+ */
+import { ChevronRight, FileText, Loader2, type LucideIcon } from "lucide-react";
 import { type ButtonHTMLAttributes, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "pill";
 
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; loading?: boolean }>(
   ({ className, variant = "secondary", size = "md", loading, disabled, children, ...props }, ref) => (
@@ -10,12 +14,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       ref={ref}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50",
-        size === "sm" ? "h-8 px-3 text-[13px]" : "h-9 px-4 text-sm",
+        "inline-flex items-center justify-center gap-2 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50",
+        variant === "pill" ? "rounded-full" : "rounded-lg",
+        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-[15px]",
         variant === "primary" && "bg-brand-600 text-white hover:bg-brand-700",
         variant === "secondary" && "border border-line bg-white text-ink hover:border-slate-300 hover:bg-slate-50",
         variant === "ghost" && "text-muted hover:bg-slate-100 hover:text-ink",
         variant === "danger" && "bg-bad text-white hover:bg-red-700",
+        variant === "pill" && "border border-line bg-white text-brand-600 hover:border-brand-200 hover:bg-brand-50",
         className,
       )}
       {...props}
@@ -27,11 +33,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
 );
 Button.displayName = "Button";
 
+/** Outlined pill with a chevron, for secondary navigation actions ("See detail >"). */
+export function PillAction({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <Button variant="pill" size="sm" {...props}>
+      {children}
+      <ChevronRight className="size-4" />
+    </Button>
+  );
+}
+
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
   <input
     ref={ref}
     className={cn(
-      "h-9 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100",
+      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[15px] text-ink placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
       className,
     )}
     {...props}
@@ -42,7 +58,10 @@ Input.displayName = "Input";
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...props }, ref) => (
   <select
     ref={ref}
-    className={cn("h-9 w-full rounded-lg border border-line bg-white px-2.5 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100", className)}
+    className={cn(
+      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[15px] text-ink focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
+      className,
+    )}
     {...props}
   >
     {children}
@@ -53,27 +72,32 @@ Select.displayName = "Select";
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-xs text-bad">{error}</span> : hint ? <span className="mt-1 block text-xs text-muted">{hint}</span> : null}
+      {error ? <span className="mt-1 block text-[13px] text-bad">{error}</span> : hint ? <span className="mt-1 block text-[13px] text-muted">{hint}</span> : null}
     </label>
   );
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("rounded-xl border border-line bg-white", className)}>{children}</div>;
+  return <section className={cn("rounded-xl border border-line bg-white", className)}>{children}</section>;
 }
 
+/** Section title row inside a card. */
 export function CardHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-4 px-7 pb-2 pt-6">
       <div>
-        <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-[13px] text-muted">{subtitle}</p>}
+        <h2 className="text-xl font-semibold text-ink">{title}</h2>
+        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
   );
+}
+
+export function CardBody({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("px-7 pb-7 pt-4", className)}>{children}</div>;
 }
 
 type Tone = "neutral" | "brand" | "ok" | "warn" | "bad" | "ai";
@@ -81,7 +105,7 @@ export function Badge({ tone = "neutral", children, className }: { tone?: Tone; 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium",
         tone === "neutral" && "bg-slate-100 text-slate-700",
         tone === "brand" && "bg-brand-50 text-brand-700",
         tone === "ok" && "bg-green-50 text-green-700",
@@ -96,14 +120,70 @@ export function Badge({ tone = "neutral", children, className }: { tone?: Tone; 
   );
 }
 
+/** Thick lavender track, violet fill, optional plan marker. */
 export function ProgressBar({ value, planned, className }: { value: number; planned?: number; className?: string }) {
   const v = Math.max(0, Math.min(100, value));
   return (
-    <div className={cn("relative h-2 w-full overflow-hidden rounded-full bg-slate-100", className)}>
+    <div className={cn("relative h-2.5 w-full overflow-hidden rounded-full bg-brand-100", className)}>
       <div className="h-full rounded-full bg-brand-600" style={{ width: `${v}%` }} />
       {planned !== undefined && (
-        <div className="absolute top-0 h-full w-0.5 bg-ink/70" style={{ left: `calc(${Math.max(0, Math.min(100, planned))}% - 1px)` }} title={`Planned ${planned.toFixed(1)}%`} />
+        <div
+          className="absolute top-0 h-full w-0.5 bg-ink/70"
+          style={{ left: `calc(${Math.max(0, Math.min(100, planned))}% - 1px)` }}
+          title={`Planned ${planned.toFixed(1)}%`}
+        />
       )}
+    </div>
+  );
+}
+
+export type TileTone = "lavender" | "blue" | "mint" | "peach";
+const tileBg: Record<TileTone, string> = {
+  lavender: "bg-tile-lavender",
+  blue: "bg-tile-blue",
+  mint: "bg-tile-mint",
+  peach: "bg-tile-peach",
+};
+
+/** Pastel stat tile: grey label, bold value. */
+export function StatTile({ label, value, sub, tone = "lavender", valueTone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: TileTone; valueTone?: "ok" | "warn" | "bad" | "ai" }) {
+  return (
+    <div className={cn("rounded-xl px-6 py-5", tileBg[tone])}>
+      <p className="text-[15px] text-muted">{label}</p>
+      <p
+        className={cn(
+          "tabular mt-1.5 text-[22px] font-semibold text-ink",
+          valueTone === "ok" && "text-ok",
+          valueTone === "warn" && "text-warn",
+          valueTone === "bad" && "text-bad",
+          valueTone === "ai" && "text-ai",
+        )}
+      >
+        {value}
+      </p>
+      {sub && <p className="mt-1 text-[13px] text-muted">{sub}</p>}
+    </div>
+  );
+}
+
+/** Pill segmented toggle with a filled violet active segment. */
+export function Segmented<T extends string>({ value, options, onChange, className }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string }) {
+  return (
+    <div className={cn("inline-flex rounded-xl border border-line bg-white p-1", className)} role="tablist">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="tab"
+          aria-selected={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "rounded-lg px-4 py-1.5 text-sm font-medium transition-colors",
+            o.value === value ? "bg-brand-600 text-white" : "text-ink hover:bg-slate-50",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -122,47 +202,19 @@ export function PageLoading() {
 
 export function ErrorNote({ error }: { error: unknown }) {
   const msg = error instanceof Error ? error.message : "Something went wrong";
-  return <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{msg}</div>;
+  return <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{msg}</div>;
 }
 
-export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+/** Dashed box with a lavender circular icon. */
+export function EmptyState({ title, body, action, icon: Icon = FileText }: { title: string; body?: string; action?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <p className="text-[15px] font-semibold text-ink">{title}</p>
-      {body && <p className="mt-1 max-w-md text-sm text-muted">{body}</p>}
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  );
-}
-
-export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "ok" | "warn" | "bad" | "ai" }) {
-  return (
-    <div>
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p
-        className={cn(
-          "tabular mt-1 text-xl font-semibold text-ink",
-          tone === "ok" && "text-ok",
-          tone === "warn" && "text-warn",
-          tone === "bad" && "text-bad",
-          tone === "ai" && "text-ai",
-        )}
-      >
-        {value}
-      </p>
-      {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
-    </div>
-  );
-}
-
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-brand-200 bg-white px-6 py-14 text-center">
+      <div className="mb-5 grid size-16 place-items-center rounded-full bg-brand-100 text-brand-600">
+        <Icon className="size-7" />
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      <p className="text-xl font-semibold text-ink">{title}</p>
+      {body && <p className="mt-2 max-w-md text-[15px] text-muted">{body}</p>}
+      {action && <div className="mt-6">{action}</div>}
     </div>
   );
 }
