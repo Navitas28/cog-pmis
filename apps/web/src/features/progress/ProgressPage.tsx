@@ -9,7 +9,7 @@ import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ProgressCurve, ProgressEntryRow } from "@/lib/types";
 import { RecordProgressDrawer } from "./RecordProgressDrawer";
 
@@ -43,7 +43,7 @@ export function ProgressPage() {
       subtitle={`Weighted by value, as of ${formatDate(data.asOf)}`}
       actions={
         <Button variant="primary" onClick={() => setRecord({ locationId: selected?.id ?? null })}>
-          <Plus className="size-4" /> Record {L("progress_entry").toLowerCase()}
+          <Plus className="size-4" /> Record {inSentence(L("progress_entry"))}
         </Button>
       }
     >
@@ -56,7 +56,7 @@ export function ProgressPage() {
 
       {curve.data && curve.data.months.length > 0 && (
         <Card>
-          <CardHeader title="S-curve" subtitle={curve.data.baseline ? `Planned from ${curve.data.baseline.name}; achieved from ${L("progress_entry", "many").toLowerCase()}` : "Achieved only. Freeze a baseline to see the plan."} />
+          <CardHeader title="S-curve" subtitle={curve.data.baseline ? `Planned from ${curve.data.baseline.name}; achieved from ${inSentence(L("progress_entry", "many"))}` : "Achieved only. Freeze a baseline to see the plan."} />
           <CardBody>
             <SCurve curve={curve.data} height={300} />
           </CardBody>
@@ -65,11 +65,11 @@ export function ProgressPage() {
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
-          <CardHeader title={`Progress by ${L("location").toLowerCase()}`} subtitle="Bar: achieved. Dark mark: planned by today. Click a row to see its updates." />
+          <CardHeader title={`Progress by ${inSentence(L("location"))}`} subtitle="Bar: achieved. Dark mark: planned by today. Click a row to see its updates." />
           <CardBody className="px-0 pb-2">
             {data.locations.length === 0 ? (
               <div className="px-7 pb-5">
-                <EmptyState title={`No ${L("location", "many").toLowerCase()} yet`} />
+                <EmptyState title={`No ${inSentence(L("location", "many"))} yet`} />
               </div>
             ) : (
               <LocationProgressTree rows={data.locations} selectedId={selected?.id ?? null} onSelect={(l) => setSelected((s) => (s?.id === l.id ? null : l))} onRecord={(l) => setRecord({ locationId: l.id })} />
@@ -92,7 +92,7 @@ export function ProgressPage() {
             {entries.isLoading ? (
               <PageLoading />
             ) : !entries.data?.length ? (
-              <EmptyState icon={ClipboardCheck} title={`No ${L("progress_entry", "many").toLowerCase()} yet`} body="Updates recorded on site appear here with their photos." />
+              <EmptyState icon={ClipboardCheck} title={`No ${inSentence(L("progress_entry", "many"))} yet`} body="Updates recorded on site appear here with their photos." />
             ) : (
               <ul className="-mr-3 max-h-[640px] divide-y divide-line overflow-y-auto pr-3">
                 {entries.data.map((e) => (

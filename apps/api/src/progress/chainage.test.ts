@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredLength } from "./chainage";
+import { coveredLength, coveredRanges } from "./chainage";
 
 describe("chainage coverage", () => {
   it("merges overlapping and touching ranges on both sides", () => {
@@ -29,5 +29,29 @@ describe("chainage coverage", () => {
 
   it("ignores empty and reversed ranges", () => {
     expect(coveredLength([{ from: 100, to: 100, side: "both" }, { from: 300, to: 200, side: "both" }], "both")).toBe(0);
+  });
+});
+
+describe("covered ranges per lane", () => {
+  const done = [
+    { from: 0, to: 300, side: "both" as const },
+    { from: 300, to: 500, side: "lhs" as const },
+    { from: 800, to: 1000, side: "rhs" as const },
+    { from: 900, to: 950, side: "both" as const },
+  ];
+
+  it("merges touching and overlapping ranges that cover the lane", () => {
+    expect(coveredRanges(done, "lhs")).toEqual([
+      { from: 0, to: 500 },
+      { from: 900, to: 950 },
+    ]);
+    expect(coveredRanges(done, "rhs")).toEqual([
+      { from: 0, to: 300 },
+      { from: 800, to: 1000 },
+    ]);
+  });
+
+  it("returns nothing when no range covers the lane", () => {
+    expect(coveredRanges([{ from: 0, to: 100, side: "lhs" }], "rhs")).toEqual([]);
   });
 });

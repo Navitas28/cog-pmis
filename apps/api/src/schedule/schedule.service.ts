@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { newId } from "../common/tree";
 import { activities, activityAllocations, activityDependencies, allocations, baselines } from "../db/schema";
@@ -39,7 +40,6 @@ interface PreviewActivity extends ScheduleActivity {
   linkedValue: number;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 
 /** Schedule: activities imported from Excel or MS Project, links to allocations, baselines (domain model 11). */

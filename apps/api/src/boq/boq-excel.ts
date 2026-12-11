@@ -138,7 +138,7 @@ const ALNUM_CODE = /^([A-Za-z]+)[-.\s/]?(\d+)$/;
 const SECTION_CODE = /^([A-Za-z]+)[-.\s/]?([0oO]+)$/;
 const SUMMARY_ROW = /^(sub[\s-]?total|total|grand total|net total|service tax|vat\b|gst\b|tax\b|cess\b|carried (over|forward)|brought forward|c\/f|b\/f|less\b|add\b)/i;
 /** Bullet markers used in the code column for description lines: "-", "•", "*". */
-const BULLET = /^[-–—•*·]+$/;
+const BULLET = /^[-\u2013\u2014\u2022*\u00b7]+$/;
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 const NOTE_ROW = /^(notes?\b|n\.?b\.?\b|general notes|specifications?\b)/i;
 

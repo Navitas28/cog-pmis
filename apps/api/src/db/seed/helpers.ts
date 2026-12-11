@@ -33,11 +33,4 @@ export function linearFraction(start: Date, finish: Date, on: Date): number {
 /** Rounds to 3 decimals and returns as numeric text. */
 export const q = (n: number) => (Math.round(n * 1000) / 1000).toFixed(3);
 
-/** Deterministic pseudo random in [0,1) so seeded data is stable between runs. */
-export function rng(seed: number) {
-  let x = seed;
-  return () => {
-    x = (x * 1103515245 + 12345) % 2147483648;
-    return x / 2147483648;
-  };
-}
+export { rng } from "../../common/random";

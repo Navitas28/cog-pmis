@@ -6,7 +6,7 @@ import { Drawer, useToast } from "@/components/overlay";
 import { Button, EmptyState, Input, PageLoading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatMoneyShort, formatQty } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityRow, AllocationRow } from "@/lib/types";
 
 /** Picks the allocations (BOQ item at a location) an activity covers. Its planned value is their value. */
@@ -65,12 +65,12 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
       {allocations.isLoading || current.isLoading ? (
         <PageLoading />
       ) : !allocations.data?.length ? (
-        <EmptyState title="Nothing to link yet" body={`Assign ${L("boq_item", "many")} to ${L("location", "many").toLowerCase()} first. ${L("activity", "many")} link to that work.`} />
+        <EmptyState title="Nothing to link yet" body={`Assign ${L("boq_item", "many")} to ${inSentence(L("location", "many"))} first. ${L("activity", "many")} link to that work.`} />
       ) : (
         <div className="space-y-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted" />
-            <Input className="pl-9" placeholder={`Search item or ${L("location").toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search work" />
+            <Input className="pl-9" placeholder={`Search item or ${inSentence(L("location"))}`} value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search work" />
           </div>
           <ul className="divide-y divide-line rounded-xl border border-line">
             {rows.map((a) => (

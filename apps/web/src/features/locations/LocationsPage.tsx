@@ -8,7 +8,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationRow } from "@/lib/types";
 
 type Dialog =
@@ -41,7 +41,7 @@ export function LocationsPage() {
       subtitle={isRoad ? "Packages, stretches and structures along the chainage" : "Break the site down to the level where work is tracked"}
       actions={
         <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
-          <Plus className="size-4" /> Add {L(pack.rootNodeType).toLowerCase()}
+          <Plus className="size-4" /> Add {inSentence(L(pack.rootNodeType))}
         </Button>
       }
     >
@@ -66,11 +66,11 @@ export function LocationsPage() {
           {rows.length === 0 ? (
             <EmptyState
               icon={MapPinned}
-              title={`No ${L("location", "many").toLowerCase()} yet`}
-              body={`Start with a ${L(pack.rootNodeType).toLowerCase()}, then add what sits inside it.`}
+              title={`No ${inSentence(L("location", "many"))} yet`}
+              body={`Start with a ${inSentence(L(pack.rootNodeType))}, then add what sits inside it.`}
               action={
                 <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
-                  Add {L(pack.rootNodeType).toLowerCase()}
+                  Add {inSentence(L(pack.rootNodeType))}
                 </Button>
               }
             />
@@ -292,7 +292,7 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
     dialog.kind === "add"
       ? dialog.parent
         ? `Add inside ${dialog.parent.name}`
-        : `Add ${L(pack.rootNodeType).toLowerCase()}`
+        : `Add ${inSentence(L(pack.rootNodeType))}`
       : dialog.kind === "rename"
         ? `Rename ${dialog.node.name}`
         : dialog.kind === "duplicate"
@@ -360,7 +360,7 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
           </Field>
         )}
         {dialog.kind === "split" && (
-          <Field label={`Length of each ${L(linearChild ?? "segment").toLowerCase()} (km)`} hint={`Creates ${L(linearChild ?? "segment", "many").toLowerCase()} from ${formatChainage(Number(dialog.node.fromChainage))} to ${formatChainage(Number(dialog.node.toChainage))}`}>
+          <Field label={`Length of each ${inSentence(L(linearChild ?? "segment"))} (km)`} hint={`Creates ${inSentence(L(linearChild ?? "segment", "many"))} from ${formatChainage(Number(dialog.node.fromChainage))} to ${formatChainage(Number(dialog.node.toChainage))}`}>
             <Input type="number" min={0.1} step={0.1} value={lengthKm} onChange={(e) => setLengthKm(e.target.value)} autoFocus />
           </Field>
         )}

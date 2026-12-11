@@ -120,6 +120,8 @@ export const projects = pgTable(
     vertical: text("vertical").notNull(),
     packVersion: integer("pack_version").notNull().default(1),
     currency: text("currency").notNull().default("INR"),
+    /** IANA timezone of the site; dates of work and capture days are read in it. */
+    timezone: text("timezone").notNull().default("Asia/Kolkata"),
     city: text("city"),
     startDate: date("start_date"),
     endDate: date("end_date"),
@@ -372,6 +374,8 @@ export const baselineAllocations = pgTable(
     tenantId: tenantId(),
     plannedQuantity: qty("planned_quantity").notNull(),
     plannedValue: money("planned_value").notNull(),
+    /** Planned cost: planned quantity x budget rate at freeze time. Feeds the baseline outflow (domain model 13.1). */
+    plannedCost: money("planned_cost").notNull().default("0"),
   },
   (t) => [primaryKey({ columns: [t.baselineId, t.activityId, t.allocationId] }), index("baseline_allocations_allocation").on(t.allocationId)],
 );
@@ -434,7 +438,11 @@ export const observations = pgTable(
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("observations_tenant_idem").on(t.tenantId, t.idempotencyKey), index("observations_project").on(t.projectId)],
+  (t) => [
+    uniqueIndex("observations_tenant_idem").on(t.tenantId, t.idempotencyKey),
+    index("observations_project").on(t.projectId),
+    index("observations_allocation").on(t.allocationId, t.capturedAt),
+  ],
 );
 
 export const media = pgTable("media", {

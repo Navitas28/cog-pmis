@@ -1,15 +1,18 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "./auth/auth.module";
 import { BoqModule } from "./boq/boq.module";
+import { CashFlowModule } from "./cashflow/cash-flow.module";
 import { CommonModule } from "./common/common.module";
 import { DbModule } from "./common/db.module";
 import { LocationsModule } from "./locations/locations.module";
+import { ObservationsModule } from "./observations/observations.module";
+import { ItemPositionModule } from "./position/item-position.module";
 import { ProgressModule } from "./progress/progress.module";
 import { ProjectsModule } from "./projects/projects.module";
 import { ScheduleModule } from "./schedule/schedule.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, LocationsModule, BoqModule, StorageModule, ScheduleModule, ProgressModule],
+  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, LocationsModule, BoqModule, StorageModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule],
 })
 export class AppModule {}

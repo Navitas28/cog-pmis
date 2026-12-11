@@ -22,6 +22,20 @@
       "when": 1796996329487,
       "tag": "0002_baseline_allocations",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796999475926,
+      "tag": "0003_baseline_cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797000959185,
+      "tag": "0004_project_timezone",
+      "breakpoints": true
     }
   ]
 }

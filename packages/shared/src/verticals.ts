@@ -40,6 +40,12 @@ export interface VerticalPack {
   layers: LayerDef[];
   /** Label overrides for this vertical, keyed by label key. */
   labels: Record<string, LabelForms>;
+  /**
+   * Spatial overview on the project dashboard (domain model 18).
+   * stack: nodes of the level type drawn as a stack inside each node of the column type (floors in towers).
+   * map: linear work drawn along the alignment, coloured per layer.
+   */
+  overview: { kind: "stack"; column: string; level: string } | { kind: "map" };
 }
 
 export interface LabelForms {
@@ -82,6 +88,7 @@ export const BUILDING_PACK: VerticalPack = {
   },
   layers: [],
   labels: {},
+  overview: { kind: "stack", column: "tower", level: "floor" },
 };
 
 export const ROAD_PACK: VerticalPack = {
@@ -111,6 +118,7 @@ export const ROAD_PACK: VerticalPack = {
     site: { one: "Package", many: "Packages" },
     customer: { one: "Employer", many: "Employers" },
   },
+  overview: { kind: "map" },
 };
 
 export const VERTICAL_PACKS: Record<VerticalKey, VerticalPack> = {

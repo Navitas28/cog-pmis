@@ -1,0 +1,102 @@
+import { AI_VARIANCE_THRESHOLD_PTS } from "@pmis/shared";
+import { type ReactNode, useMemo } from "react";
+import { cn } from "@/lib/cn";
+import { formatPercent } from "@/lib/format";
+import { inSentence, useLabels } from "@/lib/labels";
+import type { LocationProgress } from "@/lib/types";
+import { progressColor, PROGRESS_LEGEND } from "./progress-colors";
+
+const BEHIND_PTS = 10;
+
+/**
+ * Stack view (domain model 18, buildings): one column per column node (a tower), its level nodes (floors) stacked
+ * bottom-up and coloured by value-weighted progress. Node types come from the vertical pack, never hardcoded.
+ */
+export function StackView({ locations, column, level }: { locations: LocationProgress[]; column: string; level: string }) {
+  const L = useLabels();
+  const columns = useMemo(() => {
+    const children = new Map<string | null, LocationProgress[]>();
+    for (const l of locations) children.set(l.parentId, [...(children.get(l.parentId) ?? []), l]);
+    const levelsUnder = (id: string): LocationProgress[] => (children.get(id) ?? []).flatMap((c) => (c.nodeType === level ? [c] : levelsUnder(c.id)));
+    return locations
+      .filter((l) => l.nodeType === column)
+      .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, undefined, { numeric: true }))
+      .map((c) => ({ node: c, levels: levelsUnder(c.id).sort((a, b) => b.sort - a.sort || b.name.localeCompare(a.name, undefined, { numeric: true })) }))
+      .filter((c) => c.levels.length > 0);
+  }, [locations, column, level]);
+
+  if (!columns.length) {
+    return <p className="py-8 text-center text-sm text-muted">{`Add ${inSentence(L(level, "many"))} under a ${inSentence(L(column))} to see the stack.`}</p>;
+  }
+  return (
+    <div>
+      <div className="flex flex-wrap items-end gap-8">
+        {columns.map(({ node, levels }) => (
+          <div key={node.id} className="w-[200px]" aria-label={`${node.name} stack`}>
+            <div className="space-y-1">
+              {levels.map((f) => {
+                const behind = f.percent !== null && f.plannedPercent !== null && f.plannedPercent - f.percent >= BEHIND_PTS;
+                const aiFlag = f.ai !== null && Math.abs(f.ai.variance) >= AI_VARIANCE_THRESHOLD_PTS;
+                const dark = (f.percent ?? 0) > 50;
+                const title = [
+                  `${node.name} · ${f.name}`,
+                  f.percent === null ? "No work placed" : `Achieved ${formatPercent(f.percent)}`,
+                  f.plannedPercent !== null ? `Planned ${formatPercent(f.plannedPercent)}` : null,
+                  f.ai ? `AI ${formatPercent(f.ai.percent)} (reported ${formatPercent(f.ai.reportedPercent)} on the same work)` : null,
+                ]
+                  .filter(Boolean)
+                  .join("\n");
+                return (
+                  <div
+                    key={f.id}
+                    title={title}
+                    aria-label={`${f.name}: ${f.percent === null ? "no work" : formatPercent(f.percent)}`}
+                    className={cn("relative flex h-8 items-center justify-between rounded-md px-3 text-[13px]", behind && "ring-2 ring-inset ring-amber-400")}
+                    style={{ background: progressColor(f.percent) }}
+                  >
+                    <span className={cn("truncate font-medium", dark ? "text-white" : "text-ink")}>{f.name}</span>
+                    <span className={cn("tabular flex items-center gap-1.5", dark ? "text-white" : "text-ink")}>
+                      {aiFlag && <AiMark title={`Reported and AI differ by ${Math.abs(f.ai!.variance).toFixed(1)} pts`} />}
+                      {f.percent === null ? "-" : `${Math.round(f.percent)}%`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-2 h-1.5 rounded-full bg-slate-300" />
+            <p className="mt-2 text-center text-sm font-semibold">{node.name}</p>
+            <p className="text-center text-xs text-muted">{node.percent === null ? "-" : `${formatPercent(node.percent)} done`}</p>
+          </div>
+        ))}
+      </div>
+      <Legend extra={[{ swatch: <span className="size-3 rounded-sm ring-2 ring-inset ring-amber-400" />, label: `${BEHIND_PTS}+ pts behind plan` }, { swatch: <AiMark />, label: `Reported and AI differ by ${AI_VARIANCE_THRESHOLD_PTS}+ pts` }]} />
+    </div>
+  );
+}
+
+export function Legend({ extra = [] }: { extra?: { swatch: ReactNode; label: string }[] }) {
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
+      {PROGRESS_LEGEND.map((l) => (
+        <span key={l.label} className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded-sm" style={{ background: l.color }} />
+          {l.label}
+        </span>
+      ))}
+      {extra.map((e) => (
+        <span key={e.label} className="inline-flex items-center gap-1.5">
+          {e.swatch}
+          {e.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function AiMark({ title }: { title?: string }) {
+  return (
+    <span title={title} className="rounded bg-white px-1 text-[10px] font-bold leading-4 text-ai ring-1 ring-ai/30">
+      AI
+    </span>
+  );
+}

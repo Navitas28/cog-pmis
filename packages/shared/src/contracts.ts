@@ -18,7 +18,8 @@ export const observationInput = z
     idempotencyKey: z.string().min(1).max(200),
     projectId: z.string().uuid(),
     locationNodeId: z.string().uuid(),
-    allocationId: z.string().uuid().optional(),
+    /** The work observed. Estimated percent is the share of this allocation done. Activity observations come later. */
+    allocationId: z.string().uuid(),
     /** Stage key from the project's vertical pack stage list. */
     stage: z.string().optional(),
     estimatedPercent: z.number().min(0).max(100),
@@ -50,6 +51,18 @@ export type ObservationStatus = (typeof OBSERVATION_STATUSES)[number];
 
 /** Observations at or above this confidence show directly as AI estimate; below go to the review queue. */
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.75;
+
+/** Reported minus AI estimate, in percentage points, from which a location is flagged for a look (domain model 12.4). */
+export const AI_VARIANCE_THRESHOLD_PTS = 10;
+
+export const observationReject = z.object({ reason: z.string().trim().min(3, "Give a reason of at least 3 characters").max(500) });
+export type ObservationReject = z.infer<typeof observationReject>;
+
+export const CASH_GRANULARITIES = ["month", "quarter", "year"] as const;
+export type CashGranularity = (typeof CASH_GRANULARITIES)[number];
+/** Basis of actual inflow and outflow in cash flow reports (domain model 13.1). */
+export const INFLOW_BASES = ["billed", "certified", "received"] as const;
+export const OUTFLOW_BASES = ["committed", "invoiced", "paid"] as const;
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 

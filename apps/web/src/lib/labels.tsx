@@ -20,3 +20,9 @@ export function useLabels() {
   const ctx = useContext(Ctx);
   return useCallback((key: string, form: "one" | "many" | "short" = "one") => resolveLabel(key, ctx, form), [ctx]);
 }
+
+/** A label for use inside a sentence: "Location" becomes "location", but "AI estimate" and "BOQ item" keep their acronym. */
+export function inSentence(label: string): string {
+  const first = label.split(" ")[0] ?? "";
+  return first.length > 1 && first === first.toUpperCase() ? label : label.charAt(0).toLowerCase() + label.slice(1);
+}

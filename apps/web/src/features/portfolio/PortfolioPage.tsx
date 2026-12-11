@@ -7,7 +7,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageL
 import { useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
-import { LabelScope, useLabels } from "@/lib/labels";
+import { LabelScope, inSentence, useLabels } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
 
 export function PortfolioPage() {
@@ -57,7 +57,7 @@ export function PortfolioPage() {
           <CardHeader title={L("project", "many")} />
           <CardBody>
             {list.length === 0 ? (
-              <EmptyState icon={FolderKanban} title={`No ${L("project", "many").toLowerCase()} yet`} body="Projects you are added to appear here." />
+              <EmptyState icon={FolderKanban} title={`No ${inSentence(L("project", "many"))} yet`} body="Projects you are added to appear here." />
             ) : (
               <div className="grid gap-5 lg:grid-cols-2">
                 {list.map((p) => (
@@ -115,7 +115,7 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
       <div className="mt-3 flex justify-between text-[13px] text-muted">
         <span>Start {formatDate(p.startDate)}</span>
         <span>
-          {p.locationCount} {L("location", "many").toLowerCase()}
+          {p.locationCount} {inSentence(L("location", "many"))}
         </span>
         <span>Finish {formatDate(p.endDate)}</span>
       </div>

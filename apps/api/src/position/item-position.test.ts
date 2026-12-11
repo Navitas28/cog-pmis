@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { itemPosition } from "./item-position";
+
+describe("item position", () => {
+  // 2 Concrete > 2.1 Slabs (100 m3 at 1,000) and 2.2 Columns (50 m3 at 2,000).
+  const items = [
+    { id: "2", parentId: null, quantity: null, rate: null },
+    { id: "2.1", parentId: "2", quantity: 100, rate: 1000 },
+    { id: "2.2", parentId: "2", quantity: 50, rate: 2000 },
+  ];
+  const allocations = [
+    // Slabs: 40 m3 on floor 1 (site 40 done, AI sees 75%), 40 m3 on floor 2 (10 done, no AI). 20 m3 not placed.
+    { id: "a1", boqItemId: "2.1", quantity: 40, planned: 40, reported: 40, aiPercent: 75 },
+    { id: "a2", boqItemId: "2.1", quantity: 40, planned: 20, reported: 10, aiPercent: null },
+    // Columns: all 50 m3 on floor 1, 25 done, AI agrees.
+    { id: "a3", boqItemId: "2.2", quantity: 50, planned: 30, reported: 25, aiPercent: 50 },
+  ];
+  const r = itemPosition(items, allocations);
+  const item = (id: string) => r.items.find((i) => i.id === id)!;
+
+  it("lines up scope and work quantities per leaf item", () => {
+    expect(item("2.1")).toMatchObject({
+      originalQuantity: 100,
+      currentQuantity: 100,
+      allocatedQuantity: 80,
+      unallocatedQuantity: 20,
+      plannedQuantity: 60,
+      reportedQuantity: 50,
+      plannedPercent: 60,
+      reportedPercent: 50,
+    });
+  });
+
+  it("gives the AI estimate only over allocations the AI has looked at", () => {
+    // AI looked at a1 only: 30 of 40 m3, while the site reports 40 of 40.
+    expect(item("2.1")).toMatchObject({ aiQuantity: 30, aiCoveredQuantity: 40, aiPercent: 75, aiVariance: 25 });
+    expect(r.allocations.find((a) => a.id === "a1")).toMatchObject({ aiQuantity: 30, aiPercent: 75, reportedPercent: 100, aiVariance: 25 });
+    expect(r.allocations.find((a) => a.id === "a2")).toMatchObject({ aiQuantity: null, aiPercent: null, aiVariance: null });
+  });
+
+  it("rolls parents up by value, since quantities in different units cannot be added", () => {
+    // Value 100,000 + 100,000. Reported 50,000 + 50,000. Planned 60,000 + 60,000.
+    expect(item("2")).toMatchObject({
+      originalQuantity: null,
+      reportedQuantity: null,
+      value: 200_000,
+      reportedValue: 100_000,
+      plannedValue: 120_000,
+      reportedPercent: 50,
+      plannedPercent: 60,
+    });
+    // AI over a1 (40,000) and a3 (100,000): sees 30,000 + 50,000 = 80,000 of 140,000; site reports 90,000.
+    expect(item("2")).toMatchObject({ aiPercent: 57.14, aiVariance: 7.14 });
+  });
+});

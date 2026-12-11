@@ -3,17 +3,18 @@ import { getPack, type ProgressInput, type ProgressSource, stagesFor } from "@pm
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { media, progressEntries } from "../db/schema";
+import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { plannedFractionAt, plannedValueByMonth } from "../schedule/cost-loading";
 import { StorageService } from "../storage/storage.service";
-import { type ChainageRange, coveredLength } from "./chainage";
+import { type ChainageRange, coveredLength, coveredRanges, lanesOf } from "./chainage";
 import { rollUp } from "./rollup";
 
 const EPS = 1e-6;
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 10_000) / 100 : null);
@@ -130,6 +131,33 @@ export class ProgressService {
     return out;
   }
 
+  /**
+   * Accepting an AI observation (domain model 22.3): one entry with source ai_accepted that brings the allocation's
+   * cumulative progress to the AI estimate. The estimate may be below what the site reported, so the entry can be
+   * a correction. Returns null when progress already matches the estimate.
+   */
+  async recordAiAccepted(tx: Tx, ctx: RequestContext, projectId: string, input: { allocationId: string; percent: number; workDate: string; observationId: string; note: string }) {
+    const [a] = await this.lockAllocations(tx, ctx, projectId, sql`a.id = ${input.allocationId}`);
+    if (!a) throw new NotFoundException("The observed work is no longer in this project");
+    const delta = (Math.min(100, Math.max(0, input.percent)) / 100) * a.quantity - a.done;
+    if (Math.abs(delta) <= EPS) return null;
+    const [entry] = await tx
+      .insert(progressEntries)
+      .values({
+        tenantId: ctx.tenantId,
+        projectId,
+        allocationId: a.id,
+        quantity: q4(delta),
+        workDate: input.workDate,
+        source: "ai_accepted",
+        observationId: input.observationId,
+        note: input.note,
+        createdBy: ctx.identityId,
+      })
+      .returning();
+    return entry!;
+  }
+
   private async lockAllocations(tx: Tx, ctx: RequestContext, projectId: string, where: ReturnType<typeof sql>) {
     const res = await tx.execute(sql`
       select a.id, a.quantity, a.from_chainage, a.to_chainage, a.side, b.code as item_code, b.category, b.unit, n.name as location_name,
@@ -204,7 +232,7 @@ export class ProgressService {
   /** Every location with value-weighted planned and achieved percent (domain model 8.4). */
   async locations(ctx: RequestContext, projectId: string, asOf = today()) {
     await this.access.get(ctx, projectId);
-    const [nodes, allocs, plan] = await Promise.all([
+    const [nodes, allocs, plan, ai] = await Promise.all([
       this.db.execute(sql`
         select id, parent_id, node_type, code, name, nlevel(path) - 1 as depth, sort, from_chainage, to_chainage
         from location_nodes where project_id = ${projectId} and tenant_id = ${ctx.tenantId}
@@ -217,18 +245,23 @@ export class ProgressService {
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
       `),
       this.activeBaselinePlan(ctx, projectId),
+      latestAiEstimates(this.db, ctx.tenantId, projectId),
     ]);
     const plannedByAlloc = new Map<string, number>();
     for (const p of plan) plannedByAlloc.set(p.allocationId, (plannedByAlloc.get(p.allocationId) ?? 0) + p.value * plannedFractionAt(p.start, p.finish, asOf));
     const nodeRows = nodes.rows as Record<string, unknown>[];
     const totals = rollUp(
       nodeRows.map((n) => ({ id: String(n.id), parentId: (n.parent_id as string) ?? null })),
-      (allocs.rows as Record<string, unknown>[]).map((a) => ({
-        locationNodeId: String(a.location_node_id),
-        value: Number(a.value),
-        achieved: Number(a.achieved),
-        planned: plannedByAlloc.get(String(a.id)) ?? 0,
-      })),
+      (allocs.rows as Record<string, unknown>[]).map((a) => {
+        const estimate = ai.get(String(a.id));
+        return {
+          locationNodeId: String(a.location_node_id),
+          value: Number(a.value),
+          achieved: Number(a.achieved),
+          planned: plannedByAlloc.get(String(a.id)) ?? 0,
+          ai: estimate ? { estimated: (estimate.percent / 100) * Number(a.value) } : undefined,
+        };
+      }),
     );
     return {
       asOf,
@@ -252,6 +285,8 @@ export class ProgressService {
           plannedValue: t.planned.toFixed(2),
           percent: t.percent,
           plannedPercent: plan.length ? t.plannedPercent : null,
+          /** Reported vs AI estimate over the work with an AI estimate; null when the AI has seen nothing here. */
+          ai: t.ai ? { value: t.ai.value.toFixed(2), percent: t.ai.percent, reportedPercent: t.ai.reportedPercent, variance: t.ai.variance } : null,
         };
       }),
     };
@@ -332,6 +367,95 @@ export class ProgressService {
     };
   }
 
+  /**
+   * Linear work on the map (domain model 18, roads): the alignment, each allocation's stretch coloured by its
+   * progress, and the done stretches per layer and carriageway side (lane), merged so overlaps draw once.
+   * Geometry is cut from the alignment by chainage with PostGIS.
+   */
+  async linear(ctx: RequestContext, projectId: string) {
+    const project = await this.access.get(ctx, projectId);
+    const layers = getPack(project.vertical).layers.map((l) => l.key);
+    const empty = { type: "FeatureCollection" as const, features: [] as LinearFeature[] };
+    const al = (
+      await this.db.execute(sql`
+        select id, name, start_chainage, end_chainage, ST_AsGeoJSON(geom) as geometry
+        from alignments where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and geom is not null
+        order by name limit 1
+      `)
+    ).rows[0] as Record<string, unknown> | undefined;
+    if (!al) return { alignment: null, layers, features: empty };
+    const alignment = { id: String(al.id), name: String(al.name), startChainage: Number(al.start_chainage), endChainage: Number(al.end_chainage), geometry: JSON.parse(String(al.geometry)) };
+
+    const [allocs, ranges, ai] = await Promise.all([
+      this.db.execute(sql`
+        select a.id, a.layer, a.from_chainage, a.to_chainage, a.side, a.quantity, b.code as item_code, b.name as item_name, n.name as location_name,
+               least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0), a.quantity) as done
+        from allocations a join boq_items b on b.id = a.boq_item_id join location_nodes n on n.id = a.location_node_id
+        where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and a.from_chainage is not null and a.to_chainage is not null
+        order by a.from_chainage
+      `),
+      this.db.execute(sql`
+        select allocation_id, from_chainage, to_chainage, side from progress_entries
+        where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and from_chainage is not null and quantity > 0
+      `),
+      latestAiEstimates(this.db, ctx.tenantId, projectId),
+    ]);
+    const doneByAlloc = new Map<string, ChainageRange[]>();
+    for (const r of ranges.rows as Record<string, unknown>[]) {
+      const k = String(r.allocation_id);
+      doneByAlloc.set(k, [...(doneByAlloc.get(k) ?? []), { from: Number(r.from_chainage), to: Number(r.to_chainage), side: (r.side as ChainageRange["side"]) ?? "both" }]);
+    }
+    const cuts: { k: string; f: number; t: number }[] = [];
+    const props = new Map<string, LinearFeature["properties"]>();
+    for (const a of allocs.rows as Record<string, unknown>[]) {
+      const id = String(a.id);
+      const from = Number(a.from_chainage);
+      const to = Number(a.to_chainage);
+      const quantity = Number(a.quantity);
+      const layer = (a.layer as string) ?? null;
+      cuts.push({ k: `w:${id}`, f: from, t: to });
+      props.set(`w:${id}`, {
+        kind: "work",
+        allocationId: id,
+        layer,
+        from,
+        to,
+        side: (a.side as string) ?? null,
+        itemCode: String(a.item_code),
+        itemName: String(a.item_name),
+        locationName: String(a.location_name),
+        percent: quantity > 0 ? Math.round((Number(a.done) / quantity) * 1000) / 10 : 0,
+        aiPercent: ai.get(id)?.percent ?? null,
+      });
+      if (!(to > from)) continue;
+      for (const lane of lanesOf(a.side as ChainageRange["side"])) {
+        coveredRanges(doneByAlloc.get(id) ?? [], lane).forEach((r, i) => {
+          const f = Math.max(from, r.from);
+          const t = Math.min(to, r.to);
+          if (!(t > f)) return;
+          const k = `d:${id}:${lane}:${i}`;
+          cuts.push({ k, f, t });
+          props.set(k, { kind: "done", allocationId: id, layer, lane, from: f, to: t });
+        });
+      }
+    }
+    if (!cuts.length) return { alignment, layers, features: empty };
+    const geo = await this.db.execute(sql`
+      with r as (select * from jsonb_to_recordset(${JSON.stringify(cuts)}::jsonb) as r(k text, f float8, t float8)),
+           al as (select geom, start_chainage::float8 as s, greatest(end_chainage::float8 - start_chainage::float8, 1) as len from alignments where id = ${alignment.id} and tenant_id = ${ctx.tenantId})
+      select r.k, ST_AsGeoJSON(
+               case when r.t > r.f
+                 then ST_LineSubstring(al.geom, greatest(0, least(1, (r.f - al.s) / al.len)), greatest(0, least(1, (r.t - al.s) / al.len)))
+                 else ST_LineInterpolatePoint(al.geom, greatest(0, least(1, (r.f - al.s) / al.len)))
+               end, 6) as geometry
+      from r, al
+    `);
+    const features: LinearFeature[] = (geo.rows as Record<string, unknown>[]).map((g) => ({ type: "Feature", geometry: JSON.parse(String(g.geometry)), properties: props.get(String(g.k))! }));
+    // Work first, then done stretches, so done draws on top.
+    features.sort((x, y) => (x.properties.kind === y.properties.kind ? 0 : x.properties.kind === "work" ? -1 : 1));
+    return { alignment, layers, features: { type: "FeatureCollection" as const, features } };
+  }
+
   /** Stores photos once and attaches them to every entry of one progress update. */
   async addPhotos(ctx: RequestContext, projectId: string, entryIds: string[], files: Express.Multer.File[]) {
     await this.access.get(ctx, projectId);
@@ -381,6 +505,25 @@ export class ProgressService {
       finish: String(r.planned_finish),
     }));
   }
+}
+
+interface LinearFeature {
+  type: "Feature";
+  geometry: { type: string; coordinates: unknown };
+  properties: {
+    kind: "work" | "done";
+    allocationId: string;
+    layer: string | null;
+    from: number;
+    to: number;
+    lane?: "lhs" | "rhs";
+    side?: string | null;
+    itemCode?: string;
+    itemName?: string;
+    locationName?: string;
+    percent?: number;
+    aiPercent?: number | null;
+  };
 }
 
 const idList = (ids: string[]) => sql.join(ids.map((id) => sql`${id}`), sql`, `);

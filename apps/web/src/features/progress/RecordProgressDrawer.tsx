@@ -7,7 +7,7 @@ import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, 
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatQty } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, LocationRow } from "@/lib/types";
 
 const localToday = () => {
@@ -88,9 +88,9 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
           f = parseChainage(from);
           t = parseChainage(to);
         } catch {
-          throw new Error(`Write ${L("chainage").toLowerCase()} like 2+350 or in metres`);
+          throw new Error(`Write ${inSentence(L("chainage"))} like 2+350 or in metres`);
         }
-        if (t <= f) throw new Error(`End ${L("chainage").toLowerCase()} must be after the start`);
+        if (t <= f) throw new Error(`End ${inSentence(L("chainage"))} must be after the start`);
         created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, fromChainage: f, toChainage: t, side });
       } else {
         type EntryInput = { allocationId: string; stage: string } | { allocationId: string; quantity: number };
@@ -133,7 +133,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
     <Drawer
       open
       onClose={onClose}
-      title={`Record ${L("progress_entry").toLowerCase()}`}
+      title={`Record ${inSentence(L("progress_entry"))}`}
       subtitle="Each update is added to the history; nothing is overwritten."
       footer={
         <>
@@ -147,7 +147,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       {loading ? (
         <PageLoading />
       ) : !allocations.data?.length ? (
-        <EmptyState title="No work to report on yet" body={`Assign ${L("boq_item", "many")} to ${L("location", "many").toLowerCase()} first.`} />
+        <EmptyState title="No work to report on yet" body={`Assign ${L("boq_item", "many")} to ${inSentence(L("location", "many"))} first.`} />
       ) : (
         <form id="record-progress" onSubmit={submit} className="space-y-5">
           {linearWork.length > 0 && (
@@ -156,7 +156,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
               onChange={setMode}
               options={[
                 { value: "range", label: `${L("chainage")} range` },
-                { value: "location", label: `By ${L("location").toLowerCase()}` },
+                { value: "location", label: `By ${inSentence(L("location"))}` },
               ]}
             />
           )}
@@ -166,7 +166,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
 
           {mode === "range" ? (
             <>
-              <Field label="Work" hint={`${L("layer")} and BOQ item laid along the ${L("chainage").toLowerCase()}`}>
+              <Field label="Work" hint={`${L("layer")} and BOQ item laid along the ${inSentence(L("chainage"))}`}>
                 <Select value={work} onChange={(e) => setWork(e.target.value)} required>
                   <option value="">Choose</option>
                   {linearWork.map(([k, w]) => (
@@ -178,10 +178,10 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                 </Select>
               </Field>
               <div className="grid grid-cols-2 gap-4">
-                <Field label={`From ${L("chainage").toLowerCase()}`} hint="For example 2+350">
+                <Field label={`From ${inSentence(L("chainage"))}`} hint="For example 2+350">
                   <Input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="0+000" required inputMode="decimal" />
                 </Field>
-                <Field label={`To ${L("chainage").toLowerCase()}`}>
+                <Field label={`To ${inSentence(L("chainage"))}`}>
                   <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="0+500" required inputMode="decimal" />
                 </Field>
               </div>
@@ -194,7 +194,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                   ))}
                 </Select>
               </Field>
-              <p className="text-[13px] text-muted">The range is split over the {L("location", "many").toLowerCase()} it crosses. Stretches already reported are not counted again.</p>
+              <p className="text-[13px] text-muted">The range is split over the {inSentence(L("location", "many"))} it crosses. Stretches already reported are not counted again.</p>
             </>
           ) : (
             <>
@@ -217,7 +217,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                   ))}
                 </Select>
               </Field>
-              {locationId && here.length === 0 && <p className="text-sm text-muted">No work is placed directly here. Choose a {L("location").toLowerCase()} further down.</p>}
+              {locationId && here.length === 0 && <p className="text-sm text-muted">No work is placed directly here. Choose a {inSentence(L("location"))} further down.</p>}
               <ul className="space-y-3">
                 {here.map((a) => {
                   const st = stageState(pack, a);

@@ -10,7 +10,7 @@ import { useMe } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
 import { AddItemModal } from "./AddItemModal";
 import { AllocationDrawer } from "./AllocationDrawer";
@@ -180,7 +180,7 @@ export function BoqPage() {
     }
     cols.push(
       {
-        headerName: `Assigned to ${L("location", "many").toLowerCase()}`,
+        headerName: `Assigned to ${inSentence(L("location", "many"))}`,
         colId: "assigned",
         width: 190,
         valueGetter: (p) => (p.data?.isLeaf && Number(p.data.quantity) > 0 ? (Number(p.data.allocatedQuantity) / Number(p.data.quantity)) * 100 : null),
@@ -251,7 +251,7 @@ export function BoqPage() {
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label={canSeeCost ? "BOQ value" : L("boq_item", "many")} value={canSeeCost ? formatMoneyShort(total) : leaves.length} sub={`${leaves.length} items, ${rows.length - leaves.length} groups`} />
         <StatTile tone="mint" label="Confirmed" value={total > 0 ? `${((confirmedValue / total) * 100).toFixed(0)}%` : "-"} sub="Share of value approved" />
-        <StatTile tone="blue" label={`Assigned to ${L("location", "many").toLowerCase()}`} value={total > 0 ? `${((allocatedValue / total) * 100).toFixed(0)}%` : "-"} sub="Share of value placed" />
+        <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={total > 0 ? `${((allocatedValue / total) * 100).toFixed(0)}%` : "-"} sub="Share of value placed" />
         <StatTile tone="peach" label="Items still to assign" value={unassigned} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
       </div>
 

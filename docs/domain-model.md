@@ -114,6 +114,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Period snapshot | Frozen plan, target, achieved and variance values at period close. Never edited. |
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
 | Observation | An AI result received from Photon or another vision source. Not progress until accepted. |
+| AI estimate | Per allocation, the estimated percent of its latest observation that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
+| Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
 | Claimed quantity | The quantity the tenant asks the customer to pay for on a running bill line. |
@@ -423,7 +425,7 @@ For each allocation (and activity), the system keeps separate values:
 |---|---|---|
 | Planned | Active baseline | Where we should be on a date. |
 | Reported | Site team entry | What the site says is done. |
-| AI estimate | Accepted or pending observations | What vision AI sees. |
+| AI estimate | Latest shown or accepted observation | What vision AI sees. |
 | Measured | Measurement book | Verified quantity with dimensions. |
 | Certified | Customer-approved running bill | Quantity the customer has accepted for payment. |
 
@@ -705,7 +707,7 @@ Cognecto defines this contract; Photon produces data in this format.
 |---|---|
 | Identity | observation ID, idempotency key, Photon job ID |
 | Where | location node ID, optional linear range, optional zone geometry, capture device ID |
-| What | allocation or activity ID, detected stage (from our stage list), estimated percent, optional estimated quantity and unit |
+| What | allocation ID (activity observations come later), detected stage (the last stage fully reached, from our stage list), estimated percent of the allocation, optional estimated quantity and unit |
 | Trust | confidence (0-1), model name, model version |
 | Time | captured at, processed at |
 | Evidence | frame, mask and render references (URLs or uploaded files), optional bounding regions |
@@ -713,11 +715,13 @@ Cognecto defines this contract; Photon produces data in this format.
 
 ### 22.3 Rules
 
-- Photon pushes observations to the public API; resends with the same idempotency key are ignored.
+- Photon pushes observations to the public API (`POST /api/v1/observations`) with an API key; resends with the same idempotency key are ignored and return the stored observation.
+  Reusing a key for a different observation is an error, never an overwrite (see `adr/0006-photon-observation-api.md`).
 - An observation never changes reported progress by itself.
 - Observations above a confidence threshold show as AI estimate; below it they go to a review queue.
 - An engineer accepts (creates a progress entry with source "AI accepted") or rejects with a reason.
-  Rejections are returned to Photon as feedback for model improvement.
+  Accepting brings the allocation's cumulative progress to the AI estimate, which may be a correction downwards.
+  Rejections are returned to Photon as feedback for model improvement (`GET /api/v1/observations/feedback`).
 - Observations referencing unknown IDs are rejected with a clear error, not stored.
 
 ## 23. Audit and history

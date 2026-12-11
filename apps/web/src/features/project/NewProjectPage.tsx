@@ -8,7 +8,7 @@ import { Button, Card, CardBody, CardHeader, Field, Input, Select } from "@/comp
 import { useToast } from "@/components/overlay";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { LabelScope, useLabels } from "@/lib/labels";
+import { LabelScope, inSentence, useLabels } from "@/lib/labels";
 
 const TYPES: { key: VerticalKey; icon: typeof Building2; title: string; body: string; bullets: string[] }[] = [
   {
@@ -142,11 +142,11 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
                   {c.name}
                 </option>
               ))}
-              <option value="__new">+ Add new {L("customer").toLowerCase()}</option>
+              <option value="__new">+ Add new {inSentence(L("customer"))}</option>
             </Select>
           </Field>
           {form.customer === "__new" ? (
-            <Field label={`New ${L("customer").toLowerCase()} name`} error={errors.newCustomerName}>
+            <Field label={`New ${inSentence(L("customer"))} name`} error={errors.newCustomerName}>
               <Input value={form.newCustomerName} onChange={set("newCustomerName")} />
             </Field>
           ) : (

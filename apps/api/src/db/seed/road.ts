@@ -4,7 +4,7 @@ import { childPath, newId } from "../../common/tree";
 import * as s from "../schema";
 import { seedBoq } from "./boq";
 import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import { type ActivitySeed, type AllocSeed, seedProgress, seedSchedule } from "./history";
+import { type ActivitySeed, type AllocSeed, seedObservations, seedProgress, seedSchedule } from "./history";
 
 const LENGTH_M = 24_000;
 const STRETCH_M = 4_000;
@@ -194,5 +194,6 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
   await tx.insert(s.allocations).values(allocRows);
   const ids = await seedSchedule(tx, ctx, projectId, acts);
   await seedProgress(tx, ctx, projectId, acts, ids, 7);
+  await seedObservations(tx, ctx, projectId, "road", 13);
   return projectId;
 }

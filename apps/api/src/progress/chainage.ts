@@ -10,24 +10,27 @@ export interface ChainageRange {
   side: Side;
 }
 
-type Lane = "lhs" | "rhs";
-const lanesOf = (side: Side | null | undefined): Lane[] => (side === "lhs" ? ["lhs"] : side === "rhs" ? ["rhs"] : ["lhs", "rhs"]);
+export type Lane = "lhs" | "rhs";
+export const lanesOf = (side: Side | null | undefined): Lane[] => (side === "lhs" ? ["lhs"] : side === "rhs" ? ["rhs"] : ["lhs", "rhs"]);
 
-/** Length of the union of [from, to) intervals. */
-function unionLength(intervals: [number, number][]): number {
+/** Union of [from, to) intervals as sorted, non-overlapping intervals. Touching intervals merge. */
+function union(intervals: [number, number][]): [number, number][] {
   const sorted = intervals.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
-  let total = 0;
-  let curFrom = -Infinity;
-  let curTo = -Infinity;
+  const out: [number, number][] = [];
   for (const [a, b] of sorted) {
-    if (a > curTo) {
-      if (curTo > curFrom) total += curTo - curFrom;
-      curFrom = a;
-      curTo = b;
-    } else if (b > curTo) curTo = b;
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
   }
-  if (curTo > curFrom) total += curTo - curFrom;
-  return total;
+  return out;
+}
+
+const unionLength = (intervals: [number, number][]) => union(intervals).reduce((s, [a, b]) => s + b - a, 0);
+const onLane = (ranges: ChainageRange[], lane: Lane) => ranges.filter((r) => lanesOf(r.side).includes(lane)).map((r): [number, number] => [r.from, r.to]);
+
+/** Done stretches of one lane (carriageway side), merged, for drawing coverage on a map. */
+export function coveredRanges(ranges: ChainageRange[], lane: Lane): { from: number; to: number }[] {
+  return union(onLane(ranges, lane)).map(([from, to]) => ({ from, to }));
 }
 
 /**
@@ -38,7 +41,7 @@ export function coveredLength(ranges: ChainageRange[], allocationSide: Side | nu
   const lanes = lanesOf(allocationSide);
   let sum = 0;
   for (const lane of lanes) {
-    sum += unionLength(ranges.filter((r) => lanesOf(r.side).includes(lane)).map((r) => [r.from, r.to]));
+    sum += unionLength(onLane(ranges, lane));
   }
   return sum / lanes.length;
 }

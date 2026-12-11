@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
+import { getPack } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Card, CardBody, CardHeader, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
-import type { ProgressCurve, ProjectSummary } from "@/lib/types";
+import { inSentence, useLabels } from "@/lib/labels";
+import type { LocationProgressResponse, ProgressCurve, ProjectSummary } from "@/lib/types";
+import { CashFlowCard } from "./CashFlowCard";
+import { RoadMap } from "./RoadMap";
+import { StackView } from "./StackView";
 import { useProjectId } from "./useProject";
 
 export function ProjectOverviewPage() {
@@ -42,6 +46,7 @@ export function ProjectOverviewPage() {
           </CardBody>
         </Card>
       )}
+      {p && <SpatialCard projectId={projectId} vertical={p.vertical} />}
       {p && curve.data && curve.data.months.length > 0 && (
         <Card>
           <CardHeader title="Physical S-curve" subtitle={curve.data.baseline ? `Plan: ${curve.data.baseline.name}. Weighted by value.` : "No baseline yet: achieved only"} />
@@ -50,6 +55,36 @@ export function ProjectOverviewPage() {
           </CardBody>
         </Card>
       )}
+      {p && <CashFlowCard projectId={projectId} />}
     </Page>
+  );
+}
+
+/** The vertical pack decides the spatial overview: a stack of levels (buildings) or a map along the alignment (roads). */
+function SpatialCard({ projectId, vertical }: { projectId: string; vertical: string }) {
+  const L = useLabels();
+  const overview = getPack(vertical).overview;
+  const locations = useQuery({
+    queryKey: ["progress-locations", projectId],
+    queryFn: () => api.get<LocationProgressResponse>(`/projects/${projectId}/progress/locations`),
+    enabled: overview.kind === "stack",
+  });
+  if (overview.kind === "map") {
+    return (
+      <Card>
+        <CardHeader title="Map" subtitle={`Progress along the alignment by ${inSentence(L("layer"))}. Click a stretch for detail.`} />
+        <CardBody>
+          <RoadMap projectId={projectId} />
+        </CardBody>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`} subtitle="Coloured by progress, weighted by value. Hover for planned and AI figures." />
+      <CardBody>
+        {locations.isLoading ? <PageLoading /> : locations.error ? <ErrorNote error={locations.error} /> : <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} />}
+      </CardBody>
+    </Card>
   );
 }

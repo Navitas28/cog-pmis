@@ -7,7 +7,8 @@ type DbOrTx = Db | Tx;
 
 /**
  * Freezes the current schedule as the active baseline (domain model 11). Earlier baselines stay for comparison.
- * Cost loading: each linked allocation's value (quantity x item rate) is planned by the activities it is linked to.
+ * Cost loading: each linked allocation's value (quantity x item rate) and cost (quantity x budget rate) are planned
+ * by the activities it is linked to.
  * An allocation linked to several activities is split evenly between them, so no value is counted twice.
  * The value is spread linearly over each activity's planned dates when curves are computed (see cost-loading.ts).
  */
@@ -27,9 +28,9 @@ export async function freezeBaseline(db: DbOrTx, tenantId: string, projectId: st
       where act.project_id = ${projectId} and act.tenant_id = ${tenantId} and not act.is_summary
         and act.planned_start is not null and act.planned_finish is not null
     )
-    insert into baseline_allocations (baseline_id, activity_id, allocation_id, tenant_id, planned_quantity, planned_value)
+    insert into baseline_allocations (baseline_id, activity_id, allocation_id, tenant_id, planned_quantity, planned_value, planned_cost)
     select ${baseline!.id}, l.activity_id, l.allocation_id, ${tenantId},
-           a.quantity / l.shares, round(a.quantity * coalesce(b.rate, 0) / l.shares, 2)
+           a.quantity / l.shares, round(a.quantity * coalesce(b.rate, 0) / l.shares, 2), round(a.quantity * coalesce(b.budget_rate, 0) / l.shares, 2)
     from links l
     join allocations a on a.id = l.allocation_id
     join boq_items b on b.id = a.boq_item_id

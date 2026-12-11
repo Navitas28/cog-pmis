@@ -2,11 +2,12 @@
  * Generates realistic history for a seeded project: activities, baseline, weekly progress entries and cash.
  * Actual progress follows the plan shifted by a per-activity delay, so the demo shows slippage.
  */
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
 import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import type { StageDef } from "@pmis/shared";
+import { DEFAULT_CONFIDENCE_THRESHOLD, getPack, type StageDef, stagesFor } from "@pmis/shared";
+import { sampleObservations } from "../../observations/sample";
 
 export interface AllocSeed {
   id: string;
@@ -158,4 +159,62 @@ function stageAt(stages: StageDef[], fraction: number): string {
     if (fraction <= acc + 1e-9) return st.key;
   }
   return stages[stages.length - 1]!.key;
+}
+
+/**
+ * A few Photon observations from the last day, made by the sample generator, so the review queue and the
+ * reported vs AI variance have something to show. Most agree with the site; some see clearly less.
+ */
+export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, vertical: string, seed: number) {
+  const res = await tx.execute(sql`
+    select a.id, a.location_node_id, a.quantity, a.layer, a.from_chainage, a.to_chainage, b.category,
+           coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
+    from allocations a join boq_items b on b.id = a.boq_item_id
+    where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
+    order by a.id
+  `);
+  const pack = getPack(vertical);
+  const inputs = sampleObservations({
+    projectId,
+    count: 8,
+    now: new Date(),
+    seed,
+    allocations: (res.rows as Record<string, unknown>[])
+      // In-progress work: started and not finished, where a second opinion is most useful.
+      .filter((r) => Number(r.done) > 0 && Number(r.done) < Number(r.quantity))
+      .map((r) => ({
+        id: String(r.id),
+        locationNodeId: String(r.location_node_id),
+        quantity: Number(r.quantity),
+        reported: Number(r.done),
+        stages: stagesFor(pack, (r.category as string) ?? null),
+        layer: (r.layer as string) ?? null,
+        fromChainage: r.from_chainage === null ? null : Number(r.from_chainage),
+        toChainage: r.to_chainage === null ? null : Number(r.to_chainage),
+      })),
+  });
+  if (!inputs.length) return;
+  await tx.insert(s.observations).values(
+    inputs.map((o) => ({
+      tenantId: ctx.tenantId,
+      projectId,
+      idempotencyKey: o.idempotencyKey,
+      locationNodeId: o.locationNodeId,
+      allocationId: o.allocationId,
+      stage: o.stage ?? null,
+      estimatedPercent: String(o.estimatedPercent),
+      fromChainage: o.fromChainage === undefined ? null : String(o.fromChainage),
+      toChainage: o.toChainage === undefined ? null : String(o.toChainage),
+      layer: o.layer ?? null,
+      confidence: String(o.confidence),
+      modelName: o.modelName,
+      modelVersion: o.modelVersion,
+      captureDeviceId: o.captureDeviceId ?? null,
+      capturedAt: new Date(o.capturedAt),
+      processedAt: o.processedAt ? new Date(o.processedAt) : null,
+      evidence: o.evidence,
+      note: o.note ?? null,
+      status: o.confidence >= DEFAULT_CONFIDENCE_THRESHOLD ? "shown" : "pending_review",
+    })),
+  );
 }

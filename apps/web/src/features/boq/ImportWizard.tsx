@@ -6,7 +6,7 @@ import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationRow } from "@/lib/types";
 
 type BoqField = "code" | "name" | "unit" | "quantity" | "rate" | "amount" | "category" | "budgetRate";
@@ -122,7 +122,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
   const commit = useMutation({
     mutationFn: () => api.post<{ created: number; updated: number; allocationsCreated: number; allocationsSkipped: string[] }>(`/projects/${projectId}/boq/import/commit`, form(importFields())),
     onSuccess: async (r) => {
-      toast("ok", `BOQ imported: ${r.created} new, ${r.updated} updated${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${L("location", "many").toLowerCase()}` : ""}`);
+      toast("ok", `BOQ imported: ${r.created} new, ${r.updated} updated${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${inSentence(L("location", "many"))}` : ""}`);
       if (r.allocationsSkipped.length) toast("error", `Not placed: ${r.allocationsSkipped.slice(0, 3).join("; ")}${r.allocationsSkipped.length > 3 ? " ..." : ""}`);
       await onDone();
       onClose();
@@ -269,9 +269,9 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
                   <MapPinned className="size-4" />
                 </div>
                 <div>
-                  <p className="text-[15px] font-semibold">Quantities by {L("location").toLowerCase()}</p>
+                  <p className="text-[15px] font-semibold">Quantities by {inSentence(L("location"))}</p>
                   <p className="text-sm text-muted">
-                    These columns hold quantity per {L("location").toLowerCase()}. Match each to a project {L("location").toLowerCase()} and the quantities are placed there automatically.
+                    These columns hold quantity per {inSentence(L("location"))}. Match each to a project {inSentence(L("location"))} and the quantities are placed there automatically.
                   </p>
                 </div>
               </div>
@@ -290,7 +290,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
                   </Field>
                 ))}
               </div>
-              {locations.data?.length === 0 && <p className="mt-3 text-sm text-warn">This project has no {L("location", "many").toLowerCase()} yet. Create them first to place quantities automatically.</p>}
+              {locations.data?.length === 0 && <p className="mt-3 text-sm text-warn">This project has no {inSentence(L("location", "many"))} yet. Create them first to place quantities automatically.</p>}
             </div>
           )}
           <div>
@@ -337,7 +337,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
             <StatTile tone="lavender" label="Items found" value={preview.items.length} sub={`${preview.newCount} new, ${preview.updateCount} update existing`} />
             <StatTile tone="blue" label="Total value" value={formatMoneyShort(preview.totalAmount)} sub="Quantity x rate of all items" />
             <StatTile tone={preview.errorCount ? "peach" : "mint"} label="Errors" value={preview.errorCount} valueTone={preview.errorCount ? "bad" : "ok"} sub={preview.errorCount ? "Fix in Excel, then upload again" : "Ready to import"} />
-            <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub={preview.allocationCount ? `${preview.allocationCount} quantities placed at ${L("location", "many").toLowerCase()}` : "Do not block the import"} />
+            <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub={preview.allocationCount ? `${preview.allocationCount} quantities placed at ${inSentence(L("location", "many"))}` : "Do not block the import"} />
           </div>
           {preview.skippedRows.length > 0 && <SkippedSummary rows={preview.skippedRows} />}
           {preview.existingNotInFile > 0 && (

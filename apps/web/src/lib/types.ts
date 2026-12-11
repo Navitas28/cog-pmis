@@ -1,4 +1,5 @@
 import type { RoleKey } from "@pmis/shared";
+import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
   identity: { id: string; name: string; email: string } | null;
@@ -164,6 +165,8 @@ export interface LocationProgress {
   plannedValue: string;
   percent: number | null;
   plannedPercent: number | null;
+  /** Reported vs AI estimate over the work the AI has an estimate for. */
+  ai: { value: string; percent: number; reportedPercent: number; variance: number } | null;
 }
 
 export interface LocationProgressResponse {
@@ -194,4 +197,143 @@ export interface ProgressEntryRow {
   locationName: string;
   locationCode: string;
   photos: { id: string; fileName: string }[];
+}
+
+export interface ObservationRow {
+  id: string;
+  status: "pending_review" | "shown" | "accepted" | "rejected";
+  /** Open but overtaken by later site progress or a newer observation: can only be rejected. */
+  stale: boolean;
+  allocationId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  locationId: string;
+  locationName: string;
+  locationCode: string;
+  allocationLocationName: string;
+  layer: string | null;
+  stage: string | null;
+  fromChainage: string | null;
+  toChainage: string | null;
+  estimatedPercent: number;
+  reportedPercent: number;
+  variance: number;
+  confidence: number;
+  modelName: string;
+  modelVersion: string;
+  captureDeviceId: string | null;
+  capturedAt: string;
+  evidence: { kind: string; url: string }[];
+  note: string | null;
+  rejectReason: string | null;
+  reviewer: string | null;
+  reviewedAt: string | null;
+}
+
+export interface CashFlowValues {
+  baseline: number;
+  baselineCum: number;
+  actual: number | null;
+  actualCum: number | null;
+  forecast: number;
+  forecastCum: number;
+}
+
+export interface CashFlowPeriod {
+  key: string;
+  label: string;
+  firstMonth: string;
+  lastMonth: string;
+  inflow: CashFlowValues;
+  outflow: CashFlowValues;
+  net: CashFlowValues;
+}
+
+export interface CashFlow {
+  granularity: "month" | "quarter" | "year";
+  inflowBasis: "billed" | "certified" | "received";
+  outflowBasis: "committed" | "invoiced" | "paid";
+  fyStartMonth: number;
+  asOf: string;
+  currentMonth: string;
+  baseline: { id: string; name: string } | null;
+  forecastBasis: string;
+  periods: CashFlowPeriod[];
+}
+
+interface WorkFigures {
+  plannedPercent: number | null;
+  reportedPercent: number | null;
+  aiPercent: number | null;
+  aiVariance: number | null;
+}
+
+export interface ItemPositionItem extends WorkFigures {
+  id: string;
+  parentId: string | null;
+  code: string;
+  name: string;
+  unit: string | null;
+  depth: number;
+  isLeaf: boolean;
+  status: string;
+  rate: number | null;
+  originalQuantity: number | null;
+  currentQuantity: number | null;
+  allocatedQuantity: number | null;
+  unallocatedQuantity: number | null;
+  plannedQuantity: number | null;
+  reportedQuantity: number | null;
+  aiQuantity: number | null;
+  aiCoveredQuantity: number | null;
+  value: number;
+  plannedValue: number;
+  reportedValue: number;
+}
+
+export interface ItemPositionAllocation extends WorkFigures {
+  id: string;
+  boqItemId: string;
+  quantity: number;
+  plannedQuantity: number;
+  reportedQuantity: number;
+  aiQuantity: number | null;
+  locationId: string;
+  locationName: string;
+  locationCode: string;
+  layer: string | null;
+  fromChainage: number | null;
+  toChainage: number | null;
+  side: string | null;
+  aiConfidence: number | null;
+  aiCapturedAt: string | null;
+}
+
+export interface ItemPosition {
+  asOf: string;
+  hasPlan: boolean;
+  items: ItemPositionItem[];
+  allocations: ItemPositionAllocation[];
+}
+
+export interface LinearFeatureProps {
+  kind: "work" | "done";
+  allocationId: string;
+  layer: string | null;
+  from: number;
+  to: number;
+  lane?: "lhs" | "rhs";
+  side?: string | null;
+  itemCode?: string;
+  itemName?: string;
+  locationName?: string;
+  percent?: number;
+  aiPercent?: number | null;
+}
+
+export interface LinearMap {
+  alignment: { id: string; name: string; startChainage: number; endChainage: number; geometry: LineString } | null;
+  layers: string[];
+  features: FeatureCollection<Geometry, LinearFeatureProps>;
 }

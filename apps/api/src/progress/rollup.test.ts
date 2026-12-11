@@ -34,3 +34,32 @@ describe("location roll-up", () => {
     expect(rollUp(nodes, []).get("t2")).toMatchObject({ value: 0, percent: null, plannedPercent: null });
   });
 });
+
+describe("AI estimate roll-up", () => {
+  const nodes = [
+    { id: "t1", parentId: null },
+    { id: "f1", parentId: "t1" },
+    { id: "f2", parentId: "t1" },
+  ];
+
+  it("compares reported and AI estimate only over work the AI has looked at, weighted by value", () => {
+    const r = rollUp(nodes, [
+      // Floor 1: site says 80 of 100 done, AI sees 50.
+      { locationNodeId: "f1", value: 100, achieved: 80, planned: 0, ai: { estimated: 50 } },
+      // Floor 2: site says 300 of 300 done, AI sees 270.
+      { locationNodeId: "f2", value: 300, achieved: 300, planned: 0, ai: { estimated: 270 } },
+      // Floor 2, second item: no AI estimate; must not dilute the comparison.
+      { locationNodeId: "f2", value: 600, achieved: 0, planned: 0 },
+    ]);
+    expect(r.get("f1")!.ai).toEqual({ value: 100, percent: 50, reportedPercent: 80, variance: 30 });
+    expect(r.get("f2")!.ai).toEqual({ value: 300, percent: 90, reportedPercent: 100, variance: 10 });
+    // Tower: AI 320 of 400 = 80%, site 380 of 400 = 95%.
+    expect(r.get("t1")!.ai).toEqual({ value: 400, percent: 80, reportedPercent: 95, variance: 15 });
+    expect(r.get("t1")!.percent).toBe(38);
+  });
+
+  it("has no AI figures where no AI estimate exists", () => {
+    const r = rollUp(nodes, [{ locationNodeId: "f1", value: 100, achieved: 80, planned: 0 }]);
+    expect(r.get("t1")!.ai).toBeNull();
+  });
+});

@@ -8,6 +8,8 @@ import { BoqPage } from "@/features/boq/BoqPage";
 import { LocationsPage } from "@/features/locations/LocationsPage";
 import { NewProjectPage } from "@/features/project/NewProjectPage";
 import { ProjectOverviewPage } from "@/features/project/ProjectOverviewPage";
+import { ObservationsPage } from "@/features/observations/ObservationsPage";
+import { ItemPositionPage } from "@/features/position/ItemPositionPage";
 import { ProgressPage } from "@/features/progress/ProgressPage";
 import { SchedulePage } from "@/features/schedule/SchedulePage";
 
@@ -30,8 +32,10 @@ const locationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "
 const boqRoute = createRoute({ getParentRoute: () => projectRoute, path: "/boq", component: BoqPage });
 const scheduleRoute = createRoute({ getParentRoute: () => projectRoute, path: "/schedule", component: SchedulePage });
 const progressRoute = createRoute({ getParentRoute: () => projectRoute, path: "/progress", component: ProgressPage });
+const observationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/observations", component: ObservationsPage });
+const itemPositionRoute = createRoute({ getParentRoute: () => projectRoute, path: "/item-position", component: ItemPositionPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

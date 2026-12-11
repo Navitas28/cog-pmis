@@ -10,7 +10,7 @@ import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityRow, Baseline, ProgressCurve } from "@/lib/types";
 import { LinkDrawer } from "./LinkDrawer";
 import { ScheduleImport } from "./ScheduleImport";
@@ -43,7 +43,7 @@ export function SchedulePage() {
   return (
     <Page
       title="Schedule"
-      subtitle={`${L("activity", "many")}, ${L("baseline").toLowerCase()} and planned progress`}
+      subtitle={`${L("activity", "many")}, ${inSentence(L("baseline"))} and planned progress`}
       actions={
         canEdit && (
           <>
@@ -51,7 +51,7 @@ export function SchedulePage() {
               <Upload className="size-4" /> Import schedule
             </Button>
             <Button variant="primary" disabled={!tasks.length} onClick={() => setFreezeOpen(true)}>
-              <Lock className="size-4" /> Freeze {L("baseline").toLowerCase()}
+              <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
             </Button>
           </>
         )
@@ -84,13 +84,13 @@ export function SchedulePage() {
               title="Planned S-curve"
               subtitle={
                 active
-                  ? `${active.name}: value of linked work spread over planned dates, by month. Percent of all allocated value${c && Number(c.unplannedValue) > 0 ? `; ${formatMoneyShort(c.unplannedValue!)} is not in the ${L("baseline").toLowerCase()} yet` : ""}.`
+                  ? `${active.name}: value of linked work spread over planned dates, by month. Percent of all allocated value${c && Number(c.unplannedValue) > 0 ? `; ${formatMoneyShort(c.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
                   : undefined
               }
             />
             <CardBody>
               {!active ? (
-                <EmptyState icon={Lock} title={`No ${L("baseline").toLowerCase()} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
+                <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
               ) : curve.error ? (
                 <ErrorNote error={curve.error} />
               ) : c && c.months.length ? (
@@ -102,7 +102,7 @@ export function SchedulePage() {
           </Card>
 
           <Card>
-            <CardHeader title={L("activity", "many")} subtitle={`${tasks.length} ${L("activity", "many").toLowerCase()}. Done % is weighted by the value of linked work.`} />
+            <CardHeader title={L("activity", "many")} subtitle={`${tasks.length} ${inSentence(L("activity", "many"))}. Done % is weighted by the value of linked work.`} />
             <CardBody className="px-0 pb-2">
               <ActivityTable rows={rows} canEdit={canEdit} onLink={setLinkFor} />
             </CardBody>
@@ -225,7 +225,7 @@ function FreezeDialog({ projectId, baselines, unlinked, onClose, onDone }: { pro
     <Modal
       open
       onClose={onClose}
-      title={`Freeze ${L("baseline").toLowerCase()}`}
+      title={`Freeze ${inSentence(L("baseline"))}`}
       subtitle="Planned progress, the planned S-curve and delay are measured against the active baseline."
       footer={
         <>
@@ -242,12 +242,12 @@ function FreezeDialog({ projectId, baselines, unlinked, onClose, onDone }: { pro
         </Field>
         {unlinked > 0 && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            {unlinked} {unlinked === 1 ? L("activity").toLowerCase() : L("activity", "many").toLowerCase()} have no linked {L("boq")} work, so they add no value to the planned curve.
+            {unlinked} {unlinked === 1 ? inSentence(L("activity")) : inSentence(L("activity", "many"))} have no linked {L("boq")} work, so they add no value to the planned curve.
           </p>
         )}
         {baselines.length > 0 && (
           <div>
-            <p className="mb-2 text-sm font-medium">Earlier {L("baseline", "many").toLowerCase()} are kept for comparison</p>
+            <p className="mb-2 text-sm font-medium">Earlier {inSentence(L("baseline", "many"))} are kept for comparison</p>
             <ul className="divide-y divide-line rounded-xl border border-line text-sm">
               {baselines.map((b) => (
                 <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-2.5">

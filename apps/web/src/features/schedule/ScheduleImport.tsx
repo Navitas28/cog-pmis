@@ -6,7 +6,7 @@ import { Button, Field, Segmented, Select, StatTile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 
 type ScheduleField = "wbs" | "name" | "start" | "finish" | "duration" | "predecessors" | "owner" | "location" | "items";
 /** Column choices. labelKey fields are domain words and go through the label helper. */
@@ -135,7 +135,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
           <>
             <Button onClick={() => input.current?.click()}>Choose another file</Button>
             <Button variant="primary" disabled={preview.errorCount > 0 || !preview.activities.length} loading={commit.isPending} onClick={() => commit.mutate()}>
-              Import {preview.activities.length} {L("activity", "many").toLowerCase()}
+              Import {preview.activities.length} {inSentence(L("activity", "many"))}
             </Button>
           </>
         )
@@ -161,8 +161,8 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
           </div>
           <p className="text-xl font-semibold">Drop the schedule file here</p>
           <p className="mt-2 max-w-xl text-[15px] text-muted">
-            Excel with WBS, {L("activity").toLowerCase()}, start and finish columns, or an MS Project XML export. Add a column "Location" (a {L("location").toLowerCase()} code, or a name path such as
-            "Parent &gt; Child") and a column "BOQ items" ("2.2, 2.3") to link each {L("activity").toLowerCase()} to its work. In MS Project, use custom text fields with those names. Nothing is
+            Excel with WBS, {inSentence(L("activity"))}, start and finish columns, or an MS Project XML export. Add a column "Location" (a {inSentence(L("location"))} code, or a name path such as
+            "Parent &gt; Child") and a column "BOQ items" ("2.2, 2.3") to link each {inSentence(L("activity"))} to its work. In MS Project, use custom text fields with those names. Nothing is
             saved until you confirm.
           </p>
           <Button variant="primary" className="mt-6" loading={check.isPending} onClick={() => input.current?.click()}>
@@ -176,7 +176,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
             <span className="font-medium">{file?.name}</span>
             <span className="text-muted">
               {preview.format === "msproject" ? "MS Project XML" : `Sheet "${preview.sheet}", header on row ${(preview.headerRow ?? 0) + 1}`}
-              {preview.hasLinkColumns ? `. Links to ${L("boq")} work come from the file.` : `. The file has no ${L("location").toLowerCase()} or ${L("boq")} columns, so existing links are kept.`}
+              {preview.hasLinkColumns ? `. Links to ${L("boq")} work come from the file.` : `. The file has no ${inSentence(L("location"))} or ${L("boq")} columns, so existing links are kept.`}
             </span>
             {preview.format === "excel" && (
               <button className="ml-auto text-sm font-medium text-brand-600 hover:underline" onClick={() => setShowColumns((s) => !s)}>
@@ -228,7 +228,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
           {preview.keptCount > 0 && (
             <p className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
-              {preview.keptCount} {L("activity", "many").toLowerCase()} already in the project are not in this file. They stay as they are.
+              {preview.keptCount} {inSentence(L("activity", "many"))} already in the project are not in this file. They stay as they are.
             </p>
           )}
           {orphanIssues.length > 0 && (

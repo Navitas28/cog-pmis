@@ -43,6 +43,11 @@ export class ProgressController {
     return this.progress.curve(ctx, projectId, asOf ? parseInput(isoDate, asOf) : undefined);
   }
 
+  @Get("progress/linear")
+  linear(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.progress.linear(ctx, projectId);
+  }
+
   @Get("media/:mediaId")
   async photo(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("mediaId") mediaId: string) {
     const p = await this.progress.photo(ctx, projectId, mediaId);

@@ -6,7 +6,7 @@ import { Drawer, useToast } from "@/components/overlay";
 import { Button, Field, Input, ProgressBar, Segmented, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatQty } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, BoqRow, LocationRow, Project } from "@/lib/types";
 
 /** Assign a leaf BOQ item's quantity to locations (domain model 10.4). */
@@ -23,7 +23,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
   const qty = Number(item.quantity ?? 0);
   const allocated = (allocs.data ?? []).reduce((a, r) => a + Number(r.quantity), 0);
   const remaining = Math.max(0, qty - allocated);
-  const guessLayer = pack.layers.find((l) => (item.category ?? "").toLowerCase() === l.key || item.name.toLowerCase().includes(L(l.key).toLowerCase()))?.key ?? "";
+  const guessLayer = pack.layers.find((l) => (item.category ?? "").toLowerCase() === l.key || item.name.toLowerCase().includes(inSentence(L(l.key))))?.key ?? "";
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["allocations", project.id, item.id] });
@@ -37,7 +37,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
   });
 
   return (
-    <Drawer open onClose={onClose} title={`${item.code} ${item.name}`} subtitle={`Assign the quantity to ${L("location", "many").toLowerCase()}`}>
+    <Drawer open onClose={onClose} title={`${item.code} ${item.name}`} subtitle={`Assign the quantity to ${inSentence(L("location", "many"))}`}>
       <div className="space-y-7">
         <div className="rounded-xl bg-tile-lavender px-5 py-4">
           <div className="mb-2 flex justify-between text-sm">
@@ -137,7 +137,7 @@ function SpreadForm({ project, locations, remaining, unit, itemId, defaultLayer,
   const run = useMutation({
     mutationFn: () => api.post<{ created: number }>(`/projects/${project.id}/allocations/distribute`, { boqItemId: itemId, parentNodeId: parentId, nodeType: effectiveType, layer: layer || undefined }),
     onSuccess: async (r) => {
-      toast("ok", `Spread over ${r.created} ${L(effectiveType, r.created === 1 ? "one" : "many").toLowerCase()}`);
+      toast("ok", `Spread over ${r.created} ${inSentence(L(effectiveType, r.created === 1 ? "one" : "many"))}`);
       await onDone();
     },
     onError: (e) => toast("error", e.message),

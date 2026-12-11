@@ -1,0 +1,57 @@
+import { Body, Controller, Get, Param, Post, Query, Res } from "@nestjs/common";
+import { observationInput, observationReject } from "@pmis/shared";
+import type { Response } from "express";
+import { z } from "zod";
+import { parseInput } from "../common/errors";
+import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { ObservationsService } from "./observations.service";
+
+/** Public adapter API for Photon (domain model 22). API keys only; admins may call it for support. */
+@Controller("observations")
+export class PhotonController {
+  constructor(private readonly observations: ObservationsService) {}
+
+  /** 201 when stored, 200 when the idempotency key was already received. */
+  @Post()
+  @Roles("adapter")
+  async receive(@Ctx() ctx: RequestContext, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const result = await this.observations.ingest(ctx, parseInput(observationInput, body));
+    res.status(result.duplicate ? 200 : 201);
+    return result;
+  }
+
+  @Get("feedback")
+  @Roles("adapter")
+  feedback(@Ctx() ctx: RequestContext, @Query("since") since?: string) {
+    return this.observations.feedback(ctx, since ? parseInput(z.string().datetime(), since) : undefined);
+  }
+}
+
+@Controller("projects/:projectId/observations")
+export class ObservationsController {
+  constructor(private readonly observations: ObservationsService) {}
+
+  @Get()
+  list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("status") status?: string) {
+    return this.observations.list(ctx, projectId, parseInput(z.enum(["open", "reviewed", "all"]).default("open"), status));
+  }
+
+  @Post("sample")
+  @Roles("project_manager")
+  sample(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    const { count } = parseInput(z.object({ count: z.number().int().min(1).max(20).default(6) }), body ?? {});
+    return this.observations.sample(ctx, projectId, count);
+  }
+
+  @Post(":observationId/accept")
+  @Roles("project_manager", "site_engineer")
+  accept(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("observationId") id: string) {
+    return this.observations.accept(ctx, projectId, id);
+  }
+
+  @Post(":observationId/reject")
+  @Roles("project_manager", "site_engineer")
+  reject(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("observationId") id: string, @Body() body: unknown) {
+    return this.observations.reject(ctx, projectId, id, parseInput(observationReject, body).reason);
+  }
+}
