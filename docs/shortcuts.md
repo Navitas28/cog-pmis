@@ -14,3 +14,4 @@ Remove an entry when it is paid back.
 | 6 | BOQ hierarchy in the grid is shown by indentation (AG Grid Community has no tree data). | AG Grid Enterprise tree data, or a custom tree grid. | `apps/web/src/features/boq` |
 | 7 | Playwright end-to-end tests run against the local demo database and leave test projects behind (`npm run db:reset` cleans up). | Dedicated end-to-end database started per run. | `e2e/`, `playwright.config.ts` |
 | 8 | Re-importing a BOQ with different item codes adds a second set of items (the preview warns about it). | Explicit "replace BOQ" import mode with a revision record. | `apps/api/src/boq/boq.service.ts` |
+| 9 | TLS to Supabase is encrypted but the server certificate is not verified (`rejectUnauthorized: false`). | Pin the Supabase CA certificate and verify it. | `apps/api/src/db/client.ts` |

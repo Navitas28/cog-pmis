@@ -25,7 +25,8 @@ Team: the product owner (human) and Claude (architect and developer).
 
 Run from the repo root.
 
-- `docker compose up -d` - start Postgres (PostGIS) on port 5440.
+- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, used by automated tests and as a fallback.
+- App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database.
 - `npm install` - install all workspaces.
 - `npm run db:migrate` - apply migrations.
 - `npm run db:seed` - load demo data (one building project, one road project).
