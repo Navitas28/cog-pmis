@@ -117,6 +117,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. |
 | Project status | On track, delayed or critical, from how far achieved progress trails planned progress to date. |
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
+| Media | A stored file, usually a photo, with when and where it was taken (from its EXIF data) and a thumbnail and preview. Evidence, so the original is never altered. |
+| Media link | Attaches one media file to a record (a progress entry, later a measurement, NCR or snag). One photo can be evidence for several records. |
 | Observation | An AI result received from Photon or another vision source. Not progress until accepted. |
 | AI estimate | Per allocation, the estimated percent of its latest observation that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |

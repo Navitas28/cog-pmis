@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatChainage } from "@pmis/shared";
-import { Camera, ChevronDown, ChevronRight, ClipboardCheck, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardCheck, MapPin, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { PhotoViewer } from "@/components/media/PhotoViewer";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ProgressCurve, ProgressEntryRow } from "@/lib/types";
+import { mediaUrl } from "@/lib/uploads";
 import { RecordProgressDrawer } from "./RecordProgressDrawer";
 
 export function ProgressPage() {
@@ -195,6 +197,7 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
 }
 
 function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string }) {
+  const [viewing, setViewing] = useState<number | null>(null);
   const L = useLabels();
   const qty = Number(e.quantity);
   const what = e.stage
@@ -230,14 +233,22 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
       </div>
       {e.photos.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {e.photos.map((p) => (
-            <a key={p.id} href={`/api/v1/projects/${projectId}/media/${p.id}`} target="_blank" rel="noreferrer" className="group relative block size-16 overflow-hidden rounded-lg border border-line bg-slate-50" title={p.fileName}>
-              <img src={`/api/v1/projects/${projectId}/media/${p.id}`} alt={p.fileName} className="size-full object-cover" loading="lazy" />
-              <Camera className="absolute bottom-1 right-1 size-3.5 text-white drop-shadow" />
-            </a>
+          {e.photos.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setViewing(i)}
+              className="group relative block size-16 cursor-zoom-in overflow-hidden rounded-lg border border-line bg-slate-50"
+              title={p.fileName}
+              aria-label={`Open photo ${p.fileName}`}
+            >
+              <img src={mediaUrl(projectId, p.id, "thumb")} alt={p.fileName} className="size-full object-cover transition-transform group-hover:scale-105" loading="lazy" />
+              {p.lat !== null && <MapPin className="absolute bottom-1 right-1 size-3.5 text-white drop-shadow" />}
+            </button>
           ))}
         </div>
       )}
+      {viewing !== null && <PhotoViewer projectId={projectId} photos={e.photos.map((p) => ({ ...p, caption: `${e.itemCode} ${e.itemName}, ${e.locationName}` }))} index={viewing} onClose={() => setViewing(null)} />}
     </li>
   );
 }

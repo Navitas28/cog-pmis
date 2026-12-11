@@ -6,8 +6,6 @@ import { createTestApp, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
-/** Smallest valid-looking PNG: the 8-byte signature followed by some bytes. */
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
 const today = new Date().toISOString().slice(0, 10);
 
 async function importBoq(pm: Agent, projectId: string, kind: "building" | "road") {
@@ -173,20 +171,6 @@ describe("schedule, baseline and progress", () => {
       const entries = (await pm.get(url(`/progress-entries?allocationId=${floor1Steel}`)).expect(200)).body as { quantity: string; note: string | null; author: string }[];
       expect(entries.map((e) => Number(e.quantity))).toEqual([-2, 10]);
       expect(entries[0]).toMatchObject({ note: "Double counted on Monday", author: "Vikram Shetty" });
-    });
-
-    it("attaches photos to an update and serves them only inside the tenant", async () => {
-      const r = await pm.post(url("/progress-entries")).send({ mode: "allocations", workDate: today, entries: [{ allocationId: floor1Steel, quantity: 1 }] }).expect(201);
-      const entryId = r.body.entries[0].id;
-      await pm.post(url("/progress-entries/photos")).field("entryIds", JSON.stringify([entryId])).attach("photos", PNG, "slab.png").expect(201);
-      await pm.post(url("/progress-entries/photos")).field("entryIds", JSON.stringify([entryId])).attach("photos", Buffer.from("not an image"), "x.png").expect(400);
-      const list = (await pm.get(url(`/progress-entries?allocationId=${floor1Steel}`)).expect(200)).body as { id: string; photos: { id: string; fileName: string }[] }[];
-      const photo = list.find((e) => e.id === entryId)!.photos[0]!;
-      expect(photo.fileName).toBe("slab.png");
-      const got = await pm.get(url(`/media/${photo.id}`)).expect(200);
-      expect(got.headers["content-type"]).toBe("image/png");
-      expect(Buffer.compare(got.body as Buffer, PNG)).toBe(0);
-      await other.get(url(`/media/${photo.id}`)).expect(404);
     });
 
     it("keeps other tenants out", async () => {

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
+import { MediaModule } from "../media/media.module";
 import { ProgressController } from "./progress.controller";
 import { ProgressService } from "./progress.service";
 
-@Module({ controllers: [ProgressController], providers: [ProgressService], exports: [ProgressService] })
+@Module({ imports: [MediaModule], controllers: [ProgressController], providers: [ProgressService], exports: [ProgressService] })
 export class ProgressModule {}

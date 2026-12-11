@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "pmis-dev",
+      "credentials": [{ "accessKey": "pmis-dev-access", "secretKey": "pmis-dev-secret-not-for-production" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

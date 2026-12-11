@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import path from "node:path";
 import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, testCode } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
@@ -26,14 +27,26 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   const rcc = page.getByRole("listitem", { name: /^2\.2 / });
   await rcc.getByLabel("Stage reached").selectOption({ label: "Started (50%)" });
   await page.getByLabel("Quantity done for 2.3").fill("12.5");
+  // Photos go straight to object storage; the server reads time and position from the JPEG's EXIF data.
   await page.getByLabel("Add photos").setInputFiles({ name: "floor1-slab.png", mimeType: "image/png", buffer: PNG });
-  await expect(page.getByText("floor1-slab.png")).toBeVisible();
+  await page.getByLabel("Add photos").setInputFiles(path.join(__dirname, "fixtures", "site-photo.jpg"));
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("img", { name: "floor1-slab.png" })).toBeVisible();
+  await expect(drawer.getByRole("img", { name: "site-photo.jpg" })).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Progress update saved: 2 entries, 1 photo")).toBeVisible();
+  await expect(page.getByText("Progress update saved: 2 entries, 2 photos")).toBeVisible();
 
   await expect(row("Floor 1")).toContainText("%");
   await expect(row("Floor 1")).not.toContainText("0.0%");
   await expect(page.getByRole("img", { name: "floor1-slab.png" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Open photo site-photo.jpg" }).first().click();
+  const viewer = page.getByRole("dialog", { name: "Photo viewer" });
+  await expect(viewer.getByRole("img", { name: "site-photo.jpg" })).toBeVisible();
+  await expect(viewer).toContainText("Taken 9 Dec 2026");
+  await expect(viewer).toContainText("12.97517, 77.58900");
+  await expect(viewer).toContainText("1200 x 900 px");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
   // Project achieved progress (and the S-curve built from the same entries) moved off zero.
   await expect(tileValue(page, "Achieved")).not.toHaveText("0.0%");
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getPack, parseChainage, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
 import { Camera, X } from "lucide-react";
-import { type FormEvent, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
 import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, Select } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, LocationRow } from "@/lib/types";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, photoProblem, uploadPhotos } from "@/lib/uploads";
 
 const localToday = () => {
   const d = new Date();
@@ -49,8 +50,15 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   const [mode, setMode] = useState<"location" | "range">(pack.nodeTypes.some((t) => t.linear) && !initialLocationId ? "range" : "location");
   const [workDate, setWorkDate] = useState(localToday());
   const [note, setNote] = useState("");
-  const [photos, setPhotos] = useState<File[]>([]);
+  const [photos, setPhotos] = useState<{ file: File; preview: string }[]>([]);
+  const [uploaded, setUploaded] = useState<number | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  // Free the local preview images when the drawer closes.
+  const previews = useRef(photos);
+  useEffect(() => {
+    previews.current = photos;
+  }, [photos]);
+  useEffect(() => () => previews.current.forEach((p) => URL.revokeObjectURL(p.preview)), []);
   const [locationId, setLocationId] = useState<string>(initialLocationId ?? "");
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [work, setWork] = useState("");
@@ -104,22 +112,43 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
         if (entries.some((e) => "quantity" in e && Number.isNaN(e.quantity))) throw new Error("Quantities must be numbers");
         created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "allocations", workDate, note: note || undefined, entries });
       }
-      if (photos.length) {
-        const fd = new FormData();
-        fd.append("entryIds", JSON.stringify(created.entries.map((e) => e.id)));
-        for (const p of photos) fd.append("photos", p);
-        await api.post(`/projects/${projectId}/progress-entries/photos`, fd);
+      // The update is saved first; photos follow. A failed photo never loses the update, it is reported instead.
+      let photoErrors: string[] = [];
+      let photosSaved = 0;
+      if (photos.length && created.entries.length) {
+        setUploaded(0);
+        try {
+          const r = await uploadPhotos(projectId, "progress_entry", created.entries.map((e) => e.id), photos.map((p) => p.file), setUploaded);
+          photoErrors = r.errors;
+          photosSaved = r.ready;
+        } catch (e) {
+          photoErrors = [(e as Error).message];
+        }
       }
-      return created;
+      return { ...created, photosSaved, photoErrors };
     },
     onSuccess: async (r) => {
-      toast("ok", `${L("progress_entry")} saved: ${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}${photos.length ? `, ${photos.length} photo${photos.length > 1 ? "s" : ""}` : ""}`);
+      const photoNote = r.photosSaved ? `, ${r.photosSaved} photo${r.photosSaved > 1 ? "s" : ""}` : "";
+      toast("ok", `${L("progress_entry")} saved: ${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}${photoNote}`);
+      if (r.photoErrors.length) toast("error", `Some photos were not saved. ${r.photoErrors.join(". ")}`);
       await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
       await qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
     },
     onError: (e) => setError(e.message),
+    onSettled: () => setUploaded(null),
   });
+  const addPhotos = (files: File[]) => {
+    const problems = files.map(photoProblem).filter((p): p is string => p !== null);
+    if (problems.length) setError(problems.join(". "));
+    const ok = files.filter((f) => !photoProblem(f)).slice(0, MAX_PHOTOS_PER_UPLOAD - photos.length);
+    setPhotos((list) => [...list, ...ok.map((file) => ({ file, preview: URL.createObjectURL(file) }))]);
+  };
+  const removePhoto = (i: number) =>
+    setPhotos((list) => {
+      URL.revokeObjectURL(list[i]!.preview);
+      return list.filter((_, n) => n !== i);
+    });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -139,7 +168,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" type="submit" form="record-progress" loading={record.isPending}>
-            Save
+            {uploaded !== null ? `Uploading photos ${Math.round(uploaded * 100)}%` : "Save"}
           </Button>
         </>
       }
@@ -287,27 +316,41 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
               className="hidden"
               aria-label="Add photos"
               onChange={(e) => {
-                const files = [...(e.target.files ?? [])];
-                setPhotos((p) => [...p, ...files].slice(0, 6));
+                addPhotos([...(e.target.files ?? [])]);
                 e.target.value = "";
               }}
             />
             <div className="flex flex-wrap gap-2">
               {photos.map((p, i) => (
-                <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-slate-50 py-1 pl-3 pr-1.5 text-[0.8125rem]">
-                  <span className="max-w-[11.25rem] truncate">{p.name}</span>
-                  <button type="button" className="rounded-full p-0.5 hover:bg-slate-200" aria-label={`Remove ${p.name}`} onClick={() => setPhotos((list) => list.filter((_, n) => n !== i))}>
-                    <X className="size-3.5" />
-                  </button>
-                </span>
+                <div key={p.preview} className="group relative size-20 overflow-hidden rounded-lg border border-line bg-slate-50" title={p.file.name}>
+                  <img src={p.preview} alt={p.file.name} className="size-full object-cover" />
+                  {uploaded !== null && <div className="absolute inset-x-0 bottom-0 h-1 bg-brand-600 transition-[width]" style={{ width: `${Math.round(uploaded * 100)}%` }} />}
+                  {uploaded === null && (
+                    <button
+                      type="button"
+                      className="absolute right-1 top-1 rounded-full bg-slate-900/60 p-0.5 text-white hover:bg-slate-900/80"
+                      aria-label={`Remove ${p.file.name}`}
+                      onClick={() => removePhoto(i)}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
               ))}
-              {photos.length < 6 && (
-                <Button type="button" size="sm" onClick={() => photoInput.current?.click()}>
-                  <Camera className="size-4" /> Add photos
-                </Button>
+              {photos.length < MAX_PHOTOS_PER_UPLOAD && (
+                <button
+                  type="button"
+                  onClick={() => photoInput.current?.click()}
+                  disabled={uploaded !== null}
+                  className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 text-[0.75rem] text-muted hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed"
+                >
+                  <Camera className="size-5" /> Add photos
+                </button>
               )}
             </div>
-            <p className="mt-1 text-[0.8125rem] text-muted">Up to 6 photos, JPEG, PNG or WebP, 10 MB each.</p>
+            <p className="mt-1 text-[0.8125rem] text-muted">
+              Up to {MAX_PHOTOS_PER_UPLOAD} photos, JPEG, PNG or WebP, {MAX_PHOTO_BYTES / 1024 / 1024} MB each. Time and location are read from the photo.
+            </p>
           </div>
 
           {error && <p className={cn("rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800")}>{error}</p>}

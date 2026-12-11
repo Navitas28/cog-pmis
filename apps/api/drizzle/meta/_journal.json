@@ -43,6 +43,20 @@
       "when": 1797003681163,
       "tag": "0005_period_review",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797006147931,
+      "tag": "0006_media_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797006156127,
+      "tag": "0007_media_drop_entity",
+      "breakpoints": true
     }
   ]
 }

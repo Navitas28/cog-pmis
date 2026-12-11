@@ -445,22 +445,48 @@ export const observations = pgTable(
   ],
 );
 
-export const media = pgTable("media", {
-  id: id(),
-  tenantId: tenantId(),
-  projectId: projectId(),
-  entityType: text("entity_type").notNull(),
-  entityId: uuid("entity_id").notNull(),
-  storageKey: text("storage_key").notNull(),
-  fileName: text("file_name").notNull(),
-  mimeType: text("mime_type").notNull(),
-  sizeBytes: integer("size_bytes").notNull(),
-  takenAt: timestamp("taken_at", { withTimezone: true }),
-  lat: numeric("lat", { precision: 9, scale: 6 }),
-  lon: numeric("lon", { precision: 9, scale: 6 }),
-  createdBy: uuid("created_by").references(() => identities.id),
-  createdAt: createdAt(),
-});
+/**
+ * A stored file (ADR 0008). Bytes live in object storage under `storage_key`; images also get a thumbnail and a
+ * preview. A file is `pending` from the moment an upload link is issued until the server has checked the bytes.
+ * One file can be evidence for several records through media_links (one photo for every entry of an update).
+ */
+export const media = pgTable(
+  "media",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    status: text("status").notNull().default("pending"),
+    storageKey: text("storage_key").notNull(),
+    thumbKey: text("thumb_key"),
+    previewKey: text("preview_key"),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    takenAt: timestamp("taken_at", { withTimezone: true }),
+    lat: numeric("lat", { precision: 9, scale: 6 }),
+    lon: numeric("lon", { precision: 9, scale: 6 }),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("media_project").on(t.projectId, t.status), index("media_pending").on(t.status, t.createdAt)],
+);
+
+/** Which records a file is attached to. entity_type is a fixed key such as `progress_entry`. */
+export const mediaLinks = pgTable(
+  "media_links",
+  {
+    tenantId: tenantId(),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "cascade" }),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.mediaId, t.entityType, t.entityId] }), index("media_links_entity").on(t.tenantId, t.entityType, t.entityId)],
+);
 
 // ---------- Money ----------
 

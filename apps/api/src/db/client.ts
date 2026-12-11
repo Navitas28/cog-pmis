@@ -1,7 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
-import fs from "node:fs";
-import path from "node:path";
 import { Pool, type PoolConfig } from "pg";
+import { loadEnv } from "../env";
 import * as schema from "./schema";
 
 /**
@@ -10,15 +9,7 @@ import * as schema from "./schema";
  */
 function loadDatabaseUrl(): string {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  // Walk up from this file to find the repo-root .env; works from src (tsx) and from dist (compiled).
-  for (let dir = __dirname; ; dir = path.dirname(dir)) {
-    const envFile = path.join(dir, ".env");
-    if (fs.existsSync(envFile)) {
-      process.loadEnvFile(envFile);
-      break;
-    }
-    if (path.dirname(dir) === dir) break;
-  }
+  loadEnv();
   return process.env.DATABASE_URL ?? "postgres://pmis:pmis@localhost:5440/pmis";
 }
 

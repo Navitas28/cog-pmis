@@ -1,49 +1,147 @@
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  NotFound,
+  NoSuchKey,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Global, Injectable, Module, NotFoundException } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import fs from "node:fs/promises";
-import path from "node:path";
+import { loadEnv } from "../env";
+
+/** How long a signed upload or download link stays valid. */
+export const UPLOAD_URL_TTL_S = 15 * 60;
+export const DOWNLOAD_URL_TTL_S = 10 * 60;
+
+export interface StorageConfig {
+  /** S3 API endpoint the API server talks to. Empty for AWS S3 itself. */
+  endpoint?: string;
+  /** Endpoint written into signed links for browsers, when it differs from `endpoint` (for example inside Docker). */
+  publicEndpoint?: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  forcePathStyle: boolean;
+}
 
 /**
- * File storage behind a small interface. Shortcut 3 in docs/shortcuts.md: files live on local disk
- * (STORAGE_DIR, default <repo>/storage) until S3-compatible object storage is added.
- * Keys are generated here, never taken from user input, so they cannot escape the storage folder.
+ * Storage settings from the environment (ADR 0008). Without S3_* variables the API uses the local
+ * S3-compatible server from docker compose, so development needs no account.
+ */
+export function storageConfig(): StorageConfig {
+  loadEnv();
+  const e = process.env;
+  const endpoint = e.S3_ENDPOINT ?? (e.S3_BUCKET ? undefined : "http://localhost:9010");
+  return {
+    endpoint,
+    publicEndpoint: e.S3_PUBLIC_ENDPOINT || undefined,
+    region: e.S3_REGION ?? "us-east-1",
+    bucket: e.S3_BUCKET ?? "pmis-files",
+    accessKeyId: e.S3_ACCESS_KEY_ID ?? "pmis-dev-access",
+    secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? "pmis-dev-secret-not-for-production",
+    forcePathStyle: e.S3_FORCE_PATH_STYLE ? e.S3_FORCE_PATH_STYLE === "true" : Boolean(endpoint),
+  };
+}
+
+function client(c: StorageConfig, endpoint: string | undefined) {
+  return new S3Client({
+    endpoint,
+    region: c.region,
+    forcePathStyle: c.forcePathStyle,
+    credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
+    // Checksums only where S3 requires them: signed browser uploads cannot add SDK checksum headers,
+    // and several S3-compatible providers reject them.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+  });
+}
+
+const isMissing = (e: unknown) => e instanceof NoSuchKey || e instanceof NotFound || (e as { name?: string })?.name === "NotFound";
+
+/**
+ * Object storage on any S3-compatible service (AWS S3, Cloudflare R2, Supabase Storage, SeaweedFS locally).
+ * Keys are built by callers from server-generated ids, never from user input.
+ * Browsers upload and download directly with short-lived signed links, so file bytes do not pass through the API.
  */
 @Injectable()
 export class StorageService {
-  private readonly root = path.resolve(process.env.STORAGE_DIR ?? path.join(repoRoot(), "storage"));
+  readonly config = storageConfig();
+  private readonly s3 = client(this.config, this.config.endpoint);
+  private readonly signer = client(this.config, this.config.publicEndpoint ?? this.config.endpoint);
 
-  /** Saves bytes under the tenant's folder and returns the storage key. */
-  async put(tenantId: string, bytes: Buffer, extension: string): Promise<string> {
-    const ext = extension.replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerCase() || "bin";
-    const now = new Date();
-    const key = `${tenantId}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}.${ext}`;
-    const file = this.pathOf(key);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, bytes);
-    return key;
+  async put(key: string, body: Buffer, contentType: string, cacheControl = "private, max-age=31536000, immutable") {
+    await this.s3.send(new PutObjectCommand({ Bucket: this.config.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: cacheControl }));
   }
 
   async get(key: string): Promise<Buffer> {
     try {
-      return await fs.readFile(this.pathOf(key));
-    } catch {
-      throw new NotFoundException("File not found");
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      return Buffer.from(await r.Body!.transformToByteArray());
+    } catch (e) {
+      if (isMissing(e)) throw new NotFoundException("File not found");
+      throw e;
     }
   }
 
-  private pathOf(key: string) {
-    const file = path.resolve(this.root, key);
-    if (!file.startsWith(this.root + path.sep)) throw new NotFoundException("File not found");
-    return file;
+  /** Size and type of a stored object, or null when it does not exist. */
+  async head(key: string): Promise<{ size: number; contentType: string | null } | null> {
+    try {
+      const r = await this.s3.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      return { size: r.ContentLength ?? 0, contentType: r.ContentType ?? null };
+    } catch (e) {
+      if (isMissing(e)) return null;
+      throw e;
+    }
   }
-}
 
-/** The repository root: the nearest folder above the working directory that holds package-lock.json. */
-function repoRoot(): string {
-  for (let dir = process.cwd(); ; dir = path.dirname(dir)) {
-    if (existsSync(path.join(dir, "package-lock.json"))) return dir;
-    if (path.dirname(dir) === dir) return process.cwd();
+  /** A signed PUT link. The exact byte size is part of the signature, so a larger file is refused by storage. */
+  uploadUrl(key: string, size: number, contentType: string) {
+    return getSignedUrl(this.signer, new PutObjectCommand({ Bucket: this.config.bucket, Key: key, ContentLength: size, ContentType: contentType }), {
+      expiresIn: UPLOAD_URL_TTL_S,
+    });
+  }
+
+  /** A signed GET link that serves the object with the given type and file name. */
+  downloadUrl(key: string, opts: { contentType: string; fileName: string; attachment?: boolean }) {
+    const name = opts.fileName.replace(/["\\\r\n]/g, "_");
+    const disposition = `${opts.attachment ? "attachment" : "inline"}; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+    return getSignedUrl(
+      this.signer,
+      new GetObjectCommand({ Bucket: this.config.bucket, Key: key, ResponseContentType: opts.contentType, ResponseContentDisposition: disposition }),
+      { expiresIn: DOWNLOAD_URL_TTL_S },
+    );
+  }
+
+  async delete(keys: string[]) {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const batch = keys.slice(i, i + 1000);
+      if (!batch.length) continue;
+      // A batch delete answers 200 even when objects fail; failures are listed in the body.
+      const r = await this.s3.send(new DeleteObjectsCommand({ Bucket: this.config.bucket, Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true } }));
+      if (r.Errors?.length) {
+        const e = r.Errors[0]!;
+        throw new Error(`Storage refused to delete ${r.Errors.length} object(s), first ${e.Key}: ${e.Code} ${e.Message}`);
+      }
+    }
+  }
+
+  /** Deletes every object under a prefix. The prefix must end with "/" so a sibling folder is never matched. */
+  async deletePrefix(prefix: string) {
+    if (!prefix.endsWith("/") || prefix.length < 3) throw new Error(`Refusing to delete prefix "${prefix}"`);
+    let token: string | undefined;
+    let removed = 0;
+    do {
+      const page = await this.s3.send(new ListObjectsV2Command({ Bucket: this.config.bucket, Prefix: prefix, ContinuationToken: token }));
+      const keys = (page.Contents ?? []).map((c) => c.Key!).filter(Boolean);
+      await this.delete(keys);
+      removed += keys.length;
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return removed;
   }
 }
 

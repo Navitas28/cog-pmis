@@ -25,11 +25,12 @@ Team: the product owner (human) and Claude (architect and developer).
 
 Run from the repo root.
 
-- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, used by automated tests and as a fallback.
+- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440 and the local S3-compatible storage (SeaweedFS) on port 9010. Tests use both; the app uses this storage unless `S3_*` variables are set (ADR 0008).
 - App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database.
 - `npm install` - install all workspaces.
 - `npm run db:migrate` - apply migrations.
 - `npm run db:seed` - load demo data (one building project, one road project).
+- `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.
 - `npm run e2e` - Playwright end-to-end tests (needs `npm run dev` running). To run them against a second stack on its own database, start the API with `PORT` and `DATABASE_URL`, the web app with `WEB_PORT` and `API_PORT`, and set `E2E_BASE_URL`.

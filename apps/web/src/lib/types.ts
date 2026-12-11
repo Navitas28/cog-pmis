@@ -1,4 +1,4 @@
-import type { AttentionKind, ProjectHealth, RoleKey } from "@pmis/shared";
+import type { AttentionKind, MediaSummary, ProjectHealth, RoleKey } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -196,7 +196,7 @@ export interface ProgressEntryRow {
   locationId: string;
   locationName: string;
   locationCode: string;
-  photos: { id: string; fileName: string }[];
+  photos: MediaSummary[];
 }
 
 export interface ObservationRow {

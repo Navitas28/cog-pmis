@@ -1,20 +1,19 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { getPack, type ProgressInput, type ProgressSource, stagesFor } from "@pmis/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
-import { media, progressEntries } from "../db/schema";
+import { progressEntries } from "../db/schema";
+import { MediaService } from "../media/media.service";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { plannedFractionAt, plannedValueByMonth } from "../schedule/cost-loading";
-import { StorageService } from "../storage/storage.service";
 import { type ChainageRange, coveredLength, coveredRanges, lanesOf } from "./chainage";
 import { rollUp } from "./rollup";
 
 const EPS = 1e-6;
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 10_000) / 100 : null);
@@ -22,13 +21,6 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / who
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The per-allocation part of a new entry; date, source and author are shared by the whole update. */
 type EntryPart = Pick<typeof progressEntries.$inferInsert, "allocationId" | "quantity" | "stage" | "fromChainage" | "toChainage" | "side">;
-
-/** Image types accepted as progress photos, recognised by their first bytes (the browser's type is not trusted). */
-const IMAGE_SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] = [
-  { mime: "image/jpeg", ext: "jpg", test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  { mime: "image/png", ext: "png", test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  { mime: "image/webp", ext: "webp", test: (b) => b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP" },
-];
 
 /**
  * Progress (domain model 12): append-only entries, roll-up up the location tree, and the physical S-curve.
@@ -40,7 +32,7 @@ export class ProgressService {
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
-    private readonly storage: StorageService,
+    private readonly media: MediaService,
   ) {}
 
   async record(ctx: RequestContext, projectId: string, input: ProgressInput) {
@@ -199,12 +191,7 @@ export class ProgressService {
       limit ${Math.min(Math.max(filter.limit ?? 50, 1), 500)}
     `);
     const rows = res.rows as Record<string, unknown>[];
-    const photos = rows.length
-      ? await this.db
-          .select({ id: media.id, entityId: media.entityId, fileName: media.fileName })
-          .from(media)
-          .where(and(eq(media.tenantId, ctx.tenantId), eq(media.entityType, "progress_entry"), inArray(media.entityId, rows.map((r) => String(r.id)))))
-      : [];
+    const photos = await this.media.forEntities(ctx, "progress_entry", rows.map((r) => String(r.id)));
     return rows.map((r) => ({
       id: String(r.id),
       allocationId: String(r.allocation_id),
@@ -225,7 +212,7 @@ export class ProgressService {
       locationId: String(r.location_id),
       locationName: String(r.location_name),
       locationCode: String(r.location_code),
-      photos: photos.filter((p) => p.entityId === r.id).map((p) => ({ id: p.id, fileName: p.fileName })),
+      photos: photos.get(String(r.id)) ?? [],
     }));
   }
 
@@ -454,39 +441,6 @@ export class ProgressService {
     // Work first, then done stretches, so done draws on top.
     features.sort((x, y) => (x.properties.kind === y.properties.kind ? 0 : x.properties.kind === "work" ? -1 : 1));
     return { alignment, layers, features: { type: "FeatureCollection" as const, features } };
-  }
-
-  /** Stores photos once and attaches them to every entry of one progress update. */
-  async addPhotos(ctx: RequestContext, projectId: string, entryIds: string[], files: Express.Multer.File[]) {
-    await this.access.get(ctx, projectId);
-    if (!files.length) throw new BadRequestException("Attach at least one photo");
-    const ids = [...new Set(entryIds)];
-    const entries = await this.db
-      .select({ id: progressEntries.id })
-      .from(progressEntries)
-      .where(and(eq(progressEntries.projectId, projectId), eq(progressEntries.tenantId, ctx.tenantId), inArray(progressEntries.id, ids)));
-    if (entries.length !== ids.length) throw new NotFoundException("Progress entry not found");
-    const stored: (typeof media.$inferInsert)[] = [];
-    for (const f of files) {
-      if (f.size > MAX_PHOTO_BYTES) throw new BadRequestException(`${f.originalname} is larger than 10 MB`);
-      const kind = IMAGE_SIGNATURES.find((s) => s.test(f.buffer));
-      if (!kind) throw new BadRequestException(`${f.originalname} is not a JPEG, PNG or WebP photo`);
-      const key = await this.storage.put(ctx.tenantId, f.buffer, kind.ext);
-      for (const id of ids) {
-        stored.push({ tenantId: ctx.tenantId, projectId, entityType: "progress_entry", entityId: id, storageKey: key, fileName: f.originalname.slice(0, 200), mimeType: kind.mime, sizeBytes: f.size, createdBy: ctx.identityId });
-      }
-    }
-    const rows = await this.db.insert(media).values(stored).returning({ id: media.id });
-    await this.audit.record(ctx, { action: "add_photos", entityType: "progress_entry", entityId: ids[0], after: { entryIds: ids, files: files.map((f) => f.originalname) } });
-    return { photos: rows.length };
-  }
-
-  async photo(ctx: RequestContext, projectId: string, mediaId: string) {
-    await this.access.get(ctx, projectId);
-    if (!/^[0-9a-f-]{36}$/i.test(mediaId)) throw new NotFoundException("Photo not found");
-    const m = await this.db.query.media.findFirst({ where: and(eq(media.id, mediaId), eq(media.projectId, projectId), eq(media.tenantId, ctx.tenantId)) });
-    if (!m) throw new NotFoundException("Photo not found");
-    return { bytes: await this.storage.get(m.storageKey), mimeType: m.mimeType, fileName: m.fileName };
   }
 
   /** Planned value per allocation and activity in the active baseline, with the activity's baseline dates. */

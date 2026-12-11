@@ -149,3 +149,52 @@ export const HEALTH_CRITICAL_PTS = 15;
 /** What the home screen lists under "Needs attention", worst first. */
 export const ATTENTION_KINDS = ["critical", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
+
+// ---------- Files and photos (ADR 0008) ----------
+
+/** Records that files can be attached to. */
+export const MEDIA_ENTITY_TYPES = ["progress_entry"] as const;
+export type MediaEntityType = (typeof MEDIA_ENTITY_TYPES)[number];
+export const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+export const MAX_PHOTOS_PER_UPLOAD = 12;
+export const MEDIA_VARIANTS = ["thumb", "preview", "original"] as const;
+export type MediaVariant = (typeof MEDIA_VARIANTS)[number];
+
+/**
+ * Step 1 of an upload: ask for signed links. Each file is then PUT straight to storage with the returned headers,
+ * and step 2 (`mediaCompleteInput`) asks the server to check the bytes and attach the files.
+ */
+export const mediaUploadInput = z.object({
+  entityType: z.enum(MEDIA_ENTITY_TYPES),
+  entityIds: z.array(z.string().uuid()).min(1).max(500),
+  files: z
+    .array(
+      z.object({
+        fileName: z.string().trim().min(1).max(200),
+        size: z.number().int().positive().max(MAX_PHOTO_BYTES, "Photos can be at most 15 MB"),
+        contentType: z.enum(PHOTO_MIME_TYPES, { message: "Use a JPEG, PNG or WebP photo" }),
+      }),
+    )
+    .min(1)
+    .max(MAX_PHOTOS_PER_UPLOAD),
+});
+export type MediaUploadInput = z.infer<typeof mediaUploadInput>;
+
+export const mediaCompleteInput = z.object({ mediaIds: z.array(z.string().uuid()).min(1).max(MAX_PHOTOS_PER_UPLOAD) });
+export type MediaCompleteInput = z.infer<typeof mediaCompleteInput>;
+
+/** A stored photo as lists and maps show it. Bytes are fetched from `/projects/:id/media/:mediaId?variant=`. */
+export interface MediaSummary {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  takenAt: string | null;
+  lat: number | null;
+  lon: number | null;
+  createdAt: string;
+  author: string | null;
+}
