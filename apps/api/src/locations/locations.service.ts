@@ -171,39 +171,42 @@ export class LocationsService {
     }
 
     const created: string[] = [];
-    await this.db.transaction(async (tx) => {
-      for (let i = 1; i <= times; i++) {
-        const idMap = new Map<string, { id: string; path: string }>();
-        const num = maxNum + i;
-        const newRootName = numMatch ? `${numMatch[1]}${num}` : `${node.name} (copy ${i})`;
-        const rootCodeBase = /\d+$/.test(node.code) ? node.code.replace(/\d+$/, (d) => String(num).padStart(d.length, "0")) : `${node.code}-${i}`;
-        for (const n of subtree) {
-          const id = newId();
-          const parentRef = n.id === node.id ? (parent ? { id: parent.id, path: parent.path } : null) : idMap.get(n.parentId!)!;
-          const path = childPath(parentRef?.path, id);
-          idMap.set(n.id, { id, path });
-          let code = n.id === node.id ? rootCodeBase : n.code.replace(node.code, rootCodeBase);
-          while (existingCodes.has(code)) code = `${code}-c`;
-          existingCodes.add(code);
-          await tx.insert(locationNodes).values({
-            id,
-            tenantId: ctx.tenantId,
-            projectId,
-            parentId: parentRef?.id ?? null,
-            nodeType: n.nodeType,
-            code,
-            name: n.id === node.id ? newRootName : n.name,
-            path,
-            sort: n.id === node.id ? n.sort + i : n.sort,
-            alignmentId: n.alignmentId,
-            fromChainage: n.fromChainage,
-            toChainage: n.toChainage,
-            side: n.side,
-            attrs: n.attrs,
-          });
-        }
-        created.push(idMap.get(node.id)!.id);
+    const rows: (typeof locationNodes.$inferInsert)[] = [];
+    for (let i = 1; i <= times; i++) {
+      const idMap = new Map<string, { id: string; path: string }>();
+      const num = maxNum + i;
+      const newRootName = numMatch ? `${numMatch[1]}${num}` : `${node.name} (copy ${i})`;
+      const rootCodeBase = /\d+$/.test(node.code) ? node.code.replace(/\d+$/, (d) => String(num).padStart(d.length, "0")) : `${node.code}-${i}`;
+      for (const n of subtree) {
+        const id = newId();
+        const parentRef = n.id === node.id ? (parent ? { id: parent.id, path: parent.path } : null) : idMap.get(n.parentId!)!;
+        const path = childPath(parentRef?.path, id);
+        idMap.set(n.id, { id, path });
+        let code = n.id === node.id ? rootCodeBase : n.code.replace(node.code, rootCodeBase);
+        while (existingCodes.has(code)) code = `${code}-c`;
+        existingCodes.add(code);
+        rows.push({
+          id,
+          tenantId: ctx.tenantId,
+          projectId,
+          parentId: parentRef?.id ?? null,
+          nodeType: n.nodeType,
+          code,
+          name: n.id === node.id ? newRootName : n.name,
+          path,
+          sort: n.id === node.id ? n.sort + i : n.sort,
+          alignmentId: n.alignmentId,
+          fromChainage: n.fromChainage,
+          toChainage: n.toChainage,
+          side: n.side,
+          attrs: n.attrs,
+        });
       }
+      created.push(idMap.get(node.id)!.id);
+    }
+    // One insert per 500 rows keeps this fast on a remote database.
+    await this.db.transaction(async (tx) => {
+      for (let i = 0; i < rows.length; i += 500) await tx.insert(locationNodes).values(rows.slice(i, i + 500));
       await this.audit.record(ctx, { action: "duplicate", entityType: "location_node", entityId: nodeId, after: { times, created } }, tx);
     });
     return { created };
@@ -219,21 +222,44 @@ export class LocationsService {
     const to = Number(node.toChainage);
     const count = Math.ceil((to - from) / input.lengthM);
     if (count > 200) throw new BadRequestException("That would create more than 200 locations");
-    const created = [];
+    const pack = getPack(project.vertical);
+    const parentType = pack.nodeTypes.find((t) => t.key === node.nodeType);
+    const childType = pack.nodeTypes.find((t) => t.key === input.childType);
+    if (!childType?.linear || !parentType?.children.includes(input.childType)) {
+      throw new BadRequestException(`A ${node.nodeType} cannot be split into ${input.childType}`);
+    }
+    const existingCodes = new Set((await this.db.execute(sql`select code from location_nodes where project_id = ${projectId}`)).rows.map((r: Record<string, unknown>) => String(r.code)));
+    const rows: (typeof locationNodes.$inferInsert)[] = [];
+    let seq = 1;
     for (let i = 0; i < count; i++) {
       const a = from + i * input.lengthM;
       const b = Math.min(to, a + input.lengthM);
-      created.push(
-        await this.create(ctx, project.id, {
-          parentId: node.id,
-          nodeType: input.childType,
-          name: `${formatChainage(a)} to ${formatChainage(b)}`,
-          fromChainage: a,
-          toChainage: b,
-          side: node.side ?? "both",
-        }),
-      );
+      let code = `${node.code}-${childType.codePrefix}${seq}`;
+      while (existingCodes.has(code)) code = `${node.code}-${childType.codePrefix}${++seq}`;
+      existingCodes.add(code);
+      seq++;
+      const id = newId();
+      rows.push({
+        id,
+        tenantId: ctx.tenantId,
+        projectId,
+        parentId: node.id,
+        nodeType: input.childType,
+        code,
+        name: `${formatChainage(a)} to ${formatChainage(b)}`,
+        path: childPath(node.path, id),
+        sort: i + 1,
+        alignmentId: node.alignmentId,
+        fromChainage: String(a),
+        toChainage: String(b),
+        side: node.side ?? "both",
+      });
     }
+    await this.db.transaction(async (tx) => {
+      await tx.insert(locationNodes).values(rows);
+      await this.audit.record(ctx, { action: "split", entityType: "location_node", entityId: nodeId, after: { childType: input.childType, lengthM: input.lengthM, count } }, tx);
+    });
+    const created = rows;
     return { created: created.map((c) => c!.id) };
   }
 

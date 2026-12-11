@@ -111,29 +111,24 @@ export class AllocationsService {
     const weights = targets.map((t) => (t.fromChainage != null && t.toChainage != null && Number(t.toChainage) > Number(t.fromChainage) ? Number(t.toChainage) - Number(t.fromChainage) : 1));
     const total = weights.reduce((a, b) => a + b, 0);
 
+    let left = remaining;
+    const values = targets.map((t, i) => {
+      const q = i === targets.length - 1 ? left : Math.round((remaining * weights[i]! * 10000) / total) / 10000;
+      left -= q;
+      return {
+        tenantId: ctx.tenantId,
+        projectId,
+        boqItemId: item.id,
+        locationNodeId: t.id,
+        quantity: String(Math.round(q * 10000) / 10000),
+        fromChainage: t.fromChainage,
+        toChainage: t.toChainage,
+        side: t.side,
+        layer: input.layer ?? null,
+      };
+    });
     const rows = await this.db.transaction(async (tx) => {
-      let left = remaining;
-      const out = [];
-      for (let i = 0; i < targets.length; i++) {
-        const t = targets[i]!;
-        const q = i === targets.length - 1 ? left : Math.round((remaining * weights[i]! * 10000) / total) / 10000;
-        left -= q;
-        const [row] = await tx
-          .insert(allocations)
-          .values({
-            tenantId: ctx.tenantId,
-            projectId,
-            boqItemId: item.id,
-            locationNodeId: t.id,
-            quantity: String(Math.round(q * 10000) / 10000),
-            fromChainage: t.fromChainage,
-            toChainage: t.toChainage,
-            side: t.side,
-            layer: input.layer ?? null,
-          })
-          .returning();
-        out.push(row!);
-      }
+      const out = await tx.insert(allocations).values(values).returning({ id: allocations.id });
       await this.audit.record(ctx, { action: "distribute", entityType: "allocation", entityId: item.id, after: { count: out.length, quantity: remaining } }, tx);
       return out;
     });

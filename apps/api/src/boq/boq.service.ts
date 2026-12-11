@@ -164,6 +164,8 @@ export class BoqService {
       let updated = 0;
       let sort = existing.reduce((m, e) => Math.max(m, e.sort), 0);
 
+      // Build every row in memory, then write them in one upsert per 500 rows (one round trip each), matched on code.
+      const rows: (typeof boqItems.$inferInsert)[] = [];
       for (const it of result.items) {
         const parent = it.parentCode ? resolved.get(it.parentCode) ?? (byCode.get(it.parentCode) && { id: byCode.get(it.parentCode)!.id, path: byCode.get(it.parentCode)!.path }) : null;
         const prev = byCode.get(it.code);
@@ -172,7 +174,14 @@ export class BoqService {
         if (prev && !it.isLeaf && hasAllocations.has(prev.id)) {
           throw new ConflictException(`Item ${it.code} has quantities assigned to locations, so it cannot get sub-items. Remove its allocations first.`);
         }
-        const values = {
+        rows.push({
+          id,
+          tenantId: ctx.tenantId,
+          projectId,
+          contractId: contract.id,
+          code: it.code,
+          sort: prev?.sort ?? ++sort,
+          status: prev?.status ?? "draft",
           parentId: parent?.id ?? null,
           path,
           depth: path.split(".").length - 1,
@@ -185,15 +194,33 @@ export class BoqService {
           budgetQuantity: it.isLeaf ? prev?.budgetQuantity ?? num(it.quantity) : null,
           budgetRate: it.isLeaf ? num(it.budgetRate) ?? prev?.budgetRate ?? null : null,
           isLeaf: it.isLeaf,
-        };
-        if (prev) {
-          await tx.update(boqItems).set(values).where(eq(boqItems.id, prev.id));
-          updated++;
-        } else {
-          await tx.insert(boqItems).values({ id, tenantId: ctx.tenantId, projectId, contractId: contract.id, code: it.code, sort: ++sort, status: "draft", ...values });
-          created++;
-        }
+        });
+        if (prev) updated++;
+        else created++;
         resolved.set(it.code, { id, path });
+      }
+      const excluded = (col: string) => sql.raw(`excluded.${col}`);
+      for (let i = 0; i < rows.length; i += 500) {
+        await tx
+          .insert(boqItems)
+          .values(rows.slice(i, i + 500))
+          .onConflictDoUpdate({
+            target: [boqItems.contractId, boqItems.code],
+            set: {
+              parentId: excluded("parent_id"),
+              path: excluded("path"),
+              depth: excluded("depth"),
+              name: excluded("name"),
+              description: excluded("description"),
+              category: excluded("category"),
+              unit: excluded("unit"),
+              quantity: excluded("quantity"),
+              rate: excluded("rate"),
+              budgetQuantity: excluded("budget_quantity"),
+              budgetRate: excluded("budget_rate"),
+              isLeaf: excluded("is_leaf"),
+            },
+          });
       }
       await this.audit.record(ctx, { action: "import", entityType: "boq", entityId: projectId, after: { fileName: opts.fileName, created, updated, items: result.items.length }, source: "import" }, tx);
       return { created, updated, totalAmount: result.totalAmount };
