@@ -38,7 +38,8 @@ export function storageConfig(): StorageConfig {
   };
 }
 
-function client(c: StorageConfig, endpoint: string | undefined) {
+/** An S3 client for the given settings, talking to `endpoint`. Also used by the end-to-end stack to empty its bucket. */
+export function client(c: StorageConfig, endpoint: string | undefined) {
   return new S3Client({
     endpoint,
     region: c.region,

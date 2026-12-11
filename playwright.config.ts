@@ -1,16 +1,61 @@
 import { defineConfig } from "@playwright/test";
 
-/** End-to-end tests run against `npm run dev` (web on 5180, API on 3101), or the stack at E2E_BASE_URL. */
+/**
+ * End-to-end tests start their own stack (docs/backlog-shortcuts.md A2): a fresh `pmis_e2e` database on the local
+ * Postgres and the `pmis-files-e2e` bucket on the local S3 server (both from docker compose), with an API and a web
+ * server on ports of their own, so `npm run dev` can keep running beside them.
+ * Every setting the API reads is set here, so nothing in the repo-root .env (Supabase, the production bucket) applies.
+ * Set E2E_BASE_URL to run the tests against a stack that is already running instead.
+ */
+const API_PORT = 3111;
+const WEB_PORT = 5190;
+
+const apiEnv = {
+  PORT: String(API_PORT),
+  DATABASE_URL: "postgres://pmis:pmis@localhost:5440/pmis_e2e",
+  S3_ENDPOINT: "http://localhost:9010",
+  S3_PUBLIC_ENDPOINT: "",
+  S3_REGION: "us-east-1",
+  S3_BUCKET: "pmis-files-e2e",
+  S3_ACCESS_KEY_ID: "pmis-dev-access",
+  S3_SECRET_ACCESS_KEY: "pmis-dev-secret-not-for-production",
+  S3_FORCE_PATH_STYLE: "true",
+};
+
+const external = process.env.E2E_BASE_URL;
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   fullyParallel: false,
   reporter: [["list"]],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5180",
+    baseURL: external ?? `http://localhost:${WEB_PORT}`,
     channel: "chrome",
     viewport: { width: 1440, height: 900 },
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
+  webServer: external
+    ? undefined
+    : [
+        {
+          // Builds the shared package, prepares the database and bucket, then builds and starts the API.
+          command: "npm run build -w @pmis/shared && npm run e2e:serve -w @pmis/api",
+          url: `http://localhost:${API_PORT}/api/v1/auth/me`,
+          env: apiEnv,
+          reuseExistingServer: false,
+          timeout: 180_000,
+          gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+        },
+        {
+          // Vite allows one dev server per project by default; --bypass-lock lets this one run beside `npm run dev`.
+          command: "npm run dev -w @pmis/web -- --bypass-lock",
+          url: `http://localhost:${WEB_PORT}`,
+          env: { WEB_PORT: String(WEB_PORT), API_PORT: String(API_PORT) },
+          reuseExistingServer: false,
+          timeout: 60_000,
+          gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+        },
+      ],
 });

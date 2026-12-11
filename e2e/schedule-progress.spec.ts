@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, testCode } from "./helpers";
+import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = testCode("E2E");
+  const code = uniqueCode("BLD");
   await login(page);
   await newProject(page, "Building", code, `E2E Schedule ${code}`);
 
@@ -63,7 +63,7 @@ test("building: import schedule, freeze baseline, record floor progress with a p
 
 test("road: import MS Project schedule, record a layer over a chainage range", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = testCode("E2R");
+  const code = uniqueCode("RD");
   await login(page);
   await newProject(page, "Road", code, `E2E Road Schedule ${code}`);
   await roadStretches(page);

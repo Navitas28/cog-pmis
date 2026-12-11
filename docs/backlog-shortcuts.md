@@ -31,6 +31,7 @@ Acceptance:
 
 ### A2. Dedicated end-to-end stack
 
+Done.
 Pays back 7.
 
 - `npm run e2e` creates a fresh `pmis_e2e` database on the local Postgres, migrates and seeds it, and starts its own API and web servers on separate ports (Playwright `webServer`).

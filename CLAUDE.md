@@ -35,7 +35,9 @@ Run from the repo root.
 - `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.
-- `npm run e2e` - Playwright end-to-end tests (needs `npm run dev` running). To run them against a second stack on its own database, start the API with `PORT` and `DATABASE_URL`, the web app with `WEB_PORT` and `API_PORT` (and `npm run dev -w @pmis/web -- --bypass-lock`, since Vite allows one dev server per project by default), and set `E2E_BASE_URL`.
+- `npm run e2e` - Playwright end-to-end tests on their own stack: a fresh `pmis_e2e` database and the `pmis-files-e2e` bucket on the local Docker services, an API on port 3111 and a web server on 5190.
+  Needs only `docker compose up -d`; runs beside `npm run dev` and never touches Supabase or the production bucket.
+  Set `E2E_BASE_URL` to run against a stack that is already running instead.
 - `npm run check` - lint, typecheck and tests. Must pass before any commit.
 
 ## Rules

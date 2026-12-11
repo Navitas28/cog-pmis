@@ -17,8 +17,11 @@ export function watchConsole(page: Page) {
   return () => expect(errors, "browser console errors").toEqual([]);
 }
 
-/** A unique project code for a test run; `npm run e2e` deletes projects with these prefixes afterwards. */
-export const testCode = (prefix: "E2E" | "E2R" | "E2T") => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+/**
+ * A unique project code, so a test can run again against the same stack (Playwright UI mode, --repeat-each).
+ * Each `npm run e2e` starts from a fresh database, so nothing needs cleaning up afterwards.
+ */
+export const uniqueCode = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
 /** Chooses an option in a styled dropdown (components/dropdown.tsx), found by its accessible name. */
 export async function pick(page: Page, name: string, option: string | RegExp) {

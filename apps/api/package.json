@@ -12,7 +12,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed/index.ts",
     "db:reset": "tsx src/db/reset.ts && tsx src/db/migrate.ts && tsx src/db/seed/index.ts",
-    "db:clean-tests": "tsx src/db/clean-test-projects.ts",
+    "e2e:serve": "tsx test/e2e-stack.ts && nest build -p tsconfig.e2e.json && node dist-e2e/src/main.js",
     "media:backfill": "tsx src/media/backfill.ts"
   },
   "dependencies": {

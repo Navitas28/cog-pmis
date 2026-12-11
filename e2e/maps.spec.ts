@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import path from "node:path";
-import { login, newProject, testCode, watchConsole } from "./helpers";
+import { login, newProject, uniqueCode, watchConsole } from "./helpers";
 
 /** Waits until the map and its base map have loaded. */
 async function mapReady(map: Locator) {
@@ -26,7 +26,7 @@ async function hoverRoad(page: Page, map: Locator) {
 
 test("road: import the centreline from KML, read chainage on the map, switch base maps and measure", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = testCode("E2R");
+  const code = uniqueCode("RD");
   await login(page);
   await newProject(page, "Road", code, `E2E Road Map ${code}`);
   await page.getByRole("link", { name: "Overview" }).click();
@@ -83,7 +83,7 @@ test("road: import the centreline from KML, read chainage on the map, switch bas
 
 test("building: draw the site boundary, see it on the portfolio map", async ({ page }) => {
   const noErrors = watchConsole(page);
-  const code = testCode("E2E");
+  const code = uniqueCode("BLD");
   await login(page);
   await newProject(page, "Building", code, `E2E Site Map ${code}`);
   await page.getByRole("link", { name: "Overview" }).click();

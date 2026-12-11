@@ -9,7 +9,6 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Start the app with `npm run dev` and open http://localhost:5180.
 - Keep three browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`) and site engineer (`site@navkar.demo`), password `demo1234`.
 - The seed leaves last month's period open and the month before closed and reviewed, so the period close can be shown live.
-- Do not run `npm run e2e` against the demo database after the reset: end-to-end tests add and delete their own projects, but the walkthrough is better on clean data.
 
 ## 1. Director home (3 minutes) - `admin@navkar.demo`
 

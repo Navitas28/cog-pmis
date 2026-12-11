@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, roadStretches, spread, tileValue, watchConsole, testCode } from "./helpers";
+import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, roadStretches, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
 
 /**
  * Day 5: period review on a building. Open the first period from the plan, adjust a target, record progress dated
@@ -9,7 +9,7 @@ import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, r
 test("building: target, close, variance review and recovery task", async ({ page }) => {
   test.setTimeout(150_000);
   const noErrors = watchConsole(page);
-  const code = testCode("E2E");
+  const code = uniqueCode("BLD");
   await login(page);
   await newProject(page, "Building", code, `E2E Period ${code}`);
   const projectId = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;
@@ -93,7 +93,7 @@ test("building: target, close, variance review and recovery task", async ({ page
 test("road: layer progress over a chainage range against a target, closed and reviewed", async ({ page }) => {
   test.setTimeout(150_000);
   const noErrors = watchConsole(page);
-  const code = testCode("E2R");
+  const code = uniqueCode("RD");
   await login(page);
   await newProject(page, "Road", code, `E2E Road Period ${code}`);
   await roadStretches(page);
