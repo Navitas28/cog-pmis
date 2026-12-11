@@ -132,10 +132,13 @@ export class BoqService {
     const result = this.interpretOrBadRequest(wb.rows, opts.headerRow, opts.mapping);
     const existing = await this.db.select({ code: boqItems.code }).from(boqItems).where(and(eq(boqItems.projectId, projectId), eq(boqItems.tenantId, ctx.tenantId)));
     const existingCodes = new Set(existing.map((e) => e.code));
+    const fileCodes = new Set(result.items.map((i) => i.code));
     return {
       ...result,
       newCount: result.items.filter((i) => !existingCodes.has(i.code)).length,
       updateCount: result.items.filter((i) => existingCodes.has(i.code)).length,
+      /** Items already in the project that this file does not mention. They are kept, so a re-coded file adds a second BOQ. */
+      existingNotInFile: [...existingCodes].filter((c) => !fileCodes.has(c)).length,
     };
   }
 

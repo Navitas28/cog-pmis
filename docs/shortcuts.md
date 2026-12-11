@@ -12,3 +12,5 @@ Remove an entry when it is paid back.
 | 4 | BOQ Draft to Confirmed is a direct status change. | Generic approval engine (domain model section 17). | `apps/api/src/boq` |
 | 5 | Excel import exists for BOQ and schedule only, with hand-written column definitions. | Metadata-driven import and export for every entity (domain model section 20). | `apps/api/src/imports` |
 | 6 | BOQ hierarchy in the grid is shown by indentation (AG Grid Community has no tree data). | AG Grid Enterprise tree data, or a custom tree grid. | `apps/web/src/features/boq` |
+| 7 | Playwright end-to-end tests run against the local demo database and leave test projects behind (`npm run db:reset` cleans up). | Dedicated end-to-end database started per run. | `e2e/`, `playwright.config.ts` |
+| 8 | Re-importing a BOQ with different item codes adds a second set of items (the preview warns about it). | Explicit "replace BOQ" import mode with a revision record. | `apps/api/src/boq/boq.service.ts` |

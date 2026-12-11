@@ -4,6 +4,9 @@ import { PageLoading } from "@/components/ui";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { useMe } from "@/features/auth/session";
 import { PortfolioPage } from "@/features/portfolio/PortfolioPage";
+import { BoqPage } from "@/features/boq/BoqPage";
+import { LocationsPage } from "@/features/locations/LocationsPage";
+import { NewProjectPage } from "@/features/project/NewProjectPage";
 import { ProjectOverviewPage } from "@/features/project/ProjectOverviewPage";
 
 function RequireAuth() {
@@ -17,10 +20,14 @@ const rootRoute = createRootRoute({ component: () => <Outlet /> });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage });
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: "app", component: RequireAuth });
 const portfolioRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: PortfolioPage });
+const newProjectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/new", component: NewProjectPage });
 const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: () => <Outlet /> });
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: "/", component: ProjectOverviewPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, projectRoute.addChildren([projectIndexRoute])])]);
+const locationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/locations", component: LocationsPage });
+const boqRoute = createRoute({ getParentRoute: () => projectRoute, path: "/boq", component: BoqPage });
+
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

@@ -33,7 +33,8 @@ describe("auth and tenant isolation", () => {
     const agent = await loginAs(app, "pm@navkar.demo");
     const res = await agent.get("/api/v1/projects").expect(200);
     expect(res.body.map((p: { code: string }) => p.code)).toEqual(expect.arrayContaining(["SH17-W", "WFR-01"]));
-    for (const p of res.body) {
+    // Other test files create projects in the same database; only the seeded ones have history.
+    for (const p of res.body.filter((x: { code: string }) => ["SH17-W", "WFR-01"].includes(x.code))) {
       expect(p.progressPercent).toBeGreaterThan(0);
       expect(p.progressPercent).toBeLessThan(100);
       expect(Number(p.boqValue)).toBeGreaterThan(0);

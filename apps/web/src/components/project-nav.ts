@@ -1,4 +1,4 @@
-import { Gauge, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, Gauge, type LucideIcon, MapPinned } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -10,4 +10,8 @@ export interface ProjectNavItem {
 }
 
 /** Project sections, in flow order. Add an entry when its screen exists. */
-export const PROJECT_NAV: ProjectNavItem[] = [{ to: "/projects/$projectId", label: "Overview", icon: Gauge }];
+export const PROJECT_NAV: ProjectNavItem[] = [
+  { to: "/projects/$projectId", label: "Overview", icon: Gauge },
+  { to: "/projects/$projectId/locations", labelKey: "location", icon: MapPinned },
+  { to: "/projects/$projectId/boq", label: "BOQ", icon: FileSpreadsheet },
+];

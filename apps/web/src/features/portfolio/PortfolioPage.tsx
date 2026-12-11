@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, FolderKanban, MapPin } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRight, FolderKanban, MapPin, Plus } from "lucide-react";
 import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
-import { Badge, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
+import { useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { LabelScope, useLabels } from "@/lib/labels";
@@ -12,9 +13,20 @@ import type { ProjectSummary } from "@/lib/types";
 export function PortfolioPage() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
   const L = useLabels();
+  const navigate = useNavigate();
+  const { data: me } = useMe();
 
   return (
-    <Page title="Portfolio">
+    <Page
+      title="Portfolio"
+      actions={
+        me?.role !== "site_engineer" && (
+          <Button variant="primary" onClick={() => navigate({ to: "/projects/new" })}>
+            <Plus className="size-4" /> New project
+          </Button>
+        )
+      }
+    >
       {projects.isLoading ? (
         <PageLoading />
       ) : projects.error ? (
