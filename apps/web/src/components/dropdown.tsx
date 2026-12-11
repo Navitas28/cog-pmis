@@ -34,7 +34,7 @@ export function Dropdown<T extends string>({
 }) {
   const selected = options.find((o) => o.value === value);
   return (
-    <RSelect.Root value={value ?? undefined} onValueChange={(v) => onChange(v as T)}>
+    <RSelect.Root value={value ?? ""} onValueChange={(v) => onChange(v as T)}>
       <RSelect.Trigger
         aria-label={ariaLabel}
         className={cn(

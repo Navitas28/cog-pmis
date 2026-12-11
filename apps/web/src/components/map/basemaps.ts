@@ -41,6 +41,19 @@ function isForeignBorder(l: LayerSpecification) {
   return "source-layer" in l && l["source-layer"] === "boundary" && (l.id === "boundary_2" || l.id === "boundary_disputed" || /disputed|country|admin_level_2/i.test(l.id));
 }
 
+/**
+ * OpenFreeMap's road shield filters compare `ref_length` as a number, but roads without a reference have none, so
+ * MapLibre warns on every tile. Treat a missing length as too long for a shield, which is what MapLibre falls back to.
+ */
+/** Longer than any shield filter allows, so a road without a reference gets no shield. */
+const NO_SHIELD_REF_LENGTH = 99;
+
+function withShieldLengthFallback(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  if (value.length === 2 && value[0] === "get" && value[1] === "ref_length") return ["number", ["coalesce", value, NO_SHIELD_REF_LENGTH]];
+  return value.map(withShieldLengthFallback);
+}
+
 const cache = new Map<BasemapKey, Promise<StyleSpecification>>();
 
 export function loadBasemap(key: BasemapKey): Promise<StyleSpecification> {
@@ -56,7 +69,9 @@ async function build(key: BasemapKey): Promise<StyleSpecification> {
   const res = await fetch(`${OFM}/${key === "light" ? "positron" : "liberty"}`);
   if (!res.ok) throw new Error(`Base map style answered ${res.status}`);
   const style = (await res.json()) as StyleSpecification;
-  let layers = style.layers.filter((l) => !isForeignBorder(l));
+  let layers = style.layers
+    .filter((l) => !isForeignBorder(l))
+    .map((l) => ("filter" in l && l.filter ? ({ ...l, filter: withShieldLengthFallback(l.filter) } as LayerSpecification) : l));
   if (key === "satellite") {
     // Imagery with place and road names on top, light text on a dark halo so it reads over photos.
     layers = layers

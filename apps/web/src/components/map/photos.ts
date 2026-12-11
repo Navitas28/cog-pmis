@@ -15,7 +15,7 @@ export const PHOTO_LAYERS = ["pmis-photo-cluster", "pmis-photo-count", "pmis-pho
 
 /** Clustered photo pins: a count bubble where photos crowd, a dot per photo when zoomed in. */
 export function addPhotoLayers(map: MapLibre) {
-  map.addSource(SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 44, clusterMaxZoom: 18 });
+  map.addSource(SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 44, clusterMaxZoom: 17 });
   map.addLayer({
     id: "pmis-photo-cluster",
     type: "circle",
