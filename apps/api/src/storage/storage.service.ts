@@ -1,13 +1,4 @@
-import {
-  DeleteObjectsCommand,
-  GetObjectCommand,
-  HeadObjectCommand,
-  ListObjectsV2Command,
-  NotFound,
-  NoSuchKey,
-  PutObjectCommand,
-  S3Client,
-} from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, NotFound, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Global, Injectable, Module, NotFoundException } from "@nestjs/common";
 import { loadEnv } from "../env";
@@ -109,11 +100,9 @@ export class StorageService {
   downloadUrl(key: string, opts: { contentType: string; fileName: string; attachment?: boolean }) {
     const name = opts.fileName.replace(/["\\\r\n]/g, "_");
     const disposition = `${opts.attachment ? "attachment" : "inline"}; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-    return getSignedUrl(
-      this.signer,
-      new GetObjectCommand({ Bucket: this.config.bucket, Key: key, ResponseContentType: opts.contentType, ResponseContentDisposition: disposition }),
-      { expiresIn: DOWNLOAD_URL_TTL_S },
-    );
+    return getSignedUrl(this.signer, new GetObjectCommand({ Bucket: this.config.bucket, Key: key, ResponseContentType: opts.contentType, ResponseContentDisposition: disposition }), {
+      expiresIn: DOWNLOAD_URL_TTL_S,
+    });
   }
 
   async delete(keys: string[]) {

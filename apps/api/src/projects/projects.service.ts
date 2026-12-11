@@ -37,6 +37,8 @@ export interface ProjectSummary {
   allocatedValue: string;
   achievedValue: string;
   progressPercent: number;
+  /** Where to pin the project on a map: a point on the site, else the middle of the alignment. [lon, lat]. */
+  position: [number, number] | null;
 }
 
 @Injectable()
@@ -173,7 +175,11 @@ export class ProjectsService {
              (select count(*) from location_nodes n where n.project_id = p.id)::int as location_count,
              coalesce((select sum(b.quantity * b.rate) from boq_items b where b.project_id = p.id and b.is_leaf), 0)::text as boq_value,
              coalesce((select sum(quantity * rate) from alloc where alloc.project_id = p.id), 0)::text as allocated_value,
-             coalesce((select sum(done * rate) from alloc where alloc.project_id = p.id), 0)::text as achieved_value
+             coalesce((select sum(done * rate) from alloc where alloc.project_id = p.id), 0)::text as achieved_value,
+             ST_AsGeoJSON(coalesce(
+               ST_PointOnSurface(p.geom),
+               (select ST_LineInterpolatePoint(a.geom, 0.5) from alignments a where a.project_id = p.id and a.geom is not null and GeometryType(a.geom) = 'LINESTRING' order by a.name limit 1)
+             ), 6) as position
       from projects p
       left join parties c on c.id = p.customer_party_id
       left join portfolio_groups g on g.id = p.portfolio_group_id
@@ -199,6 +205,7 @@ export class ProjectsService {
         allocatedValue: String(r.allocated_value),
         achievedValue: String(r.achieved_value),
         progressPercent: allocated > 0 ? Math.round((achieved / allocated) * 1000) / 10 : 0,
+        position: r.position ? (JSON.parse(String(r.position)).coordinates as [number, number]) : null,
       };
     });
   }

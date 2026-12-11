@@ -101,7 +101,7 @@ test("dashboards: floor stack, cash flow by month, quarter and year, and the roa
   await expect(table.getByRole("columnheader", { name: /^FY \d{4}-\d{2}$/ }).first()).toBeVisible();
 
   await pick(page, "Switch project", /^SH-17 Widening, km 0 to 24/);
-  await expect(page.getByLabel("Map", { exact: true }).locator("canvas")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Road map" }).locator("canvas")).toBeVisible();
   await page.getByRole("tab", { name: /^GSB \d+%$/ }).click();
   await expect(page.getByRole("tab", { name: /^GSB \d+%$/ })).toHaveAttribute("aria-selected", "true");
   noErrors();

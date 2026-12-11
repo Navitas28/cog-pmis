@@ -2,6 +2,7 @@ import { formatChainage, ROAD_PACK, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { childPath, newId } from "../../common/tree";
 import * as s from "../schema";
+import sh17 from "./sh17-alignment.json";
 import { seedBoq } from "./boq";
 import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
 import { type ActivitySeed, type AllocSeed, seedObservations, seedPeriods, seedProgress, seedSchedule } from "./history";
@@ -9,19 +10,12 @@ import { type ActivitySeed, type AllocSeed, seedObservations, seedPeriods, seedP
 const LENGTH_M = 24_000;
 const STRETCH_M = 4_000;
 
-/** Sample alignment: a gently curving line north-east of Mysuru, one vertex per 500 m. */
+/**
+ * Sample alignment: the first 24 km of the road from Mysuru towards Srirangapatna, following the real carriageway.
+ * Geometry derived from OpenStreetMap data (ODbL, © OpenStreetMap contributors), routed with OSRM.
+ */
 function alignmentGeoJson() {
-  const coords: [number, number][] = [];
-  let lon = 76.655;
-  let lat = 12.318;
-  for (let m = 0; m <= LENGTH_M; m += 500) {
-    coords.push([Number(lon.toFixed(6)), Number(lat.toFixed(6))]);
-    const bend = Math.sin(m / 3500) * 0.6;
-    const bearing = Math.PI / 4 + bend * 0.5;
-    lat += (0.5 / 111.0) * Math.cos(bearing);
-    lon += (0.5 / 108.7) * Math.sin(bearing);
-  }
-  return { type: "LineString", coordinates: coords };
+  return sh17;
 }
 
 export async function seedRoad(tx: Tx, ctx: SeedCtx) {

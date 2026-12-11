@@ -169,7 +169,10 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
       join media m on m.id = l.media_id and m.tenant_id = l.tenant_id
       left join identities i on i.id = m.created_by
       where l.tenant_id = ${ctx.tenantId} and l.entity_type = ${entityType} and m.status = 'ready'
-        and l.entity_id in (${sql.join(entityIds.map((id) => sql`${id}`), sql`, `)})
+        and l.entity_id in (${sql.join(
+          entityIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})
       order by m.taken_at nulls last, m.created_at, m.id
     `);
     for (const r of res.rows as Record<string, unknown>[]) {
@@ -215,7 +218,11 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
 
   /** Removes uploads that were never completed, with any bytes that reached storage. */
   async sweepPending(olderThan = new Date(Date.now() - PENDING_TTL_MS)) {
-    const stale = await this.db.select().from(media).where(and(eq(media.status, "pending"), lt(media.createdAt, olderThan))).limit(500);
+    const stale = await this.db
+      .select()
+      .from(media)
+      .where(and(eq(media.status, "pending"), lt(media.createdAt, olderThan)))
+      .limit(500);
     for (const row of stale) await this.remove(row);
     return stale.length;
   }

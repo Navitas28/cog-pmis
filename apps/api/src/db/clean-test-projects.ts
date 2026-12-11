@@ -8,7 +8,21 @@ import { createDb, databaseLabel } from "./client";
 
 async function main() {
   const { pool } = createDb();
-  const r = await pool.query<{ id: string; tenant_id: string }>(`delete from projects where code ~ '^(REAL|E2[A-Z])-' returning id, tenant_id`);
+  const TEST = `select id from projects where code ~ '^(REAL|E2[A-Z])-'`;
+  const client = await pool.connect();
+  let r: { rows: { id: string; tenant_id: string }[]; rowCount: number | null };
+  try {
+    await client.query("begin");
+    // Period snapshots block deleting their allocations (they are history), so test projects drop them first.
+    await client.query(`delete from period_snapshots where period_id in (select id from periods where project_id in (${TEST}))`);
+    r = await client.query<{ id: string; tenant_id: string }>(`delete from projects where id in (${TEST}) returning id, tenant_id`);
+    await client.query("commit");
+  } catch (e) {
+    await client.query("rollback");
+    throw e;
+  } finally {
+    client.release();
+  }
   const storage = new StorageService();
   let files = 0;
   for (const p of r.rows) files += await storage.deletePrefix(projectPrefix(p.tenant_id, p.id));

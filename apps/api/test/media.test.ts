@@ -47,7 +47,10 @@ describe("files and photos in object storage", () => {
 
   it("uploads straight to storage, reads EXIF time and position, and attaches one file to every entry", async () => {
     const jpeg = await geotaggedJpeg();
-    const r = await site.post(url("/media/uploads")).send({ entityType: "progress_entry", entityIds: entryIds, files: [{ fileName: "slab.jpg", size: jpeg.length, contentType: "image/jpeg" }] }).expect(201);
+    const r = await site
+      .post(url("/media/uploads"))
+      .send({ entityType: "progress_entry", entityIds: entryIds, files: [{ fileName: "slab.jpg", size: jpeg.length, contentType: "image/jpeg" }] })
+      .expect(201);
     const upload = r.body.uploads[0];
     expect(upload.url).toMatch(/^http:\/\/localhost:9010\/pmis-files-test\//);
 
@@ -56,10 +59,16 @@ describe("files and photos in object storage", () => {
     expect(before.flatMap((e) => e.photos).some((p) => (p as { id: string }).id === upload.mediaId)).toBe(false);
 
     expect((await put(upload, jpeg)).status).toBe(200);
-    const done = await site.post(url("/media/complete")).send({ mediaIds: [upload.mediaId] }).expect(201);
+    const done = await site
+      .post(url("/media/complete"))
+      .send({ mediaIds: [upload.mediaId] })
+      .expect(201);
     expect(done.body.media).toEqual([{ id: upload.mediaId, status: "ready" }]);
     // Completing again is harmless.
-    await site.post(url("/media/complete")).send({ mediaIds: [upload.mediaId] }).expect(201);
+    await site
+      .post(url("/media/complete"))
+      .send({ mediaIds: [upload.mediaId] })
+      .expect(201);
 
     const list = (await pm.get(url("/progress-entries?limit=2")).expect(200)).body as { id: string; photos: Record<string, unknown>[] }[];
     for (const e of list) {
@@ -121,7 +130,10 @@ describe("files and photos in object storage", () => {
     // Storage refuses bytes that do not match the signed size.
     expect((await put(missing, Buffer.alloc(200, 1))).status).toBe(403);
 
-    const done = await pm.post(url("/media/complete")).send({ mediaIds: [good.mediaId, bad.mediaId, missing.mediaId] }).expect(201);
+    const done = await pm
+      .post(url("/media/complete"))
+      .send({ mediaIds: [good.mediaId, bad.mediaId, missing.mediaId] })
+      .expect(201);
     const byId = Object.fromEntries((done.body.media as { id: string; status: string; error?: string }[]).map((m) => [m.id, m]));
     expect(byId[good.mediaId]).toEqual({ id: good.mediaId, status: "ready" });
     expect(byId[bad.mediaId]).toMatchObject({ status: "rejected", error: "fake.png: not a JPEG, PNG or WebP photo" });
@@ -131,27 +143,51 @@ describe("files and photos in object storage", () => {
     const key = new URL(bad.url).pathname.replace(/^\/pmis-files-test\//, "");
     expect(await storage.head(key)).toBeNull();
     await pm.get(url(`/media/${bad.mediaId}`)).expect(404);
-    await pm.post(url("/media/complete")).send({ mediaIds: [bad.mediaId] }).expect(404);
+    await pm
+      .post(url("/media/complete"))
+      .send({ mediaIds: [bad.mediaId] })
+      .expect(404);
   });
 
   it("checks type, size, records and roles before issuing upload links", async () => {
     const file = { fileName: "a.jpg", size: 1000, contentType: "image/jpeg" };
     const body = (over: object) => ({ entityType: "progress_entry", entityIds: [entryIds[0]], files: [file], ...over });
-    await pm.post(url("/media/uploads")).send(body({ files: [{ ...file, contentType: "image/gif" }] })).expect(400);
-    await pm.post(url("/media/uploads")).send(body({ files: [{ ...file, size: 16 * 1024 * 1024 }] })).expect(400);
-    await pm.post(url("/media/uploads")).send(body({ files: Array.from({ length: 13 }, () => file) })).expect(400);
-    await pm.post(url("/media/uploads")).send(body({ entityType: "boq_item" })).expect(400);
-    await pm.post(url("/media/uploads")).send(body({ entityIds: ["00000000-0000-4000-8000-000000000000"] })).expect(404);
+    await pm
+      .post(url("/media/uploads"))
+      .send(body({ files: [{ ...file, contentType: "image/gif" }] }))
+      .expect(400);
+    await pm
+      .post(url("/media/uploads"))
+      .send(body({ files: [{ ...file, size: 16 * 1024 * 1024 }] }))
+      .expect(400);
+    await pm
+      .post(url("/media/uploads"))
+      .send(body({ files: Array.from({ length: 13 }, () => file) }))
+      .expect(400);
+    await pm
+      .post(url("/media/uploads"))
+      .send(body({ entityType: "boq_item" }))
+      .expect(400);
+    await pm
+      .post(url("/media/uploads"))
+      .send(body({ entityIds: ["00000000-0000-4000-8000-000000000000"] }))
+      .expect(404);
     await other.post(url("/media/uploads")).send(body({})).expect(404);
   });
 
   it("removes uploads that were never completed", async () => {
-    const r = await pm.post(url("/media/uploads")).send({ entityType: "progress_entry", entityIds: [entryIds[0]], files: [{ fileName: "late.png", size: 10, contentType: "image/png" }] }).expect(201);
+    const r = await pm
+      .post(url("/media/uploads"))
+      .send({ entityType: "progress_entry", entityIds: [entryIds[0]], files: [{ fileName: "late.png", size: 10, contentType: "image/png" }] })
+      .expect(201);
     const upload = r.body.uploads[0];
     await put(upload, Buffer.alloc(10, 3));
     const swept = await app.get(MediaService).sweepPending(new Date(Date.now() + 60_000));
     expect(swept).toBeGreaterThanOrEqual(1);
-    await pm.post(url("/media/complete")).send({ mediaIds: [upload.mediaId] }).expect(404);
+    await pm
+      .post(url("/media/complete"))
+      .send({ mediaIds: [upload.mediaId] })
+      .expect(404);
     const key = new URL(upload.url).pathname.replace(/^\/pmis-files-test\//, "");
     expect(await app.get(StorageService).head(key)).toBeNull();
   });

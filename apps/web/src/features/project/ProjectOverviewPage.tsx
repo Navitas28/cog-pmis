@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useState } from "react";
 import { getPack } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
-import { Badge, Card, CardBody, CardHeader, ErrorNote, PageLoading, PillAction, ProgressBar, StatTile } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, PillAction, ProgressBar, StatTile } from "@/components/ui";
+import { useMe } from "@/features/auth/session";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
@@ -10,9 +12,15 @@ import { formatDate, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, TaskRow } from "@/lib/types";
 import { CashFlowCard } from "./CashFlowCard";
-import { RoadMap } from "./RoadMap";
 import { StackView } from "./StackView";
+import type { SpatialInfo } from "./SiteMap";
 import { useProjectId } from "./useProject";
+
+// Maps load on demand, so MapLibre stays out of the main bundle.
+const RoadMap = lazy(() => import("./RoadMap"));
+const SiteMap = lazy(() => import("./SiteMap"));
+const AlignmentImportDialog = lazy(() => import("./AlignmentImportDialog"));
+const MapLoading = ({ h }: { h: string }) => <div className={`${h} w-full animate-pulse rounded-xl border border-line bg-slate-100`} aria-label="Loading map" />;
 
 export function ProjectOverviewPage() {
   const projectId = useProjectId();
@@ -68,32 +76,80 @@ export function ProjectOverviewPage() {
   );
 }
 
-/** The vertical pack decides the spatial overview: a stack of levels (buildings) or a map along the alignment (roads). */
+/**
+ * The vertical pack decides the spatial overview: a map along the alignment (roads), or a stack of levels plus the
+ * site on a map (buildings).
+ */
 function SpatialCard({ projectId, vertical }: { projectId: string; vertical: string }) {
   const L = useLabels();
+  const me = useMe();
+  const canEdit = me.data?.role === "admin" || me.data?.role === "project_manager";
   const overview = getPack(vertical).overview;
+  const [importing, setImporting] = useState(false);
   const locations = useQuery({
     queryKey: ["progress-locations", projectId],
     queryFn: () => api.get<LocationProgressResponse>(`/projects/${projectId}/progress/locations`),
     enabled: overview.kind === "stack",
   });
+  const spatial = useQuery({ queryKey: ["spatial", projectId], queryFn: () => api.get<SpatialInfo>(`/projects/${projectId}/spatial`), enabled: overview.kind === "map" });
   if (overview.kind === "map") {
+    const a = spatial.data?.alignment;
+    const hasLine = Boolean(a?.geometry);
     return (
       <Card>
-        <CardHeader title="Map" subtitle={`Progress along the alignment by ${inSentence(L("layer"))}. Click a stretch for detail.`} />
+        <CardHeader
+          title="Map"
+          subtitle={hasLine ? `Progress along the alignment by ${inSentence(L("layer"))}. Click a stretch or photo for detail; hover the road for the ${inSentence(L("chainage"))}.` : undefined}
+          actions={canEdit && a && hasLine ? <PillAction onClick={() => setImporting(true)}>Replace alignment</PillAction> : undefined}
+        />
         <CardBody>
-          <RoadMap projectId={projectId} />
+          {spatial.isLoading ? (
+            <PageLoading />
+          ) : spatial.error ? (
+            <ErrorNote error={spatial.error} />
+          ) : hasLine ? (
+            <Suspense fallback={<MapLoading h="h-[32rem]" />}>
+              <RoadMap projectId={projectId} />
+            </Suspense>
+          ) : (
+            <EmptyState
+              title="No alignment yet"
+              body={`Import the road centreline as KML, KMZ, GPX or GeoJSON to see work along it on the map.${canEdit ? "" : " A project manager can import it."}`}
+              action={
+                canEdit && a ? (
+                  <Button variant="primary" onClick={() => setImporting(true)}>
+                    Import alignment
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
         </CardBody>
+        {importing && a && (
+          <Suspense fallback={null}>
+            <AlignmentImportDialog projectId={projectId} startChainage={a.startChainage} endChainage={a.endChainage} onClose={() => setImporting(false)} />
+          </Suspense>
+        )}
       </Card>
     );
   }
   return (
-    <Card>
-      <CardHeader title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`} subtitle="Coloured by progress, weighted by value. Hover for planned and AI figures." />
-      <CardBody>
-        {locations.isLoading ? <PageLoading /> : locations.error ? <ErrorNote error={locations.error} /> : <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} />}
-      </CardBody>
-    </Card>
+    <div className="grid gap-6 xl:grid-cols-2">
+      <Card>
+        <CardHeader title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`} subtitle="Coloured by progress, weighted by value. Hover for planned and AI figures." />
+        <CardBody className="overflow-x-auto">
+          {locations.isLoading ? <PageLoading /> : locations.error ? <ErrorNote error={locations.error} /> : <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} />}
+        </CardBody>
+      </Card>
+      <Card>
+        <CardHeader title="Site" subtitle="The site boundary and geotagged photos. Click a photo to open it." />
+        <CardBody>
+          <Suspense fallback={<MapLoading h="h-[26rem]" />}>
+            <SiteMap projectId={projectId} canEdit={canEdit} />
+          </Suspense>
+        </CardBody>
+      </Card>
+    </div>
   );
 }
 

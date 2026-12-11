@@ -55,6 +55,9 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   await expect(page.getByText("Physical S-curve")).toBeVisible();
   await expect(page.getByText(/Planned [\d.]+% by today/)).toBeVisible();
   await expect(tileValue(page, "Progress")).not.toHaveText("0.0%");
+  // The geotagged photo is pinned on the site map.
+  await expect(page.locator(".pmis-map").first()).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+  await expect(page.getByText("Photo (1)")).toBeVisible();
   noErrors();
 });
 

@@ -198,3 +198,35 @@ export interface MediaSummary {
   createdAt: string;
   author: string | null;
 }
+
+// ---------- Spatial (domain model 18, ADR 0009) ----------
+
+const lon = z.number().min(-180).max(180);
+const lat = z.number().min(-90).max(90);
+const position = z.tuple([lon, lat]).or(z.tuple([lon, lat, z.number()]).transform(([x, y]) => [x, y] as [number, number]));
+const ring = z
+  .array(position)
+  .min(4)
+  .refine((r) => r[0]![0] === r[r.length - 1]![0] && r[0]![1] === r[r.length - 1]![1], "A polygon ring must end where it starts");
+
+/** A project's site: a point (the gate or centre) or the site boundary. WGS84 longitude, latitude. */
+export const siteGeometryInput = z.object({
+  geometry: z
+    .discriminatedUnion("type", [
+      z.object({ type: z.literal("Point"), coordinates: position }),
+      z.object({ type: z.literal("Polygon"), coordinates: z.array(ring).min(1).max(20) }),
+    ])
+    .nullable(),
+});
+export type SiteGeometryInput = z.infer<typeof siteGeometryInput>;
+
+/** The centreline of a linear asset, in chainage order. Imported from KML, KMZ, GPX or GeoJSON. */
+export const alignmentInput = z.object({
+  geometry: z.object({ type: z.literal("LineString"), coordinates: z.array(position).min(2).max(50_000) }),
+  /** Reverse the line when the file runs from the end chainage to the start. */
+  reverse: z.boolean().optional(),
+});
+export type AlignmentInput = z.infer<typeof alignmentInput>;
+
+/** The alignment length may differ from the chainage length by this share before the import warns. */
+export const ALIGNMENT_LENGTH_TOLERANCE = 0.05;

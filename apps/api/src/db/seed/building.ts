@@ -1,4 +1,5 @@
 import { BUILDING_PACK, stagesFor } from "@pmis/shared";
+import { sql } from "drizzle-orm";
 import { childPath, newId } from "../../common/tree";
 import * as s from "../schema";
 import { seedBoq } from "./boq";
@@ -7,6 +8,19 @@ import { type ActivitySeed, type AllocSeed, seedObservations, seedPeriods, seedP
 
 const FLOORS = 12;
 const TOWERS = 2;
+/** About 170 m by 120 m in Whitefield, Bengaluru. */
+const SITE_BOUNDARY = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [77.74732, 12.97081],
+      [77.74888, 12.97105],
+      [77.74906, 12.96997],
+      [77.7475, 12.96973],
+      [77.74732, 12.97081],
+    ],
+  ],
+};
 
 export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
   const start = addDays(todayUtc(), -250);
@@ -20,6 +34,8 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     portfolioGroupId: ctx.groupId,
     vertical: "building",
     city: "Bangalore",
+    // Site boundary in Whitefield, Bengaluru.
+    geom: sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(SITE_BOUNDARY)}), 4326)` as unknown as string,
     startDate: iso(start),
     endDate: iso(addDays(start, 560)),
   });

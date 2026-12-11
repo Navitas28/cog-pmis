@@ -23,6 +23,8 @@ export interface ProjectSummary {
   allocatedValue: string;
   achievedValue: string;
   progressPercent: number;
+  /** [lon, lat] for map pins: a point on the site, else the middle of the alignment. */
+  position: [number, number] | null;
 }
 
 export interface Project {

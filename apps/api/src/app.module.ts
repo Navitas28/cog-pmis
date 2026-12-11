@@ -5,6 +5,7 @@ import { CashFlowModule } from "./cashflow/cash-flow.module";
 import { CommonModule } from "./common/common.module";
 import { DbModule } from "./common/db.module";
 import { MediaModule } from "./media/media.module";
+import { SpatialModule } from "./spatial/spatial.module";
 import { LocationsModule } from "./locations/locations.module";
 import { HomeModule } from "./home/home.module";
 import { PeriodsModule } from "./periods/periods.module";
@@ -17,6 +18,6 @@ import { ScheduleModule } from "./schedule/schedule.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, LocationsModule, BoqModule, StorageModule, MediaModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, HomeModule],
+  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, HomeModule],
 })
 export class AppModule {}

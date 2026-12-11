@@ -28,13 +28,7 @@ export { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD };
  * Uploads photos straight to object storage (ADR 0008): asks the API for signed links, PUTs each file with progress,
  * then asks the API to check the files and attach them to the records. Three files go up at a time.
  */
-export async function uploadPhotos(
-  projectId: string,
-  entityType: MediaEntityType,
-  entityIds: string[],
-  files: File[],
-  onProgress?: (fraction: number) => void,
-): Promise<UploadResult> {
+export async function uploadPhotos(projectId: string, entityType: MediaEntityType, entityIds: string[], files: File[], onProgress?: (fraction: number) => void): Promise<UploadResult> {
   const { uploads } = await api.post<{ uploads: UploadSlot[] }>(`/projects/${projectId}/media/uploads`, {
     entityType,
     entityIds,

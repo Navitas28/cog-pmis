@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ATTENTION_KINDS, type ProjectHealth } from "@pmis/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, CalendarClock, Check, ChevronRight, ClipboardList, FolderKanban, Lock, MapPin, Plus, ScanEye, TrendingDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -14,6 +14,8 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { LabelScope, inSentence, useLabels } from "@/lib/labels";
 import type { Home, HomeProject, TaskRow } from "@/lib/types";
+
+const PortfolioMap = lazy(() => import("./PortfolioMap"));
 
 const healthTone: Record<ProjectHealth, "ok" | "warn" | "bad" | "neutral"> = { on_track: "ok", delayed: "warn", critical: "bad", no_plan: "neutral" };
 
@@ -69,22 +71,34 @@ function HomeBody({ home, director }: { home: Home; director: boolean }) {
       </div>
 
       <div className={cn("grid gap-6", "xl:grid-cols-[minmax(0,1fr)_26rem]")}>
-        <Card>
-          <CardHeader title={L("project", "many")} subtitle="Progress weighted by value. The marker shows where the baseline plans to be today." />
-          <CardBody>
-            {list.length === 0 ? (
-              <EmptyState icon={FolderKanban} title={`No ${inSentence(L("project", "many"))} yet`} body="Projects you are added to appear here." />
-            ) : (
-              <div className="grid gap-5 2xl:grid-cols-2">
-                {list.map((p) => (
-                  <LabelScope key={p.id} vertical={p.vertical}>
-                    <ProjectCard p={p} />
-                  </LabelScope>
-                ))}
-              </div>
-            )}
-          </CardBody>
-        </Card>
+        <div className="min-w-0 space-y-6">
+          {list.length > 0 && (
+            <Card>
+              <CardHeader title="Map" subtitle={`Every ${inSentence(L("project"))} by status. Click a pin for progress.`} />
+              <CardBody>
+                <Suspense fallback={<div className="h-[24rem] w-full animate-pulse rounded-xl border border-line bg-slate-100" aria-label="Loading map" />}>
+                  <PortfolioMap projects={list} />
+                </Suspense>
+              </CardBody>
+            </Card>
+          )}
+          <Card>
+            <CardHeader title={L("project", "many")} subtitle="Progress weighted by value. The marker shows where the baseline plans to be today." />
+            <CardBody>
+              {list.length === 0 ? (
+                <EmptyState icon={FolderKanban} title={`No ${inSentence(L("project", "many"))} yet`} body="Projects you are added to appear here." />
+              ) : (
+                <div className="grid gap-5 2xl:grid-cols-2">
+                  {list.map((p) => (
+                    <LabelScope key={p.id} vertical={p.vertical}>
+                      <ProjectCard p={p} />
+                    </LabelScope>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        </div>
         <div className="space-y-6">
           <Attention home={home} />
           {director ? <MoneyPosition money={m} /> : <MyTasks />}

@@ -1,0 +1,66 @@
+/* MapLibre controls and popups in the app's look: white, soft shadow, rounded, Inter. */
+.pmis-map .maplibregl-ctrl-group {
+  border-radius: 0.75rem;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.05);
+  overflow: hidden;
+}
+.pmis-map .maplibregl-ctrl-group button {
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+.pmis-map .maplibregl-ctrl-scale {
+  border-color: #475569;
+  color: #334155;
+  background: rgb(255 255 255 / 0.85);
+  font: 500 11px Inter, system-ui, sans-serif;
+  border-radius: 0 0 4px 4px;
+}
+.pmis-map .maplibregl-ctrl-attrib {
+  font: 11px Inter, system-ui, sans-serif;
+}
+.pmis-map .maplibregl-cooperative-gesture-screen {
+  font: 500 15px Inter, system-ui, sans-serif;
+  background: rgb(15 23 42 / 0.45);
+}
+.pmis-map .maplibregl-popup-content {
+  border-radius: 0.75rem;
+  padding: 10px 12px;
+  box-shadow: 0 10px 25px -5px rgb(15 23 42 / 0.2), 0 0 0 1px rgb(15 23 42 / 0.06);
+  font: 13px/1.45 Inter, system-ui, sans-serif;
+  color: #1f2430;
+}
+.pmis-map .maplibregl-popup-close-button {
+  font-size: 18px;
+  padding: 0 6px;
+  border-radius: 0 0.75rem 0 0.5rem;
+  cursor: pointer;
+}
+.pmis-map .pmis-popup-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.pmis-map .pmis-popup-muted {
+  color: #616a7a;
+}
+.pmis-map .pmis-popup-photo {
+  display: block;
+  width: 220px;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  margin: 2px 0 6px;
+  background: #f1f5f9;
+  cursor: zoom-in;
+}
+.pmis-map .pmis-popup-link {
+  color: #5b50e8;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pmis-map .pmis-popup-link:hover {
+  text-decoration: underline;
+}
+.pmis-map:fullscreen {
+  background: #fff;
+}

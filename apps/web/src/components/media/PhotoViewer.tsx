@@ -39,7 +39,13 @@ export function PhotoViewer({ projectId, photos, index, onClose }: { projectId: 
   }, [i, p.id, photos, projectId]);
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Photo viewer" className="fixed inset-0 z-[70] flex flex-col bg-slate-950/95 text-white" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Photo viewer"
+      className="fixed inset-0 z-[70] flex flex-col bg-slate-950/95 text-white"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className="flex items-center justify-between gap-4 px-5 py-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{p.fileName}</p>

@@ -91,6 +91,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Node type | The kind of a location node, defined by a vertical pack (for example Tower, Floor, Stretch, Layer). |
 | Linear range | A from/to chainage range on an alignment, with a side, carried by linear location nodes and progress entries. |
 | Alignment | The reference line of a linear asset (road centreline) along which chainage is measured. |
+| Site boundary | The outline of a project's site on the map, or a single point (usually the main gate) when the outline is not known. |
 | Chainage | Distance along an alignment, written as km+m (12+350 = 12.350 km). |
 | Vertical pack | A versioned configuration bundle for one vertical: node types, item categories, stage lists, checklists, units, KPIs, templates. |
 | Contract | A priced agreement. Upstream with the customer (revenue) or downstream with a vendor or subcontractor (cost). |
