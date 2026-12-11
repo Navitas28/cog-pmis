@@ -1,6 +1,6 @@
 # Cognecto PMIS - Domain Model and Glossary
 
-Status: draft v0.2, 2026-12-11.
+Status: draft v0.3, 2026-12-11.
 Scope of this document: the core concepts, their relationships and the rules between them.
 It does not prescribe UI, technology stack or code.
 Reference product studied: RDash (see `../product-walkthrough/README.md`).
@@ -58,8 +58,10 @@ Reference product studied: RDash (see `../product-walkthrough/README.md`).
 3. **AI informs, people decide.**
    AI results are stored as observations.
    They never overwrite reported or measured values without a human accepting them.
-4. **Cost and progress link to a BOQ item at a location.**
+4. **Cost, progress and money link to a BOQ item at a location.**
    This keeps the RDash strength (line-item traceability) and adds the "where".
+   Progress entries, measurements, bill lines, work order lines and variations all reference an allocation or a BOQ item, so scope, work and money reconcile line by line (see [section 13.3](#133-item-position)).
+   Costs that belong to no BOQ item use a cost code instead, so they are never hidden inside item margins.
 5. **The core never knows about external systems.**
    Integrations live in adapters that use only the public API, the same API the web application uses.
 6. **Metadata drives bulk data.**
@@ -95,6 +97,12 @@ The names below are the default English labels; vertical packs, tenants and proj
 | BOQ item | A priced line of work on a contract, with unit, quantity and rate. |
 | Allocation | A BOQ item assigned to a location node (and optionally a linear range) with a quantity. The unit of progress tracking. |
 | Budget | The tenant's internal cost estimate per BOQ item: budget quantity and budget rate. |
+| Variation | An approved change to a confirmed contract's scope: new items, quantity changes or rate changes, with reason and customer reference. Called "change order" or "VO" in some contracts. |
+| Payment terms | Contract terms that turn a certified or invoiced amount into a cash date: credit days, retention, retention release, advance recovery. |
+| Cost code | A tenant-defined code for cost that belongs to no single BOQ item (site staff, overheads, equipment hire, materials consumed across items). |
+| Commitment | Cost the tenant has agreed to pay but not yet been invoiced for: open order value. |
+| Cost position | Per BOQ item or cost code: budget, committed, actual, estimate to complete and estimate at completion. |
+| Item position | A derived view per allocation and BOQ item that lines up scope, progress and money values side by side. Not stored. |
 | Sub-item | A child BOQ item; items form a tree and only leaf items carry quantity and rate. |
 | Rate analysis | Internal breakdown of one unit's cost into material, labour and equipment. Never billed. |
 | Cost loading | Spreading each activity's BOQ value over its planned dates to get planned value per period. |
@@ -106,7 +114,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
 | Observation | An AI result received from Photon or another vision source. Not progress until accepted. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
-| Running bill (RA bill) | A periodic bill to the customer, built from measurements. |
+| Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
+| Claimed quantity | The quantity the tenant asks the customer to pay for on a running bill line. |
+| Certified quantity | The quantity the customer accepts for payment on a running bill line. May be lower than claimed, with a reason. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
 | Snag | A defect found near or after completion, assigned to a party for fixing. |
@@ -289,7 +299,13 @@ One entity, two directions:
   Purchase orders and work orders.
   Drives cost.
 
-Contract attributes: parties, direction, type, value, dates, retention %, advance and recovery terms, tax terms, status, documents.
+Contract attributes: parties, direction, type, value, dates, payment terms, retention %, retention release terms, advance and recovery terms, tax terms, status, documents.
+
+**Payment terms** feed the cash flow forecast (see [section 13.1](#131-cash-flow-vs-budget)):
+
+- Upstream: credit days from certification to receipt, retention % and release (for example 50% at completion, 50% after the defect liability period), mobilisation advance and its recovery % per bill.
+- Downstream: credit days from invoice to payment, retention, advance.
+- Terms are copied to each bill when it is created, so changing a contract later never rewrites past bills.
 Contract types supported in v1: item-rate, lump-sum with milestone schedule.
 Further types (percentage, cost-plus) come through configuration later.
 
@@ -306,14 +322,29 @@ Further types (percentage, cost-plus) come through configuration later.
 - Reusable groups of items are **assemblies** in the library (see 10.5); inserting an assembly creates a parent with sub-items.
 - **Status lifecycle:** Draft > Requested > Confirmed, plus Change Requested, Cancellation Requested, Cancelled.
   Work orders and purchase orders may only reference Confirmed items (configurable as warning or block).
+- **Contract values are fixed once confirmed.**
+  The quantity and rate a confirmed item was agreed at are never overwritten.
+  Any later change to quantity or rate, and any new item, comes through a variation (see [section 10.7](#107-variations)).
+  The current quantity of an item is its original quantity plus approved variation changes.
 - Items not in the original tender are flagged **non-tendered** and reported separately.
+  Non-tendered items always belong to a variation.
+- Confirmed items are cancelled, not deleted.
 
 ### 10.3 Budget
 
 - Each upstream BOQ item carries a budget quantity and budget rate (the tenant's internal cost estimate).
-- Downstream order lines link to upstream items.
+- Downstream order lines link in one of two ways:
+  - **Work order lines** (subcontract and labour) link to an upstream BOQ item, and optionally to allocations.
+    The work is the same scope, sold upstream and bought downstream.
+  - **Material and service order lines** link to a resource and a cost code.
+    A material such as cement is consumed by many BOQ items, so it reaches items through rate analysis and issues to allocations, not through a direct link.
 - **Budget guardrails:** warn or block when ordered quantity exceeds budget quantity, or order rate exceeds budget rate.
   Behaviour is configured per tenant.
+- **Excess resolution:** an order line that passes a guardrail with a warning must record how the excess is resolved:
+  - **Recoverable:** linked to a customer variation (proposed or approved).
+    The excess stays blocked for payment until the variation is approved, if the tenant configures it that way.
+  - **Absorbed:** accepted as tenant cost, with a reason and an approval.
+    Absorbed excesses are reported as margin leakage.
 
 ### 10.4 Allocation
 
@@ -334,6 +365,33 @@ Further types (percentage, cost-plus) come through configuration later.
 - Rate analysis is internal cost, never billed, and is hidden from roles without cost access.
 - Leaf quantity x rate analysis gives planned resource needs (for example cement per month), which supports material planning later.
 - Rate analysis is separate from sub-items: sub-items split the scope, rate analysis splits the cost of one unit.
+
+### 10.7 Variations
+
+A **variation** is the only way to change a confirmed upstream contract's scope or rates.
+
+- Belongs to one upstream contract.
+- Fields: number, title, reason (from a configured list: customer instruction, design change, site condition, quantity re-measure, other), customer reference (instruction letter, drawing revision), raised by, dates, status, documents.
+- **Lines:** each line is one of:
+  - a quantity change on an existing item (+ or -),
+  - a rate change on an existing item, with an effective date,
+  - a new item (created as non-tendered, with its own code, unit, quantity and rate).
+- **Status lifecycle:** Draft > Submitted to customer > Approved, Partly approved or Rejected, plus Withdrawn.
+  The customer may approve a different quantity or rate than proposed; both values are kept.
+- Only **approved** lines change the item's current quantity and rate.
+  Allocations, progress and billing may run ahead on a submitted variation if the tenant allows it, and such work is flagged "billing at risk".
+- Downstream excesses marked recoverable (see [section 10.3](#103-budget)) link to a variation, so the report "costs waiting on a customer variation" is always available.
+- Downstream contracts have their own variations with the same structure.
+- Reports: original contract value, approved variations, pending variations, rejected variations, and revised contract value.
+
+### 10.8 Cost codes
+
+- A tenant-level tree of **cost codes** for cost that belongs to no single BOQ item.
+  Examples: site staff, site office, security, equipment hire, power, materials consumed across items, insurance.
+- Vertical packs ship a default cost code tree; tenants extend it.
+- Every downstream cost (order line, vendor bill line, own expense) references either a BOQ item or a cost code.
+- Project margin = upstream earned value - (item costs + cost code costs).
+  Item margins alone overstate profit, so reports always show indirect costs next to them.
 
 ## 11. Schedule
 
@@ -417,9 +475,20 @@ Progress is reviewed every period, not only at completion.
 - **Measurement book (MB) entry:** allocation, dimensions (L, B, H, N), computed quantity, location or range, date, measured by, checked by, photos.
 - Entries go through maker-checker approval.
 - **Running bill (upstream):** selects approved measurements since the last bill, applies rates, deductions (retention, advance recovery, tax), and produces a bill for the customer.
-  Customer approval sets certified quantities.
+  - Bills are **cumulative**: each line shows up-to-previous, this bill and up-to-date quantity and amount.
+    The amount payable is up-to-date minus up-to-previous, so a customer correction on an earlier bill flows through automatically.
+  - Each line holds **claimed quantity** and **certified quantity**.
+    When the customer certifies less than claimed, the line records a reason (from a configured list: not measured jointly, quality hold, beyond contract quantity, awaiting variation, other).
+    Uncertified quantity carries forward and can be claimed again on the next bill.
+  - Lines may reference approved variation items; lines on submitted variations are blocked or flagged by tenant setting.
+  - Customer certification sets certified quantities per allocation.
 - **Vendor bill (downstream):** vendor invoice checked against order, goods receipt and measured work (three-way match).
   This is a deterministic rule check, with AI only assisting data extraction from invoice documents.
+  - **Back-to-back check (optional):** for work order lines linked to an upstream item, the vendor's cumulative billed quantity at an allocation is compared with the upstream quantity at the same allocation.
+    The basis is a tenant setting: reported, measured or certified.
+    The behaviour is warn or block, like budget guardrails.
+    It is optional because paying a subcontractor before the customer certifies is normal practice; the check makes the exposure visible, it does not forbid it.
+  - Vendor bills are cumulative in the same way as running bills.
 - **Payments:** received from customer and made to vendors, linked to bills.
 - Cash flow, budget vs actual and margin reports derive from these records.
 
@@ -429,18 +498,56 @@ Progress is reviewed every period, not only at completion.
   Kept for inflow (from the customer) and outflow (to vendors and own costs).
 - **Actual cash flow:** filled from records.
   The basis is selectable per report: billed, certified, received (inflow) or committed, invoiced, paid (outflow).
-- **Forecast:** actual to date plus remaining planned amounts re-spread over projected dates from the schedule.
+- **Forecast:** actual to date plus remaining planned amounts re-spread over projected dates from the schedule, then shifted by payment terms:
+  - Inflow: work billed but not yet received is expected at certification date plus credit days; future work is expected at its projected billing date plus certification lag plus credit days.
+    Retention and advance recovery are deducted per bill and retention release is added on its release dates.
+  - Outflow: vendor bills at invoice date plus credit days; open commitments at their expected delivery or work date plus credit days.
+  - The forecast states its basis per line (certified, billed, measured not billed, planned), so finance can see how much of it rests on evidence.
 - **Views:** monthly, quarterly and yearly, calendar or financial year (April to March), per project and across the portfolio.
   Each view shows monthly and cumulative values for baseline, actual and forecast, plus net cash.
 - **Chart:** cumulative S-curve with monthly bars and clearly named series.
 - **Flags:** periods deviating from baseline beyond a threshold are flagged and need a recorded reason.
 - Baseline cash flow is versioned with the schedule baseline; re-baselining keeps the earlier curve for comparison.
+- Cash records (receipts and payments) link to the bill they settle, so every amount traces back to bill lines and BOQ items.
+
+### 13.2 Cost position
+
+Per BOQ item and per cost code, at project and portfolio level:
+
+| Value | Source |
+|---|---|
+| Budget | Budget quantity x budget rate, or cost code budget. |
+| Committed | Open value of order lines (ordered minus invoiced). |
+| Actual | Approved vendor bills and own expenses. |
+| Estimate to complete (ETC) | Remaining quantity x current expected rate, defaulting to budget rate, editable by the project manager with a reason. |
+| Estimate at completion (EAC) | Actual + committed + ETC. |
+| Forecast margin | Revised contract value (with approved variations) - EAC. |
+
+- ETC changes are recorded as entries, like progress, so the margin trend can be shown over periods.
+- Period snapshots freeze the cost position together with progress.
+
+### 13.3 Item position
+
+The item position is a derived view per allocation (rolled up to BOQ item and location node).
+It lines up scope, work and money so gaps are visible on one row.
+
+| Group | Values |
+|---|---|
+| Scope | Original quantity, approved variation quantity, current quantity, pending variation quantity, allocated quantity. |
+| Work | Planned, reported, AI estimate, measured. |
+| Upstream money | Claimed, certified, billed amount, received amount. |
+| Downstream money | Ordered (work orders), received or measured for vendor, vendor billed, paid. |
+| Gaps | Reported not measured, measured not claimed, claimed not certified, vendor billed beyond upstream basis. |
+
+- Nothing in this view is stored; it is computed from the records it lists.
+- Values the user's role may not see (vendor rates, margins) are hidden by the same field visibility rules as everywhere else.
 
 ## 14. Procurement and inventory
 
 - **Purchase request:** raised by site, linked to allocations or BOQ items.
 - **RFQ:** items, invited vendors, vendor portal for rates, live comparison, award.
-- **Order:** downstream contract (purchase order or work order) with lines linked to upstream items.
+- **Order:** downstream contract (purchase order or work order).
+  Work order lines link to upstream BOQ items; material and service lines link to a resource and a cost code (see [section 10.3](#103-budget)).
 - **Goods receipt (GRN):** quantities received against order lines.
 - **Inventory:** stock per store (site or warehouse), with receipts, issues to allocations, transfers, damage and returns.
 - **Equipment** (needed for roads): equipment register, daily hours, fuel, idle and breakdown time, linked to activities.
@@ -640,3 +747,6 @@ Cognecto defines this contract; Photon produces data in this format.
 8. For "sub-items", do customers mean a scope breakdown (billed per sub-item), a rate analysis (internal cost), or both? This draft supports both.
 9. Which basis should be the default "actual" in cash flow: billed, certified, received or paid?
 10. Weekly or monthly as the default review period, and which close day?
+11. Do pilot customers bill against submitted (not yet approved) variations, and how do they track that today?
+12. What is the default back-to-back basis for subcontractor bills: reported, measured or certified quantity?
+13. Do pilot customers already use a cost code structure (for example from their accounting system) that the default tree should follow?

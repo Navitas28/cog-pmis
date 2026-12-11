@@ -104,6 +104,24 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
       await pm.patch(`/api/v1/projects/${projectId}/boq/items/${leafId}`).send({ quantity: 100 }).expect(409);
     });
 
+    it("deletes draft items but never confirmed ones, including confirmed sub-items", async () => {
+      const base = `/api/v1/projects/${projectId}/boq`;
+      const parent = (await pm.post(`${base}/items`).send({ name: "Delete check" }).expect(201)).body as { id: string };
+      const child = (await pm.post(`${base}/items`).send({ parentId: parent.id, name: "Confirmed child", unit: "m3", quantity: 10, rate: 100 }).expect(201)).body as { id: string };
+      const draft = (await pm.post(`${base}/items`).send({ parentId: parent.id, name: "Draft child", unit: "m3", quantity: 5, rate: 100 }).expect(201)).body as { id: string };
+      await pm.post(`${base}/status`).send({ itemIds: [child.id], status: "confirmed" }).expect(200);
+
+      const own = await pm.delete(`${base}/items/${child.id}`).expect(409);
+      expect(own.body.message).toBe("Confirmed items cannot be deleted. They stay on the contract and are changed through a variation.");
+      const viaParent = await pm.delete(`${base}/items/${parent.id}`).expect(409);
+      expect(viaParent.body.message).toBe("This item has confirmed sub-items, so it cannot be deleted.");
+
+      await pm.delete(`${base}/items/${draft.id}`).expect(204);
+      const boq = (await pm.get(base).expect(200)).body as { id: string }[];
+      expect(boq.some((i) => i.id === draft.id)).toBe(false);
+      expect(boq.some((i) => i.id === child.id)).toBe(true);
+    });
+
     it("keeps every new endpoint inside the tenant", async () => {
       await other.get(`/api/v1/projects/${projectId}/locations`).expect(404);
       await other.get(`/api/v1/projects/${projectId}/boq`).expect(404);

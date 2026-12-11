@@ -378,6 +378,14 @@ export class BoqService {
       where b.project_id = ${projectId} and b.path <@ ${item.path}::ltree
     `);
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("This item or a sub-item has quantities assigned to locations. Remove those first.");
+    // Only draft items may be deleted. Anything past draft is on the contract and is cancelled or changed
+    // through a variation instead (domain model 10.2, principle 7).
+    if (item.status !== "draft") throw new ConflictException("Confirmed items cannot be deleted. They stay on the contract and are changed through a variation.");
+    const locked = await this.db.execute(sql`
+      select count(*)::int as n from boq_items
+      where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and path <@ ${item.path}::ltree and status <> 'draft'
+    `);
+    if (Number(locked.rows[0]?.n) > 0) throw new ConflictException("This item has confirmed sub-items, so it cannot be deleted.");
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`delete from boq_items where project_id = ${projectId} and path <@ ${item.path}::ltree`);
       if (item.parentId) {

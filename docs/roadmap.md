@@ -51,6 +51,8 @@ Acceptance:
 - Photon observation API (`POST /api/v1/observations`) with idempotency and validation; sample observation generator.
 - Review queue: accept (creates `ai_accepted` progress entry) or reject with reason.
 - Variance between reported and AI estimate per location.
+- Item position view (domain model 13.3) with the scope and work columns: original, current and allocated quantity, planned, reported, AI estimate.
+  Money columns appear as billing and procurement land.
 - Project dashboard: physical S-curve (plan, achieved), cash flow table and chart (baseline, actual, forecast; monthly, quarterly, yearly).
 - Road map view: alignment coloured by layer progress. Building floor-stack view coloured by progress.
 
@@ -70,15 +72,31 @@ Acceptance:
 
 ## Stretch (in order)
 
-1. Approval engine (generic, replaces the simple Draft to Confirmed button).
-2. Generic Excel import and export for every list, driven by entity metadata.
-3. Quality gates, inspection requests and NCRs.
-4. Measurement book and running bills.
-5. 3D CAD/GLB viewer with layer-to-location mapping.
-6. Primavera XER import.
-7. Custom roles and field-level visibility.
-8. Snags and handover.
-9. Procurement: purchase request, RFQ, orders, GRN.
+Order changed on 2026-12-11 after the BOQ-centric review (see ADR 0004): money flow moves ahead, because cash is where contractors feel the most pain.
+
+1. Measurement book and running bills: cumulative bills, claimed vs certified per line with reason, payment terms on contracts, receipts linked to bills, cash forecast shifted by payment terms.
+2. Variations: original vs current contract values, variation lines (quantity, rate, new item), approval status, revised contract value.
+   Pays back shortcuts 10, 11 and 12.
+3. Approval engine (generic, replaces the simple Draft to Confirmed button and approves variations and bills).
+4. Procurement and cost position: work orders linked to BOQ items, material orders linked to cost codes, GRN, vendor bills with three-way match and optional back-to-back check, excess resolution, budget / committed / actual / ETC / EAC.
+5. Generic Excel import and export for every list, driven by entity metadata.
+6. Quality gates, inspection requests and NCRs.
+7. 3D CAD/GLB viewer with layer-to-location mapping.
+8. Primavera XER import.
+9. Custom roles and field-level visibility.
+10. Snags and handover.
+
+## Impact on work already built (Day 1 and Day 2)
+
+The BOQ-centric changes keep the Day 1 and Day 2 data model.
+Allocation (BOQ item at a location) stays the key that progress and money attach to, so no table is reshaped.
+
+- **No change needed now:** tenancy, locations, BOQ tree, allocations, BOQ import column matching, allocation editor.
+- **Additive later, with the feature that uses them:** payment terms on `contracts`, new tables for variations, bills, bill lines, cost codes, orders.
+  No column is added before a feature reads it.
+- **Behaviour that changes when variations land:** editing, re-importing, adding and deleting confirmed BOQ items (shortcuts 10, 11, 12).
+  Until then the demo behaviour stays, and every change is in the audit log, so no information is lost.
+- **Migration when variations land:** each existing item's quantity and rate become its original values; no variation lines are created for history.
 
 ## Inputs needed from the product owner
 
