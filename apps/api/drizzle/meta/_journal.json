@@ -57,6 +57,13 @@
       "when": 1797006156127,
       "tag": "0007_media_drop_entity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797011658254,
+      "tag": "0008_tenant_demo",
+      "breakpoints": true
     }
   ]
 }

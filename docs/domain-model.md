@@ -81,6 +81,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Term | Meaning |
 |---|---|
 | Tenant | A client organisation that buys the product. The top-level data boundary. |
+| Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator; the flag is set by the seed or by hand in the database, never through the API. |
 | Identity | A person's login: phone or email plus credentials. |
 | Membership | The link between an identity and one tenant, with roles. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |

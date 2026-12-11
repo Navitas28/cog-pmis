@@ -58,7 +58,8 @@ export function ObservationsPage() {
   const needReview = openRows.filter((o) => o.status === "pending_review").length;
   const withAi = locations.data!.locations.filter((l) => l.ai);
   const flagged = withAi.filter((l) => Math.abs(l.ai!.variance) >= AI_VARIANCE_THRESHOLD_PTS && !locations.data!.locations.some((c) => c.parentId === l.id && c.ai));
-  const canSimulate = me?.role === "admin" || me?.role === "project_manager";
+  // The Photon simulator is a demo tool: only demo tenants have it (the API answers 404 for others).
+  const canSimulate = me?.tenant?.demo === true && (me.role === "admin" || me.role === "project_manager");
   const canReview = me?.role !== undefined;
 
   return (

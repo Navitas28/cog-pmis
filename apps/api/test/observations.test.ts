@@ -180,7 +180,22 @@ describe("AI observations", () => {
     const wfr = ((await site.get("/api/v1/projects").expect(200)).body as { id: string; code: string }[]).find((p) => p.code === "WFR-01")!;
     await site.post(`/api/v1/projects/${wfr.id}/observations/sample`).send({}).expect(403);
     await site.get(`/api/v1/projects/${wfr.id}/observations`).expect(200);
-    
+  });
+
+  it("offers Photon simulation only in demo tenants", async () => {
+    expect((await pm.get("/api/v1/auth/me").expect(200)).body.tenant.demo).toBe(true);
+    expect((await other.get("/api/v1/auth/me").expect(200)).body.tenant.demo).toBe(false);
+    // A real tenant never sees the simulator: the endpoint does not exist for it.
+    const otherProject = ((await other.get("/api/v1/projects").expect(200)).body as { id: string; code: string }[]).find((p) => p.code === "OC-01")!;
+    await other.post(`/api/v1/projects/${otherProject.id}/observations/sample`).send({ count: 1 }).expect(404);
+    expect((await other.get(`/api/v1/projects/${otherProject.id}/observations?status=all`).expect(200)).body).toEqual([]);
+    // Not even a role check gives it away: callers without the role also get 404, not 403.
+    const otherKey = (await other.post("/api/v1/api-keys").send({ name: "Other demo probe" }).expect(201)).body.key as string;
+    await request(app.getHttpServer())
+      .post(`/api/v1/projects/${otherProject.id}/observations/sample`)
+      .set("authorization", `Bearer ${otherKey}`)
+      .send({ count: 1 })
+      .expect(404);
   });
 
   it("keeps other tenants out", async () => {

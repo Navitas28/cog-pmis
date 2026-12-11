@@ -26,7 +26,7 @@ async function main() {
   await db.transaction(async (tx) => {
     // Main tenant: a contractor.
     const tenantId = newId();
-    await tx.insert(s.tenants).values({ id: tenantId, code: "navkar", name: "Navkar Infra Builders" });
+    await tx.insert(s.tenants).values({ id: tenantId, code: "navkar", name: "Navkar Infra Builders", demo: true });
 
     const own = newId();
     const customerB = newId();

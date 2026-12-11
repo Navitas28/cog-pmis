@@ -22,3 +22,7 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 export const ROLES = "roles";
 /** Restricts an endpoint to the given roles. Admin always passes. */
 export const Roles = (...roles: (RoleKey | "adapter")[]) => SetMetadata(ROLES, roles);
+
+export const DEMO_ONLY = "demoOnly";
+/** Marks a demo tool. For tenants that are not demo tenants the endpoint answers 404 before any role check, as if it were not there. */
+export const DemoOnly = () => SetMetadata(DEMO_ONLY, true);

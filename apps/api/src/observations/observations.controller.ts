@@ -3,7 +3,7 @@ import { observationInput, observationReject } from "@pmis/shared";
 import type { Response } from "express";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { Ctx, DemoOnly, type RequestContext, Roles } from "../common/request-context";
 import { ObservationsService } from "./observations.service";
 
 /** Public adapter API for Photon (domain model 22). API keys only; admins may call it for support. */
@@ -36,7 +36,9 @@ export class ObservationsController {
     return this.observations.list(ctx, projectId, parseInput(z.enum(["open", "reviewed", "all"]).default("open"), status));
   }
 
+  /** Demo stand-in for Photon (backlog A3). */
   @Post("sample")
+  @DemoOnly()
   @Roles("project_manager")
   sample(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     const { count } = parseInput(z.object({ count: z.number().int().min(1).max(20).default(6) }), body ?? {});

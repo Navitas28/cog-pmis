@@ -87,6 +87,27 @@ test("building: a Photon observation that disagrees with the site is reviewed an
   noErrors();
 });
 
+/** Backlog A3: "Simulate Photon" is a demo tool, offered only in demo tenants. */
+test("Photon simulator: available in the demo tenant, absent elsewhere", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  const projectByCode = async (code: string) =>
+    ((await (await page.request.get("/api/v1/projects")).json()) as { id: string; code: string }[]).find((p) => p.code === code)!.id;
+
+  await login(page, "pm@navkar.demo");
+  await page.goto(`/projects/${await projectByCode("WFR-01")}/observations`);
+  await page.getByRole("button", { name: "Simulate Photon" }).click();
+  await expect(page.getByText(/^6 sample AI observations received$/)).toBeVisible();
+
+  await page.context().clearCookies();
+  await login(page, "owner@otherco.demo");
+  const otherId = await projectByCode("OC-01");
+  await page.goto(`/projects/${otherId}/observations`);
+  await expect(page.getByRole("heading", { name: "AI observations" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Simulate Photon" })).toHaveCount(0);
+  expect((await page.request.post(`/api/v1/projects/${otherId}/observations/sample`, { data: { count: 1 } })).status()).toBe(404);
+  noErrors();
+});
+
 test("dashboards: floor stack, cash flow by month, quarter and year, and the road map", async ({ page }) => {
   const noErrors = watchConsole(page);
   await login(page);

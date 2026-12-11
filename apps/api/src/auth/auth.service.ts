@@ -46,7 +46,7 @@ export class AuthService {
     const identity = ctx.identityId ? await this.db.query.identities.findFirst({ where: eq(identities.id, ctx.identityId) }) : null;
     return {
       identity: identity ? { id: identity.id, name: identity.name, email: identity.email } : null,
-      tenant: tenant ? { id: tenant.id, code: tenant.code, name: tenant.name, labelOverrides: tenant.labelOverrides } : null,
+      tenant: tenant ? { id: tenant.id, code: tenant.code, name: tenant.name, labelOverrides: tenant.labelOverrides, demo: tenant.demo } : null,
       role: ctx.role,
     };
   }

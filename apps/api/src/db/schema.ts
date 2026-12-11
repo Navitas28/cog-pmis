@@ -51,6 +51,8 @@ export const tenants = pgTable("tenants", {
   labelOverrides: jsonb("label_overrides").$type<Record<string, { one?: string; many?: string; short?: string }>>()
     .notNull()
     .default({}),
+  /** Demo tenants get the demo-only tools, such as the Photon simulator. Set only by the seed or by hand, never through the API. */
+  demo: boolean("demo").notNull().default(false),
   createdAt: createdAt(),
 });
 

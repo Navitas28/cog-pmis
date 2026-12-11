@@ -44,6 +44,7 @@ Acceptance:
 
 ### A3. Demo-only tools
 
+Done.
 Pays back 24.
 
 - Tenants get a `demo` flag.

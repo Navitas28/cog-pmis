@@ -306,7 +306,7 @@ export class ObservationsService {
     }));
   }
 
-  /** Demo stand-in for Photon: generates observations and sends each through the same ingest path. */
+  /** Demo stand-in for Photon: generates observations and sends each through the same ingest path. Demo tenants only (@DemoOnly). */
   async sample(ctx: RequestContext, projectId: string, count: number) {
     const project = await this.access.get(ctx, projectId);
     const res = await this.db.execute(sql`

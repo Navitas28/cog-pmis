@@ -34,6 +34,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - AI observations: reported vs AI estimate per location; locations that differ by 10 points or more are flagged.
 - Click "Simulate Photon" to receive observations through the public API rules.
+  The button exists only in demo tenants, such as the seeded Navkar tenant.
 - Accept one: progress moves, with source "AI accepted".
   Reject one with a reason: Photon gets it back as feedback.
 - Key message: AI informs, people decide.
