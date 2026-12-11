@@ -1,10 +1,10 @@
-import { createDb, DATABASE_URL, isLocalDatabase } from "./client";
+import { connectDb, DATABASE_URL, isLocalDatabase } from "./client";
 
 async function main() {
   if (!isLocalDatabase() && process.env.CONFIRM_RESET !== new URL(DATABASE_URL).host) {
     throw new Error(`Refusing to wipe remote database ${new URL(DATABASE_URL).host}. To really do it, set CONFIRM_RESET=${new URL(DATABASE_URL).host}`);
   }
-  const { pool } = createDb();
+  const { pool } = await connectDb();
   await pool.query(`
     drop schema if exists drizzle cascade;
     do $$

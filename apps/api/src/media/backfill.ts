@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
-import { createDb, databaseLabel } from "../db/client";
+import { connectDb, databaseLabel } from "../db/client";
 import { media, projects } from "../db/schema";
 import { mediaPrefix } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
@@ -24,7 +24,7 @@ function legacyRoot() {
 }
 
 async function main() {
-  const { db, pool } = createDb();
+  const { db, pool } = await connectDb();
   const storage = new StorageService();
   const root = legacyRoot();
   const rows = await db

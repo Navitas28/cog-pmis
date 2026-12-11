@@ -1,10 +1,11 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "node:path";
 import { Pool } from "pg";
-import { createDb, DATABASE_URL, isLocalDatabase, poolConfig } from "./client";
+import { checkDatabaseConnection, createDb, DATABASE_URL, isLocalDatabase, poolConfig } from "./client";
 
 async function prepare() {
   const pool = new Pool(poolConfig());
+  await checkDatabaseConnection(pool);
   // Supabase keeps extensions in the "extensions" schema. Create them there and put that schema on the search path
   // so extension types (ltree, geometry) work without a prefix. Supabase already has this path by default.
   await pool.query(`

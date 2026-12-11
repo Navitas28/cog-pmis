@@ -4,10 +4,10 @@
  */
 import { projectPrefix } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
-import { createDb, databaseLabel } from "./client";
+import { connectDb, databaseLabel } from "./client";
 
 async function main() {
-  const { pool } = createDb();
+  const { pool } = await connectDb();
   const TEST = `select id from projects where code ~ '^(REAL|E2[A-Z])-'`;
   const client = await pool.connect();
   let r: { rows: { id: string; tenant_id: string }[]; rowCount: number | null };

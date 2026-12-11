@@ -1,0 +1,343 @@
+# Backlog - Paying back the shortcuts
+
+Plan for paying back the remaining entries in `shortcuts.md`, in order.
+`shortcuts.md` stays the source of truth for what each shortcut is; this file says when and how each one is paid back.
+When an item is done, remove the paid-back rows from `shortcuts.md` and tick the item here.
+
+Ordering rules:
+
+- Items that need no product decision and remove risk come first.
+- Shared foundations (settings, approval engine) come before the features that use them.
+- Within the money track, records come before the reports that read them.
+- An item does not start until its dependencies are done and its decisions are answered.
+
+Each item lists the shortcuts it pays back, its dependencies, the decisions it needs from the product owner, and acceptance checks in the style of `roadmap.md`.
+
+## Phase A - Infrastructure, security and quick wins
+
+No product decisions, except where noted.
+
+### A1. Verified TLS to the database
+
+Done.
+Pays back 9.
+
+- Ship the Supabase root CA certificate in the repo (it is public) and verify the server certificate.
+- The certificate path is a setting, so another managed Postgres can be used later.
+
+Acceptance:
+- The API connects to Supabase with `rejectUnauthorized: true` and the pinned CA.
+- Pointing the API at the same host with a wrong CA fails to connect with a clear error.
+
+### A2. Dedicated end-to-end stack
+
+Pays back 7.
+
+- `npm run e2e` creates a fresh `pmis_e2e` database on the local Postgres, migrates and seeds it, and starts its own API and web servers on separate ports (Playwright `webServer`).
+- Photos go to the local S3 server, never to the production bucket.
+- `db:clean-tests` and the E2E-, E2R-, E2T- project code convention are removed.
+
+Acceptance:
+- `npm run e2e` passes with no dev server running and writes nothing to Supabase or the `cog-pmis` bucket.
+- Two consecutive runs pass without manual cleanup.
+
+### A3. Demo-only tools
+
+Pays back 24.
+
+- Tenants get a `demo` flag.
+- "Simulate Photon" is shown and accepted by the API only for demo tenants; other tenants get 404.
+
+Acceptance:
+- As a project manager in the demo tenant, "Simulate Photon" works.
+- In a non-demo tenant the button is absent and `POST .../observations/sample` returns 404.
+
+### A4. Demo photos
+
+Pays back 30.
+
+- The seed uploads a small set of geotagged site photos into object storage, attached to progress entries on both demo projects.
+
+Decision: photo source (product owner's own site photos, or licensed stock images).
+
+Acceptance:
+- After `npm run db:seed`, both demo maps show photo pins with thumbnails that open the full image.
+
+### A5. Licensed satellite imagery
+
+Pays back 23.
+
+- Configuration only: set `VITE_MAPTILER_KEY` in the production `.env`.
+
+Decision: MapTiler account and key (or another licensed provider).
+
+Acceptance:
+- With the key set, the satellite base map loads from MapTiler and the attribution shows MapTiler.
+
+## Phase B - Settings
+
+One settings model and one settings screen pay back several shortcuts.
+
+### B1. Tenant and project settings
+
+Pays back 21, 25, 26 and 16.
+
+- A typed settings model with tenant defaults and project overrides, validated by zod schemas in `packages/shared`.
+- Settings screen for admins (tenant) and project managers (project).
+- Settings moved out of constants and columns:
+  - AI variance threshold and AI confidence threshold (21).
+  - Period kind and close day (25), applied from the next period; closed periods never change.
+  - Behind-target threshold, project status thresholds and the variance reason list (26).
+  - Date format for text dates in schedule imports (16), with the import preview showing how each date was read.
+- Every settings change is in the audit log.
+
+Acceptance:
+- Change the AI variance threshold on one project; the variance flag on that project follows it, other projects keep the tenant default.
+- Set a monthly period with close day 25; the next open period ends on the 25th, and closed periods are unchanged.
+- Add a variance reason; it appears in the period review.
+- Import a schedule with month-first text dates after setting that format; the preview shows the dates read correctly.
+
+### B2. Integrations screen
+
+Pays back 22.
+
+- Admins list, create and revoke API keys in the settings screen.
+- The secret is shown once at creation; the list shows prefix, name, created and last used.
+
+Acceptance:
+- Create a key in the screen, post an observation with it, see "last used" update, revoke it, and the next post returns 401.
+
+## Phase C - Money track
+
+Roadmap stretch 1 to 3, reordered so the approval engine comes first, because variations, bills and BOQ confirmation all need it.
+Read ADR 0004 first.
+New terms (variation, running bill, measurement book entry, approval) go into the glossary before code, and the engine gets an ADR.
+
+### C1. Approval engine
+
+Pays back 4.
+
+- One generic engine for every approvable record (domain model 17): workflow definitions per tenant and record type, sequential steps, approver by role or person, amount thresholds.
+- Actions: approve, reject, request changes.
+  Hold, delegate, parallel steps and escalation timers come later and are recorded as shortcuts if left out.
+- Each pending step creates a task for its approvers, so approvals show in "My tasks".
+- BOQ confirmation goes through the engine instead of the direct status change.
+
+Decision: default workflow for BOQ confirmation (one step by project manager, or two steps with director).
+
+Acceptance:
+- Submit the building BOQ for confirmation; the approver sees it in "My tasks", approves it, and the items become Confirmed.
+- A rejection with a comment returns the BOQ to Draft and the comment is in the history.
+- The person who submitted cannot approve their own submission.
+
+### C2. Variations
+
+Pays back 10, 11, 12 and 8.
+
+- Original and current quantity and rate on BOQ items; current is original plus approved variation lines.
+- Migration: each existing item's quantity and rate become its original values; no history variations are created.
+- Variation with lines (quantity change, rate change with effective date, new non-tendered item), going through the approval engine, with proposed and approved values kept.
+- Confirmed items cannot be edited, deleted or set back to draft; they change or are cancelled only through a variation.
+- BOQ re-import on a confirmed BOQ produces a draft variation instead of overwriting; on a draft BOQ, an explicit "replace" mode creates a revision record.
+- Reports: original, approved, pending, rejected and revised contract value.
+
+Depends on C1.
+Decision: whether allocations and progress may run ahead on a submitted variation (open question 11).
+
+Acceptance:
+- Edit quantity on a confirmed item: the screen offers "raise variation" instead of saving.
+- Raise a variation with a quantity change and a new item, approve it; current quantity, revised contract value and the item position view update, and the original values are unchanged.
+- Cancel a confirmed item through a variation; it shows as Cancelled and is never deleted.
+- Re-import the BOQ with changed quantities after confirmation; a draft variation with those lines is created.
+
+### C3. Measurement book and running bills
+
+Pays back 13 and part of 27 (measured quantity).
+
+- Measurement book entries per allocation with dimensions, maker-checker approval through the engine.
+- Payment terms on contracts (credit days, retention and release, advance and recovery), copied to each bill.
+- Cumulative running bills from approved measurements: up-to-previous, this bill, up-to-date; claimed and certified quantity per line with a reason.
+- Receipts and payments link to the bill they settle.
+- Seed: measurements, two bills and receipts on both demo projects.
+
+Depends on C1 and C2.
+Decision: default reasons list for short certification, and the default actual cash basis (open question 9).
+
+Acceptance:
+- Record and approve measurements, create bill 1, certify less than claimed on one line with a reason; bill 2 carries the uncertified quantity forward.
+- Record a receipt against bill 1; receivable and the money position update.
+- Reported, measured and certified columns in the item position view match the records, and "certified more than measured" is flagged.
+
+### C4. Schedule calculation
+
+Pays back 15.
+Placed here because the cash forecast (C5) needs projected dates.
+
+- Forward and backward pass over all four dependency types with lag, on working calendars (Gantt-quality calculation in the API, unit tested against known networks).
+- Activity actual start and finish set from progress; projected dates and delay per activity; slack and critical path.
+- The schedule screen shows projected bars against baseline, delay and critical activities.
+- ADR for the calculation (calendars, constraints, how actuals override planned dates).
+
+Decision: working calendar defaults (six-day week, holidays per tenant).
+
+Acceptance:
+- Record progress late on an activity; its projected finish and every successor's projected dates move, and project projected finish and delay update.
+- A known test network gives the expected slack and critical path.
+
+### C5. Cash forecast from terms and projected dates
+
+Pays back 20.
+
+- Forecast from projected dates (C4) and payment terms per bill (C3), with the basis per line (certified, billed, measured not billed, planned).
+- Retention deducted per bill and released on its release dates.
+
+Depends on C3 and C4.
+
+Acceptance:
+- Raise credit days on the contract for future bills; the forecast inflow shifts by that many days, past bills do not change.
+- Delay a schedule activity; its remaining inflow moves to the projected months.
+- Every forecast line shows its basis.
+
+### C6. Cost loading curves
+
+Pays back 14.
+
+- Front-loaded, back-loaded and S-shaped curves per activity or item category, and a weight per allocation-activity link.
+- Takes effect at the next baseline freeze; frozen baselines never change (ADR 0005).
+
+Acceptance:
+- Set a front-loaded curve on an activity and freeze a new baseline; its planned value is front-loaded, the earlier baseline's curve is unchanged.
+
+### C7. Period snapshots and report
+
+Pays back the rest of 27.
+
+- Activity snapshots next to allocation snapshots, with measured quantity from the measurement book.
+- Period report generated from the snapshot as PDF, in an internal version and a customer version without cost data.
+
+Depends on C3 and C4.
+
+Acceptance:
+- Close a period; download both report versions; the customer version contains no rates, amounts or margins.
+- Regenerating the report of a closed period gives the same figures after new entries are recorded.
+
+## Phase D - Progress and AI
+
+### D1. Range corrections
+
+Pays back 17.
+
+- A correction can remove coverage over a chainage range and layer, with a reason; coverage is computed from additions minus removals.
+
+Acceptance:
+- Record 2+000 to 3+000, then remove 2+500 to 3+000 with a reason; the map and quantity show only 2+000 to 2+500 covered, and both entries stay in the history.
+
+### D2. Range-aware and placed AI observations
+
+Pays back 19 and 31.
+
+- Observation contract (ADR 0006 revised): optional observed range, optional `activityId`, optional GPS position of the frame.
+- Accepting an observation on linear work adds or removes coverage over the observed range (uses D1).
+- Observation overlay on the road and building site maps from GPS, falling back to chainage.
+
+Depends on D1.
+Decision: agreement with the Photon team on the new optional fields.
+
+Acceptance:
+- Post a range observation that disagrees with site coverage, accept it; coverage over that range changes with source "AI accepted".
+- An observation with GPS and no chainage shows on both map types at its position.
+
+## Phase E - Identity and access
+
+### E1. Phone OTP and SSO
+
+Pays back 1.
+
+- Phone OTP login through an SMS provider adapter; optional Google and Microsoft SSO per tenant; password login stays for admins as fallback if wanted.
+- Rate limits on OTP requests and verification.
+
+Decisions: SMS provider (for example MSG91 or Twilio, with DLT registration in India), which SSO providers, and whether password login remains.
+
+Acceptance:
+- Log in with phone and OTP; a wrong OTP five times locks the attempt; an SSO user from the configured domain logs in without a password.
+
+### E2. Configurable roles and field visibility
+
+Pays back 2.
+
+- Roles as data: module actions (view, create, edit, delete, approve, reject, export) and field visibility from metadata sensitivity tags (domain model 5).
+- Seeded roles reproduce today's three roles exactly.
+- Field visibility is enforced in the API, so screens, exports and reports follow it.
+
+Depends on F1 for field sensitivity tags.
+
+Acceptance:
+- Create a role without cost access; a user with it sees no rates or amounts in screens, Excel exports or reports.
+- Remove "approve" from the project manager role; that user no longer gets BOQ approvals.
+
+## Phase F - Breadth
+
+### F1. Metadata-driven Excel import and export
+
+Pays back 5.
+
+- Entity definitions (domain model 20.1) drive import, export and templates for BOQ items, allocations, activities, locations and parties.
+- Business-key matching, dry-run summary, background jobs for large files, import log with batch revert.
+- The current BOQ and schedule importers are rebuilt on it, with no behaviour lost.
+
+Acceptance:
+- Import, re-import (updates, no duplicates) and export each entity; a batch revert removes an unused import.
+
+### F2. BOQ tree grid
+
+Pays back 6.
+
+- Real tree rows with expand and collapse, roll-up totals and virtualised rendering for 10,000 rows.
+
+Decision: AG Grid Enterprise licence (recommended: tree data, Excel export and grouping also serve F1 and the grid editor) or a custom tree grid.
+
+Acceptance:
+- A 10,000-row BOQ expands, collapses and scrolls smoothly; parent totals equal the sum of children.
+
+### F3. Tasks, comments and notifications
+
+Pays back 28.
+
+- Tasks and comments on any entity, with mentions; reminders until a task closes; in-app and email notifications.
+- Task screen with filters (mine, overdue, by project).
+
+Decision: notification channels for v1 (WhatsApp, open question 4) and email provider.
+
+Acceptance:
+- Comment on a BOQ item mentioning a user; they get an in-app and email notification and can turn the comment into a task.
+- An overdue task sends a reminder.
+
+### F4. Full home screens
+
+Pays back 29, once the records it reads exist.
+
+- Director: approvals waiting (C1), portfolio cash flow vs budget and money position from bills (C3, C5), cost overrun risk.
+- Project manager: target line on the S-curve, milestones, my tasks only, hindrances.
+- Widgets as configuration (domain model 19).
+- NCR and snag risks need the quality and snag modules (roadmap stretch 6 and 10); until then they stay a recorded shortcut.
+
+Depends on C1, C3, C5 and F3.
+
+Acceptance:
+- Each home screen figure matches the corresponding report for the same date.
+
+## Decisions needed from the product owner
+
+| Item | Decision |
+|---|---|
+| A4 | Source of demo photos. |
+| A5 | MapTiler key for production. |
+| C1 | Default BOQ confirmation workflow. |
+| C2 | Work ahead of variation approval (open question 11). |
+| C3 | Short certification reasons; default actual cash basis (open question 9). |
+| C4 | Default working calendar. |
+| D2 | New optional observation fields agreed with Photon. |
+| E1 | SMS provider, SSO providers, password fallback. |
+| F2 | AG Grid Enterprise licence or custom tree grid. |
+| F3 | Notification channels and email provider (open question 4). |
+| All | Deployment target and region (API, database and S3 in one region). |

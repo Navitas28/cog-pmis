@@ -9,6 +9,7 @@ Team: the product owner (human) and Claude (architect and developer).
 - `docs/domain-model.md` - the source of truth for concepts, terms and rules. New terms go into its glossary before they go into code.
 - `docs/roadmap.md` - what we are building now, in order, with acceptance checks.
 - `docs/shortcuts.md` - deliberate shortcuts taken for the first model. Add one whenever you take a shortcut.
+- `docs/backlog-shortcuts.md` - the ordered plan for paying the shortcuts back.
 - `docs/adr/` - architecture decisions. Add a new ADR for any decision that is expensive to reverse.
 - `docs/flow-demo.html` - the customer-facing end-to-end flow (open in a browser).
 - `docs/demo-script.md` - the walkthrough for customer demos on the seeded data.
@@ -27,6 +28,7 @@ Run from the repo root.
 
 - `docker compose up -d` - start the local Postgres (PostGIS) on port 5440 and the local S3-compatible storage (SeaweedFS) on port 9010. Tests use both; the app uses this storage unless `S3_*` variables are set (ADR 0008).
 - App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database.
+  Remote databases are reached over verified TLS: Supabase against the pinned CA in `apps/api/certs`, any other host against `DATABASE_CA_CERT` (a PEM file path) or the system trust store.
 - `npm install` - install all workspaces.
 - `npm run db:migrate` - apply migrations.
 - `npm run db:seed` - load demo data (one building project, one road project).

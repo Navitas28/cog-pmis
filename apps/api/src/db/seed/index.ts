@@ -4,7 +4,7 @@
  */
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
-import { createDb } from "../client";
+import { connectDb } from "../client";
 import * as s from "../schema";
 import { childPath, newId } from "../../common/tree";
 import { seedBuilding } from "./building";
@@ -13,7 +13,7 @@ import { seedRoad } from "./road";
 export const DEMO_PASSWORD = "demo1234";
 
 async function main() {
-  const { db, pool } = createDb();
+  const { db, pool } = await connectDb();
   const existing = await db.execute(sql`select count(*)::int as n from tenants`);
   if (Number(existing.rows[0]?.n) > 0) {
     console.log("Database already has data. Run `npm run db:reset` to start fresh.");
