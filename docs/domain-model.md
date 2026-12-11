@@ -3,7 +3,7 @@
 Status: draft v0.3, 2026-12-11.
 Scope of this document: the core concepts, their relationships and the rules between them.
 It does not prescribe UI, technology stack or code.
-Reference product studied: RDash (see `../product-walkthrough/README.md`).
+Reference product studied: RDash.
 
 ## Contents
 

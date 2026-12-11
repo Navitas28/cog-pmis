@@ -11,7 +11,6 @@ Team: the product owner (human) and Claude (architect and developer).
 - `docs/shortcuts.md` - deliberate shortcuts taken for the first model. Add one whenever you take a shortcut.
 - `docs/adr/` - architecture decisions. Add a new ADR for any decision that is expensive to reverse.
 - `docs/flow-demo.html` - the customer-facing end-to-end flow (open in a browser).
-- `product-walkthrough/` - research on RDash, the reference product.
 
 ## Stack
 
