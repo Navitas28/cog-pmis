@@ -81,13 +81,13 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
                     <span className="block truncate text-sm font-medium">
                       {a.itemCode} {a.itemName}
                     </span>
-                    <span className="block text-[13px] text-muted">
+                    <span className="block text-[0.8125rem] text-muted">
                       {a.locationName}
                       {a.layer && ` · ${L(a.layer)}`}
                       {a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage) && ` · ${formatChainage(Number(a.fromChainage))} to ${formatChainage(Number(a.toChainage))}`}
                     </span>
                   </span>
-                  <span className="tabular whitespace-nowrap text-right text-[13px] text-muted">
+                  <span className="tabular whitespace-nowrap text-right text-[0.8125rem] text-muted">
                     {formatQty(a.quantity)} {a.unit}
                     <br />
                     {formatMoneyShort(Number(a.quantity) * Number(a.rate ?? 0))}

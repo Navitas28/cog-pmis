@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 export function Page({ title, subtitle, actions, children, wide }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
     <div className="min-h-full">
-      <header className="sticky top-0 z-10 flex min-h-[84px] items-center justify-between gap-4 border-b border-line bg-white px-8 py-4">
+      <header className="sticky top-0 z-10 flex min-h-[5.25rem] items-center justify-between gap-4 border-b border-line bg-white px-8 py-4">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-semibold text-ink">{title}</h1>
           {subtitle && <p className="mt-0.5 truncate text-sm text-muted">{subtitle}</p>}
@@ -16,7 +16,7 @@ export function Page({ title, subtitle, actions, children, wide }: { title: Reac
           <UserAvatar />
         </div>
       </header>
-      <div className={cn("space-y-6 px-8 py-7", !wide && "max-w-[1440px]")}>{children}</div>
+      <div className={cn("space-y-6 px-8 py-7", !wide && "max-w-[90rem]")}>{children}</div>
     </div>
   );
 }

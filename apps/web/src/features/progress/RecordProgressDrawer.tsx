@@ -194,7 +194,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                   ))}
                 </Select>
               </Field>
-              <p className="text-[13px] text-muted">The range is split over the {inSentence(L("location", "many"))} it crosses. Stretches already reported are not counted again.</p>
+              <p className="text-[0.8125rem] text-muted">The range is split over the {inSentence(L("location", "many"))} it crosses. Stretches already reported are not counted again.</p>
             </>
           ) : (
             <>
@@ -231,16 +231,16 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                           {a.itemCode} {a.itemName}
                           {a.layer && <span className="text-muted"> · {L(a.layer)}</span>}
                         </p>
-                        <span className="tabular whitespace-nowrap text-[13px] text-muted">
+                        <span className="tabular whitespace-nowrap text-[0.8125rem] text-muted">
                           {formatQty(a.doneQuantity)} / {formatQty(a.quantity)} {a.unit}
                         </span>
                       </div>
                       <ProgressBar value={pct} className="mt-2" />
-                      <p className="mt-1.5 text-[13px] text-muted">
+                      <p className="mt-1.5 text-[0.8125rem] text-muted">
                         {L("stage")}: {st.reached ? L(st.reached.key) : "Not started"}
                       </p>
                       {st.next.length === 0 && Number(a.doneQuantity) >= Number(a.quantity) ? (
-                        <p className="mt-2 text-[13px] font-medium text-ok">Complete</p>
+                        <p className="mt-2 text-[0.8125rem] font-medium text-ok">Complete</p>
                       ) : (
                       <div className="mt-3 grid grid-cols-2 gap-3">
                         <Field label={`${L("stage")} reached`}>
@@ -272,7 +272,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
               rows={2}
               maxLength={2000}
               required={hasNegative}
-              className="w-full rounded-lg border border-line bg-white px-3 py-2 text-[15px] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
+              className="w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
             />
           </Field>
 
@@ -294,8 +294,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
             />
             <div className="flex flex-wrap gap-2">
               {photos.map((p, i) => (
-                <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-slate-50 py-1 pl-3 pr-1.5 text-[13px]">
-                  <span className="max-w-[180px] truncate">{p.name}</span>
+                <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-slate-50 py-1 pl-3 pr-1.5 text-[0.8125rem]">
+                  <span className="max-w-[11.25rem] truncate">{p.name}</span>
                   <button type="button" className="rounded-full p-0.5 hover:bg-slate-200" aria-label={`Remove ${p.name}`} onClick={() => setPhotos((list) => list.filter((_, n) => n !== i))}>
                     <X className="size-3.5" />
                   </button>
@@ -307,7 +307,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                 </Button>
               )}
             </div>
-            <p className="mt-1 text-[13px] text-muted">Up to 6 photos, JPEG, PNG or WebP, 10 MB each.</p>
+            <p className="mt-1 text-[0.8125rem] text-muted">Up to 6 photos, JPEG, PNG or WebP, 10 MB each.</p>
           </div>
 
           {error && <p className={cn("rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800")}>{error}</p>}

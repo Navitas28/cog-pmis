@@ -84,7 +84,7 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="truncate text-[17px] font-semibold text-ink">{p.name}</h3>
+            <h3 className="truncate text-[1.0625rem] font-semibold text-ink">{p.name}</h3>
             <Badge tone="brand">{L(p.vertical)}</Badge>
           </div>
           <p className="mt-1 flex items-center gap-1 truncate text-sm text-muted">
@@ -104,15 +104,15 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
       <div className="mt-6 flex items-end justify-between">
         <div>
           <p className="text-sm text-muted">Progress</p>
-          <p className="tabular text-[26px] font-semibold leading-tight">{p.progressPercent.toFixed(1)}%</p>
+          <p className="tabular text-[1.625rem] font-semibold leading-tight">{p.progressPercent.toFixed(1)}%</p>
         </div>
         <div className="text-right">
           <p className="text-sm text-muted">Contract value</p>
-          <p className="tabular text-[17px] font-semibold">{formatMoneyShort(p.boqValue)}</p>
+          <p className="tabular text-[1.0625rem] font-semibold">{formatMoneyShort(p.boqValue)}</p>
         </div>
       </div>
       <ProgressBar value={p.progressPercent} className="mt-3" />
-      <div className="mt-3 flex justify-between text-[13px] text-muted">
+      <div className="mt-3 flex justify-between text-[0.8125rem] text-muted">
         <span>Start {formatDate(p.startDate)}</span>
         <span>
           {p.locationCount} {inSentence(L("location", "many"))}

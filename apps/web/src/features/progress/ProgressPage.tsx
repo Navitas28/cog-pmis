@@ -94,7 +94,7 @@ export function ProgressPage() {
             ) : !entries.data?.length ? (
               <EmptyState icon={ClipboardCheck} title={`No ${inSentence(L("progress_entry", "many"))} yet`} body="Updates recorded on site appear here with their photos." />
             ) : (
-              <ul className="-mr-3 max-h-[640px] divide-y divide-line overflow-y-auto pr-3">
+              <ul className="-mr-3 max-h-[40rem] divide-y divide-line overflow-y-auto pr-3">
                 {entries.data.map((e) => (
                   <EntryItem key={e.id} e={e} projectId={projectId} />
                 ))}
@@ -154,7 +154,7 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
               <span className="w-5 shrink-0" />
             )}
             <span className="min-w-0">
-              <span className="block truncate text-[15px] font-medium">{r.name}</span>
+              <span className="block truncate text-[0.9375rem] font-medium">{r.name}</span>
               <span className="block truncate text-xs text-muted">
                 {L(r.nodeType)}
                 {/* Generated stretch names already carry their chainage; show it only when the name does not. */}
@@ -164,14 +164,14 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
             </span>
           </div>
           {r.percent !== null ? (
-            <div className="flex w-[260px] shrink-0 items-center gap-3">
+            <div className="flex w-[16.25rem] shrink-0 items-center gap-3">
               <ProgressBar value={r.percent} planned={r.plannedPercent ?? undefined} className="flex-1" />
               <span className={cn("tabular w-14 text-right text-sm font-medium", behind && "text-warn")} title={r.plannedPercent !== null ? `Planned ${r.plannedPercent.toFixed(1)}%` : undefined}>
                 {r.percent.toFixed(1)}%
               </span>
             </div>
           ) : (
-            <span className="w-[260px] shrink-0 text-right text-[13px] text-muted">No work placed</span>
+            <span className="w-[16.25rem] shrink-0 text-right text-[0.8125rem] text-muted">No work placed</span>
           )}
           <Button
             size="sm"
@@ -209,7 +209,7 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
           <p className="truncate text-sm font-medium">
             {e.itemCode} {e.itemName}
           </p>
-          <p className="text-[13px] text-muted">
+          <p className="text-[0.8125rem] text-muted">
             {e.locationName}
             {e.layer && ` · ${L(e.layer)}`}
             {what && ` · ${what}`}
@@ -220,10 +220,10 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
             {qty > 0 ? "+" : ""}
             {formatQty(qty)} {e.unit}
           </p>
-          <p className="text-[13px] text-muted">{formatDate(e.workDate)}</p>
+          <p className="text-[0.8125rem] text-muted">{formatDate(e.workDate)}</p>
         </div>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted">
         <Badge tone={e.source === "ai_accepted" ? "ai" : "neutral"}>{L(e.source)}</Badge>
         {e.author && <span>{e.author}</span>}
         {e.note && <span className="truncate italic">"{e.note}"</span>}

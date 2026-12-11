@@ -156,7 +156,7 @@ function VarianceTable({ rows, all }: { rows: LocationProgress[]; all: LocationP
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-line text-left text-[13px] text-muted">
+          <tr className="border-b border-line text-left text-[0.8125rem] text-muted">
             <th className="px-7 py-2.5 font-semibold">{L("location")}</th>
             <th className="px-4 py-2.5 text-right font-semibold">Reported</th>
             <th className="px-4 py-2.5 text-right font-semibold">{L("ai_estimate")}</th>
@@ -215,8 +215,8 @@ function ObservationItem({ o, canReview, onAccept, onReject }: { o: ObservationR
               </Badge>
             )}
           </div>
-          <p className="mt-0.5 text-[13px] text-muted">{where.join(" · ")}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
+          <p className="mt-0.5 text-[0.8125rem] text-muted">{where.join(" · ")}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-muted">
             <span>
               Confidence <span className={cn("tabular font-medium", o.status === "pending_review" ? "text-warn" : "text-ink")}>{o.confidence.toFixed(2)}</span>
             </span>
@@ -235,13 +235,13 @@ function ObservationItem({ o, canReview, onAccept, onReject }: { o: ObservationR
               </a>
             ))}
           </div>
-          {o.note && <p className="mt-1.5 text-[13px] italic text-muted">"{o.note}"</p>}
+          {o.note && <p className="mt-1.5 text-[0.8125rem] italic text-muted">"{o.note}"</p>}
           {o.status === "rejected" && (
-            <p className="mt-1.5 text-[13px] text-muted">
+            <p className="mt-1.5 text-[0.8125rem] text-muted">
               Rejected by {o.reviewer ?? "-"}: <span className="text-ink">{o.rejectReason}</span>
             </p>
           )}
-          {o.status === "accepted" && <p className="mt-1.5 text-[13px] text-muted">Accepted by {o.reviewer ?? "-"}</p>}
+          {o.status === "accepted" && <p className="mt-1.5 text-[0.8125rem] text-muted">Accepted by {o.reviewer ?? "-"}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-5">
           <Figure label="Reported" value={formatPercent(o.reportedPercent)} />
@@ -318,7 +318,7 @@ function AcceptModal({ projectId, o, onClose, onDone }: { projectId: string; o: 
         </>
       }
     >
-      <p className="text-[15px]">
+      <p className="text-[0.9375rem]">
         Progress moves from <b className="tabular">{formatPercent(o.reportedPercent)}</b> (reported) to <b className="tabular text-ai">{formatPercent(o.estimatedPercent)}</b> (AI).
       </p>
       <p className="mt-3 text-sm text-muted">

@@ -160,7 +160,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
             <UploadCloud className="size-7" />
           </div>
           <p className="text-xl font-semibold">Drop the schedule file here</p>
-          <p className="mt-2 max-w-xl text-[15px] text-muted">
+          <p className="mt-2 max-w-xl text-[0.9375rem] text-muted">
             Excel with WBS, {inSentence(L("activity"))}, start and finish columns, or an MS Project XML export. Add a column "Location" (a {inSentence(L("location"))} code, or a name path such as
             "Parent &gt; Child") and a column "BOQ items" ("2.2, 2.3") to link each {inSentence(L("activity"))} to its work. In MS Project, use custom text fields with those names. Nothing is
             saved until you confirm.
@@ -253,9 +253,9 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
                   ]}
                 />
               </div>
-              <div className="max-h-[420px] overflow-auto rounded-xl border border-line">
+              <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-slate-50 text-left text-[13px] text-muted">
+                  <thead className="sticky top-0 bg-slate-50 text-left text-[0.8125rem] text-muted">
                     <tr>
                       <th className="px-3 py-2 font-medium">{preview.format === "msproject" ? "ID" : "Row"}</th>
                       <th className="px-3 py-2 font-medium">WBS</th>
@@ -295,17 +295,17 @@ function PreviewRow({ a, issues }: { a: PreviewActivity; issues: Issue[] }) {
       <tr className={cn("border-t border-line", a.isSummary && "font-semibold")}>
         <td className="tabular px-3 py-2 text-muted">{a.row}</td>
         <td className="tabular px-3 py-2">{a.wbs}</td>
-        <td className="max-w-[280px] truncate px-3 py-2">{a.name}</td>
+        <td className="max-w-[17.5rem] truncate px-3 py-2">{a.name}</td>
         <td className="tabular whitespace-nowrap px-3 py-2">{formatDate(a.start)}</td>
         <td className="tabular whitespace-nowrap px-3 py-2">{formatDate(a.finish)}</td>
-        <td className="max-w-[180px] truncate px-3 py-2 text-muted">{a.location ?? ""}</td>
-        <td className="max-w-[140px] truncate px-3 py-2 text-muted">{a.itemCodes.join(", ")}</td>
+        <td className="max-w-[11.25rem] truncate px-3 py-2 text-muted">{a.location ?? ""}</td>
+        <td className="max-w-[8.75rem] truncate px-3 py-2 text-muted">{a.itemCodes.join(", ")}</td>
         <td className="tabular whitespace-nowrap px-3 py-2 text-right">{a.linkCount ? `${formatMoneyShort(a.linkedValue)} (${a.linkCount})` : ""}</td>
       </tr>
       {issues.map((i, n) => (
         <tr key={n}>
           <td />
-          <td colSpan={7} className={cn("px-3 pb-2 text-[13px]", i.level === "error" ? "text-bad" : "text-warn")}>
+          <td colSpan={7} className={cn("px-3 pb-2 text-[0.8125rem]", i.level === "error" ? "text-bad" : "text-warn")}>
             {i.level === "error" ? "Error" : "Warning"}: {i.message}
           </td>
         </tr>

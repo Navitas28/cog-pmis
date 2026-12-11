@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
 import { Building2, ChevronDown, LayoutDashboard, LogOut, Route as RoadIcon, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
+import logoUrl from "@/assets/cognecto-logo.svg";
 import { useLogout, useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -22,12 +23,11 @@ export function AppShell() {
   return (
     <LabelScope tenant={me?.tenant?.labelOverrides}>
       <div className="flex h-full bg-canvas">
-        <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-white">
+        <aside className="flex w-[17.5rem] shrink-0 flex-col border-r border-line bg-white">
           <Link to="/" className="flex items-center gap-3 px-7 pb-6 pt-7">
-            <div className="grid size-9 place-items-center rounded-xl bg-brand-600 text-base font-bold text-white">C</div>
             <div className="min-w-0">
-              <p className="truncate text-[19px] font-semibold leading-tight text-brand-600">Cognecto PMIS</p>
-              <p className="truncate text-xs text-muted">{me?.tenant?.name}</p>
+              <img src={logoUrl} alt="Cognecto" className="h-6 w-auto" />
+              <p className="mt-1.5 truncate text-xs text-muted">{me?.tenant?.name}</p>
             </div>
           </Link>
 
@@ -42,7 +42,7 @@ export function AppShell() {
                 <div className="relative">
                   <select
                     aria-label="Switch project"
-                    className="h-11 w-full appearance-none truncate rounded-xl border border-line bg-white pl-3.5 pr-9 text-[15px] font-medium focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
+                    className="h-11 w-full appearance-none truncate rounded-xl border border-line bg-white pl-3.5 pr-9 text-[0.9375rem] font-medium focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
                     value={current?.id ?? ""}
                     onChange={(e) => e.target.value && navigate({ to: "/projects/$projectId", params: { projectId: e.target.value } })}
                   >
@@ -67,14 +67,14 @@ export function AppShell() {
 
           <div className="mx-7 border-t border-line" />
           <div className="space-y-1 px-4 py-5">
-            <div className="flex items-center gap-3 px-3 py-2.5 text-[15px] text-ink">
+            <div className="flex items-center gap-3 px-3 py-2.5 text-[0.9375rem] text-ink">
               <UserRound className="size-5 text-slate-500" strokeWidth={1.75} />
               <div className="min-w-0">
                 <p className="truncate">{me?.identity?.name}</p>
                 <p className="truncate text-xs text-muted">{me && L(me.role)}</p>
               </div>
             </div>
-            <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-ink hover:bg-slate-50">
+            <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[0.9375rem] text-ink hover:bg-slate-50">
               <LogOut className="size-5 text-slate-500" strokeWidth={1.75} />
               Log out
             </button>
@@ -121,7 +121,7 @@ function NavItem({ to, params, active, icon: Icon, children }: { to: string; par
       to={to}
       params={params}
       className={cn(
-        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px]",
+        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.9375rem]",
         active ? "bg-brand-50 font-medium text-brand-600" : "text-ink hover:bg-slate-50",
       )}
     >

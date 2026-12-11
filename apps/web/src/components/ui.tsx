@@ -16,7 +16,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       className={cn(
         "inline-flex items-center justify-center gap-2 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50",
         variant === "pill" ? "rounded-full" : "rounded-lg",
-        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-[15px]",
+        size === "sm" ? "h-8 px-3 text-[0.8125rem]" : "h-10 px-4 text-[0.9375rem]",
         variant === "primary" && "bg-brand-600 text-white hover:bg-brand-700",
         variant === "secondary" && "border border-line bg-white text-ink hover:border-slate-300 hover:bg-slate-50",
         variant === "ghost" && "text-muted hover:bg-slate-100 hover:text-ink",
@@ -47,7 +47,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   <input
     ref={ref}
     className={cn(
-      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[15px] text-ink placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
+      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
       className,
     )}
     {...props}
@@ -59,7 +59,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   <select
     ref={ref}
     className={cn(
-      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[15px] text-ink focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
+      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
       className,
     )}
     {...props}
@@ -74,7 +74,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-[13px] text-bad">{error}</span> : hint ? <span className="mt-1 block text-[13px] text-muted">{hint}</span> : null}
+      {error ? <span className="mt-1 block text-[0.8125rem] text-bad">{error}</span> : hint ? <span className="mt-1 block text-[0.8125rem] text-muted">{hint}</span> : null}
     </label>
   );
 }
@@ -105,7 +105,7 @@ export function Badge({ tone = "neutral", children, className }: { tone?: Tone; 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.8125rem] font-medium",
         tone === "neutral" && "bg-slate-100 text-slate-700",
         tone === "brand" && "bg-brand-50 text-brand-700",
         tone === "ok" && "bg-green-50 text-green-700",
@@ -149,10 +149,10 @@ const tileBg: Record<TileTone, string> = {
 export function StatTile({ label, value, sub, tone = "lavender", valueTone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: TileTone; valueTone?: "ok" | "warn" | "bad" | "ai" }) {
   return (
     <div className={cn("rounded-xl px-6 py-5", tileBg[tone])}>
-      <p className="text-[15px] text-muted">{label}</p>
+      <p className="text-[0.9375rem] text-muted">{label}</p>
       <p
         className={cn(
-          "tabular mt-1.5 text-[22px] font-semibold text-ink",
+          "tabular mt-1.5 text-[1.375rem] font-semibold text-ink",
           valueTone === "ok" && "text-ok",
           valueTone === "warn" && "text-warn",
           valueTone === "bad" && "text-bad",
@@ -161,7 +161,7 @@ export function StatTile({ label, value, sub, tone = "lavender", valueTone }: { 
       >
         {value}
       </p>
-      {sub && <p className="mt-1 text-[13px] text-muted">{sub}</p>}
+      {sub && <p className="mt-1 text-[0.8125rem] text-muted">{sub}</p>}
     </div>
   );
 }
@@ -213,7 +213,7 @@ export function EmptyState({ title, body, action, icon: Icon = FileText }: { tit
         <Icon className="size-7" />
       </div>
       <p className="text-xl font-semibold text-ink">{title}</p>
-      {body && <p className="mt-2 max-w-md text-[15px] text-muted">{body}</p>}
+      {body && <p className="mt-2 max-w-md text-[0.9375rem] text-muted">{body}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
   );

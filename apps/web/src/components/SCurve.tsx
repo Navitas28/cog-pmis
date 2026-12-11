@@ -31,9 +31,9 @@ export function SCurve({ curve, height = 340 }: { curve: ProgressCurve; height?:
     const current = curve.currentMonth ? monthLabel(curve.currentMonth) : null;
     return {
       animation: false,
-      textStyle: { fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", color: C.text, fontSize: 12 },
+      textStyle: { fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", color: C.text, fontSize: 11 },
       grid: { left: 64, right: 52, top: 48, bottom: 36 },
-      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 13, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" } },
+      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 12, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" } },
       tooltip: {
         trigger: "axis",
         valueFormatter: (v: number | null) => (v === null || v === undefined ? "-" : String(v)),

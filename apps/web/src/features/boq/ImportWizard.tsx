@@ -196,7 +196,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
             <UploadCloud className="size-7" />
           </div>
           <p className="text-xl font-semibold">Drop your BOQ Excel file here</p>
-          <p className="mt-2 max-w-lg text-[15px] text-muted">
+          <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">
             .xls or .xlsx, any layout. Title rows, notes, split item codes, sub-items like a) b), "R/o" items, tower-wise quantity columns and units like Cum are understood. Nothing is saved until you confirm.
           </p>
           <input ref={input} type="file" accept=".xls,.xlsx" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
@@ -269,7 +269,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
                   <MapPinned className="size-4" />
                 </div>
                 <div>
-                  <p className="text-[15px] font-semibold">Quantities by {inSentence(L("location"))}</p>
+                  <p className="text-[0.9375rem] font-semibold">Quantities by {inSentence(L("location"))}</p>
                   <p className="text-sm text-muted">
                     These columns hold quantity per {inSentence(L("location"))}. Match each to a project {inSentence(L("location"))} and the quantities are placed there automatically.
                   </p>
@@ -297,7 +297,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
             <p className="mb-2 text-sm font-medium">First rows of the file</p>
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left text-[13px] text-muted">
+                <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
                   <tr>
                     {analysis.columns.map((c) => {
                       const field = FIELDS.find((f) => mapping[f.key] === c.index);
@@ -318,7 +318,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
                   {analysis.sampleRows.map((r, i) => (
                     <tr key={i} className="border-t border-line">
                       {analysis.columns.map((c) => (
-                        <td key={c.index} className="max-w-[320px] truncate px-3 py-2">
+                        <td key={c.index} className="max-w-[20rem] truncate px-3 py-2">
                           {r[c.index] ?? ""}
                         </td>
                       ))}
@@ -364,9 +364,9 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
               </span>
             )}
           </div>
-          <div className="max-h-[420px] overflow-auto rounded-xl border border-line">
+          <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-left text-[13px] text-muted">
+              <thead className="sticky top-0 bg-slate-50 text-left text-[0.8125rem] text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Row</th>
                   <th className="px-3 py-2 font-medium">Code</th>
@@ -391,7 +391,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
                     <td className={cn("whitespace-nowrap px-3 py-2", !it.isLeaf && "font-semibold")} style={{ paddingLeft: 12 + (it.code.split(".").length - 1) * 12 }}>
                       {it.code}
                     </td>
-                    <td className={cn("max-w-[420px] px-3 py-2", !it.isLeaf && "font-semibold")}>{it.name}</td>
+                    <td className={cn("max-w-[26.25rem] px-3 py-2", !it.isLeaf && "font-semibold")}>{it.name}</td>
                     <td className="px-3 py-2">{it.unit ?? ""}</td>
                     <td className="tabular px-3 py-2 text-right">{it.isLeaf ? formatQty(it.quantity) : ""}</td>
                     <td className="tabular px-3 py-2 text-right">{it.isLeaf && it.rate !== null ? formatMoney(it.rate) : ""}</td>

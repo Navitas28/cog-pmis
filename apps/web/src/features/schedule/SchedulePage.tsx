@@ -136,8 +136,8 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1100px] text-sm">
-        <thead className="whitespace-nowrap border-y border-line bg-[#fafafc] text-left text-[13px] font-semibold text-muted">
+      <table className="w-full min-w-[68.75rem] text-sm">
+        <thead className="whitespace-nowrap border-y border-line bg-[#fafafc] text-left text-[0.8125rem] font-semibold text-muted">
           <tr>
             <th className="w-[38%] px-7 py-3">{L("activity")}</th>
             <th className="px-3 py-3">Planned dates</th>
@@ -151,7 +151,7 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
           {visible.map((r) => {
             const behind = r.plannedPercent !== null && r.donePercent !== null && r.plannedPercent - r.donePercent >= 10;
             return (
-              <tr key={r.id} className={cn("h-[52px] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
+              <tr key={r.id} className={cn("h-[3.25rem] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
                 <td className="px-7 py-2.5">
                   <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: r.depth * 20 }}>
                     {r.isSummary ? (
@@ -161,7 +161,7 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
                     ) : (
                       <span className="w-5 shrink-0" />
                     )}
-                    <span className="tabular w-12 shrink-0 text-[13px] text-muted">{r.wbs}</span>
+                    <span className="tabular w-12 shrink-0 text-[0.8125rem] text-muted">{r.wbs}</span>
                     <span className={cn("truncate", r.isSummary && "font-semibold")}>{r.name}</span>
                   </div>
                   {r.predecessors.length > 0 && <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: r.depth * 20 + 84 }}>After {r.predecessors.join(", ")}</p>}
@@ -180,12 +180,12 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
                 </td>
                 <td className="px-3 py-1.5">
                   {r.donePercent !== null ? (
-                    <div className="flex w-[220px] items-center gap-3">
+                    <div className="flex w-[13.75rem] items-center gap-3">
                       <ProgressBar value={r.donePercent} planned={r.plannedPercent ?? undefined} className="flex-1" />
-                      <span className={cn("tabular w-12 text-right text-[13px]", behind ? "text-warn" : "text-muted")}>{r.donePercent.toFixed(0)}%</span>
+                      <span className={cn("tabular w-12 text-right text-[0.8125rem]", behind ? "text-warn" : "text-muted")}>{r.donePercent.toFixed(0)}%</span>
                     </div>
                   ) : (
-                    <span className="text-[13px] text-muted">Planned {formatPercent(r.plannedPercent, 0)}</span>
+                    <span className="text-[0.8125rem] text-muted">Planned {formatPercent(r.plannedPercent, 0)}</span>
                   )}
                 </td>
                 <td className="whitespace-nowrap px-7 py-1.5 text-right">

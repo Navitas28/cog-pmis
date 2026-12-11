@@ -21,19 +21,19 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 export const gridTheme = themeQuartz.withParams({
   accentColor: "#5b50e8",
   fontFamily: "inherit",
-  fontSize: 14,
-  headerFontSize: 13,
+  fontSize: 13,
+  headerFontSize: 12,
   headerFontWeight: 600,
   headerBackgroundColor: "#fafafc",
   headerTextColor: "#616a7a",
   borderColor: "#e6e8ee",
   rowBorder: { color: "#eef0f4" },
   wrapperBorderRadius: 12,
-  rowHeight: 44,
-  headerHeight: 44,
+  rowHeight: 36,
+  headerHeight: 36,
   selectedRowBackgroundColor: "#f1f0fe",
   rowHoverColor: "#fafaff",
-  cellHorizontalPadding: 14,
+  cellHorizontalPadding: 12,
 });
 
 const STATUS_TONE: Record<string, "neutral" | "ok" | "warn" | "bad" | "brand"> = {
@@ -192,7 +192,7 @@ export function BoqPage() {
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-100">
                 <span className="block h-full rounded-full bg-brand-600" style={{ width: `${v}%` }} />
               </span>
-              <span className="tabular w-11 text-right text-[13px] text-brand-600 underline-offset-2 hover:underline">{v.toFixed(0)}%</span>
+              <span className="tabular w-11 text-right text-[0.8125rem] text-brand-600 underline-offset-2 hover:underline">{v.toFixed(0)}%</span>
             </button>
           );
         },

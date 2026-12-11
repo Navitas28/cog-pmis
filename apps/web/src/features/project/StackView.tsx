@@ -32,7 +32,7 @@ export function StackView({ locations, column, level }: { locations: LocationPro
     <div>
       <div className="flex flex-wrap items-end gap-8">
         {columns.map(({ node, levels }) => (
-          <div key={node.id} className="w-[200px]" aria-label={`${node.name} stack`}>
+          <div key={node.id} className="w-[12.5rem]" aria-label={`${node.name} stack`}>
             <div className="space-y-1">
               {levels.map((f) => {
                 const behind = f.percent !== null && f.plannedPercent !== null && f.plannedPercent - f.percent >= BEHIND_PTS;
@@ -51,7 +51,7 @@ export function StackView({ locations, column, level }: { locations: LocationPro
                     key={f.id}
                     title={title}
                     aria-label={`${f.name}: ${f.percent === null ? "no work" : formatPercent(f.percent)}`}
-                    className={cn("relative flex h-8 items-center justify-between rounded-md px-3 text-[13px]", behind && "ring-2 ring-inset ring-amber-400")}
+                    className={cn("relative flex h-8 items-center justify-between rounded-md px-3 text-[0.8125rem]", behind && "ring-2 ring-inset ring-amber-400")}
                     style={{ background: progressColor(f.percent) }}
                   >
                     <span className={cn("truncate font-medium", dark ? "text-white" : "text-ink")}>{f.name}</span>
@@ -76,7 +76,7 @@ export function StackView({ locations, column, level }: { locations: LocationPro
 
 export function Legend({ extra = [] }: { extra?: { swatch: ReactNode; label: string }[] }) {
   return (
-    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
+    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-muted">
       {PROGRESS_LEGEND.map((l) => (
         <span key={l.label} className="inline-flex items-center gap-1.5">
           <span className="size-3 rounded-sm" style={{ background: l.color }} />

@@ -21,8 +21,12 @@
   --color-ok: #15803d;
   --color-warn: #b45309;
   --color-bad: #c0362c;
+  /* Compact type scale. The root is 14px, so every rem-based size and spacing in the app is 87.5% of the Tailwind default. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
 }
 
+html { font-size: 14px; }
 html, body, #root { height: 100%; }
-body { @apply bg-canvas text-ink antialiased; font-size: 15px; }
+body { @apply bg-canvas text-ink antialiased; font-size: 0.9375rem; }
 .tabular { font-variant-numeric: tabular-nums; }

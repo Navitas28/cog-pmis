@@ -47,7 +47,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
             </span>
           </div>
           <ProgressBar value={qty > 0 ? (allocated / qty) * 100 : 0} />
-          <p className="mt-2 text-[13px] text-muted">
+          <p className="mt-2 text-[0.8125rem] text-muted">
             {remaining > 1e-6 ? `${formatQty(remaining)} ${item.unit ?? ""} still to assign` : "Fully assigned"}
           </p>
         </div>
@@ -73,14 +73,14 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
         )}
 
         <div>
-          <p className="mb-3 text-[15px] font-semibold">Current assignments</p>
+          <p className="mb-3 text-[0.9375rem] font-semibold">Current assignments</p>
           {allocs.data && allocs.data.length === 0 && <p className="text-sm text-muted">Nothing assigned yet.</p>}
           <div className="divide-y divide-line rounded-xl border border-line">
             {allocs.data?.map((a) => (
               <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{a.locationName}</p>
-                  <p className="truncate text-[13px] text-muted">
+                  <p className="truncate text-[0.8125rem] text-muted">
                     {a.locationCode}
                     {isRoad && a.fromChainage !== null && ` · ${formatChainage(Number(a.fromChainage))} to ${formatChainage(Number(a.toChainage))}`}
                     {a.layer && ` · ${L(a.layer)}`}
@@ -90,7 +90,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
                   <p className="tabular font-medium">
                     {formatQty(a.quantity)} {a.unit}
                   </p>
-                  <p className="tabular text-[13px] text-muted">{Number(a.quantity) > 0 ? `${((Number(a.doneQuantity) / Number(a.quantity)) * 100).toFixed(0)}% done` : ""}</p>
+                  <p className="tabular text-[0.8125rem] text-muted">{Number(a.quantity) > 0 ? `${((Number(a.doneQuantity) / Number(a.quantity)) * 100).toFixed(0)}% done` : ""}</p>
                 </div>
                 <button
                   className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-bad disabled:opacity-30"

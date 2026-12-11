@@ -71,7 +71,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
       <CardBody>
         <div className="mb-4 flex flex-wrap items-end gap-4">
           <label className="w-44">
-            <span className="mb-1 block text-[13px] text-muted">Inflow actual</span>
+            <span className="mb-1 block text-[0.8125rem] text-muted">Inflow actual</span>
             <Select aria-label="Inflow actual basis" value={inflowBasis} onChange={(e) => setInflowBasis(e.target.value as CashFlow["inflowBasis"])}>
               {INFLOW.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -81,7 +81,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
             </Select>
           </label>
           <label className="w-44">
-            <span className="mb-1 block text-[13px] text-muted">Outflow actual</span>
+            <span className="mb-1 block text-[0.8125rem] text-muted">Outflow actual</span>
             <Select aria-label="Outflow actual basis" value={outflowBasis} onChange={(e) => setOutflowBasis(e.target.value as CashFlow["outflowBasis"])}>
               {OUTFLOW.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -90,7 +90,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
               ))}
             </Select>
           </label>
-          <span className="pb-2.5 text-[13px] text-muted">{granularity === "month" ? "Calendar months" : "Financial year April to March"}</span>
+          <span className="pb-2.5 text-[0.8125rem] text-muted">{granularity === "month" ? "Calendar months" : "Financial year April to March"}</span>
         </div>
         {cf.isLoading ? (
           <PageLoading />
@@ -102,7 +102,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
           <>
             <CashFlowChart data={cf.data!} baselineLabel={L("baseline")} />
             <div className="mb-3 mt-6 flex items-center justify-between gap-4">
-              <h3 className="text-[15px] font-semibold">Table</h3>
+              <h3 className="text-[0.9375rem] font-semibold">Table</h3>
               <Segmented
                 value={cumulative}
                 onChange={setCumulative}
@@ -126,9 +126,9 @@ function CashFlowChart({ data, baselineLabel }: { data: CashFlow; baselineLabel:
     const current = p.find((x) => x.firstMonth <= data.currentMonth && data.currentMonth <= x.lastMonth)?.label;
     return {
       animation: false,
-      textStyle: { fontFamily: FONT, color: C.text, fontSize: 12 },
+      textStyle: { fontFamily: FONT, color: C.text, fontSize: 11 },
       grid: { left: 72, right: 72, top: 72, bottom: 36 },
-      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 13, fontFamily: FONT } },
+      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 12, fontFamily: FONT } },
       tooltip: {
         trigger: "axis",
         formatter: (params: { seriesName: string; value: number | null; marker: string; axisValueLabel: string }[]) => {
@@ -188,10 +188,10 @@ function CashFlowTable({ data, cumulative }: { data: CashFlow; cumulative: boole
   const isCurrent = (p: CashFlowPeriod) => p.firstMonth <= data.currentMonth && data.currentMonth <= p.lastMonth;
   return (
     <div className="overflow-x-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-[13px]" aria-label="Cash flow table">
+      <table className="w-full border-collapse text-[0.8125rem]" aria-label="Cash flow table">
         <thead>
           <tr className="bg-[#fafafc] text-muted">
-            <th className="sticky left-0 z-[1] min-w-[170px] border-b border-line bg-[#fafafc] px-4 py-2.5 text-left font-semibold">Amounts in ₹</th>
+            <th className="sticky left-0 z-[1] min-w-[10.625rem] border-b border-line bg-[#fafafc] px-4 py-2.5 text-left font-semibold">Amounts in ₹</th>
             {data.periods.map((p) => (
               <th key={p.key} className={cn("whitespace-nowrap border-b border-line px-3 py-2.5 text-right font-semibold", isCurrent(p) && "bg-brand-50 text-brand-700")}>
                 {p.label}

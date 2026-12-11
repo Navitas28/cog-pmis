@@ -61,7 +61,7 @@ export function RoadMap({ projectId }: { projectId: string }) {
         </div>
       )}
       <MapCanvas data={map.data!} layer={selected} />
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-1.5 w-6 rounded-full" style={{ background: WORK }} /> {selected === STRUCTURES ? "Alignment" : `${L("layer")} to do`}
         </span>
@@ -163,5 +163,5 @@ function MapCanvas({ data, layer }: { data: LinearMap; layer: string | null }) {
     (m.getSource("done") as GeoJSONSource).setData({ type: "FeatureCollection", features: done });
   }, [data.features, layer, ready]);
 
-  return <div ref={el} className="h-[440px] w-full overflow-hidden rounded-xl border border-line" aria-label="Map" />;
+  return <div ref={el} className="h-[27.5rem] w-full overflow-hidden rounded-xl border border-line" aria-label="Map" />;
 }

@@ -122,9 +122,9 @@ function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: Ver
             ) : (
               <span className="w-5" />
             )}
-            <span className="truncate text-[15px] font-medium">{r.name}</span>
-            <span className="text-[13px] text-muted">{r.code}</span>
-            {kids.length > 0 && collapsed.has(r.id) && <span className="text-[13px] text-muted">· {kids.length} inside</span>}
+            <span className="truncate text-[0.9375rem] font-medium">{r.name}</span>
+            <span className="text-[0.8125rem] text-muted">{r.code}</span>
+            {kids.length > 0 && collapsed.has(r.id) && <span className="text-[0.8125rem] text-muted">· {kids.length} inside</span>}
           </div>
           {hasChainage && (
             <span className="tabular w-44 text-right text-sm text-muted">
@@ -134,7 +134,7 @@ function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: Ver
           <span className="w-28">
             <Badge tone="brand">{L(r.nodeType)}</Badge>
           </span>
-          <span className="tabular w-28 text-right text-[13px] text-muted">{r.allocationCount > 0 ? `${r.allocationCount} BOQ ${r.allocationCount === 1 ? "line" : "lines"}` : ""}</span>
+          <span className="tabular w-28 text-right text-[0.8125rem] text-muted">{r.allocationCount > 0 ? `${r.allocationCount} BOQ ${r.allocationCount === 1 ? "line" : "lines"}` : ""}</span>
           <div className="flex w-40 justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             {typeDef && typeDef.children.length > 0 && <IconBtn title="Add inside" onClick={() => onAction({ kind: "add", parent: r })} icon={Plus} />}
             {r.fromChainage !== null && r.fromChainage !== r.toChainage && typeDef?.children.some((c) => pack.nodeTypes.find((t) => t.key === c)?.linear) && <IconBtn title="Split by length" onClick={() => onAction({ kind: "split", node: r })} icon={Scissors} />}
@@ -364,7 +364,7 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
             <Input type="number" min={0.1} step={0.1} value={lengthKm} onChange={(e) => setLengthKm(e.target.value)} autoFocus />
           </Field>
         )}
-        {dialog.kind === "delete" && <p className="text-[15px] text-muted">This removes {dialog.node.name} and everything inside it. Locations with BOQ quantities assigned cannot be deleted.</p>}
+        {dialog.kind === "delete" && <p className="text-[0.9375rem] text-muted">This removes {dialog.node.name} and everything inside it. Locations with BOQ quantities assigned cannot be deleted.</p>}
       </form>
     </Modal>
   );

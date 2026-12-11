@@ -53,7 +53,7 @@ export function NewProjectPage() {
                 <t.icon className="size-6" />
               </div>
               <p className="text-lg font-semibold">{t.title}</p>
-              <p className="mt-1 text-[15px] text-muted">{t.body}</p>
+              <p className="mt-1 text-[0.9375rem] text-muted">{t.body}</p>
               <ul className="mt-4 space-y-1.5 text-sm text-ink">
                 {t.bullets.map((b) => (
                   <li key={b} className="flex gap-2">

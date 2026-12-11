@@ -246,7 +246,7 @@ export function ItemPositionPage() {
                 rowData={rows}
                 columnDefs={columns}
                 getRowId={(p) => `${p.data.kind}:${p.data.key}`}
-                rowHeight={52}
+                rowHeight={44}
                 getRowClass={(p) => (p.data?.kind === "allocation" && view === "item" ? "bg-slate-50/60" : undefined)}
                 defaultColDef={{ resizable: true, sortable: view === "location", suppressMovable: true }}
                 tooltipShowDelay={300}
