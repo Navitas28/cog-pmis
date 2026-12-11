@@ -1,6 +1,6 @@
 import { type INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildSampleBoq } from "../src/boq/sample-boq";
+import { buildSampleBoq, buildSampleTowerBoq } from "../src/boq/sample-boq";
 import { createTestApp, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -147,4 +147,63 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
       expect(allocs.every((x) => x.layer === "gsb")).toBe(true);
     });
   });
+
+  describe("tower-wise .xls BOQ with quantity per location", () => {
+    let projectId: string;
+    const nodes: Record<string, string> = {};
+
+    it("matches location columns to towers by name and creates allocations on import", async () => {
+      projectId = (await pm.post("/api/v1/projects").send({ code: "T-TWR", name: "Tower BOQ test", vertical: "building" }).expect(201)).body.id;
+      const site = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ nodeType: "site", name: "Site" }).expect(201)).body;
+      const bldg = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: site.id, nodeType: "building", name: "Block 1" }).expect(201)).body;
+      for (const name of ["Podium", "Tower A", "Tower B"]) {
+        nodes[name] = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: bldg.id, nodeType: "tower", name }).expect(201)).body.id;
+      }
+
+      const file = buildSampleTowerBoq();
+      const a = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", file, "tower.xls").expect(200);
+      expect(a.body.sheet).toBe("BOQ");
+      expect(a.body.looksLikeBoq).toBe(true);
+      const cols = a.body.locationColumns as { index: number; header: string; suggestedLocationId: string | null }[];
+      expect(cols.map((c) => [c.header, c.suggestedLocationId])).toEqual([
+        ["PODIUM", nodes.Podium],
+        ["TOWER A", nodes["Tower A"]],
+        ["TOWER B", nodes["Tower B"]],
+      ]);
+      const locationColumns = JSON.stringify(Object.fromEntries(cols.map((c) => [String(c.index), c.suggestedLocationId])));
+      const fields = { headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping), sheet: a.body.sheet, locationColumns };
+
+      const p = await pm.post(`/api/v1/projects/${projectId}/boq/import/preview`).attach("file", file, "tower.xls").field(fields).expect(200);
+      expect(p.body.errorCount).toBe(0);
+      // EXV-1.a/b 3+3, EXV-2 2, CON-1.a/b 2+2, CON-2.a/b/b2 3+2+2, CON-3 3
+      expect(p.body.allocationCount).toBe(22);
+
+      const c = await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "tower.xls").field(fields).expect(201);
+      expect(c.body.allocationsCreated).toBe(22);
+      const boq = (await pm.get(`/api/v1/projects/${projectId}/boq`)).body as { id: string; code: string; quantity: string; allocatedQuantity: string }[];
+      const item = boq.find((i) => i.code === "EXV-1.a")!;
+      expect(Number(item.allocatedQuantity)).toBe(Number(item.quantity));
+      const allocs = (await pm.get(`/api/v1/projects/${projectId}/allocations?boqItemId=${item.id}`)).body as { locationName: string; quantity: string }[];
+      expect(allocs.map((x) => [x.locationName, Number(x.quantity)]).sort()).toEqual([["Podium", 8300], ["Tower A", 1000], ["Tower B", 1000]]);
+
+      // Re-import replaces allocations instead of doubling them.
+      const again = await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "tower.xls").field(fields).expect(201);
+      expect(again.body.updated).toBe(c.body.created);
+      const allocs2 = (await pm.get(`/api/v1/projects/${projectId}/allocations?boqItemId=${item.id}`)).body as unknown[];
+      expect(allocs2).toHaveLength(3);
+    });
+
+    it("rejects a location from another project in the column mapping", async () => {
+      const other = (await pm.get("/api/v1/projects")).body.find((x: { code: string }) => x.code === "WFR-01");
+      const foreign = (await pm.get(`/api/v1/projects/${other.id}/locations`)).body[0].id;
+      const file = buildSampleTowerBoq();
+      const r = await pm
+        .post(`/api/v1/projects/${projectId}/boq/import/preview`)
+        .attach("file", file, "tower.xls")
+        .field({ headerRow: "1", mapping: JSON.stringify({ code: 1, name: 3, unit: 4, quantity: 8, rate: 9, amount: 10 }), locationColumns: JSON.stringify({ "5": foreign }) })
+        .expect(400);
+      expect(r.body.message).toMatch(/does not belong to this project/);
+    });
+  });
 });
+

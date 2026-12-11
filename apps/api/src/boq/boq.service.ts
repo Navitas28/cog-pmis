@@ -4,9 +4,9 @@ import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
-import { boqItems, contracts } from "../db/schema";
+import { allocations, boqItems, contracts, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
-import { type ColumnMapping, detectHeader, interpretRows, readWorkbook } from "./boq-excel";
+import { type ColumnMapping, detectHeader, interpretRows, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
 
 export interface BoqRow {
   id: string;
@@ -29,6 +29,14 @@ export interface BoqRow {
   doneQuantity: string;
   doneAmount: string;
   allocationCount: number;
+}
+
+export interface ImportOptions {
+  sheet?: string;
+  headerRow: number;
+  mapping: ColumnMapping;
+  /** Column index (as text) to location node id, for quantity-per-location columns. */
+  locationColumns?: Record<string, string>;
 }
 
 const num = (v: number | null | undefined) => (v === null || v === undefined ? null : String(v));
@@ -114,22 +122,36 @@ export class BoqService {
     const header = detectHeader(wb.rows);
     const headerRow = header?.headerRow ?? 0;
     const width = Math.max(...wb.rows.slice(headerRow, headerRow + 50).map((r) => r.findLastIndex((c) => c !== null) + 1), 1);
+    const mapping = header?.mapping ?? {};
+    // Quantity-per-location columns (Tower A, Podium ...): suggest the project location with the same name.
+    const nodes = await this.db.select({ id: locationNodes.id, name: locationNodes.name, code: locationNodes.code }).from(locationNodes).where(and(eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)));
+    const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const locationColumns = header
+      ? suggestLocationColumns(wb.rows, headerRow, mapping).map((c) => ({
+          ...c,
+          suggestedLocationId: nodes.find((n) => key(n.name) === key(c.header) || key(n.code) === key(c.header))?.id ?? null,
+        }))
+      : [];
     return {
       sheets: wb.sheets,
       sheet: wb.sheet,
       headerRow,
       headerDetected: !!header,
+      /** False when there is no quantity or rate column: probably a budget or summary sheet, not a BOQ. */
+      looksLikeBoq: mapping.quantity !== undefined || mapping.rate !== undefined,
       columns: Array.from({ length: width }, (_, i) => ({ index: i, header: wb.rows[headerRow]?.[i] === null ? null : String(wb.rows[headerRow]?.[i] ?? "") })),
-      mapping: header?.mapping ?? {},
+      mapping,
+      locationColumns,
       sampleRows: wb.rows.slice(headerRow + 1, headerRow + 9).map((r) => r.slice(0, width)),
     };
   }
 
   /** Step 2: interpret all rows with the chosen mapping and return per-row issues. Nothing is saved. */
-  async preview(ctx: RequestContext, projectId: string, file: Buffer, opts: { sheet?: string; headerRow: number; mapping: ColumnMapping }) {
+  async preview(ctx: RequestContext, projectId: string, file: Buffer, opts: ImportOptions) {
     await this.access.get(ctx, projectId);
+    await this.checkLocationColumns(ctx, projectId, opts.locationColumns);
     const wb = await this.readOrBadRequest(file, opts.sheet);
-    const result = this.interpretOrBadRequest(wb.rows, opts.headerRow, opts.mapping);
+    const result = this.interpretOrBadRequest(wb, opts);
     const existing = await this.db.select({ code: boqItems.code }).from(boqItems).where(and(eq(boqItems.projectId, projectId), eq(boqItems.tenantId, ctx.tenantId)));
     const existingCodes = new Set(existing.map((e) => e.code));
     const fileCodes = new Set(result.items.map((i) => i.code));
@@ -139,6 +161,8 @@ export class BoqService {
       updateCount: result.items.filter((i) => existingCodes.has(i.code)).length,
       /** Items already in the project that this file does not mention. They are kept, so a re-coded file adds a second BOQ. */
       existingNotInFile: [...existingCodes].filter((c) => !fileCodes.has(c)).length,
+      /** Allocations that will be created from location quantity columns. */
+      allocationCount: result.items.reduce((a, i) => a + Object.keys(i.locationQuantities).filter((c) => opts.locationColumns?.[c]).length, 0),
     };
   }
 
@@ -146,10 +170,11 @@ export class BoqService {
    * Step 3: save. Rows are matched by item code, so uploading the same file again updates instead of duplicating.
    * Refuses to save while any row has an error.
    */
-  async commit(ctx: RequestContext, projectId: string, file: Buffer, opts: { sheet?: string; headerRow: number; mapping: ColumnMapping; fileName?: string }) {
+  async commit(ctx: RequestContext, projectId: string, file: Buffer, opts: ImportOptions & { fileName?: string }) {
     await this.access.get(ctx, projectId);
+    await this.checkLocationColumns(ctx, projectId, opts.locationColumns);
     const wb = await this.readOrBadRequest(file, opts.sheet);
-    const result = this.interpretOrBadRequest(wb.rows, opts.headerRow, opts.mapping);
+    const result = this.interpretOrBadRequest(wb, opts);
     if (result.errorCount > 0) throw new BadRequestException(`Fix the ${result.errorCount} error(s) shown in the preview before importing`);
     if (result.items.length === 0) throw new BadRequestException("No BOQ items found in the file");
 
@@ -222,8 +247,43 @@ export class BoqService {
             },
           });
       }
-      await this.audit.record(ctx, { action: "import", entityType: "boq", entityId: projectId, after: { fileName: opts.fileName, created, updated, items: result.items.length }, source: "import" }, tx);
-      return { created, updated, totalAmount: result.totalAmount };
+      // Location quantity columns become allocations. Allocations of these items that have no progress are replaced;
+      // items with reported progress keep their allocations untouched.
+      let allocationsCreated = 0;
+      const allocationsSkipped: string[] = [];
+      const locCols = opts.locationColumns ?? {};
+      const withLoc = rows.filter((r) => {
+        const it = result.items.find((i) => i.code === r.code)!;
+        return it.isLeaf && Object.keys(it.locationQuantities).some((c) => locCols[c]);
+      });
+      if (withLoc.length) {
+        const ids = withLoc.map((r) => r.id!);
+        const progressed = await tx.execute(sql`select distinct a.boq_item_id from allocations a join progress_entries pe on pe.allocation_id = a.id where a.boq_item_id in ${sql.raw(`('${ids.join("','")}')`)}`);
+        const locked = new Set(progressed.rows.map((r: Record<string, unknown>) => String(r.boq_item_id)));
+        const replace = ids.filter((id) => !locked.has(id));
+        if (replace.length) await tx.delete(allocations).where(inArray(allocations.boqItemId, replace));
+        const allocRows: (typeof allocations.$inferInsert)[] = [];
+        for (const r of withLoc) {
+          const it = result.items.find((i) => i.code === r.code)!;
+          if (locked.has(r.id!)) {
+            allocationsSkipped.push(`${it.code}: progress already reported`);
+            continue;
+          }
+          const sum = Object.values(it.locationQuantities).reduce((a, b) => a + b, 0);
+          if (it.quantity !== null && sum > it.quantity + 1e-6) {
+            allocationsSkipped.push(`${it.code}: location quantities exceed the total`);
+            continue;
+          }
+          for (const [col, q] of Object.entries(it.locationQuantities)) {
+            const nodeId = locCols[col];
+            if (nodeId) allocRows.push({ tenantId: ctx.tenantId, projectId, boqItemId: r.id!, locationNodeId: nodeId, quantity: String(q) });
+          }
+        }
+        for (let i = 0; i < allocRows.length; i += 500) await tx.insert(allocations).values(allocRows.slice(i, i + 500));
+        allocationsCreated = allocRows.length;
+      }
+      await this.audit.record(ctx, { action: "import", entityType: "boq", entityId: projectId, after: { fileName: opts.fileName, sheet: wb.sheet, created, updated, allocationsCreated, items: result.items.length }, source: "import" }, tx);
+      return { created, updated, allocationsCreated, allocationsSkipped, totalAmount: result.totalAmount };
     });
   }
 
@@ -371,9 +431,16 @@ export class BoqService {
     }
   }
 
-  private interpretOrBadRequest(rows: Parameters<typeof interpretRows>[0], headerRow: number, mapping: ColumnMapping) {
+  private async checkLocationColumns(ctx: RequestContext, projectId: string, cols?: Record<string, string>) {
+    const ids = [...new Set(Object.values(cols ?? {}))];
+    if (!ids.length) return;
+    const found = await this.db.select({ id: locationNodes.id }).from(locationNodes).where(and(eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId), inArray(locationNodes.id, ids)));
+    if (found.length !== ids.length) throw new BadRequestException("A location chosen for a quantity column does not belong to this project");
+  }
+
+  private interpretOrBadRequest(wb: SheetData, opts: ImportOptions) {
     try {
-      return interpretRows(rows, headerRow, mapping);
+      return interpretRows(wb.rows, opts.headerRow, opts.mapping, { texts: wb.texts, locationColumns: Object.keys(opts.locationColumns ?? {}).map(Number) });
     } catch (e) {
       throw new BadRequestException(e instanceof Error ? e.message : "Could not read the rows");
     }

@@ -15,7 +15,7 @@
     "db:reset": "npm run build -w @pmis/shared && npm run db:reset -w @pmis/api",
     "pretest": "npm run build -w @pmis/shared",
     "test": "npm test -w @pmis/api",
-    "e2e": "playwright test",
+    "e2e": "playwright test && npm run db:clean-tests -w @pmis/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm test"

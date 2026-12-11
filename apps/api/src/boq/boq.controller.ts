@@ -18,6 +18,10 @@ const importOptions = z.object({
     (v) => (typeof v === "string" ? JSON.parse(v) : v),
     z.partialRecord(z.enum(BOQ_FIELDS), z.number().int().min(0)),
   ),
+  locationColumns: z.preprocess(
+    (v) => (typeof v === "string" ? (v ? JSON.parse(v) : undefined) : v),
+    z.record(z.string().regex(/^\d+$/), z.string().uuid()).optional(),
+  ),
 });
 
 const nullableNum = z.number().nonnegative().nullable().optional();

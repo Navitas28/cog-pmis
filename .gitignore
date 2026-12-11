@@ -10,3 +10,7 @@ storage/
 .DS_Store
 demo.mp4
 product-walkthrough/work/
+# Real customer files: keep out of git. Only the generated sample-*.xlsx files are committed.
+docs/samples/*
+!docs/samples/sample-*.xlsx
+!docs/samples/sample-*.xls

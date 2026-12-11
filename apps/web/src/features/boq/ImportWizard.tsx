@@ -1,11 +1,13 @@
-import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, UploadCloud, XCircle } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, MapPinned, UploadCloud, XCircle } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
+import { useLabels } from "@/lib/labels";
+import type { LocationRow } from "@/lib/types";
 
 type BoqField = "code" | "name" | "unit" | "quantity" | "rate" | "amount" | "category" | "budgetRate";
 const FIELDS: { key: BoqField; label: string; required?: boolean; hint: string }[] = [
@@ -24,6 +26,8 @@ interface Analysis {
   sheet: string;
   headerRow: number;
   headerDetected: boolean;
+  looksLikeBoq: boolean;
+  locationColumns: { index: number; header: string; suggestedLocationId: string | null }[];
   columns: { index: number; header: string | null }[];
   mapping: Partial<Record<BoqField, number>>;
   sampleRows: (string | number | null)[][];
@@ -48,6 +52,7 @@ interface Preview {
   newCount: number;
   updateCount: number;
   existingNotInFile: number;
+  allocationCount: number;
 }
 
 const colLetter = (i: number) => {
@@ -71,6 +76,9 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
   const [preview, setPreview] = useState<Preview | null>(null);
   const [filter, setFilter] = useState<"all" | "issues">("issues");
   const [dragOver, setDragOver] = useState(false);
+  const [locationColumns, setLocationColumns] = useState<Record<string, string>>({});
+  const L = useLabels();
+  const locations = useQuery({ queryKey: ["locations", projectId], queryFn: () => api.get<LocationRow[]>(`/projects/${projectId}/locations`) });
   const input = useRef<HTMLInputElement>(null);
 
   const form = (extra: Record<string, string> = {}) => {
@@ -79,23 +87,31 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
     for (const [k, v] of Object.entries(extra)) fd.append(k, v);
     return fd;
   };
+  const importFields = () => ({
+    headerRow: String(headerRow),
+    mapping: JSON.stringify(mapping),
+    sheet: analysis!.sheet,
+    locationColumns: JSON.stringify(Object.fromEntries(Object.entries(locationColumns).filter(([, v]) => v))),
+  });
 
   const analyse = useMutation({
-    mutationFn: (f: File) => {
+    mutationFn: ({ f, sheet }: { f: File; sheet?: string }) => {
       const fd = new FormData();
       fd.append("file", f);
+      if (sheet) fd.append("sheet", sheet);
       return api.post<Analysis>(`/projects/${projectId}/boq/import/analyse`, fd);
     },
     onSuccess: (a) => {
       setAnalysis(a);
       setMapping(a.mapping);
       setHeaderRow(a.headerRow);
+      setLocationColumns(Object.fromEntries(a.locationColumns.map((c) => [String(c.index), c.suggestedLocationId ?? ""])));
       setStep("map");
     },
     onError: (e) => toast("error", e.message),
   });
   const runPreview = useMutation({
-    mutationFn: () => api.post<Preview>(`/projects/${projectId}/boq/import/preview`, form({ headerRow: String(headerRow), mapping: JSON.stringify(mapping), sheet: analysis!.sheet })),
+    mutationFn: () => api.post<Preview>(`/projects/${projectId}/boq/import/preview`, form(importFields())),
     onSuccess: (p) => {
       setPreview(p);
       setFilter(p.errorCount + p.warningCount > 0 ? "issues" : "all");
@@ -104,9 +120,10 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
     onError: (e) => toast("error", e.message),
   });
   const commit = useMutation({
-    mutationFn: () => api.post<{ created: number; updated: number }>(`/projects/${projectId}/boq/import/commit`, form({ headerRow: String(headerRow), mapping: JSON.stringify(mapping), sheet: analysis!.sheet })),
+    mutationFn: () => api.post<{ created: number; updated: number; allocationsCreated: number; allocationsSkipped: string[] }>(`/projects/${projectId}/boq/import/commit`, form(importFields())),
     onSuccess: async (r) => {
-      toast("ok", `BOQ imported: ${r.created} new, ${r.updated} updated`);
+      toast("ok", `BOQ imported: ${r.created} new, ${r.updated} updated${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${L("location", "many").toLowerCase()}` : ""}`);
+      if (r.allocationsSkipped.length) toast("error", `Not placed: ${r.allocationsSkipped.slice(0, 3).join("; ")}${r.allocationsSkipped.length > 3 ? " ..." : ""}`);
       await onDone();
       onClose();
     },
@@ -115,12 +132,12 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
 
   const pick = (f: File | undefined) => {
     if (!f) return;
-    if (!/\.xlsx$/i.test(f.name)) {
-      toast("error", "Choose an .xlsx file. Older .xls files must be saved as .xlsx first.");
+    if (!/\.xlsx?$/i.test(f.name)) {
+      toast("error", "Choose an Excel file (.xls or .xlsx).");
       return;
     }
     setFile(f);
-    analyse.mutate(f);
+    analyse.mutate({ f });
   };
 
   const missingRequired = FIELDS.filter((f) => f.required && mapping[f.key] === undefined);
@@ -179,8 +196,10 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
             <UploadCloud className="size-7" />
           </div>
           <p className="text-xl font-semibold">Drop your BOQ Excel file here</p>
-          <p className="mt-2 max-w-lg text-[15px] text-muted">Any layout works. Title rows, merged cells, sub-items like 1.1.a and units like Cum are understood. Nothing is saved until you confirm.</p>
-          <input ref={input} type="file" accept=".xlsx" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+          <p className="mt-2 max-w-lg text-[15px] text-muted">
+            .xls or .xlsx, any layout. Title rows, notes, split item codes, sub-items like a) b), "R/o" items, tower-wise quantity columns and units like Cum are understood. Nothing is saved until you confirm.
+          </p>
+          <input ref={input} type="file" accept=".xls,.xlsx" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
           <Button variant="primary" className="mt-6" loading={analyse.isPending} onClick={() => input.current?.click()}>
             Choose file
           </Button>
@@ -192,11 +211,32 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
           <div className="flex flex-wrap items-center gap-3 rounded-xl bg-tile-lavender px-5 py-4 text-sm">
             <FileSpreadsheet className="size-5 text-brand-600" />
             <span className="font-medium">{file?.name}</span>
-            <span className="text-muted">Sheet "{analysis.sheet}"</span>
+            {analysis.sheets.length > 1 ? (
+              <select
+                aria-label="Sheet"
+                className="h-8 rounded-lg border border-line bg-white px-2 text-sm"
+                value={analysis.sheet}
+                onChange={(e) => file && analyse.mutate({ f: file, sheet: e.target.value })}
+              >
+                {analysis.sheets.map((s) => (
+                  <option key={s} value={s}>
+                    Sheet: {s}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-muted">Sheet "{analysis.sheet}"</span>
+            )}
             <span className="text-muted">
               {analysis.headerDetected ? `Header found on row ${analysis.headerRow + 1}. Columns matched automatically; check them below.` : "Header not recognised. Match the columns below."}
             </span>
           </div>
+          {!analysis.looksLikeBoq && (
+            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
+              <span>No quantity or rate column found on this sheet. It looks like a budget, summary or report rather than a BOQ. Pick another sheet, or match the columns by hand.</span>
+            </div>
+          )}
           <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
             {FIELDS.map((f) => (
               <Field key={f.key} label={`${f.label}${f.required ? " *" : ""}`} hint={f.hint}>
@@ -222,6 +262,37 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
               </Field>
             ))}
           </div>
+          {analysis.locationColumns.length > 0 && (
+            <div className="rounded-xl border border-line p-5">
+              <div className="mb-4 flex items-start gap-3">
+                <div className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-600">
+                  <MapPinned className="size-4" />
+                </div>
+                <div>
+                  <p className="text-[15px] font-semibold">Quantities by {L("location").toLowerCase()}</p>
+                  <p className="text-sm text-muted">
+                    These columns hold quantity per {L("location").toLowerCase()}. Match each to a project {L("location").toLowerCase()} and the quantities are placed there automatically.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-x-6 gap-y-3 md:grid-cols-2 xl:grid-cols-3">
+                {analysis.locationColumns.map((c) => (
+                  <Field key={c.index} label={`${colLetter(c.index)}: ${c.header}`}>
+                    <Select value={locationColumns[String(c.index)] ?? ""} onChange={(e) => setLocationColumns((m) => ({ ...m, [String(c.index)]: e.target.value }))}>
+                      <option value="">Do not place</option>
+                      {locations.data?.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {"\u00a0".repeat(l.depth * 3)}
+                          {l.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ))}
+              </div>
+              {locations.data?.length === 0 && <p className="mt-3 text-sm text-warn">This project has no {L("location", "many").toLowerCase()} yet. Create them first to place quantities automatically.</p>}
+            </div>
+          )}
           <div>
             <p className="mb-2 text-sm font-medium">First rows of the file</p>
             <div className="overflow-x-auto rounded-xl border border-line">
@@ -266,8 +337,9 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
             <StatTile tone="lavender" label="Items found" value={preview.items.length} sub={`${preview.newCount} new, ${preview.updateCount} update existing`} />
             <StatTile tone="blue" label="Total value" value={formatMoneyShort(preview.totalAmount)} sub="Quantity x rate of all items" />
             <StatTile tone={preview.errorCount ? "peach" : "mint"} label="Errors" value={preview.errorCount} valueTone={preview.errorCount ? "bad" : "ok"} sub={preview.errorCount ? "Fix in Excel, then upload again" : "Ready to import"} />
-            <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub={`${preview.skippedRows.length} rows skipped (subtotals, blanks)`} />
+            <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub={preview.allocationCount ? `${preview.allocationCount} quantities placed at ${L("location", "many").toLowerCase()}` : "Do not block the import"} />
           </div>
+          {preview.skippedRows.length > 0 && <SkippedSummary rows={preview.skippedRows} />}
           {preview.existingNotInFile > 0 && (
             <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
@@ -339,5 +411,24 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
         </div>
       )}
     </Modal>
+  );
+}
+
+function SkippedSummary({ rows }: { rows: { rowNumber: number; reason: string }[] }) {
+  const groups = new Map<string, number[]>();
+  for (const r of rows) groups.set(r.reason, [...(groups.get(r.reason) ?? []), r.rowNumber]);
+  const priced = groups.get("Priced row without a code (check in Excel)");
+  return (
+    <div className={cn("rounded-xl border px-5 py-4 text-sm", priced ? "border-amber-200 bg-amber-50 text-amber-900" : "border-line bg-slate-50 text-muted")}>
+      <p className="mb-1 font-medium text-ink">{rows.length} rows not imported</p>
+      <ul className="space-y-0.5">
+        {[...groups.entries()].map(([reason, nums]) => (
+          <li key={reason}>
+            {reason}: {nums.length} {nums.length === 1 ? "row" : "rows"} ({nums.slice(0, 8).join(", ")}
+            {nums.length > 8 ? " ..." : ""})
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

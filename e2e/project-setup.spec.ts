@@ -87,3 +87,46 @@ test("road: split package into stretches", async ({ page }) => {
   await expect(page.getByText("7+500 to 10+000", { exact: true }).first()).toBeVisible();
   noErrors();
 });
+
+test("building: tower-wise .xls BOQ places quantities at towers automatically", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  const code = `E2T-${Date.now().toString(36).toUpperCase()}`;
+  await login(page);
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("button", { name: /^Building/ }).click();
+  await page.getByLabel("Project name").fill(`E2E Towers ${code}`);
+  await page.getByLabel("Project code").fill(code);
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: "Locations", exact: true })).toBeVisible();
+
+  const row = (name: string) => page.getByRole("group", { name, exact: true });
+  await page.getByRole("button", { name: "Add site" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Site");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await row("Site").hover();
+  await row("Site").getByRole("button", { name: "Add inside" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Block 1");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  for (const t of ["Podium", "Tower A", "Tower B"]) {
+    await row("Block 1").hover();
+    await row("Block 1").getByRole("button", { name: "Add inside" }).click();
+    await page.getByLabel("Type").selectOption({ label: "Tower" });
+    await page.getByLabel("Name", { exact: true }).fill(t);
+    await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+    await expect(row(t)).toBeVisible();
+  }
+
+  await page.getByRole("link", { name: "BOQ" }).click();
+  await page.getByRole("button", { name: "Import Excel" }).first().click();
+  await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-tower-boq.xls"));
+  await expect(page.getByLabel("Sheet")).toHaveValue("BOQ");
+  await expect(page.getByText("Quantities by location")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /^H: TOWER B/ })).not.toHaveValue("");
+  await page.getByRole("button", { name: "Check rows" }).click();
+  await expect(page.getByText("22 quantities placed at locations")).toBeVisible();
+  await expect(page.getByText(/Priced row without a code \(check in Excel\): 1 row/)).toBeVisible();
+  await page.getByRole("button", { name: /Import \d+ items/ }).click();
+  await expect(page.getByText(/BOQ imported: \d+ new, 0 updated, 22 quantities placed at locations/)).toBeVisible();
+  await expect(page.getByRole("gridcell", { name: "EXV-1.a" })).toBeVisible();
+  noErrors();
+});
