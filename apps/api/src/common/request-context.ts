@@ -1,0 +1,24 @@
+import { createParamDecorator, type ExecutionContext, SetMetadata } from "@nestjs/common";
+import type { RoleKey } from "@pmis/shared";
+
+/** Who is calling. Resolved from the session cookie or API key, never from request input (ADR 0002). */
+export interface RequestContext {
+  tenantId: string;
+  identityId: string | null;
+  membershipId: string | null;
+  role: RoleKey | "adapter";
+  /** ui for browser sessions, adapter for API keys. */
+  source: "ui" | "adapter";
+}
+
+export const Ctx = createParamDecorator((_: unknown, ec: ExecutionContext): RequestContext => {
+  const req = ec.switchToHttp().getRequest();
+  return req.ctx;
+});
+
+export const IS_PUBLIC = "isPublic";
+export const Public = () => SetMetadata(IS_PUBLIC, true);
+
+export const ROLES = "roles";
+/** Restricts an endpoint to the given roles. Admin always passes. */
+export const Roles = (...roles: (RoleKey | "adapter")[]) => SetMetadata(ROLES, roles);

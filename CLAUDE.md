@@ -1,0 +1,47 @@
+# Cognecto PMIS
+
+Multi-vertical project management information system for contractors building physical infrastructure.
+First verticals: buildings and roads.
+Team: the product owner (human) and Claude (architect and developer).
+
+## Read first
+
+- `docs/domain-model.md` - the source of truth for concepts, terms and rules. New terms go into its glossary before they go into code.
+- `docs/roadmap.md` - what we are building now, in order, with acceptance checks.
+- `docs/shortcuts.md` - deliberate shortcuts taken for the first model. Add one whenever you take a shortcut.
+- `docs/adr/` - architecture decisions. Add a new ADR for any decision that is expensive to reverse.
+- `docs/flow-demo.html` - the customer-facing end-to-end flow (open in a browser).
+- `product-walkthrough/` - research on RDash, the reference product.
+
+## Stack
+
+- TypeScript everywhere, npm workspaces.
+- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`, pg-boss for background jobs.
+- `apps/web` - React, Vite, TanStack Query and Router, Tailwind, shadcn/ui style components, AG Grid Community, MapLibre, ECharts.
+- `packages/shared` - types, zod schemas and terminology keys shared by API and web.
+- Tests: Vitest (unit and API), Playwright (end to end).
+
+## Commands
+
+Run from the repo root.
+
+- `docker compose up -d` - start Postgres (PostGIS) on port 5440.
+- `npm install` - install all workspaces.
+- `npm run db:migrate` - apply migrations.
+- `npm run db:seed` - load demo data (one building project, one road project).
+- `npm run dev` - start API (port 3101) and web (port 5180).
+- `npm test` - unit and API tests.
+- `npm run e2e` - Playwright end-to-end tests (needs `npm run dev` running).
+- `npm run check` - lint, typecheck and tests. Must pass before any commit.
+
+## Rules
+
+- Every table that holds tenant data has `tenant_id`, and every query filters by it. No exceptions.
+- Code, database, API and events use fixed internal keys (`site`, `customer`, `sub_item`). Users see labels resolved from `labels` config. Never hardcode a user-facing domain word in UI code; use the label helper.
+- Never hardcode vertical words ("tower", "floor", "chainage") in core logic. They come from vertical pack config.
+- Progress values are never overwritten. Every change is a new progress entry with a source (`manual`, `import`, `ai_accepted`, `measurement`).
+- AI observations never change progress on their own; a user accepts or rejects them.
+- External systems talk only through the public API under `/api/v1`. Adapters hold no business rules.
+- Money is stored as integer minor units (paise) or `numeric`, never floating point. Quantities use `numeric`.
+- No em dash characters in any text. Use a plain dash.
+- Do not add Co-Authored-By trailers to commits. Commit only when the product owner asks.

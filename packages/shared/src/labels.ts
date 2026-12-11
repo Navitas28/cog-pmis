@@ -1,0 +1,100 @@
+/**
+ * Terminology: fixed internal keys, configurable display labels.
+ * Resolution order: project override > tenant override > vertical pack > system default.
+ * See docs/adr/0003-keys-and-labels.md.
+ */
+import { type LabelForms, VERTICAL_PACKS, type VerticalKey } from "./verticals.js";
+
+export const SYSTEM_LABELS: Record<string, LabelForms> = {
+  // Core concepts
+  tenant: { one: "Company", many: "Companies" },
+  customer: { one: "Customer", many: "Customers" },
+  vendor: { one: "Vendor", many: "Vendors" },
+  project: { one: "Project", many: "Projects" },
+  portfolio_group: { one: "Region", many: "Regions" },
+  location: { one: "Location", many: "Locations" },
+  boq: { one: "BOQ", many: "BOQs" },
+  boq_item: { one: "BOQ item", many: "BOQ items" },
+  sub_item: { one: "Sub-item", many: "Sub-items" },
+  allocation: { one: "Allocation", many: "Allocations" },
+  activity: { one: "Activity", many: "Activities" },
+  baseline: { one: "Baseline", many: "Baselines" },
+  progress_entry: { one: "Progress update", many: "Progress updates" },
+  observation: { one: "AI observation", many: "AI observations" },
+  period: { one: "Period", many: "Periods" },
+  target: { one: "Target", many: "Targets" },
+  running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },
+  chainage: { one: "Chainage", many: "Chainages", short: "Ch." },
+  layer: { one: "Layer", many: "Layers" },
+  stage: { one: "Stage", many: "Stages" },
+
+  // Node types (building)
+  site: { one: "Site", many: "Sites" },
+  building: { one: "Building", many: "Buildings" },
+  tower: { one: "Tower", many: "Towers" },
+  floor: { one: "Floor", many: "Floors" },
+  unit: { one: "Unit", many: "Units" },
+  zone: { one: "Zone", many: "Zones" },
+
+  // Node types (road)
+  package: { one: "Package", many: "Packages" },
+  stretch: { one: "Stretch", many: "Stretches" },
+  segment: { one: "Segment", many: "Segments" },
+  structure: { one: "Structure", many: "Structures" },
+
+  // Layers
+  subgrade: { one: "Subgrade", many: "Subgrade" },
+  gsb: { one: "GSB", many: "GSB" },
+  wmm: { one: "WMM", many: "WMM" },
+  dbm: { one: "DBM", many: "DBM" },
+  bc: { one: "BC", many: "BC" },
+
+  // Stages
+  shuttering: { one: "Shuttering", many: "Shuttering" },
+  reinforcement: { one: "Reinforcement", many: "Reinforcement" },
+  slab_cast: { one: "Slab cast", many: "Slab cast" },
+  deshuttering: { one: "De-shuttering", many: "De-shuttering" },
+  blockwork: { one: "Blockwork", many: "Blockwork" },
+  plaster: { one: "Plaster", many: "Plaster" },
+  base_coat: { one: "Base coat", many: "Base coat" },
+  finish_coat: { one: "Finish coat", many: "Finish coat" },
+  started: { one: "Started", many: "Started" },
+  completed: { one: "Completed", many: "Completed" },
+
+  // Progress sources
+  manual: { one: "Site update", many: "Site updates" },
+  import: { one: "Import", many: "Imports" },
+  ai_accepted: { one: "AI accepted", many: "AI accepted" },
+  measurement: { one: "Measurement", many: "Measurements" },
+
+  // Roles
+  admin: { one: "Admin", many: "Admins" },
+  project_manager: { one: "Project manager", many: "Project managers" },
+  site_engineer: { one: "Site engineer", many: "Site engineers" },
+};
+
+export type LabelOverrides = Record<string, Partial<LabelForms>>;
+
+export interface LabelContext {
+  vertical?: VerticalKey | null;
+  tenant?: LabelOverrides;
+  project?: LabelOverrides;
+}
+
+/** Resolves the label for a key. Unknown keys fall back to a readable form of the key itself. */
+export function resolveLabel(key: string, ctx: LabelContext = {}, form: "one" | "many" | "short" = "one"): string {
+  const layers: (Partial<LabelForms> | undefined)[] = [
+    ctx.project?.[key],
+    ctx.tenant?.[key],
+    ctx.vertical ? VERTICAL_PACKS[ctx.vertical].labels[key] : undefined,
+    SYSTEM_LABELS[key],
+  ];
+  for (const l of layers) {
+    if (!l) continue;
+    if (form === "short" && l.short) return l.short;
+    const v = form === "many" ? l.many : l.one;
+    if (v) return v;
+    if (form === "short" && l.one) return l.one;
+  }
+  return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}

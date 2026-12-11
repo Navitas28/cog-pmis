@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cognecto PMIS - End-to-end Flow</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --ink: #1c2430;
+    --muted: #5d6878;
+    --line: #dfe3ea;
+    --brand: #3b4cca;
+    --brand-soft: #eceefd;
+    --bld: #0f7b6c;
+    --bld-soft: #e3f4f1;
+    --road: #b4560b;
+    --road-soft: #fdf0e3;
+    --ai: #7a3ec8;
+    --ai-soft: #f3ecfd;
+    --gate: #c0362c;
+    --gate-soft: #fdecea;
+    --xl: #1d7a3a;
+    --xl-soft: #e6f4ea;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  /* Top bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 28px;
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: var(--brand); color: #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 14px;
+  }
+  .brand h1 { font-size: 16px; margin: 0; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    border: 0; background: transparent; padding: 7px 14px; font: inherit; cursor: pointer; color: var(--muted);
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .seg button[data-v="building"].on { background: var(--bld-soft); color: var(--bld); }
+  .seg button[data-v="road"].on { background: var(--road-soft); color: var(--road); }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+    padding: 7px 14px; font: inherit; cursor: pointer; color: var(--ink);
+  }
+  .btn:hover { border-color: #c5ccd8; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.primary:hover { background: #3242b4; }
+  .label-sm { font-size: 12px; color: var(--muted); margin-right: 6px; }
+
+  /* Legend */
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap; align-items: center;
+    padding: 10px 28px; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--line); background: #fafbfc;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
+
+  /* Phase rail */
+  .layout { display: grid; grid-template-columns: 230px 1fr; gap: 0; }
+  .rail {
+    position: sticky; top: 104px; align-self: start;
+    height: calc(100vh - 104px); overflow-y: auto;
+    padding: 20px 12px 20px 28px;
+  }
+  .rail h3 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px 8px; }
+  .rail a {
+    display: flex; gap: 8px; align-items: baseline;
+    padding: 6px 8px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 13px;
+  }
+  .rail a:hover { background: #eceff4; }
+  .rail a.cur { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .rail a .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 20px; }
+  .rail a.cur .n { color: var(--brand); }
+
+  main { padding: 20px 28px 120px 8px; max-width: 1280px; }
+
+  /* Step card */
+  .step {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px 20px; margin-bottom: 14px; scroll-margin-top: 120px;
+    transition: opacity .2s, box-shadow .2s;
+  }
+  body.present .step { opacity: .28; }
+  body.present .step.focus { opacity: 1; box-shadow: 0 0 0 2px var(--brand), 0 8px 24px rgba(30,40,80,.10); }
+  .step-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 4px; }
+  .num {
+    flex: none; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px;
+  }
+  .step.is-ai .num { background: var(--ai); }
+  .step-title { flex: 1; }
+  .step-title h2 { font-size: 17px; margin: 4px 0 2px; }
+  .step-title p { margin: 0; color: var(--muted); }
+  .who { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 380px; }
+  .chip {
+    font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: #eef1f5; color: #3d4757; white-space: nowrap;
+  }
+  .phase-tag { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 26px 0 10px 4px; font-weight: 600; }
+  .phase-tag:first-child { margin-top: 0; }
+
+  /* Flow row */
+  .lane { margin-top: 14px; }
+  .lane-label {
+    font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+    margin-bottom: 8px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .lane.building .lane-label { color: var(--bld); }
+  .lane.road .lane-label { color: var(--road); }
+  .lane.common .lane-label { color: var(--muted); }
+  .lane.building, .lane.road { border-radius: var(--radius); padding: 12px 14px 14px; }
+  .lane.building { background: var(--bld-soft); }
+  .lane.road { background: var(--road-soft); }
+  .lanes-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .lanes-split .lane { margin-top: 0; }
+  .lanes-split.single { grid-template-columns: 1fr; }
+  .lanes-split.roles { grid-template-columns: repeat(3, 1fr); }
+  .lane.role { background: #f2f4f8; border-radius: var(--radius); padding: 12px 14px 14px; }
+  .lane.role .lane-label { color: var(--brand); }
+  .lane.role .flow { flex-direction: column; }
+  .lane.role .flow .item { flex-direction: column; align-items: stretch; }
+  .lane.role .box { max-width: none; }
+  .lane.role .arrow { width: auto; height: 10px; }
+  .lane.role .arrow svg { display: none; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; row-gap: 10px; }
+  .flow .item { display: flex; align-items: stretch; }
+  .flow.loose { gap: 10px; }
+  .box {
+    position: relative;
+    background: var(--card); border: 1.5px solid #c9d0db; border-radius: 8px;
+    padding: 9px 12px; min-width: 120px; max-width: 220px;
+    cursor: pointer; text-align: left; font: inherit; color: var(--ink);
+    display: flex; flex-direction: column; justify-content: center;
+    transition: transform .08s, box-shadow .15s;
+  }
+  .box:hover { box-shadow: 0 3px 10px rgba(30,40,80,.12); transform: translateY(-1px); }
+  .box b { font-size: 13px; font-weight: 600; display: block; }
+  .box small { font-size: 11.5px; color: var(--muted); display: block; margin-top: 2px; }
+  .box.ai { border-color: var(--ai); background: var(--ai-soft); }
+  .box.ai b { color: var(--ai); }
+  .box.gate { border-color: var(--gate); background: var(--gate-soft); border-style: dashed; }
+  .box.gate b { color: var(--gate); }
+  .box.excel { border-color: var(--xl); background: var(--xl-soft); }
+  .box.excel b { color: var(--xl); }
+  .box.decision { border-color: var(--brand); background: var(--brand-soft); border-width: 2px; }
+  .box.decision b { color: var(--brand); }
+  .box.end { border-color: #5d6878; background: #eef1f5; }
+  .box.has-note::after {
+    content: ""; position: absolute; top: -4px; right: -4px; width: 10px; height: 10px;
+    border-radius: 50%; background: #e2a400; border: 2px solid #fff;
+  }
+  .arrow {
+    flex: none; width: 26px; display: flex; align-items: center; justify-content: center; color: #9aa4b2;
+  }
+  .arrow svg { width: 18px; height: 18px; }
+
+  .branch-note {
+    margin-top: 12px; font-size: 12.5px; color: var(--muted);
+    display: flex; gap: 8px; align-items: center;
+  }
+  .branch-note::before { content: ""; width: 3px; align-self: stretch; background: var(--line); border-radius: 2px; }
+
+  /* Cross-cutting */
+  .cross {
+    background: var(--card); border: 1px dashed #c3cad6; border-radius: 12px;
+    padding: 16px 20px; margin-top: 26px;
+  }
+  .cross h2 { font-size: 15px; margin: 0 0 4px; }
+  .cross p { margin: 0 0 12px; color: var(--muted); }
+
+  /* Drawer */
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100vh; width: 420px; max-width: 92vw;
+    background: var(--card); border-left: 1px solid var(--line);
+    box-shadow: -10px 0 30px rgba(20,30,60,.10);
+    transform: translateX(100%); transition: transform .2s ease;
+    z-index: 40; display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer header { padding: 18px 20px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; }
+  .drawer header div { flex: 1; }
+  .drawer header .kicker { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .drawer header h3 { margin: 2px 0 0; font-size: 17px; }
+  .drawer .close { border: 0; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); padding: 2px 6px; }
+  .drawer .body { padding: 16px 20px; overflow-y: auto; flex: 1; }
+  .drawer h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 6px; }
+  .drawer h4:first-child { margin-top: 0; }
+  .drawer ul { margin: 0; padding-left: 18px; }
+  .drawer li { margin-bottom: 4px; }
+  .drawer textarea {
+    width: 100%; min-height: 110px; border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; font: inherit; resize: vertical;
+  }
+  .drawer .saved { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 16px; }
+  .scrim { position: fixed; inset: 0; background: rgba(20,30,50,.18); z-index: 30; display: none; }
+  .scrim.on { display: block; }
+
+  /* Presenter bar */
+  .pbar {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: #1c2430; color: #fff; border-radius: 12px; padding: 10px 12px;
+    display: none; align-items: center; gap: 12px; z-index: 25;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  }
+  body.present .pbar { display: flex; }
+  .pbar button { background: #2f3a4b; color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .pbar button:hover { background: #3c4a60; }
+  .pbar .pos { font-variant-numeric: tabular-nums; min-width: 260px; text-align: center; font-size: 13px; }
+
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; }
+    .rail { display: none; }
+    main { padding: 16px; }
+    .lanes-split { grid-template-columns: 1fr; }
+  }
+  @media print {
+    .topbar, .legend, .rail, .pbar, .drawer, .scrim { display: none !important; }
+    .layout { display: block; }
+    main { padding: 0; max-width: none; }
+    .step { break-inside: avoid; opacity: 1 !important; box-shadow: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-mark">C</div>
+    <div>
+      <h1>Cognecto PMIS - End-to-end Flow</h1>
+      <p>From login to handover, for buildings and roads. Click any box for details and to note feedback.</p>
+    </div>
+  </div>
+  <div>
+    <span class="label-sm">Project type</span>
+    <div class="seg" id="vseg">
+      <button data-v="both" class="on">Both</button>
+      <button data-v="building">Building</button>
+      <button data-v="road">Road</button>
+    </div>
+  </div>
+  <button class="btn" id="exportBtn" title="Download all feedback notes as a text file">Export feedback</button>
+  <button class="btn primary" id="presentBtn">Present</button>
+</div>
+
+<div class="legend">
+  <span><i class="sw" style="border-color:#c9d0db;background:#fff"></i>Screen or action</span>
+  <span><i class="sw" style="border-color:var(--brand);background:var(--brand-soft)"></i>Decision</span>
+  <span><i class="sw" style="border-color:var(--ai);background:var(--ai-soft)"></i>AI (Photon)</span>
+  <span><i class="sw" style="border-color:var(--gate);background:var(--gate-soft);border-style:dashed"></i>Approval or quality gate</span>
+  <span><i class="sw" style="border-color:var(--xl);background:var(--xl-soft)"></i>Excel upload or grid editor</span>
+  <span><i class="sw" style="border-color:var(--bld);background:var(--bld-soft)"></i>Building only</span>
+  <span><i class="sw" style="border-color:var(--road);background:var(--road-soft)"></i>Road only</span>
+  <span><i class="sw" style="border-color:#e2a400;background:#e2a400;border-radius:50%"></i>Has feedback note</span>
+</div>
+
+<div class="layout">
+  <nav class="rail" id="rail"></nav>
+  <main id="main"></main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <header>
+    <div>
+      <div class="kicker" id="dKicker"></div>
+      <h3 id="dTitle"></h3>
+    </div>
+    <button class="close" id="dClose" aria-label="Close">&times;</button>
+  </header>
+  <div class="body" id="dBody"></div>
+</aside>
+
+<div class="pbar">
+  <button id="pPrev">&larr; Prev</button>
+  <div class="pos" id="pPos"></div>
+  <button id="pNext">Next &rarr;</button>
+  <button id="pExit">Exit</button>
+</div>
+
+<script>
+/*
+  Content model.
+  Each step: phase, title, summary, who[], common[], building[], road[], note (optional), ai (bool).
+  Each box: t (title), s (subtitle), k (kind: ai | gate | excel | decision | end), d (details: string[]), ex (example), data (records created).
+*/
+const STEPS = [
+  {
+    phase: "Getting started",
+    title: "Login",
+    summary: "Every user signs in once and lands on the screen that matches their role.",
+    who: ["All users"],
+    common: [
+      { t: "Sign in", s: "Phone OTP or email + password",
+        d: ["Phone OTP suits site staff; email + password suits office staff.", "Single sign-on (Google or Microsoft) can be enabled per company later."],
+        data: "Login session" },
+      { t: "Company workspace", s: "One company per login",
+        d: ["Each login belongs to one company (the tenant).", "Users never see another company's data.", "Vendors and customers log in to the same workspace with restricted access."] },
+      { t: "Role-based home", s: "What I see depends on my role",
+        d: ["Director: portfolio dashboard across all projects.", "Project manager: my projects, approvals waiting, delays.", "Site engineer: today's work, my tasks, progress entry.", "Vendor: my orders, my snags, my bills.", "Customer: progress, reports and approvals shared with them.", "Details in step 15."] }
+    ]
+  },
+  {
+    phase: "Getting started",
+    title: "Company setup (one time)",
+    summary: "Admin sets up the company once. Every project reuses this.",
+    who: ["Company admin"],
+    common: [
+      { t: "Company profile", s: "Name, logo, billing entities, tax IDs",
+        d: ["Logo is used on every generated report (DPR, bills, snag report).", "A company can bill from several legal entities or GST numbers."] },
+      { t: "Users and roles", s: "Invite users, assign roles", k: "excel",
+        d: ["Bulk invite through Excel upload or the grid editor.", "Roles control module access and hide sensitive fields such as budget rate or margin."] },
+      { t: "Customers and vendors", s: "Parties directory", k: "excel",
+        d: ["Customers (for example Brigade), vendors, subcontractors, consultants.", "Vendors keep rate contracts and performance history.", "Bulk upload via Excel."] },
+      { t: "Approval rules", s: "Who approves what, up to what amount", k: "gate",
+        d: ["Example: orders up to 5 lakh need project manager; above that, also the director.", "Same engine for BOQ changes, orders, bills, measurements, drawings and inspections."] },
+      { t: "Item libraries", s: "Reusable items and rates", k: "excel",
+        d: ["Standard items with descriptions and rates, reused across projects.", "Saves days of BOQ preparation on similar projects."] }
+    ]
+  },
+  {
+    phase: "Project setup",
+    title: "Create project and choose type",
+    summary: "The project type decides the location structure, progress method, checklists and dashboards. Everything else is shared.",
+    who: ["Project manager", "Company admin"],
+    common: [
+      { t: "New project", s: "Name, customer, city, dates, currency",
+        d: ["Pick the customer from the parties directory.", "Optionally group under a region, for example Bangalore > Whitefield."],
+        ex: "Brigade > Bangalore > Whitefield > \"Whitefield Residences\"" },
+      { t: "Choose project type", s: "Building or Road", k: "decision",
+        d: ["This is the main fork in the flow.", "Building: location is a tree (building > tower > floor > unit).", "Road: location is a line measured in chainage (km), with pavement layers.", "More types (bridge, water, mines, forest) are added later as configuration, with no change to the rest of the flow."] },
+      { t: "Add project team", s: "Internal users, vendors, customer",
+        d: ["Users only see projects they are added to.", "A site engineer can be limited to one tower or one stretch."] }
+    ],
+    branchNote: "From here, some steps look different for Building and Road. Use the Project type switch at the top to show one or both."
+  },
+  {
+    phase: "Project setup",
+    title: "Define where the work happens",
+    summary: "Break the site into locations. All cost, progress, quality and AI results link to these locations.",
+    who: ["Project manager", "Planning engineer"],
+    building: [
+      { t: "Location tree", s: "Site > Building > Tower > Floor > Unit", k: "excel",
+        d: ["Build the tree by hand, with the grid editor, or by Excel upload.", "Copy a floor 20 times in one action for typical floors."],
+        ex: "Whitefield Site > Building 1 > Tower 1, Tower 2 > Floor 1 to 20" },
+      { t: "Upload CAD / BIM", s: "DXF or GLB model",
+        d: ["3D model of each tower, placed on the site map.", "IFC support later."] },
+      { t: "Map model to locations", s: "Layer or zone > Tower / Floor",
+        d: ["Each CAD layer or zone is linked to a location in the tree.", "Unlinked layers stay as reference only.", "After this, progress colours the model automatically."] }
+    ],
+    road: [
+      { t: "Upload alignment", s: "KML, GeoJSON or shapefile",
+        d: ["The road centreline drawn on the map.", "Chainage (km) is measured along this line."],
+        ex: "SH-17 widening, km 0+000 to 24+000" },
+      { t: "Packages and stretches", s: "Split by chainage", k: "excel",
+        d: ["Example: Package 1 = km 0 to 12, Package 2 = km 12 to 24.", "Stretches and segments by chainage range, left side, right side or both."] },
+      { t: "Layers and structures", s: "Subgrade > GSB > WMM > DBM > BC",
+        d: ["Pavement layers come pre-loaded from the Road template; edit if needed.", "Culverts, minor bridges and junctions are added as point locations at their chainage."] }
+    ]
+  },
+  {
+    phase: "Project setup",
+    title: "Contract, BOQ and budget",
+    summary: "Load the customer BOQ, set internal budget, get the scope approved.",
+    who: ["QS / Billing", "Project manager", "Customer"],
+    common: [
+      { t: "Customer contract", s: "Value, retention, advance, tax",
+        d: ["Item-rate or lump-sum with milestones.", "Retention % and advance recovery are applied automatically in every bill."] },
+      { t: "Import BOQ", s: "Excel with column matching", k: "excel",
+        d: ["Upload any Excel; match columns once, saved for next time.", "Preview shows errors row by row before anything is saved.", "Or copy from item library or another project.", "Edit afterwards in the Excel-like grid editor."] },
+      { t: "Sub-items", s: "Item > sub-item > sub-sub-item", k: "excel",
+        d: ["Any item can be broken into sub-items, to any depth.", "Example: Excavation > Soft soil, Hard rock, Disposal. Each sub-item has its own quantity and rate.", "Parent amount is always the sum of its sub-items.", "Progress, measurement and billing happen on the lowest level; parents roll up.", "In Excel, levels come from the item code (1, 1.1, 1.1.2) or an indent column."],
+        ex: "1 Earthwork > 1.1 Excavation > 1.1.1 Soft soil, 1.1.2 Hard rock" },
+      { t: "Set budget", s: "Budget quantity and rate per item",
+        d: ["Internal cost estimate, hidden from customer and site roles.", "Used for margin checks when ordering."] },
+      { t: "Rate analysis", s: "Material + labour + machine per unit",
+        d: ["Optional breakdown of the budget rate per unit of work.", "Example: 1 m3 concrete = cement, sand, aggregate, labour, mixer hours.", "Internal cost only, never billed separately.", "Feeds material planning: BOQ quantity x rate analysis = cement and steel needed per month."] },
+      { t: "Scope approval", s: "Draft > Confirmed", k: "gate",
+        d: ["Items start as Draft and become Confirmed once approved internally and by the customer.", "Orders can only be placed against Confirmed items (warn or block, per company).", "Every later change goes through the same approval and is kept in history."] }
+    ]
+  },
+  {
+    phase: "Project setup",
+    title: "Assign BOQ to locations",
+    summary: "Each BOQ item is split across the locations where it will be built. This is what lets the system show progress on the model or map.",
+    who: ["Planning engineer", "QS"],
+    building: [
+      { t: "Allocate by tower / floor", s: "Quantity per location", k: "excel",
+        d: ["Example: Brickwork 1,200 m3 > Tower 1: 600, Tower 2: 600.", "Bulk allocate per floor using the grid editor.", "Unallocated quantity is shown so nothing is missed."] },
+      { t: "Stage list per item", s: "From the Building template",
+        d: ["Example for a floor: Shuttering > Reinforcement > Slab cast > De-shuttering.", "Site and AI both report against these stages."] }
+    ],
+    road: [
+      { t: "Allocate by chainage + layer", s: "Quantity per range", k: "excel",
+        d: ["Example: DBM 50 mm, km 0+000 to 12+000, both sides.", "Ranges can cross stretch boundaries; the system splits them."] },
+      { t: "Stage = layer", s: "Layer sequence from the Road template",
+        d: ["Progress for roads is reported as layer done over a chainage range.", "The layer order also drives the quality gates in step 11."] }
+    ]
+  },
+  {
+    phase: "Project setup",
+    title: "Schedule",
+    summary: "Import the plan from MS Project or Primavera, or build it here. Freeze a baseline to measure delay.",
+    who: ["Planning engineer"],
+    common: [
+      { t: "Import or build", s: "MS Project, Primavera, Excel", k: "excel",
+        d: ["Import runs through a separate integration, so the planner can keep using their tool.", "Primavera keeps owning planned dates; actual progress is owned here, so sync never overwrites site data."] },
+      { t: "Link activities to BOQ", s: "Activity > allocations",
+        d: ["When linked, activity progress fills in automatically from site progress.", "Non-site activities too: approvals, design, procurement."] },
+      { t: "Cost-load the schedule", s: "Spread BOQ value over dates",
+        d: ["Each activity's linked BOQ value is spread over its planned dates.", "This gives the planned money curve month by month, with no manual Excel work.", "A cash flow baseline can also be uploaded from Excel instead."] },
+      { t: "Freeze baseline", s: "Plan we measure against", k: "gate",
+        d: ["Planned progress curve, planned cash flow and delay are all calculated from the baseline.", "Re-baselining keeps the old one for comparison."] }
+    ],
+    building: [
+      { t: "Typical floor cycle", s: "Repeat floor schedule",
+        d: ["Define one floor cycle (for example 10 days) and repeat it for floors 1 to 20."] }
+    ],
+    road: [
+      { t: "Chainage-wise plan", s: "Layer x stretch x month",
+        d: ["Plan per layer per stretch, shown later as a time-chainage chart."] }
+    ]
+  },
+  {
+    phase: "Execution",
+    title: "Procurement",
+    summary: "Buy material and hire subcontractors, always linked to BOQ items so cost stays in control.",
+    who: ["Site engineer", "Procurement", "Vendor"],
+    common: [
+      { t: "Purchase request", s: "Raised by site",
+        d: ["Linked to the BOQ item and location it is for."] },
+      { t: "RFQ and comparison", s: "Vendors quote online",
+        d: ["Vendors get a link and enter rates only.", "Live comparison shows lowest rate per item."] },
+      { t: "Budget check", s: "Over budget? Warn or block", k: "gate",
+        d: ["Red flag if order quantity exceeds BOQ or budget quantity, or rate exceeds budget rate.", "Approval rule decides who can override."] },
+      { t: "Order to vendor", s: "PO or work order",
+        d: ["Sent by email and WhatsApp.", "A subcontractor's work order becomes their own scope to report progress on."] },
+      { t: "Material receipt", s: "GRN and stock",
+        d: ["Goods received against the order.", "Stock per site and store; issue, transfer, damage."] }
+    ]
+  },
+  {
+    phase: "Execution",
+    title: "Daily site updates",
+    summary: "Site team records what was done today, with photos. Everything else (DPR, dashboards, bills) is built from this.",
+    who: ["Site engineer", "Subcontractor"],
+    building: [
+      { t: "Pick location", s: "Tower 1 > Floor 7",
+        d: ["Site engineer sees only their assigned towers or floors."] },
+      { t: "Update stage or quantity", s: "\"Slab cast, Floor 7\"",
+        d: ["Pick the stage reached, or enter quantity done.", "Each update is a new entry; corrections need a reason, so history is never lost."] },
+      { t: "Add photos", s: "Geo-tagged, time-stamped",
+        d: ["Photos are proof for customer and for AI comparison."] }
+    ],
+    road: [
+      { t: "Pick layer and range", s: "DBM, LHS, 12+350 to 12+800",
+        d: ["Enter the chainage range completed today for one layer and side."] },
+      { t: "Quantity auto-calculated", s: "From range x width x thickness",
+        d: ["Length is taken from the range; site can adjust."] },
+      { t: "Equipment log", s: "Paver, roller, hours, fuel",
+        d: ["Daily hours, idle and breakdown time per machine."] }
+    ],
+    common2: [
+      { t: "Manpower and hindrances", s: "Labour by trade, blockers",
+        d: ["Hindrances (site not available, drawing pending, customer decision pending) are logged with dates.", "Useful later for extension-of-time claims."] },
+      { t: "Daily log", s: "Today, blockers, tomorrow's plan",
+        d: ["Short text entry, feeds the DPR."] }
+    ]
+  },
+  {
+    phase: "Execution",
+    title: "AI feed from Photon",
+    ai: true,
+    summary: "Cameras and drones watch the site. Photon's AI estimates progress. It never changes the numbers on its own; an engineer confirms.",
+    who: ["Photon (automatic)", "Project engineer"],
+    common: [
+      { t: "Capture", s: "Site cameras, drones, phone photos", k: "ai",
+        d: ["Each camera is registered to a location and a view zone."] },
+      { t: "Photon analyses", s: "Detects stage and % done", k: "ai",
+        d: ["Uses the same stage list as the site team, so numbers are comparable.", "Sends: location, stage, % estimate, confidence, model version, evidence images."] },
+      { t: "Confidence check", s: "High or low?", k: "decision",
+        d: ["High confidence: shown directly as \"AI estimate\" on dashboards and viewer.", "Low confidence: goes to a review queue for an engineer."] },
+      { t: "Low confidence: review queue", s: "Engineer looks first", k: "ai",
+        d: ["Observations below the threshold are not shown on dashboards until an engineer reviews them.", "Threshold is set per company."] },
+      { t: "Compare with site update", s: "AI vs reported", k: "ai",
+        d: ["If site says 90% but AI sees 70%, the gap is flagged.", "Catches over-reporting and stale updates."] },
+      { t: "Engineer accepts or rejects", s: "Human decides", k: "gate",
+        d: ["Accept: becomes a progress entry marked \"AI accepted\".", "Reject: reason is sent back to Photon to improve the model."] }
+    ],
+    building: [
+      { t: "What AI sees", s: "Floor-wise stage on the 3D model", k: "ai",
+        d: ["Example: Tower 2, Floor 9: AI sees reinforcement done, slab not cast."] }
+    ],
+    road: [
+      { t: "What AI sees", s: "Layer coverage along chainage", k: "ai",
+        d: ["Example: drone run shows WMM laid km 8+200 to 9+100, site reported up to 9+400."] }
+    ]
+  },
+  {
+    phase: "Execution",
+    title: "Quality checks",
+    summary: "Quality is checked at every stage, not only at the end. The next stage can be blocked until the check passes.",
+    who: ["Site engineer", "QA/QC engineer", "Customer (optional)"],
+    common: [
+      { t: "Request inspection", s: "When a stage is done", k: "gate",
+        d: ["Raised for a location or chainage range.", "Checklist comes from the project type template."] },
+      { t: "Tests and checklist", s: "Values vs limits",
+        d: ["Lab and field test results with pass or fail."] },
+      { t: "Pass?", s: "Approve or reject", k: "decision",
+        d: ["Pass: next stage unlocked.", "Fail: non-conformance report (NCR) raised, assigned to the responsible party, closed with photos of the fix."] },
+      { t: "If fail: NCR", s: "Fix, re-inspect, then unlock", k: "gate",
+        d: ["Non-conformance report assigned to the responsible party (own team or subcontractor).", "Closed only with photos of the fix and a passed re-inspection.", "Open NCRs show on the dashboard and can hold vendor payments."] }
+    ],
+    building: [
+      { t: "Example gate", s: "Reinforcement check before slab cast", k: "gate",
+        d: ["Cube strength test results recorded per pour."] }
+    ],
+    road: [
+      { t: "Example gate", s: "GSB approved before WMM starts", k: "gate",
+        d: ["Compaction and thickness tests per chainage range.", "WMM progress cannot be entered on a range until GSB inspection is approved there."] }
+    ]
+  },
+  {
+    phase: "Execution",
+    title: "Measurement and billing",
+    summary: "Verified measurements become bills to the customer. Vendor bills are checked against order, receipt and work done.",
+    who: ["QS / Billing", "Customer", "Finance"],
+    common: [
+      { t: "Measurement book entry", s: "Dimensions per location", k: "excel",
+        d: ["L x B x H x N per location or chainage range, with photos.", "Can be entered in bulk via grid editor."] },
+      { t: "Check measurement", s: "Maker-checker", k: "gate",
+        d: ["Measured quantity cannot exceed reported progress without a flag."] },
+      { t: "Running bill to customer", s: "Auto deductions",
+        d: ["Picks approved measurements since last bill.", "Applies retention, advance recovery and tax automatically."] },
+      { t: "Customer certifies", s: "Approved quantity", k: "gate",
+        d: ["Certified quantity is tracked separately from measured quantity."] },
+      { t: "Payments", s: "Received and paid",
+        d: ["Customer payments in; vendor payments out after the vendor bill check (bill vs order vs receipt vs work done)."] }
+    ]
+  },
+  {
+    phase: "Monitor",
+    title: "Period review (weekly / monthly)",
+    summary: "Progress is reviewed every period, not only at the end. Each period has a target, a close and a review with recovery actions.",
+    who: ["Project manager", "Planning engineer", "Director"],
+    common: [
+      { t: "Set period target", s: "Plan > Target for this month",
+        d: ["At the start of the week or month, the system proposes a target per location from the baseline.", "Project manager adjusts it to what is realistic. Plan stays untouched.", "Plan / Target / Achieved are tracked side by side."] },
+      { t: "Track during period", s: "Daily updates + AI feed",
+        d: ["Achieved figure updates every day from site entries and accepted AI observations.", "Mid-period alert if a location is falling behind its target."] },
+      { t: "Period close", s: "Frozen snapshot", k: "gate",
+        d: ["On a fixed day (for example the 25th or last Friday), the system freezes plan, target, achieved, AI estimate and variance per location and item.", "Snapshots are never edited later, so periods compare honestly."] },
+      { t: "Review variances", s: "Reason + recovery action",
+        d: ["System lists items behind by more than a set threshold.", "Project manager records the reason (hindrance, material, labour, design) and a recovery action.", "Each recovery action becomes a task with owner and due date, checked in the next review."] },
+      { t: "Period report", s: "Monthly progress report", 
+        d: ["Generated from the snapshot: S-curve, plan vs target vs achieved, photos, variances and actions.", "Internal version and customer version (no costs)."] }
+    ],
+    building: [
+      { t: "Floor-wise review", s: "Target vs achieved per floor",
+        d: ["Example: Tower 1 target this month Floors 8 to 10 slab; achieved Floor 9."] }
+    ],
+    road: [
+      { t: "Layer-wise review", s: "Target vs achieved km per layer",
+        d: ["Example: DBM target 3.0 km this month; achieved 2.2 km; gap at km 14 due to utility shifting."] }
+    ]
+  },
+  {
+    phase: "Monitor",
+    title: "Cash flow vs budget",
+    summary: "Month by month and year by year: planned money against actual money, with a forecast to completion.",
+    who: ["Finance", "Project manager", "Director"],
+    common: [
+      { t: "Baseline cash flow", s: "From cost-loaded schedule", k: "excel",
+        d: ["Monthly and cumulative planned amounts, generated from the baseline schedule (step 7).", "Or uploaded from Excel."] },
+      { t: "Actual cash flow", s: "From bills and payments",
+        d: ["Monthly and cumulative actual amounts, filled automatically.", "Actual basis can be switched: billed, certified by customer, received, or paid."] },
+      { t: "Forecast", s: "Actual so far + remaining plan",
+        d: ["Remaining planned amounts re-spread over the projected (delayed) dates.", "Shows expected finish value and month."] },
+      { t: "Table and S-curve", s: "Monthly, quarterly, yearly",
+        d: ["Same layout as the familiar Excel sheet: month, baseline monthly and cumulative, actual monthly and cumulative.", "Cumulative S-curve with monthly bars, clearly labelled lines.", "Financial year view (April to March).", "Exports to Excel and PDF."] },
+      { t: "Spike and gap flags", s: "Unusual months explained",
+        d: ["Months far above or below plan are flagged and need a reason.", "Example: a month with 1,104 lakh actual against about 300 planned."] }
+    ],
+    branchNote: "Shown for money in (from customer), money out (to vendors and own costs) and net cash, per project and across all projects."
+  },
+  {
+    phase: "Monitor",
+    title: "Dashboards and home screens",
+    summary: "Each user lands on a home screen built for their role, from the portfolio down to a single floor or chainage.",
+    who: ["Director", "Project manager", "End customer"],
+    roles: [
+      { label: "Contractor director", boxes: [
+        { t: "Portfolio health", s: "On track, delayed, critical",
+          d: ["All projects with traffic-light status and a map of sites.", "Top 5 risks across projects: delay, overrun, open quality issues."] },
+        { t: "Money position", s: "Value, certified, receivable, net cash",
+          d: ["Contract value, certified to date, due from customers, paid to vendors, net cash.", "Portfolio cash flow vs budget."] },
+        { t: "Needs my attention", s: "Approvals and alerts",
+          d: ["Approvals waiting for me.", "Alerts where AI and site figures disagree.", "Recovery actions overdue from period reviews."] }
+      ] },
+      { label: "Project manager", boxes: [
+        { t: "Project S-curves", s: "Physical and financial",
+          d: ["Planned vs achieved progress and baseline vs actual cash flow on one screen."] },
+        { t: "Site view", s: "Spatial viewer + latest photos",
+          d: ["Viewer thumbnail with progress colours; latest site photos and AI observations."] },
+        { t: "This period", s: "Target vs achieved, issues",
+          d: ["Period target progress, upcoming milestones, hindrances, open NCRs and snags, my tasks."] }
+      ] },
+      { label: "End customer (e.g. developer)", boxes: [
+        { t: "Overall progress", s: "Percent done and S-curve",
+          d: ["Planned vs achieved for their project only."] },
+        { t: "Photo timeline", s: "Site views over time",
+          d: ["Same view on different dates, to see change."] },
+        { t: "For my approval", s: "Bills, drawings, reports",
+          d: ["Running bills, drawings and monthly reports waiting for them.", "No costs, budgets or margins are ever shown."] }
+      ] }
+    ],
+    common2: [
+      { t: "Spatial viewer", s: "Map + model with progress colours",
+        d: ["Switch colour lens: planned, target, achieved, AI estimate, variance.", "Click any location to see its items, photos, AI evidence and issues."] },
+      { t: "Auto reports", s: "DPR, weekly, monthly, MIS",
+        d: ["Built from site data, branded with company logo.", "Scheduled by email or WhatsApp.", "Every report exports to Excel or PDF."] }
+    ],
+    building: [
+      { t: "3D tower view", s: "Floors coloured by progress",
+        d: ["Variance lens shows floors where site and AI disagree."] }
+    ],
+    road: [
+      { t: "Strip map and time-chainage", s: "Layer progress along km",
+        d: ["Each layer drawn as a band along the road; gaps stand out.", "Time-chainage chart shows plan vs actual by month."] }
+    ]
+  },
+  {
+    phase: "Close",
+    title: "Snags and handover",
+    summary: "Close out defects, hand over to the customer, and keep a clean asset record.",
+    who: ["Project manager", "Vendor", "Customer"],
+    common: [
+      { t: "Snag list", s: "Raised by team or customer",
+        d: ["Location, photo, responsible vendor, due date."] },
+      { t: "Vendor fixes", s: "After photo uploaded",
+        d: ["Vendor marks fixed; snag stays open until checked."] },
+      { t: "Verify and close", s: "Before / after photos", k: "gate",
+        d: ["Retention release can depend on snags closed."] },
+      { t: "Handover pack", s: "Drawings, test reports, warranties",
+        d: ["Generated from records already in the system."] },
+      { t: "Asset register", s: "Ready for O&M module", k: "end",
+        d: ["Locations and items become assets with warranty and defect liability dates.", "O&M module (maintenance, inspections) is a later add-on."] }
+    ],
+    building: [
+      { t: "Unit-wise handover", s: "Flat by flat checklist",
+        d: ["Each unit has its own snag list and handover sign-off."] }
+    ],
+    road: [
+      { t: "Stretch-wise handover", s: "Defect liability by stretch",
+        d: ["Defect liability period tracked per stretch from its completion date."] }
+    ]
+  }
+];
+
+const CROSS = {
+  title: "Available at every step",
+  summary: "These are not separate steps. They work the same way everywhere in the product.",
+  boxes: [
+    { t: "Excel upload and grid editor", s: "For every list", k: "excel",
+      d: ["Download template, upload, match columns, preview errors, confirm.", "Re-uploading the same file updates rows instead of creating duplicates.", "Excel-like editor in the browser with the same checks.", "Hidden fields (for example budget rate) never appear in exports for roles that cannot see them."] },
+    { t: "Comments, tasks, mentions", s: "On any item, photo or drawing",
+      d: ["Pin a comment on a point in a photo or drawing.", "Turn any comment into a task with reminders."] },
+    { t: "Approvals", s: "One approval engine", k: "gate",
+      d: ["Same rules engine for every approvable record.", "Approve, reject, hold, request changes, delegate."] },
+    { t: "Notifications", s: "In-app, email, WhatsApp",
+      d: ["Reminders repeat until a task is closed."] },
+    { t: "Full history", s: "Who changed what, when",
+      d: ["Every change, import, export and AI acceptance is recorded and cannot be edited."] },
+    { t: "Documents and drawings", s: "Versions and approvals",
+      d: ["Only the latest approved drawing shows to site by default.", "Transmittals and letters logged against the project."] },
+    { t: "Integrations", s: "MS Project, Primavera, Photon",
+      d: ["Each external system plugs in through its own connector.", "New systems can be added without changing the core product."] }
+  ]
+};
+
+/* ---------- Rendering ---------- */
+const $ = (sel, el = document) => el.querySelector(sel);
+const main = $("#main");
+const rail = $("#rail");
+let vertical = "both";
+let presentIdx = 0;
+const NOTE_KEY = "cog-pmis-flow-notes-v1";
+const notes = JSON.parse(localStorage.getItem(NOTE_KEY) || "{}");
+
+const arrowSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function boxKey(stepIdx, lane, i) { return stepIdx + ":" + lane + ":" + i; }
+
+function renderFlow(boxes, stepIdx, lane, arrows = true) {
+  // Each arrow travels with the box after it, so a wrapped row never ends on a dangling arrow.
+  return `<div class="flow${arrows ? "" : " loose"}">` + boxes.map((b, i) => {
+    const key = boxKey(stepIdx, lane, i);
+    const cls = ["box", b.k || "", notes[key] ? "has-note" : ""].join(" ").trim();
+    const box = `<button class="${cls}" data-key="${key}"><b>${esc(b.t)}</b>${b.s ? `<small>${esc(b.s)}</small>` : ""}</button>`;
+    const arrow = arrows && i > 0 ? `<span class="arrow">${arrowSvg}</span>` : "";
+    return `<span class="item">${arrow}${box}</span>`;
+  }).join("") + "</div>";
+}
+
+function laneHtml(kind, label, boxes, stepIdx, laneId) {
+  return `<div class="lane ${kind}"><div class="lane-label">${label}</div>${renderFlow(boxes, stepIdx, laneId)}</div>`;
+}
+
+function render() {
+  let html = "";
+  let lastPhase = "";
+  let railHtml = "";
+  STEPS.forEach((st, idx) => {
+    if (st.phase !== lastPhase) {
+      html += `<div class="phase-tag">${esc(st.phase)}</div>`;
+      railHtml += `<h3 style="margin-top:${lastPhase ? 14 : 0}px">${esc(st.phase)}</h3>`;
+      lastPhase = st.phase;
+    }
+    railHtml += `<a href="#step-${idx + 1}" data-idx="${idx}"><span class="n">${idx + 1}</span>${esc(st.title)}</a>`;
+
+    const showB = st.building && (vertical === "both" || vertical === "building");
+    const showR = st.road && (vertical === "both" || vertical === "road");
+    let body = "";
+    if (st.common) body += laneHtml("common", st.building || st.road ? "All projects" : "", st.common, idx, "c");
+    if (st.roles) {
+      body += `<div class="lanes-split roles">` +
+        st.roles.map((r, ri) => laneHtml("role", esc(r.label), r.boxes, idx, "p" + ri)).join("") + "</div>";
+      if (st.common2) body += laneHtml("common", "All roles", st.common2, idx, "c2");
+    }
+    if (showB || showR) {
+      const single = !(showB && showR);
+      body += `<div class="lanes-split ${single ? "single" : ""}">`;
+      if (showB) body += laneHtml("building", "If Building", st.building, idx, "b");
+      if (showR) body += laneHtml("road", "If Road", st.road, idx, "r");
+      body += "</div>";
+    }
+    if (st.common2 && !st.roles) body += laneHtml("common", "All projects", st.common2, idx, "c2");
+    if (st.branchNote) body += `<div class="branch-note">${esc(st.branchNote)}</div>`;
+
+    html += `
+      <section class="step ${st.ai ? "is-ai" : ""}" id="step-${idx + 1}" data-idx="${idx}">
+        <div class="step-head">
+          <div class="num">${idx + 1}</div>
+          <div class="step-title"><h2>${esc(st.title)}</h2><p>${esc(st.summary)}</p></div>
+          <div class="who">${st.who.map(w => `<span class="chip">${esc(w)}</span>`).join("")}</div>
+        </div>
+        ${body}
+      </section>`;
+  });
+
+  html += `
+    <section class="cross" id="step-cross">
+      <h2>${esc(CROSS.title)}</h2>
+      <p>${esc(CROSS.summary)}</p>
+      ${renderFlow(CROSS.boxes, "x", "c", false)}
+    </section>`;
+  railHtml += `<h3 style="margin-top:14px">Everywhere</h3><a href="#step-cross"><span class="n">+</span>${esc(CROSS.title)}</a>`;
+
+  main.innerHTML = html;
+  rail.innerHTML = railHtml;
+  // Remove empty lane labels
+  main.querySelectorAll(".lane-label").forEach(l => { if (!l.textContent.trim()) l.remove(); });
+  if (document.body.classList.contains("present")) focusStep(presentIdx, false);
+}
+
+function findBox(key) {
+  const [s, lane, i] = key.split(":");
+  if (s === "x") return { step: null, box: CROSS.boxes[+i] };
+  const st = STEPS[+s];
+  const list = lane[0] === "p" ? st.roles[+lane.slice(1)].boxes : { c: st.common, b: st.building, r: st.road, c2: st.common2 }[lane];
+  return { step: st, stepIdx: +s, lane, box: list[+i] };
+}
+
+/* ---------- Drawer ---------- */
+const drawer = $("#drawer"), scrim = $("#scrim");
+let openKey = null;
+
+function openDrawer(key) {
+  const { step, stepIdx, lane, box } = findBox(key);
+  openKey = key;
+  const laneName = lane && lane[0] === "p" ? step.roles[+lane.slice(1)].label : { b: "Building", r: "Road" }[lane];
+  $("#dKicker").textContent = step
+    ? `Step ${stepIdx + 1} - ${step.title}${laneName ? " - " + laneName : ""}`
+    : CROSS.title;
+  $("#dTitle").textContent = box.t;
+  let b = "";
+  if (box.s) b += `<h4>In short</h4><p style="margin:0">${esc(box.s)}</p>`;
+  if (box.d) b += `<h4>What happens</h4><ul>${box.d.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  if (box.ex) b += `<h4>Example</h4><p style="margin:0">${esc(box.ex)}</p>`;
+  if (step) b += `<h4>Who</h4><p style="margin:0">${step.who.map(esc).join(", ")}</p>`;
+  b += `<h4>Customer feedback</h4>
+        <textarea id="noteBox" placeholder="Type feedback from the customer for this box. Saved in this browser.">${esc(notes[key] || "")}</textarea>
+        <div class="saved" id="savedMsg"></div>`;
+  $("#dBody").innerHTML = b;
+  drawer.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
+  scrim.classList.add("on");
+  const ta = $("#noteBox");
+  ta.addEventListener("input", () => {
+    const v = ta.value.trim();
+    if (v) notes[key] = ta.value; else delete notes[key];
+    localStorage.setItem(NOTE_KEY, JSON.stringify(notes));
+    $("#savedMsg").textContent = "Saved";
+    const el = main.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (el) el.classList.toggle("has-note", !!v);
+  });
+}
+function closeDrawer() {
+  drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true");
+  scrim.classList.remove("on"); openKey = null;
+}
+main.addEventListener("click", e => {
+  const b = e.target.closest(".box");
+  if (b) openDrawer(b.dataset.key);
+});
+$("#dClose").addEventListener("click", closeDrawer);
+scrim.addEventListener("click", closeDrawer);
+
+/* ---------- Vertical switch ---------- */
+$("#vseg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  vertical = b.dataset.v;
+  document.querySelectorAll("#vseg button").forEach(x => x.classList.toggle("on", x === b));
+  render();
+});
+
+/* ---------- Present mode ---------- */
+function focusStep(i, scroll = true) {
+  presentIdx = Math.max(0, Math.min(STEPS.length - 1, i));
+  document.querySelectorAll(".step").forEach(s => s.classList.toggle("focus", +s.dataset.idx === presentIdx));
+  $("#pPos").textContent = `Step ${presentIdx + 1} of ${STEPS.length} - ${STEPS[presentIdx].title}`;
+  if (scroll) document.getElementById("step-" + (presentIdx + 1)).scrollIntoView({ behavior: "smooth", block: "start" });
+  markRail(presentIdx);
+}
+function markRail(i) {
+  rail.querySelectorAll("a[data-idx]").forEach(a => a.classList.toggle("cur", +a.dataset.idx === i));
+}
+$("#presentBtn").addEventListener("click", () => { document.body.classList.add("present"); focusStep(0); });
+$("#pPrev").addEventListener("click", () => focusStep(presentIdx - 1));
+$("#pNext").addEventListener("click", () => focusStep(presentIdx + 1));
+$("#pExit").addEventListener("click", () => {
+  document.body.classList.remove("present");
+  document.querySelectorAll(".step").forEach(s => s.classList.remove("focus"));
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA") return;
+  if (e.key === "Escape") { if (openKey) closeDrawer(); else $("#pExit").click(); }
+  if (!document.body.classList.contains("present")) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === " ") { e.preventDefault(); focusStep(presentIdx + 1); }
+  if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); focusStep(presentIdx - 1); }
+});
+
+/* Highlight rail item on scroll (normal mode) */
+const io = new IntersectionObserver(entries => {
+  if (document.body.classList.contains("present")) return;
+  entries.forEach(en => { if (en.isIntersecting && en.target.dataset.idx) markRail(+en.target.dataset.idx); });
+}, { rootMargin: "-40% 0px -55% 0px" });
+const observe = () => document.querySelectorAll(".step").forEach(s => io.observe(s));
+
+/* ---------- Export feedback ---------- */
+$("#exportBtn").addEventListener("click", () => {
+  const keys = Object.keys(notes);
+  if (!keys.length) { alert("No feedback notes yet. Click any box and type in the Customer feedback field."); return; }
+  const lines = ["Cognecto PMIS flow - customer feedback", "Exported: " + new Date().toLocaleString(), ""];
+  keys.sort().forEach(k => {
+    const { step, stepIdx, lane, box } = findBox(k);
+    const laneName = lane && lane[0] === "p" ? ` (${step.roles[+lane.slice(1)].label})` : ({ b: " (Building)", r: " (Road)" }[lane] || "");
+    lines.push((step ? `Step ${stepIdx + 1} - ${step.title}${laneName}` : CROSS.title) + " > " + box.t);
+    lines.push(notes[k].trim(), "");
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pmis-flow-feedback.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+const _render = render;
+render = function () { _render(); observe(); };
+render();
+</script>
+</body>
+</html>

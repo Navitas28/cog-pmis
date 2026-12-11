@@ -1,0 +1,557 @@
+/**
+ * Database schema. Concepts and rules: docs/domain-model.md.
+ * Every tenant-owned table carries tenant_id (ADR 0002).
+ * Quantities and money use numeric, never floating point.
+ */
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  customType,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/** Postgres ltree, stored and read as text like "a1b2.c3d4". */
+export const ltree = customType<{ data: string }>({ dataType: () => "ltree" });
+
+/** PostGIS geometry in WGS84. Written as GeoJSON via ST_GeomFromGeoJSON; read with ST_AsGeoJSON in queries. */
+export const geometry = customType<{ data: string; driverData: string }>({
+  dataType: () => "geometry(Geometry, 4326)",
+});
+
+const qty = (name: string) => numeric(name, { precision: 20, scale: 4 });
+const money = (name: string) => numeric(name, { precision: 20, scale: 2 });
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const tenantId = () =>
+  uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id);
+const projectId = () =>
+  uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" });
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// ---------- Tenancy and identity ----------
+
+export const tenants = pgTable("tenants", {
+  id: id(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  labelOverrides: jsonb("label_overrides").$type<Record<string, { one?: string; many?: string; short?: string }>>()
+    .notNull()
+    .default({}),
+  createdAt: createdAt(),
+});
+
+/** A login. v1: scoped to one home tenant, so email is unique per tenant (ADR 0002). */
+export const identities = pgTable(
+  "identities",
+  {
+    id: id(),
+    homeTenantId: uuid("home_tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    name: text("name").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("identities_tenant_email").on(t.homeTenantId, t.email)],
+);
+
+export const parties = pgTable("parties", {
+  id: id(),
+  tenantId: tenantId(),
+  name: text("name").notNull(),
+  /** Role keys: own, customer, vendor, subcontractor, consultant. */
+  roles: text("roles").array().notNull().default(sql`'{}'::text[]`),
+  taxId: text("tax_id"),
+  createdAt: createdAt(),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    /** Party this person represents (own company, a vendor, a customer). */
+    partyId: uuid("party_id").references(() => parties.id),
+    role: text("role").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("memberships_identity_v1").on(t.identityId)],
+);
+
+// ---------- Portfolio and projects ----------
+
+export const portfolioGroups = pgTable("portfolio_groups", {
+  id: id(),
+  tenantId: tenantId(),
+  parentId: uuid("parent_id"),
+  name: text("name").notNull(),
+  path: ltree("path").notNull(),
+});
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    customerPartyId: uuid("customer_party_id").references(() => parties.id),
+    portfolioGroupId: uuid("portfolio_group_id").references(() => portfolioGroups.id),
+    vertical: text("vertical").notNull(),
+    packVersion: integer("pack_version").notNull().default(1),
+    currency: text("currency").notNull().default("INR"),
+    city: text("city"),
+    startDate: date("start_date"),
+    endDate: date("end_date"),
+    status: text("status").notNull().default("active"),
+    labelOverrides: jsonb("label_overrides").$type<Record<string, { one?: string; many?: string; short?: string }>>()
+      .notNull()
+      .default({}),
+    periodKind: text("period_kind").notNull().default("month"),
+    /** Confidence at or above which AI observations show without review. */
+    aiConfidenceThreshold: numeric("ai_confidence_threshold", { precision: 3, scale: 2 }).notNull().default("0.75"),
+    geom: geometry("geom"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("projects_tenant_code").on(t.tenantId, t.code)],
+);
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: projectId(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.membershipId] })],
+);
+
+// ---------- Locations ----------
+
+/** Reference line of a linear asset. Chainage is measured along it from startChainage. */
+export const alignments = pgTable("alignments", {
+  id: id(),
+  tenantId: tenantId(),
+  projectId: projectId(),
+  name: text("name").notNull(),
+  startChainage: qty("start_chainage").notNull().default("0"),
+  endChainage: qty("end_chainage").notNull(),
+  geom: geometry("geom"),
+});
+
+export const locationNodes = pgTable(
+  "location_nodes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    parentId: uuid("parent_id"),
+    nodeType: text("node_type").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    /** Materialised path of node ids (hyphens removed), for cheap subtree queries. */
+    path: ltree("path").notNull(),
+    sort: integer("sort").notNull().default(0),
+    alignmentId: uuid("alignment_id").references(() => alignments.id),
+    /** Chainage range in metres for linear nodes. */
+    fromChainage: qty("from_chainage"),
+    toChainage: qty("to_chainage"),
+    side: text("side"),
+    /** Optional manual roll-up weight; default roll-up weight is allocated value. */
+    weight: qty("weight"),
+    geom: geometry("geom"),
+    attrs: jsonb("attrs").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    index("location_nodes_project").on(t.projectId),
+    index("location_nodes_path").using("gist", t.path),
+    uniqueIndex("location_nodes_project_code").on(t.projectId, t.code),
+  ],
+);
+
+// ---------- Contracts and BOQ ----------
+
+export const contracts = pgTable("contracts", {
+  id: id(),
+  tenantId: tenantId(),
+  projectId: projectId(),
+  partyId: uuid("party_id").references(() => parties.id),
+  /** upstream = with customer (revenue); downstream = with vendor (cost). */
+  direction: text("direction").notNull(),
+  /** item_rate or lump_sum. */
+  contractType: text("contract_type").notNull().default("item_rate"),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  retentionPercent: numeric("retention_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+  createdAt: createdAt(),
+});
+
+/** BOQ items form a tree. Only leaf items carry quantity and rate; parents roll up (domain model 10.2). */
+export const boqItems = pgTable(
+  "boq_items",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    path: ltree("path").notNull(),
+    depth: integer("depth").notNull().default(0),
+    sort: integer("sort").notNull().default(0),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    category: text("category"),
+    unit: text("unit"),
+    quantity: qty("quantity"),
+    rate: money("rate"),
+    budgetQuantity: qty("budget_quantity"),
+    budgetRate: money("budget_rate"),
+    isLeaf: boolean("is_leaf").notNull().default(true),
+    /** draft, requested, confirmed, change_requested, cancellation_requested, cancelled */
+    status: text("status").notNull().default("draft"),
+    nonTendered: boolean("non_tendered").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("boq_items_project").on(t.projectId),
+    index("boq_items_path").using("gist", t.path),
+    uniqueIndex("boq_items_contract_code").on(t.contractId, t.code),
+  ],
+);
+
+/** A leaf BOQ item placed at a location, optionally over a chainage range and layer (domain model 10.4). */
+export const allocations = pgTable(
+  "allocations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    boqItemId: uuid("boq_item_id")
+      .notNull()
+      .references(() => boqItems.id, { onDelete: "cascade" }),
+    locationNodeId: uuid("location_node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    quantity: qty("quantity").notNull(),
+    fromChainage: qty("from_chainage"),
+    toChainage: qty("to_chainage"),
+    side: text("side"),
+    layer: text("layer"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("allocations_item").on(t.boqItemId), index("allocations_node").on(t.locationNodeId)],
+);
+
+// ---------- Schedule ----------
+
+export const activities = pgTable(
+  "activities",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    parentId: uuid("parent_id"),
+    wbs: text("wbs").notNull(),
+    name: text("name").notNull(),
+    sort: integer("sort").notNull().default(0),
+    isSummary: boolean("is_summary").notNull().default(false),
+    plannedStart: date("planned_start"),
+    plannedFinish: date("planned_finish"),
+    actualStart: date("actual_start"),
+    actualFinish: date("actual_finish"),
+    ownerName: text("owner_name"),
+    /** Id in the source system (MS Project UID, Primavera task id). Owned by the import adapter. */
+    externalId: text("external_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("activities_project").on(t.projectId), uniqueIndex("activities_project_wbs").on(t.projectId, t.wbs)],
+);
+
+export const activityAllocations = pgTable(
+  "activity_allocations",
+  {
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.allocationId] })],
+);
+
+export const activityDependencies = pgTable(
+  "activity_dependencies",
+  {
+    predecessorId: uuid("predecessor_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    successorId: uuid("successor_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    /** fs, ss, ff, sf */
+    kind: text("kind").notNull().default("fs"),
+    lagDays: integer("lag_days").notNull().default(0),
+    tenantId: tenantId(),
+  },
+  (t) => [primaryKey({ columns: [t.predecessorId, t.successorId] })],
+);
+
+export const baselines = pgTable("baselines", {
+  id: id(),
+  tenantId: tenantId(),
+  projectId: projectId(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
+  frozenBy: uuid("frozen_by").references(() => identities.id),
+});
+
+/** Frozen planned dates and cost-loaded value per activity. */
+export const baselineActivities = pgTable(
+  "baseline_activities",
+  {
+    baselineId: uuid("baseline_id")
+      .notNull()
+      .references(() => baselines.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+    plannedStart: date("planned_start"),
+    plannedFinish: date("planned_finish"),
+    plannedValue: money("planned_value").notNull().default("0"),
+  },
+  (t) => [primaryKey({ columns: [t.baselineId, t.activityId] })],
+);
+
+// ---------- Progress and AI ----------
+
+/** Append-only. Current progress is the sum of entries (domain model 12.2). */
+export const progressEntries = pgTable(
+  "progress_entries",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id, { onDelete: "cascade" }),
+    quantity: qty("quantity").notNull(),
+    stage: text("stage"),
+    fromChainage: qty("from_chainage"),
+    toChainage: qty("to_chainage"),
+    side: text("side"),
+    workDate: date("work_date").notNull(),
+    source: text("source").notNull(),
+    observationId: uuid("observation_id"),
+    /** Required for corrections (negative quantity). */
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("progress_entries_allocation").on(t.allocationId), index("progress_entries_project_date").on(t.projectId, t.workDate)],
+);
+
+export const observations = pgTable(
+  "observations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    locationNodeId: uuid("location_node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    allocationId: uuid("allocation_id").references(() => allocations.id, { onDelete: "cascade" }),
+    stage: text("stage"),
+    estimatedPercent: numeric("estimated_percent", { precision: 6, scale: 2 }).notNull(),
+    fromChainage: qty("from_chainage"),
+    toChainage: qty("to_chainage"),
+    layer: text("layer"),
+    confidence: numeric("confidence", { precision: 4, scale: 3 }).notNull(),
+    modelName: text("model_name").notNull(),
+    modelVersion: text("model_version").notNull(),
+    captureDeviceId: text("capture_device_id"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    evidence: jsonb("evidence").$type<{ kind: string; url: string }[]>().notNull().default([]),
+    note: text("note"),
+    status: text("status").notNull(),
+    rejectReason: text("reject_reason"),
+    reviewedBy: uuid("reviewed_by").references(() => identities.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("observations_tenant_idem").on(t.tenantId, t.idempotencyKey), index("observations_project").on(t.projectId)],
+);
+
+export const media = pgTable("media", {
+  id: id(),
+  tenantId: tenantId(),
+  projectId: projectId(),
+  entityType: text("entity_type").notNull(),
+  entityId: uuid("entity_id").notNull(),
+  storageKey: text("storage_key").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  takenAt: timestamp("taken_at", { withTimezone: true }),
+  lat: numeric("lat", { precision: 9, scale: 6 }),
+  lon: numeric("lon", { precision: 9, scale: 6 }),
+  createdBy: uuid("created_by").references(() => identities.id),
+  createdAt: createdAt(),
+});
+
+// ---------- Money ----------
+
+/**
+ * Actual money movements used by cash flow until billing and payments modules exist (shortcut, see docs/shortcuts.md).
+ * direction: in (from customer) or out (to vendors and own costs).
+ * basis: billed, certified, received, committed, invoiced, paid.
+ */
+export const cashTransactions = pgTable(
+  "cash_transactions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    direction: text("direction").notNull(),
+    basis: text("basis").notNull(),
+    amount: money("amount").notNull(),
+    txnDate: date("txn_date").notNull(),
+    reference: text("reference"),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("cash_transactions_project_date").on(t.projectId, t.txnDate)],
+);
+
+// ---------- Period review ----------
+
+export const periods = pgTable(
+  "periods",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    kind: text("kind").notNull(),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    /** open or closed */
+    status: text("status").notNull().default("open"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: uuid("closed_by").references(() => identities.id),
+  },
+  (t) => [uniqueIndex("periods_project_start").on(t.projectId, t.startDate)],
+);
+
+export const periodTargets = pgTable(
+  "period_targets",
+  {
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+    targetQuantity: qty("target_quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.periodId, t.allocationId] })],
+);
+
+/** Frozen at period close. Never edited afterwards except reason and action fields. */
+export const periodSnapshots = pgTable(
+  "period_snapshots",
+  {
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+    planQuantity: qty("plan_quantity").notNull(),
+    targetQuantity: qty("target_quantity"),
+    achievedQuantity: qty("achieved_quantity").notNull(),
+    cumulativeQuantity: qty("cumulative_quantity").notNull(),
+    aiPercent: numeric("ai_percent", { precision: 6, scale: 2 }),
+    reason: text("reason"),
+    recoveryAction: text("recovery_action"),
+    taskId: uuid("task_id"),
+  },
+  (t) => [primaryKey({ columns: [t.periodId, t.allocationId] })],
+);
+
+// ---------- Collaboration and audit ----------
+
+export const tasks = pgTable("tasks", {
+  id: id(),
+  tenantId: tenantId(),
+  projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  assigneeId: uuid("assignee_id").references(() => identities.id),
+  dueDate: date("due_date"),
+  status: text("status").notNull().default("open"),
+  entityType: text("entity_type"),
+  entityId: uuid("entity_id"),
+  createdBy: uuid("created_by").references(() => identities.id),
+  createdAt: createdAt(),
+});
+
+/** Append-only audit trail (domain model section 23). */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    actorId: uuid("actor_id"),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    /** ui, import, adapter, ai, system */
+    source: text("source").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_log_entity").on(t.entityType, t.entityId)],
+);
+
+/** API keys for adapters (Photon, schedule sync). Only the SHA-256 hash is stored. */
+export const apiKeys = pgTable("api_keys", {
+  id: id(),
+  tenantId: tenantId(),
+  name: text("name").notNull(),
+  prefix: text("prefix").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  createdAt: createdAt(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+});

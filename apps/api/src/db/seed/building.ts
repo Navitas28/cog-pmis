@@ -1,0 +1,147 @@
+import { BUILDING_PACK, stagesFor } from "@pmis/shared";
+import { childPath, newId } from "../../common/tree";
+import * as s from "../schema";
+import { seedBoq } from "./boq";
+import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
+import { type ActivitySeed, type AllocSeed, seedProgress, seedSchedule } from "./history";
+
+const FLOORS = 12;
+const TOWERS = 2;
+
+export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
+  const start = addDays(todayUtc(), -250);
+  const projectId = newId();
+  await tx.insert(s.projects).values({
+    id: projectId,
+    tenantId: ctx.tenantId,
+    code: "WFR-01",
+    name: "Whitefield Residences",
+    customerPartyId: ctx.customerId,
+    portfolioGroupId: ctx.groupId,
+    vertical: "building",
+    city: "Bangalore",
+    startDate: iso(start),
+    endDate: iso(addDays(start, 560)),
+  });
+  await tx.insert(s.projectMembers).values(ctx.members.map((m) => ({ projectId, membershipId: m, tenantId: ctx.tenantId })));
+
+  // Locations: Site > Building 1 > Tower 1..2 > Floor 1..12
+  const loc: (typeof s.locationNodes.$inferInsert)[] = [];
+  const add = (parent: { id: string; path: string } | null, nodeType: string, code: string, name: string, sort: number) => {
+    const id = newId();
+    const path = childPath(parent?.path, id);
+    loc.push({ id, tenantId: ctx.tenantId, projectId, parentId: parent?.id ?? null, nodeType, code, name, path, sort });
+    return { id, path };
+  };
+  const site = add(null, "site", "S1", "Whitefield Site", 0);
+  const bldg = add(site, "building", "B1", "Building 1", 0);
+  const towers: { id: string; path: string; floors: { id: string; path: string }[] }[] = [];
+  for (let t = 1; t <= TOWERS; t++) {
+    const tower = add(bldg, "tower", `B1-T${t}`, `Tower ${t}`, t);
+    const floors = [];
+    for (let f = 1; f <= FLOORS; f++) floors.push(add(tower, "floor", `B1-T${t}-F${String(f).padStart(2, "0")}`, `Floor ${f}`, f));
+    towers.push({ ...tower, floors });
+  }
+  await tx.insert(s.locationNodes).values(loc);
+
+  // Contract and BOQ
+  const contractId = newId();
+  await tx.insert(s.contracts).values({
+    id: contractId,
+    tenantId: ctx.tenantId,
+    projectId,
+    partyId: ctx.customerId,
+    direction: "upstream",
+    contractType: "item_rate",
+    code: "WFR-MAIN",
+    name: "Main civil and finishing works",
+    retentionPercent: "5",
+  });
+  const n = TOWERS * FLOORS;
+  const per = { slab: 118, column: 34, steel: 17.5, block: 165, plaster: 1450, paint: 1450 };
+  const items = await seedBoq(tx, ctx, projectId, contractId, [
+    { code: "1", name: "Earthwork" },
+    { code: "1.1", name: "Excavation for foundations" },
+    { code: "1.1.1", name: "Excavation in ordinary soil", unit: "m3", category: "earthwork", quantity: 9200, rate: 285 },
+    { code: "1.1.2", name: "Excavation in hard rock", unit: "m3", category: "earthwork", quantity: 2400, rate: 1150 },
+    { code: "1.2", name: "Backfilling with excavated earth", unit: "m3", category: "earthwork", quantity: 3800, rate: 190 },
+    { code: "2", name: "Concrete works" },
+    { code: "2.1", name: "PCC M10 below foundations", unit: "m3", category: "structure", quantity: 520, rate: 5600 },
+    { code: "2.2", name: "RCC M30 raft and footings", unit: "m3", category: "structure", quantity: 3100, rate: 7900 },
+    { code: "2.3", name: "RCC M30 columns and shear walls", unit: "m3", category: "structure", quantity: per.column * n, rate: 8600 },
+    { code: "2.4", name: "RCC M25 slabs and beams", unit: "m3", category: "structure", quantity: per.slab * n, rate: 7700 },
+    { code: "3", name: "Reinforcement steel Fe500D", unit: "MT", category: "structure", quantity: per.steel * n, rate: 72000 },
+    { code: "4", name: "Masonry" },
+    { code: "4.1", name: "200 mm AAC blockwork", unit: "m3", category: "masonry", quantity: per.block * n, rate: 6100 },
+    { code: "5", name: "Finishes" },
+    { code: "5.1", name: "Internal plaster 12 mm", unit: "m2", category: "finishes", quantity: per.plaster * n, rate: 380 },
+    { code: "5.2", name: "Internal emulsion painting", unit: "m2", category: "finishes", quantity: per.paint * n, rate: 165 },
+  ]);
+  const rate = (code: string) => ({ "1.1.1": 285, "1.1.2": 1150, "1.2": 190, "2.1": 5600, "2.2": 7900, "2.3": 8600, "2.4": 7700, "3": 72000, "4.1": 6100, "5.1": 380, "5.2": 165 })[code]!;
+  const category = (code: string) => (code.startsWith("4") ? "masonry" : code.startsWith("5") ? "finishes" : code.startsWith("1") ? "earthwork" : "structure");
+
+  const allocRows: (typeof s.allocations.$inferInsert)[] = [];
+  const alloc = (code: string, nodeId: string, quantity: number): AllocSeed => {
+    const id = newId();
+    allocRows.push({ id, tenantId: ctx.tenantId, projectId, boqItemId: items.get(code)!, locationNodeId: nodeId, quantity: String(quantity) });
+    return { id, quantity, rate: rate(code), stages: stagesFor(BUILDING_PACK, category(code)) };
+  };
+
+  // Foundation items at site and tower level
+  const siteAllocs = [alloc("1.1.1", site.id, 9200), alloc("1.1.2", site.id, 2400), alloc("1.2", site.id, 3800)];
+  const foundation = towers.map((t) => [alloc("2.1", t.id, 260), alloc("2.2", t.id, 1550)]);
+
+  // Schedule: site works, then per tower a 14-day floor cycle; masonry, plaster, paint follow.
+  const acts: ActivitySeed[] = [
+    { wbs: "1", name: "Site works and foundations" },
+    { wbs: "1.1", name: "Excavation", parentWbs: "1", start: start, finish: addDays(start, 45), allocs: siteAllocs, delayDays: 4, owner: "Ravi Kumar" },
+  ];
+  towers.forEach((t, ti) => {
+    acts.push({
+      wbs: `1.${ti + 2}`,
+      name: `Tower ${ti + 1} raft and footings`,
+      parentWbs: "1",
+      start: addDays(start, 35 + ti * 20),
+      finish: addDays(start, 75 + ti * 20),
+      allocs: foundation[ti],
+      delayDays: 6 + ti * 4,
+      owner: "Ravi Kumar",
+    });
+  });
+  towers.forEach((t, ti) => {
+    const w = `${ti + 2}`;
+    const towerStart = addDays(start, 80 + ti * 25);
+    acts.push({ wbs: w, name: `Tower ${ti + 1}` });
+    const phases = [
+      { key: "structure", name: "Structure", codes: ["2.3", "2.4", "3"], offset: 0, dur: 14, cycle: 14 },
+      { key: "masonry", name: "Blockwork", codes: ["4.1"], offset: 42, dur: 18, cycle: 14 },
+      { key: "plaster", name: "Plaster", codes: ["5.1"], offset: 90, dur: 20, cycle: 14 },
+      { key: "paint", name: "Painting", codes: ["5.2"], offset: 150, dur: 16, cycle: 14 },
+    ];
+    phases.forEach((ph, pi) => {
+      const pw = `${w}.${pi + 1}`;
+      acts.push({ wbs: pw, name: `Tower ${ti + 1} ${ph.name}`, parentWbs: w });
+      t.floors.forEach((f, fi) => {
+        const s0 = addDays(towerStart, ph.offset + fi * ph.cycle);
+        const qtyFor = (code: string) => ({ "2.3": per.column, "2.4": per.slab, "3": per.steel, "4.1": per.block, "5.1": per.plaster, "5.2": per.paint })[code]!;
+        acts.push({
+          wbs: `${pw}.${fi + 1}`,
+          name: `Tower ${ti + 1} Floor ${fi + 1} ${ph.name.toLowerCase()}`,
+          parentWbs: pw,
+          start: s0,
+          finish: addDays(s0, ph.dur),
+          allocs: ph.codes.map((c) => alloc(c, f.id, qtyFor(c))),
+          // Tower 2 slips more and blockwork runs slower, so the demo shows variance.
+          delayDays: (ti === 0 ? 6 : 15) + fi * (ti === 0 ? 0.6 : 1.4) + (ph.key === "masonry" ? 5 : 0),
+          paceFactor: ph.key === "masonry" ? 1.25 : 1,
+          owner: ti === 0 ? "Ravi Kumar" : "Suresh Naik",
+        });
+      });
+    });
+  });
+
+  await tx.insert(s.allocations).values(allocRows);
+  const ids = await seedSchedule(tx, ctx, projectId, acts);
+  await seedProgress(tx, ctx, projectId, acts, ids, 42);
+  return projectId;
+}

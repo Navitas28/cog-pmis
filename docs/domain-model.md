@@ -1,0 +1,642 @@
+# Cognecto PMIS - Domain Model and Glossary
+
+Status: draft v0.2, 2026-12-11.
+Scope of this document: the core concepts, their relationships and the rules between them.
+It does not prescribe UI, technology stack or code.
+Reference product studied: RDash (see `../product-walkthrough/README.md`).
+
+## Contents
+
+1. [Product context](#1-product-context)
+2. [Design principles](#2-design-principles)
+3. [Glossary](#3-glossary)
+4. [Tenancy and identity](#4-tenancy-and-identity)
+5. [Access control](#5-access-control)
+6. [Parties](#6-parties)
+7. [Portfolio and projects](#7-portfolio-and-projects)
+8. [Location model](#8-location-model)
+9. [Vertical packs](#9-vertical-packs)
+10. [Contracts and BOQ](#10-contracts-and-boq)
+11. [Schedule](#11-schedule)
+12. [Progress model](#12-progress-model)
+13. [Measurement and billing](#13-measurement-and-billing)
+14. [Procurement and inventory](#14-procurement-and-inventory)
+15. [Quality](#15-quality)
+16. [Documents and drawings](#16-documents-and-drawings)
+17. [Collaboration and workflow](#17-collaboration-and-workflow)
+18. [Spatial viewer](#18-spatial-viewer)
+19. [Dashboards and home screens](#19-dashboards-and-home-screens)
+20. [Metadata framework: Excel and grid editor](#20-metadata-framework-excel-and-grid-editor)
+21. [Integration layer](#21-integration-layer)
+22. [Photon observation contract](#22-photon-observation-contract)
+23. [Audit and history](#23-audit-and-history)
+24. [Out of scope for v1](#24-out-of-scope-for-v1)
+25. [Open questions](#25-open-questions)
+
+---
+
+## 1. Product context
+
+- Primary users: contractors executing physical infrastructure projects.
+- Market: mostly private sector.
+- First verticals: buildings and roads.
+  Bridges, water, mines and forests follow through configuration, not new core code.
+- Target scale: 100 active projects, 10,000 users.
+- Web application first.
+  Offline mobile comes later, but site-entry pages must work in a phone browser.
+- Cognecto differentiators: GIS, CAD/BIM visualisation and AI vision results from Photon.
+- O&M (operations and maintenance) is a later add-on module.
+  The asset register in this model prepares for it.
+
+## 2. Design principles
+
+1. **One generic core, vertical behaviour through configuration.**
+   No core code may contain words like "tower", "floor" or "chainage".
+   Those come from vertical packs.
+2. **Every number has a source.**
+   Each quantity or percentage records whether it came from a person, a measurement, an import or AI, and who or what produced it.
+3. **AI informs, people decide.**
+   AI results are stored as observations.
+   They never overwrite reported or measured values without a human accepting them.
+4. **Cost and progress link to a BOQ item at a location.**
+   This keeps the RDash strength (line-item traceability) and adds the "where".
+5. **The core never knows about external systems.**
+   Integrations live in adapters that use only the public API, the same API the web application uses.
+6. **Metadata drives bulk data.**
+   Excel import, Excel export and the grid editor are generated from one entity definition, not built per screen.
+7. **Nothing is deleted silently.**
+   Every change is audited.
+   Business records are cancelled or superseded, not hard-deleted.
+8. **Fixed internal keys, configurable display labels.**
+   Code, database, API and audit use fixed keys (for example `customer`, `site`, `sub_item`).
+   What users see is a label resolved per vertical, tenant and project (see [section 9.1](#91-terminology-labels)).
+
+## 3. Glossary
+
+Each term has one meaning in code, API and data, identified by a fixed internal key.
+The names below are the default English labels; vertical packs, tenants and projects can show different labels for the same key.
+
+| Term | Meaning |
+|---|---|
+| Tenant | A client organisation that buys the product. The top-level data boundary. |
+| Identity | A person's login: phone or email plus credentials. |
+| Membership | The link between an identity and one tenant, with roles. |
+| Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
+| Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
+| Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |
+| Project | One delivery commitment to one customer, with its own team, location tree, contracts and schedule. |
+| Location node | A node in the project's physical breakdown (for example Building 1 > Tower 1 > Floor 3). |
+| Node type | The kind of a location node, defined by a vertical pack (for example Tower, Floor, Stretch, Layer). |
+| Linear range | A from/to chainage range on an alignment, with a side, carried by linear location nodes and progress entries. |
+| Alignment | The reference line of a linear asset (road centreline) along which chainage is measured. |
+| Chainage | Distance along an alignment, written as km+m (12+350 = 12.350 km). |
+| Vertical pack | A versioned configuration bundle for one vertical: node types, item categories, stage lists, checklists, units, KPIs, templates. |
+| Contract | A priced agreement. Upstream with the customer (revenue) or downstream with a vendor or subcontractor (cost). |
+| BOQ item | A priced line of work on a contract, with unit, quantity and rate. |
+| Allocation | A BOQ item assigned to a location node (and optionally a linear range) with a quantity. The unit of progress tracking. |
+| Budget | The tenant's internal cost estimate per BOQ item: budget quantity and budget rate. |
+| Sub-item | A child BOQ item; items form a tree and only leaf items carry quantity and rate. |
+| Rate analysis | Internal breakdown of one unit's cost into material, labour and equipment. Never billed. |
+| Cost loading | Spreading each activity's BOQ value over its planned dates to get planned value per period. |
+| Activity | A schedule task with dates, duration, dependencies and an owner. |
+| Baseline | A frozen copy of the schedule used to compute planned progress. |
+| Period | A weekly or monthly review cycle with a fixed close day. |
+| Target | The realistic goal for one period, set from the plan and adjusted by the project manager. |
+| Period snapshot | Frozen plan, target, achieved and variance values at period close. Never edited. |
+| Progress entry | One recorded change in progress for an allocation or activity, with its source. |
+| Observation | An AI result received from Photon or another vision source. Not progress until accepted. |
+| Measurement | A verified quantity recorded in the measurement book, with dimensions. |
+| Running bill (RA bill) | A periodic bill to the customer, built from measurements. |
+| Inspection request | A request to check completed work before the next stage can start. |
+| NCR | Non-conformance report: a recorded quality failure that needs correction. |
+| Snag | A defect found near or after completion, assigned to a party for fixing. |
+| Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
+| Adapter | An integration component that translates between an external system and the public API. |
+
+## 4. Tenancy and identity
+
+- **Tenant** is the hard data boundary.
+  No query, report, export or AI answer may cross tenants.
+- **Identity** and **Membership** are separate records.
+  - Identity: phone, email, credentials, preferred language.
+  - Membership: identity, tenant, status, organisation role, default project role, and the party the person represents (own company, a vendor, a customer).
+- **v1 rule:** one identity has at most one membership.
+  A vendor working for two tenants gets two identities.
+  The split exists so that multi-tenant login can be enabled later without data migration.
+- Uniqueness of phone and email is enforced per tenant, not globally, while the v1 rule holds.
+- Customer and vendor users are members of the tenant with restricted roles.
+  They are not separate tenants.
+
+## 5. Access control
+
+Access is evaluated in three layers, the same three RDash describes:
+
+1. **Tenant:** the user must be a member.
+2. **Project membership:** the user must be added to the project, except tenant admins.
+3. **Role permissions:** per module and per action.
+
+Rules:
+
+- **Actions** per module: view, create, edit, delete, approve, reject, export.
+- **Field visibility:** sensitive fields (budget rate, order rate, margins) are tagged in metadata.
+  A role either sees them or does not, consistently across screens, grid editor, Excel export, reports and AI answers.
+- **Party scoping:** a vendor user sees only the items, orders, snags and progress tied to their own party.
+  A customer user sees only what is shared with the customer.
+- **Location scoping (optional):** a site engineer can be limited to a subtree, for example Tower 2 only.
+- **Approval hierarchy** is configured per tenant and per document type (see [section 17](#17-collaboration-and-workflow)).
+
+## 6. Parties
+
+- One **Party** entity for every organisation: the tenant's own company, customers, vendors, subcontractors, consultants.
+- A party has roles (customer, vendor, subcontractor, consultant) and can hold several.
+- A party has billing entities (legal name, tax registration, address), because one company can bill from several registrations.
+- A party is added to a project with a project role and a scope (for example "Orders", "Snags").
+- Vendor-level data: rate contracts, performance history (quality issues, delays), documents.
+
+## 7. Portfolio and projects
+
+- **Portfolio group** is an optional self-referencing tree per tenant (for example Bangalore > Whitefield, Kadugodi).
+  It is for filtering and roll-up reports only.
+  It carries no business rules.
+- **Project** belongs to exactly one tenant and one customer party.
+  It may sit under one portfolio group.
+- Project attributes: code, name, vertical pack and version, currency, tax regime, timezone, address and geometry, dates, status.
+- **Project status** is a configurable list from the vertical pack, not a fixed pipeline.
+  Stage tracking that matters operationally (design, execution, handover) is tracked per location node or package, because phases overlap across a site.
+- Hierarchy example from the user discussion, expressed in this model:
+  - Tenant: the contractor company.
+  - Customer party: Brigade.
+  - Portfolio groups: Bangalore > Whitefield, Bangalore > Kadugodi.
+  - Project: "Brigade Whitefield Residences" under Whitefield.
+  - Location tree inside the project: Site > Building 1 > Tower 1, Tower 2.
+
+## 8. Location model
+
+### 8.1 Tree
+
+- **Location node** is self-referencing: each node has one parent within the same project.
+- Each node has a **node type** from the vertical pack.
+  The node type defines allowed child types, display labels, icons, default KPIs and which attributes apply.
+- Example building chain: Site > Building > Tower > Floor > Unit > Room.
+- Example road chain: Package > Stretch > Segment, plus layers (see 8.2).
+- Ancestor and subtree queries ("everything under Tower 1") must be cheap.
+  Store the materialised path or a closure structure, not only the parent pointer.
+
+### 8.2 Linear assets
+
+A tree alone cannot represent roads, pipelines or canals well.
+Linear nodes add:
+
+- **Alignment:** the reference line, with geometry from GIS.
+- **Linear range:** from-chainage, to-chainage, side (left, right, both, median).
+- **Layer:** for roads, pavement layers (subgrade, GSB, WMM, DBM, BC) are an attribute of the work, not extra tree levels.
+  A segment carries allocations per layer.
+
+Progress on a linear node is recorded as a range, for example "DBM, left side, 12+350 to 12+800".
+The system computes coverage per layer by merging ranges.
+Ranges may cross segment boundaries; the system splits them for roll-up.
+This avoids forcing users to create a node for every 100 m.
+
+### 8.3 Geometry
+
+- Any node can carry optional geometry: point, line or polygon, in a defined coordinate reference system.
+- Geometry links the node to the spatial viewer and to Photon observations.
+- CAD layers and zones map to nodes (see [section 18](#18-spatial-viewer)).
+
+### 8.4 Roll-up
+
+- Progress and value roll up the tree by **weight**, never by plain average.
+- Default weight: BOQ value of allocations under the node.
+- Alternatives configured per node type: quantity, manual weight.
+- Roll-up always states its basis in the UI ("weighted by value").
+
+### 8.5 Assets (O&M readiness)
+
+- At handover, selected nodes and allocations become **assets** with warranty, defect liability end date and documents.
+- v1 creates the asset register only.
+  Maintenance workflows come with the O&M module.
+
+## 9. Vertical packs
+
+A vertical pack is versioned configuration, owned by Cognecto, which a tenant can extend.
+
+Contents:
+
+- Node types and allowed parent/child rules.
+- Item categories and default units.
+- Stage lists per node type or item category (for example Excavation > PCC > Footing > Column > Slab), used by progress entry and by Photon.
+- Layer lists for linear work.
+- Checklist and inspection templates.
+- Default schedule templates (WBS).
+- KPI definitions and dashboard layouts.
+- Labels and terminology.
+- Document categories.
+
+Rules:
+
+- A project pins a pack version.
+  Pack upgrades are explicit, so a running project never changes under its users.
+- Tenants extend packs (add a node type, a checklist, a field).
+  They do not edit Cognecto's base definitions.
+- v1 ships two packs: Buildings and Roads.
+
+### 9.1 Terminology labels
+
+Every concept has a fixed internal key and a display label.
+Keys never change; labels are configuration stored as key-value pairs.
+
+- **Keys** are used in code, database, API, domain events, audit records, automations and adapters.
+  Example keys: `customer`, `site`, `package`, `sub_item`, `allocation`, `period`, `running_bill`, plus every node type key.
+- **Labels** are what users see on screens, reports, Excel headers, notifications and AI answers.
+- **Resolution order** (most specific wins):
+  1. Project override.
+  2. Tenant override.
+  3. Vertical pack label.
+  4. System default label.
+- Each label has singular, plural and optional short forms (for example "Running bill", "Running bills", "RA bill").
+- Languages use the same mechanism: a label set per language, so translation and renaming are one feature.
+
+Examples:
+
+| Key | System default | Buildings pack | Roads pack | Possible tenant override |
+|---|---|---|---|---|
+| `site` | Site | Site | Package | Project area |
+| `customer` | Customer | Customer | Employer | Client |
+| `sub_item` | Sub-item | Sub-item | Sub-item | Item breakup |
+| `running_bill` | Running bill | Running bill | IPC (interim payment certificate) | RA bill |
+| `period` | Period | Month | Month | Cycle |
+
+Rules:
+
+- A label is display only.
+  Logic, permissions, filters and integrations always use the key.
+- Excel import accepts both the key and any current label as column headers, so renaming never breaks an upload template.
+  Exports use labels in the header and carry keys in a hidden row so the file can be re-imported.
+- Search matches both labels and keys.
+- Changing a label is audited and takes effect immediately everywhere; no data is migrated.
+- Labels must be unique within a context, so two different keys never show the same name on one screen.
+
+## 10. Contracts and BOQ
+
+### 10.1 Contract
+
+One entity, two directions:
+
+- **Upstream contract:** tenant to customer.
+  Holds the customer BOQ with customer rates.
+  Drives running bills to the customer and revenue.
+- **Downstream contract:** tenant to vendor or subcontractor.
+  Purchase orders and work orders.
+  Drives cost.
+
+Contract attributes: parties, direction, type, value, dates, retention %, advance and recovery terms, tax terms, status, documents.
+Contract types supported in v1: item-rate, lump-sum with milestone schedule.
+Further types (percentage, cost-plus) come through configuration later.
+
+### 10.2 BOQ item
+
+- Belongs to one contract.
+- Fields: code, name, description, category, unit, quantity, rate, amount, tax, section, optional image and guideline.
+- Optional dimension fields (L, B, H, N) with computed quantity.
+- **Sub-items:** items form a hierarchy of any depth (item > sub-item > sub-sub-item).
+  Example: 1 Earthwork > 1.1 Excavation > 1.1.1 Soft soil, 1.1.2 Hard rock.
+  - Quantity, rate, allocation, progress, measurement and billing live on leaf items.
+  - A parent's amount is always the sum of its children; parents never hold their own rate.
+  - In Excel, levels come from the item code (1, 1.1, 1.1.2) or an indent column.
+- Reusable groups of items are **assemblies** in the library (see 10.5); inserting an assembly creates a parent with sub-items.
+- **Status lifecycle:** Draft > Requested > Confirmed, plus Change Requested, Cancellation Requested, Cancelled.
+  Work orders and purchase orders may only reference Confirmed items (configurable as warning or block).
+- Items not in the original tender are flagged **non-tendered** and reported separately.
+
+### 10.3 Budget
+
+- Each upstream BOQ item carries a budget quantity and budget rate (the tenant's internal cost estimate).
+- Downstream order lines link to upstream items.
+- **Budget guardrails:** warn or block when ordered quantity exceeds budget quantity, or order rate exceeds budget rate.
+  Behaviour is configured per tenant.
+
+### 10.4 Allocation
+
+- An **allocation** assigns part of a BOQ item's quantity to a location node, optionally with a linear range and layer.
+- Example: "Brickwork 230 mm, 1,200 m3" splits into 600 m3 Tower 1 and 600 m3 Tower 2.
+- Sum of allocations must equal the item quantity, or the remainder shows as "unallocated".
+- Progress, measurements, inspections and observations attach to allocations.
+
+### 10.5 Libraries
+
+- Tenant-level **element libraries** hold reusable items and assemblies with standard descriptions and rates.
+- Items can be imported from a library, another project, a rate contract or Excel.
+
+### 10.6 Rate analysis
+
+- Optional breakdown of an item's budget rate per unit into resources: material, labour, equipment, overheads.
+  Example: 1 m3 concrete = cement, sand, aggregate, labour hours, mixer hours.
+- Rate analysis is internal cost, never billed, and is hidden from roles without cost access.
+- Leaf quantity x rate analysis gives planned resource needs (for example cement per month), which supports material planning later.
+- Rate analysis is separate from sub-items: sub-items split the scope, rate analysis splits the cost of one unit.
+
+## 11. Schedule
+
+- **Activity:** WBS code, name, owner, planned start and end, duration, actual start and end, status, percent complete, dependencies.
+- Dependency types: finish-to-start, start-to-start, finish-to-finish, start-to-finish, with lag.
+- Activities may link to allocations.
+  When linked, activity progress can be derived from allocation progress.
+- Activities may also be non-physical: approvals, design, procurement, clearances.
+- **Baseline:** a frozen copy of planned dates.
+  Multiple baselines allowed; one is active.
+  Planned progress curves come from the active baseline.
+- **Cost loading:** each activity's linked allocation value is spread over its planned dates (linear by default, or a configured curve).
+  The sum over all activities gives the planned value per period, which feeds the baseline cash flow (see 13.1).
+- The system computes slack, projected end dates and delay from dependencies and actuals.
+- **Hindrance register:** a record of events blocking work (site not available, drawing pending, customer decision pending), linked to activities and nodes, with start and end dates.
+  It supports extension-of-time discussions.
+- Import and sync with MS Project and Primavera happen through adapters (see [section 21](#21-integration-layer)).
+
+## 12. Progress model
+
+This is the centre of the product and the main difference from RDash.
+
+### 12.1 Progress values
+
+For each allocation (and activity), the system keeps separate values:
+
+| Value | Source | Meaning |
+|---|---|---|
+| Planned | Active baseline | Where we should be on a date. |
+| Reported | Site team entry | What the site says is done. |
+| AI estimate | Accepted or pending observations | What vision AI sees. |
+| Measured | Measurement book | Verified quantity with dimensions. |
+| Certified | Customer-approved running bill | Quantity the customer has accepted for payment. |
+
+Normally Certified <= Measured <= Reported.
+Violations are flagged.
+
+### 12.2 Progress entry
+
+- Every change is a **progress entry**: target (allocation or activity), quantity or percent, optional stage, optional linear range, date of work, evidence (photos, video), source, author, timestamp.
+- Sources: manual, measurement, import, AI accepted.
+- Current reported value is the cumulative sum of entries, not an editable field.
+  Corrections are new entries with a reason.
+
+### 12.3 Stage-based progress
+
+- Where a stage list exists, progress can be entered by stage ("Slab cast") and converted to percent by stage weights from the vertical pack.
+- Photon reports stages using the same lists, so human and AI values are comparable.
+
+### 12.4 Variance signals
+
+- Reported vs planned: schedule slippage.
+- Reported vs AI estimate: possible over-reporting or stale updates.
+- Reported vs measured: unverified work.
+- Thresholds are configurable and generate tasks or alerts.
+
+### 12.5 Daily progress report
+
+- The DPR is generated from entries, inventory movements, manpower, equipment, hindrances and the daily log.
+- The site team only enters data.
+  The system writes the report, branded per tenant.
+
+### 12.6 Period review
+
+Progress is reviewed every period, not only at completion.
+
+- **Period:** a project setting (weekly or monthly) with a close day (for example the 25th, or the last Friday).
+- **Plan, Target, Achieved:**
+  - Plan comes from the active baseline and is never edited during the period.
+  - Target is proposed from the plan at period start and adjusted by the project manager to what is realistic.
+  - Achieved is the sum of progress entries in the period (including accepted AI observations).
+- **Period close:** the system freezes a snapshot per allocation and activity: plan, target, achieved, AI estimate, measured, and variances.
+  Snapshots are append-only, so periods compare honestly and reports can be regenerated exactly.
+- **Variance review:** items behind target by more than a configured threshold are listed.
+  The project manager records a reason (from a configured list: hindrance, material, labour, design, customer) and a recovery action.
+  Each recovery action becomes a task with an owner and due date, and is checked at the next review.
+- **Period report:** generated from the snapshot, in an internal version and a customer version without cost data.
+
+## 13. Measurement and billing
+
+- **Measurement book (MB) entry:** allocation, dimensions (L, B, H, N), computed quantity, location or range, date, measured by, checked by, photos.
+- Entries go through maker-checker approval.
+- **Running bill (upstream):** selects approved measurements since the last bill, applies rates, deductions (retention, advance recovery, tax), and produces a bill for the customer.
+  Customer approval sets certified quantities.
+- **Vendor bill (downstream):** vendor invoice checked against order, goods receipt and measured work (three-way match).
+  This is a deterministic rule check, with AI only assisting data extraction from invoice documents.
+- **Payments:** received from customer and made to vendors, linked to bills.
+- Cash flow, budget vs actual and margin reports derive from these records.
+
+### 13.1 Cash flow vs budget
+
+- **Baseline cash flow:** planned amount per month, from the cost-loaded baseline schedule or uploaded from Excel.
+  Kept for inflow (from the customer) and outflow (to vendors and own costs).
+- **Actual cash flow:** filled from records.
+  The basis is selectable per report: billed, certified, received (inflow) or committed, invoiced, paid (outflow).
+- **Forecast:** actual to date plus remaining planned amounts re-spread over projected dates from the schedule.
+- **Views:** monthly, quarterly and yearly, calendar or financial year (April to March), per project and across the portfolio.
+  Each view shows monthly and cumulative values for baseline, actual and forecast, plus net cash.
+- **Chart:** cumulative S-curve with monthly bars and clearly named series.
+- **Flags:** periods deviating from baseline beyond a threshold are flagged and need a recorded reason.
+- Baseline cash flow is versioned with the schedule baseline; re-baselining keeps the earlier curve for comparison.
+
+## 14. Procurement and inventory
+
+- **Purchase request:** raised by site, linked to allocations or BOQ items.
+- **RFQ:** items, invited vendors, vendor portal for rates, live comparison, award.
+- **Order:** downstream contract (purchase order or work order) with lines linked to upstream items.
+- **Goods receipt (GRN):** quantities received against order lines.
+- **Inventory:** stock per store (site or warehouse), with receipts, issues to allocations, transfers, damage and returns.
+- **Equipment** (needed for roads): equipment register, daily hours, fuel, idle and breakdown time, linked to activities.
+  v1 keeps this simple: a daily log per equipment.
+
+## 15. Quality
+
+Quality is continuous, not only a final snag stage.
+
+- **Inspection and test plan:** per item category, from the vertical pack, defining required checks and tests per stage.
+- **Inspection request:** raised when a stage is complete at an allocation or linear range.
+  Statuses: requested, approved, rejected, approved with comments.
+  Configurable **gate:** the next stage cannot be reported until the inspection is approved (for example WMM after GSB).
+- **Test results:** lab and field tests (cube strength, compaction, bitumen content) with values, limits and pass or fail.
+- **NCR:** raised on failure, assigned to a party, closed with corrective action and evidence.
+- **Snag:** defect near or after completion, with location, photos, assigned party and maker-checker closure (before and after photos).
+- **Checklists (recce):** generic checklist instances from templates, used for surveys, handovers and audits.
+
+## 16. Documents and drawings
+
+- **Document:** file with category, version chain, status, author, linked entities (project, node, item, contract).
+- **Versioning:** a new version supersedes the previous one.
+  Only the latest approved version is shown to site roles by default.
+- **Approval:** maker-checker per document category.
+- **Drawing register:** drawings with number, revision, status (for construction, for approval, superseded).
+- **Transmittal:** a record of documents sent to or received from a party, with date and acknowledgement.
+- **Correspondence:** formal letters logged with reference numbers and linked entities.
+- CAD and GIS files are documents too, with extra spatial processing (see [section 18](#18-spatial-viewer)).
+
+## 17. Collaboration and workflow
+
+- **Comment:** on any entity, with mentions and attachments, including pinned comments on a point in a photo or drawing.
+- **Task:** assignee, due date, status, link back to the exact entity and location.
+  Any comment can become a task.
+- **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection).
+  - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
+  - Actions: approve, reject, hold, request changes, delegate.
+  - Every decision is recorded with person, time and comment.
+- **Notifications:** in-app, email and WhatsApp, with reminders until a task closes.
+  Channels and frequency are user and tenant settings.
+- **Automations:** simple rules ("no progress on an activity for 5 days, escalate to project manager").
+  Rules are data, evaluated by the core, not code per tenant.
+
+## 18. Spatial viewer
+
+One viewer with GIS as the base.
+
+- **Map layer:** project and node geometries, alignments, satellite or drone imagery.
+- **CAD/BIM layer:** DXF, GLB and later IFC files, geo-placed on the map.
+  Users drill down from the site map into the model, then to floors and zones.
+- **Mapping:** each CAD layer or zone is mapped to a location node, not to a package or contract.
+  Unmapped layers stay as reference only.
+- **Progress overlay:** colours nodes or linear ranges by reported, planned, AI estimate or variance.
+- **Observation overlay:** shows Photon observations at their location, with evidence media.
+- **Roads:** the GIS alignment is primary; chainage ranges are drawn along it per layer.
+- **Buildings:** the CAD/BIM model is primary; floors and zones are coloured by progress.
+- Real-site work will refine formats and coordinate handling.
+
+## 19. Dashboards and home screens
+
+Each role lands on its own home screen.
+Widgets are defined as configuration, so tenants can rearrange them and vertical packs can add their own.
+
+- **Contractor director (portfolio):**
+  - Projects by status (on track, delayed, critical) with a map of sites.
+  - Top risks across projects: schedule slip, cost overrun, open NCRs and snags.
+  - Money position: contract value, certified to date, receivable, paid to vendors, net cash, portfolio cash flow vs budget.
+  - Approvals waiting, AI-vs-reported variance alerts, overdue recovery actions.
+- **Project manager (project):**
+  - Physical S-curve (plan, target, achieved) and financial S-curve (baseline, actual, forecast).
+  - Spatial viewer thumbnail, latest photos and AI observations.
+  - Current period target vs achieved, milestones, hindrances, open NCRs and snags, my tasks.
+- **Site engineer:** today's work list for assigned locations, pending inspections, my tasks.
+- **Vendor:** my orders, my progress to report, my snags and NCRs, my bills and payment status.
+- **End customer (for example a developer):**
+  - Overall progress and S-curve for their project only.
+  - Photo timeline of the same views over time.
+  - Monthly reports, plus bills and drawings waiting for their approval.
+  - Cost, budget and margin data is never shown.
+
+All dashboard figures come from the same records and period snapshots as reports, so numbers always match.
+
+## 20. Metadata framework: Excel and grid editor
+
+One entity definition drives three features.
+
+### 20.1 Entity definition
+
+For each bulk-editable entity (BOQ items, allocations, activities, measurements, location nodes, parties, users, and so on):
+
+- Fields: name, label, type, unit, required, allowed values, validation rules.
+- Business key used for matching existing rows (for example item code, WBS code, node path).
+- Computed fields with their formula, defined in metadata (for example quantity = L x B x H x N).
+- Field sensitivity tags for permission checks.
+- Vertical packs and tenants can add custom fields.
+
+### 20.2 Excel import
+
+1. Download a generated template, or upload any file.
+2. Match columns, with saved mappings per user.
+3. Validation preview with per-row and per-cell errors.
+4. Dry-run summary: rows to create, update, skip.
+5. Confirm; large files run as background jobs.
+6. Import log kept; a whole import batch can be reverted where the records have not been used downstream.
+
+Matching by business key makes re-uploads update rather than duplicate.
+
+### 20.3 Excel export
+
+- Exports any list view with current filters.
+- Respects field visibility; hidden fields never appear in a file.
+- Exports are recorded in the audit trail.
+
+### 20.4 Grid editor
+
+- In-browser, Excel-like editing of the same entities.
+- Same validation, computed fields and permissions as import.
+- Paste from Excel goes through the same validation preview.
+- No free-form formulas; only metadata-defined computed fields, to keep data auditable.
+- Each row has a version.
+  If two users edit the same row, the later save gets a conflict prompt instead of silently overwriting.
+- Saves are batched and audited; a batch can be undone.
+- Large grids render only visible rows so 10,000-row BOQs stay responsive.
+
+## 21. Integration layer
+
+- The core exposes a **public API** and publishes **domain events** (for example `ProgressEntryRecorded`, `ActivityUpdated`, `BillApproved`).
+- **Adapters** sit outside the core.
+  They read and write only through the public API and subscribe to events.
+  They never access the core database and contain no business rules.
+- Each adapter owns:
+  - an external ID mapping table (external ID to core ID),
+  - its sync state (last sync time, cursors),
+  - its error log and retry queue.
+- **Field ownership** is declared per integration.
+  Example for Primavera: Primavera owns planned dates and dependencies; the core owns actual dates and progress.
+  The adapter only writes fields it owns, which prevents silent overwrites in two-way sync.
+- v1 adapters: MS Project (MPP/XML) and Primavera P6 (XER/XML) import and sync, Photon observations, Excel (internal, through the metadata framework).
+- A new external system means a new adapter, with no core change.
+
+## 22. Photon observation contract
+
+Cognecto defines this contract; Photon produces data in this format.
+
+### 22.1 Reference data we publish to Photon
+
+- Location nodes with IDs, paths, node types and geometry.
+- Allocations with IDs, item categories and stage lists.
+- Camera and capture-device registry linked to nodes, with view zones.
+
+### 22.2 Observation fields
+
+| Group | Fields |
+|---|---|
+| Identity | observation ID, idempotency key, Photon job ID |
+| Where | location node ID, optional linear range, optional zone geometry, capture device ID |
+| What | allocation or activity ID, detected stage (from our stage list), estimated percent, optional estimated quantity and unit |
+| Trust | confidence (0-1), model name, model version |
+| Time | captured at, processed at |
+| Evidence | frame, mask and render references (URLs or uploaded files), optional bounding regions |
+| Notes | free-text explanation from the model, optional |
+
+### 22.3 Rules
+
+- Photon pushes observations to the public API; resends with the same idempotency key are ignored.
+- An observation never changes reported progress by itself.
+- Observations above a confidence threshold show as AI estimate; below it they go to a review queue.
+- An engineer accepts (creates a progress entry with source "AI accepted") or rejects with a reason.
+  Rejections are returned to Photon as feedback for model improvement.
+- Observations referencing unknown IDs are rejected with a clear error, not stored.
+
+## 23. Audit and history
+
+- Every create, update, status change, approval, import, export and integration write is recorded: who, when, what changed (before and after), source (UI, grid, import, adapter, AI).
+- Line-item history (as in RDash) is a filtered view of this audit trail.
+- Audit records are append-only.
+
+## 24. Out of scope for v1
+
+- Offline mobile application.
+- O&M workflows beyond the asset register.
+- Multi-tenant login for one identity.
+- Resource loading and manpower planning.
+- Verticals other than buildings and roads.
+- Accounting system integrations (to be prioritised after v1).
+- Free-form AI chat over project data (deterministic reports first).
+
+## 25. Open questions
+
+1. Which accounting systems do target contractors use (Tally, SAP, Zoho, other), and is integration needed in v1?
+2. Should vendors and customers get their own portal views in v1, or only email/WhatsApp links (as RDash does for RFQ bids)?
+3. Which languages besides English are needed for site users?
+4. Are WhatsApp notifications required in v1, given the provider setup and cost?
+5. What capture sources will Photon use on the first sites: fixed cameras, drones, phone photos, or all three?
+6. Which coordinate reference system and survey formats do the first road customers use?
+7. Who are the pilot customers for buildings and for roads, and what do they need first?
+8. For "sub-items", do customers mean a scope breakdown (billed per sub-item), a rate analysis (internal cost), or both? This draft supports both.
+9. Which basis should be the default "actual" in cash flow: billed, certified, received or paid?
+10. Weekly or monthly as the default review period, and which close day?

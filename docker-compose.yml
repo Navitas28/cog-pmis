@@ -1,0 +1,17 @@
+services:
+  db:
+    image: imresamu/postgis:17-3.5
+    environment:
+      POSTGRES_USER: pmis
+      POSTGRES_PASSWORD: pmis
+      POSTGRES_DB: pmis
+    ports:
+      - "5440:5432"
+    volumes:
+      - pmis-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pmis"]
+      interval: 3s
+      retries: 20
+volumes:
+  pmis-db:

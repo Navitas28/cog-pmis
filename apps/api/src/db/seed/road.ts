@@ -1,0 +1,198 @@
+import { formatChainage, ROAD_PACK, stagesFor } from "@pmis/shared";
+import { sql } from "drizzle-orm";
+import { childPath, newId } from "../../common/tree";
+import * as s from "../schema";
+import { seedBoq } from "./boq";
+import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
+import { type ActivitySeed, type AllocSeed, seedProgress, seedSchedule } from "./history";
+
+const LENGTH_M = 24_000;
+const STRETCH_M = 4_000;
+
+/** Sample alignment: a gently curving line north-east of Mysuru, one vertex per 500 m. */
+function alignmentGeoJson() {
+  const coords: [number, number][] = [];
+  let lon = 76.655;
+  let lat = 12.318;
+  for (let m = 0; m <= LENGTH_M; m += 500) {
+    coords.push([Number(lon.toFixed(6)), Number(lat.toFixed(6))]);
+    const bend = Math.sin(m / 3500) * 0.6;
+    const bearing = Math.PI / 4 + bend * 0.5;
+    lat += (0.5 / 111.0) * Math.cos(bearing);
+    lon += (0.5 / 108.7) * Math.sin(bearing);
+  }
+  return { type: "LineString", coordinates: coords };
+}
+
+export async function seedRoad(tx: Tx, ctx: SeedCtx) {
+  const start = addDays(todayUtc(), -260);
+  const projectId = newId();
+  await tx.insert(s.projects).values({
+    id: projectId,
+    tenantId: ctx.tenantId,
+    code: "SH17-W",
+    name: "SH-17 Widening, km 0 to 24",
+    customerPartyId: ctx.customerId,
+    portfolioGroupId: ctx.groupId,
+    vertical: "road",
+    city: "Mysuru",
+    startDate: iso(start),
+    endDate: iso(addDays(start, 640)),
+  });
+  await tx.insert(s.projectMembers).values(ctx.members.map((m) => ({ projectId, membershipId: m, tenantId: ctx.tenantId })));
+
+  const alignmentId = newId();
+  await tx.insert(s.alignments).values({
+    id: alignmentId,
+    tenantId: ctx.tenantId,
+    projectId,
+    name: "SH-17 centreline",
+    startChainage: "0",
+    endChainage: String(LENGTH_M),
+    geom: sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(alignmentGeoJson())}), 4326)` as unknown as string,
+  });
+
+  // Locations: Package 1 (km 0-12) and Package 2 (km 12-24), 3 stretches of 4 km each, culverts as point structures.
+  const loc: (typeof s.locationNodes.$inferInsert)[] = [];
+  const add = (parent: { id: string; path: string } | null, nodeType: string, code: string, name: string, sort: number, from?: number, to?: number) => {
+    const id = newId();
+    const path = childPath(parent?.path, id);
+    loc.push({
+      id,
+      tenantId: ctx.tenantId,
+      projectId,
+      parentId: parent?.id ?? null,
+      nodeType,
+      code,
+      name,
+      path,
+      sort,
+      alignmentId: from !== undefined ? alignmentId : null,
+      fromChainage: from !== undefined ? String(from) : null,
+      toChainage: to !== undefined ? String(to) : null,
+      side: from !== undefined ? "both" : null,
+    });
+    return { id, path };
+  };
+  const stretches: { id: string; from: number; to: number }[] = [];
+  const culverts: { id: string; at: number }[] = [];
+  for (let p = 0; p < 2; p++) {
+    const pFrom = p * 12_000;
+    const pkg = add(null, "package", `P${p + 1}`, `Package ${p + 1}`, p, pFrom, pFrom + 12_000);
+    for (let k = 0; k < 3; k++) {
+      const from = pFrom + k * STRETCH_M;
+      const st = add(pkg, "stretch", `P${p + 1}-ST${k + 1}`, `Stretch ${formatChainage(from)} to ${formatChainage(from + STRETCH_M)}`, k, from, from + STRETCH_M);
+      stretches.push({ id: st.id, from, to: from + STRETCH_M });
+      const at = from + 1_850 + k * 150;
+      const c = add(pkg, "structure", `P${p + 1}-CV${k + 1}`, `Box culvert at ${formatChainage(at)}`, 10 + k, at, at);
+      culverts.push({ id: c.id, at });
+    }
+  }
+  await tx.insert(s.locationNodes).values(loc);
+
+  const contractId = newId();
+  await tx.insert(s.contracts).values({
+    id: contractId,
+    tenantId: ctx.tenantId,
+    projectId,
+    partyId: ctx.customerId,
+    direction: "upstream",
+    contractType: "item_rate",
+    code: "SH17-EPC",
+    name: "Widening to 4 lanes with paved shoulders",
+    retentionPercent: "5",
+  });
+
+  const perStretch = { subgrade: 32_000, gsb: 12_400, wmm: 15_000, dbm: 6_960, bc: 5_376 };
+  const rates = { subgrade: 420, gsb: 1_650, wmm: 1_950, dbm: 7_800, bc: 8_900, culvert: 1_850_000 };
+  const items = await seedBoq(tx, ctx, projectId, contractId, [
+    { code: "1", name: "Earthwork" },
+    { code: "1.1", name: "Subgrade with approved borrow material, 97% MDD", unit: "m3", category: "subgrade", quantity: perStretch.subgrade * 6, rate: rates.subgrade },
+    { code: "2", name: "Granular courses" },
+    { code: "2.1", name: "Granular sub-base (GSB), grading III", unit: "m3", category: "gsb", quantity: perStretch.gsb * 6, rate: rates.gsb },
+    { code: "2.2", name: "Wet mix macadam (WMM)", unit: "m3", category: "wmm", quantity: perStretch.wmm * 6, rate: rates.wmm },
+    { code: "3", name: "Bituminous courses" },
+    { code: "3.1", name: "Dense bituminous macadam (DBM), 50 mm", unit: "MT", category: "dbm", quantity: perStretch.dbm * 6, rate: rates.dbm },
+    { code: "3.2", name: "Bituminous concrete (BC), 40 mm", unit: "MT", category: "bc", quantity: perStretch.bc * 6, rate: rates.bc },
+    { code: "4", name: "Cross drainage" },
+    { code: "4.1", name: "RCC box culvert 2 m x 2 m, complete", unit: "No", category: "structure", quantity: 6, rate: rates.culvert },
+  ]);
+
+  const layerItem: Record<string, string> = { subgrade: "1.1", gsb: "2.1", wmm: "2.2", dbm: "3.1", bc: "3.2" };
+  const allocRows: (typeof s.allocations.$inferInsert)[] = [];
+  const acts: ActivitySeed[] = [];
+  const layerPlan = [
+    { layer: "subgrade", offset: 0, dur: 75 },
+    { layer: "gsb", offset: 40, dur: 60 },
+    { layer: "wmm", offset: 75, dur: 60 },
+    { layer: "dbm", offset: 120, dur: 50 },
+    { layer: "bc", offset: 160, dur: 45 },
+  ] as const;
+
+  stretches.forEach((st, k) => {
+    const w = `${k + 1}`;
+    const stStart = addDays(start, 20 + k * 38);
+    acts.push({ wbs: w, name: `Stretch ${formatChainage(st.from)} to ${formatChainage(st.to)}` });
+    layerPlan.forEach((lp, li) => {
+      const id = newId();
+      const quantity = perStretch[lp.layer];
+      allocRows.push({
+        id,
+        tenantId: ctx.tenantId,
+        projectId,
+        boqItemId: items.get(layerItem[lp.layer]!)!,
+        locationNodeId: st.id,
+        quantity: String(quantity),
+        fromChainage: String(st.from),
+        toChainage: String(st.to),
+        side: "both",
+        layer: lp.layer,
+      });
+      const allocSeed: AllocSeed = { id, quantity, rate: rates[lp.layer], fromChainage: st.from, toChainage: st.to, side: "both" };
+      const s0 = addDays(stStart, lp.offset);
+      acts.push({
+        wbs: `${w}.${li + 1}`,
+        name: `${lp.layer.toUpperCase()} ${formatChainage(st.from)} to ${formatChainage(st.to)}`,
+        parentWbs: w,
+        start: s0,
+        finish: addDays(s0, lp.dur),
+        allocs: [allocSeed],
+        // Stretch 3 is held up by utility shifting, so the demo shows a clear gap on the map.
+        delayDays: k === 2 ? 48 : 5 + k * 2 + li,
+        paceFactor: k === 2 ? 1.2 : 1,
+        owner: k < 3 ? "Ravi Kumar" : "Mahesh Gowda",
+      });
+    });
+  });
+
+  acts.push({ wbs: "7", name: "Cross drainage structures" });
+  culverts.forEach((c, i) => {
+    const id = newId();
+    allocRows.push({
+      id,
+      tenantId: ctx.tenantId,
+      projectId,
+      boqItemId: items.get("4.1")!,
+      locationNodeId: c.id,
+      quantity: "1",
+      fromChainage: String(c.at),
+      toChainage: String(c.at),
+    });
+    const s0 = addDays(start, 10 + i * 35);
+    acts.push({
+      wbs: `7.${i + 1}`,
+      name: `Box culvert at ${formatChainage(c.at)}`,
+      parentWbs: "7",
+      start: s0,
+      finish: addDays(s0, 70),
+      allocs: [{ id, quantity: 1, rate: rates.culvert, stages: stagesFor(ROAD_PACK, "structure") }],
+      delayDays: 8 + i * 3,
+      owner: "Mahesh Gowda",
+    });
+  });
+
+  await tx.insert(s.allocations).values(allocRows);
+  const ids = await seedSchedule(tx, ctx, projectId, acts);
+  await seedProgress(tx, ctx, projectId, acts, ids, 7);
+  return projectId;
+}

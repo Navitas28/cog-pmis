@@ -1,0 +1,92 @@
+/**
+ * Demo seed: one contractor tenant with a building and a road project, plus a second tenant to prove isolation.
+ * All names are fictional. Run with `npm run db:reset` for a clean database.
+ */
+import bcrypt from "bcryptjs";
+import { sql } from "drizzle-orm";
+import { createDb } from "../client";
+import * as s from "../schema";
+import { childPath, newId } from "../../common/tree";
+import { seedBuilding } from "./building";
+import { seedRoad } from "./road";
+
+export const DEMO_PASSWORD = "demo1234";
+
+async function main() {
+  const { db, pool } = createDb();
+  const existing = await db.execute(sql`select count(*)::int as n from tenants`);
+  if (Number(existing.rows[0]?.n) > 0) {
+    console.log("Database already has data. Run `npm run db:reset` to start fresh.");
+    await pool.end();
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+
+  await db.transaction(async (tx) => {
+    // Main tenant: a contractor.
+    const tenantId = newId();
+    await tx.insert(s.tenants).values({ id: tenantId, code: "navkar", name: "Navkar Infra Builders" });
+
+    const own = newId();
+    const customerB = newId();
+    const customerR = newId();
+    await tx.insert(s.parties).values([
+      { id: own, tenantId, name: "Navkar Infra Builders", roles: ["own"] },
+      { id: customerB, tenantId, name: "Skyline Developers Pvt Ltd", roles: ["customer"] },
+      { id: customerR, tenantId, name: "Deccan Expressways Pvt Ltd", roles: ["customer"] },
+      { id: newId(), tenantId, name: "Shree Ready Mix Concrete", roles: ["vendor"] },
+      { id: newId(), tenantId, name: "Kaveri Earthmovers", roles: ["subcontractor"] },
+    ]);
+
+    const users = [
+      { email: "admin@navkar.demo", name: "Anita Rao", role: "admin" },
+      { email: "pm@navkar.demo", name: "Vikram Shetty", role: "project_manager" },
+      { email: "site@navkar.demo", name: "Ravi Kumar", role: "site_engineer" },
+    ];
+    const membershipIds: Record<string, string> = {};
+    const identityIds: Record<string, string> = {};
+    for (const u of users) {
+      const identityId = newId();
+      const membershipId = newId();
+      await tx.insert(s.identities).values({ id: identityId, homeTenantId: tenantId, email: u.email, name: u.name, passwordHash });
+      await tx.insert(s.memberships).values({ id: membershipId, tenantId, identityId, partyId: own, role: u.role });
+      membershipIds[u.role] = membershipId;
+      identityIds[u.role] = identityId;
+    }
+
+    // Portfolio groups: Karnataka > Bangalore > Whitefield, Karnataka > Mysuru.
+    const groups: Record<string, string> = {};
+    const addGroup = async (name: string, parent?: string) => {
+      const id = newId();
+      const parentPath = parent ? (await tx.select({ p: s.portfolioGroups.path }).from(s.portfolioGroups).where(sql`id = ${parent}`))[0]!.p : null;
+      await tx.insert(s.portfolioGroups).values({ id, tenantId, parentId: parent ?? null, name, path: childPath(parentPath, id) });
+      groups[name] = id;
+      return id;
+    };
+    const ka = await addGroup("Karnataka");
+    const blr = await addGroup("Bangalore", ka);
+    await addGroup("Whitefield", blr);
+    await addGroup("Mysuru", ka);
+
+    const members = [membershipIds.project_manager!, membershipIds.site_engineer!];
+    await seedBuilding(tx, { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, actorId: identityIds.site_engineer! });
+    await seedRoad(tx, { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, actorId: identityIds.site_engineer! });
+
+    // Second tenant, to prove tenant isolation. Same email as the main admin on purpose (ADR 0002).
+    const otherTenant = newId();
+    await tx.insert(s.tenants).values({ id: otherTenant, code: "otherco", name: "Other Construction Co" });
+    const otherIdentity = newId();
+    await tx.insert(s.identities).values({ id: otherIdentity, homeTenantId: otherTenant, email: "owner@otherco.demo", name: "Other Owner", passwordHash });
+    await tx.insert(s.memberships).values({ tenantId: otherTenant, identityId: otherIdentity, role: "admin" });
+    await tx.insert(s.projects).values({ tenantId: otherTenant, code: "OC-01", name: "Other Co Warehouse", vertical: "building" });
+  });
+
+  await pool.end();
+  console.log(`Seeded. Log in as admin@navkar.demo, pm@navkar.demo or site@navkar.demo with password ${DEMO_PASSWORD}`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

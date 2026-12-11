@@ -1,0 +1,13 @@
+import { Gauge, type LucideIcon } from "lucide-react";
+
+export interface ProjectNavItem {
+  to: string;
+  /** Label key resolved through the label helper, or a fixed label for screens that are not domain words. */
+  labelKey?: string;
+  label?: string;
+  icon: LucideIcon;
+  fuzzy?: boolean;
+}
+
+/** Project sections, in flow order. Add an entry when its screen exists. */
+export const PROJECT_NAV: ProjectNavItem[] = [{ to: "/projects/$projectId", label: "Overview", icon: Gauge }];

@@ -1,0 +1,148 @@
+/**
+ * Vertical packs: configuration that makes the generic core behave like a building or a road project.
+ * Core code must read node types, stages, layers and labels from here, never hardcode them.
+ * See docs/domain-model.md section 9.
+ */
+
+export const VERTICAL_KEYS = ["building", "road"] as const;
+export type VerticalKey = (typeof VERTICAL_KEYS)[number];
+
+export interface NodeTypeDef {
+  key: string;
+  /** Node type keys allowed as children. */
+  children: string[];
+  /** True when nodes of this type carry a chainage range instead of being a pure tree level. */
+  linear?: boolean;
+  /** Short code prefix used when generating node codes, for example "T" for tower. */
+  codePrefix: string;
+}
+
+export interface StageDef {
+  key: string;
+  /** Share of the item's work this stage represents, 0-1. Stages of a list sum to 1. */
+  weight: number;
+}
+
+export interface LayerDef {
+  key: string;
+  /** Typical compacted thickness in metres, used to suggest quantity from a chainage range. */
+  thicknessM?: number;
+}
+
+export interface VerticalPack {
+  key: VerticalKey;
+  version: number;
+  rootNodeType: string;
+  nodeTypes: NodeTypeDef[];
+  /** Stage lists by BOQ item category key. "default" applies when no category matches. */
+  stages: Record<string, StageDef[]>;
+  /** Pavement or other layers for linear work, in construction order. Empty for non-linear verticals. */
+  layers: LayerDef[];
+  /** Label overrides for this vertical, keyed by label key. */
+  labels: Record<string, LabelForms>;
+}
+
+export interface LabelForms {
+  one: string;
+  many: string;
+  short?: string;
+}
+
+export const BUILDING_PACK: VerticalPack = {
+  key: "building",
+  version: 1,
+  rootNodeType: "site",
+  nodeTypes: [
+    { key: "site", children: ["building"], codePrefix: "S" },
+    { key: "building", children: ["tower", "floor"], codePrefix: "B" },
+    { key: "tower", children: ["floor"], codePrefix: "T" },
+    { key: "floor", children: ["unit", "zone"], codePrefix: "F" },
+    { key: "unit", children: ["zone"], codePrefix: "U" },
+    { key: "zone", children: [], codePrefix: "Z" },
+  ],
+  stages: {
+    structure: [
+      { key: "shuttering", weight: 0.2 },
+      { key: "reinforcement", weight: 0.3 },
+      { key: "slab_cast", weight: 0.4 },
+      { key: "deshuttering", weight: 0.1 },
+    ],
+    masonry: [
+      { key: "blockwork", weight: 0.6 },
+      { key: "plaster", weight: 0.4 },
+    ],
+    finishes: [
+      { key: "base_coat", weight: 0.4 },
+      { key: "finish_coat", weight: 0.6 },
+    ],
+    default: [
+      { key: "started", weight: 0.5 },
+      { key: "completed", weight: 0.5 },
+    ],
+  },
+  layers: [],
+  labels: {},
+};
+
+export const ROAD_PACK: VerticalPack = {
+  key: "road",
+  version: 1,
+  rootNodeType: "package",
+  nodeTypes: [
+    { key: "package", children: ["stretch", "structure"], codePrefix: "P" },
+    { key: "stretch", children: ["segment", "structure"], linear: true, codePrefix: "ST" },
+    { key: "segment", children: [], linear: true, codePrefix: "SG" },
+    { key: "structure", children: [], codePrefix: "CS" },
+  ],
+  stages: {
+    default: [
+      { key: "started", weight: 0.5 },
+      { key: "completed", weight: 0.5 },
+    ],
+  },
+  layers: [
+    { key: "subgrade", thicknessM: 0.5 },
+    { key: "gsb", thicknessM: 0.2 },
+    { key: "wmm", thicknessM: 0.25 },
+    { key: "dbm", thicknessM: 0.05 },
+    { key: "bc", thicknessM: 0.04 },
+  ],
+  labels: {
+    site: { one: "Package", many: "Packages" },
+    customer: { one: "Employer", many: "Employers" },
+  },
+};
+
+export const VERTICAL_PACKS: Record<VerticalKey, VerticalPack> = {
+  building: BUILDING_PACK,
+  road: ROAD_PACK,
+};
+
+export function getPack(key: string): VerticalPack {
+  const pack = VERTICAL_PACKS[key as VerticalKey];
+  if (!pack) throw new Error(`Unknown vertical: ${key}`);
+  return pack;
+}
+
+export function stagesFor(pack: VerticalPack, category: string | null | undefined): StageDef[] {
+  return (category && pack.stages[category]) || pack.stages.default!;
+}
+
+/** Chainage in metres to the conventional "km+m" text, for example 12350 -> "12+350". */
+export function formatChainage(metres: number): string {
+  const km = Math.floor(metres / 1000);
+  const m = Math.round(metres - km * 1000);
+  return `${km}+${String(m).padStart(3, "0")}`;
+}
+
+/** Parses "12+350" or "12.350" (km) or a plain number of metres. Returns metres. */
+export function parseChainage(text: string): number {
+  const t = text.trim();
+  const plus = /^(\d+)\+(\d{1,3})$/.exec(t);
+  if (plus) return Number(plus[1]) * 1000 + Number(plus[2]);
+  const km = /^(\d+)\.(\d+)$/.exec(t);
+  if (km) return Math.round(Number(t) * 1000);
+  const n = Number(t);
+  if (Number.isFinite(n)) return n;
+  throw new Error(`Invalid chainage: ${text}`);
+}
