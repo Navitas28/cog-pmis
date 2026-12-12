@@ -29,8 +29,8 @@ export class ProgressController {
   }
 
   @Get("progress/curve")
-  curve(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("asOf") asOf?: string) {
-    return this.progress.curve(ctx, projectId, asOf ? parseInput(isoDate, asOf) : undefined);
+  curve(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("asOf") asOf?: string, @Query("baselineId") baselineId?: string) {
+    return this.progress.curve(ctx, projectId, asOf ? parseInput(isoDate, asOf) : undefined, baselineId ? parseInput(z.string().uuid(), baselineId) : undefined);
   }
 
   @Get("progress/linear")

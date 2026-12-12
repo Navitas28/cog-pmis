@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_SETTINGS, type SettingsUpdateInput } from "@pmis/shared";
+import { DEFAULT_SETTINGS, type SettingsUpdateInput, VERTICAL_PACKS } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { ErrorNote, PageLoading } from "@/components/ui";
@@ -9,6 +9,9 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { TenantSettings } from "@/lib/types";
 import { SettingsForm } from "./SettingsForm";
 import { SettingsTabs } from "./SettingsTabs";
+
+/** Item categories the vertical packs know, suggested for cost loading curves. */
+const PACK_CATEGORIES = [...new Set(Object.values(VERTICAL_PACKS).flatMap((p) => Object.keys(p.stages)))].filter((k) => k !== "default");
 
 /** Company settings: the defaults every project follows unless it sets its own. Admins change them. */
 export function TenantSettingsPage() {
@@ -43,6 +46,7 @@ export function TenantSettingsPage() {
           canEdit={canEdit}
           saving={save.isPending}
           onSave={(input) => save.mutate(input)}
+          categories={PACK_CATEGORIES}
         />
       )}
     </Page>

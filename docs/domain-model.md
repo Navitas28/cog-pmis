@@ -110,6 +110,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Sub-item | A child BOQ item; items form a tree and only leaf items carry quantity and rate. |
 | Rate analysis | Internal breakdown of one unit's cost into material, labour and equipment. Never billed. |
 | Cost loading | Spreading each activity's BOQ value over its planned dates to get planned value per period. |
+| Cost loading curve | The shape cost loading follows over an activity's dates: linear, front-loaded, back-loaded or S-shaped. Set per activity or per BOQ item category (a setting); frozen with each baseline. |
+| Link weight | The relative weight of one activity's link to an allocation. An allocation linked to several activities is split between them by weight; equal weights split it evenly. |
 | Coverage | The done length of linear work for one allocation: reported chainage ranges merged per side, so a stretch reported twice counts once. |
 | Activity | A schedule task with dates, duration, dependencies and an owner. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
@@ -418,7 +420,10 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
 - **Baseline:** a frozen copy of planned dates and of the cost loading per allocation (see `adr/0005-frozen-cost-loading.md`).
   Multiple baselines allowed; one is active.
   Planned progress curves come from the active baseline.
-- **Cost loading:** each activity's linked allocation value is spread over its planned dates (linear by default, or a configured curve).
+- **Cost loading:** each activity's linked allocation value is spread over its planned dates along a cost loading curve: linear (the default), front-loaded, back-loaded or S-shaped.
+  The curve is the activity's own, else the one set for the BOQ item's category (a project or tenant setting), else linear.
+  An allocation linked to several activities is split between them by link weight.
+  Curves and weights are read when a baseline is frozen; frozen baselines keep theirs.
   The sum over all activities gives the planned value per period, which feeds the baseline cash flow (see 13.1).
 - The system computes slack, projected end dates and delay from dependencies and actuals.
 - **Hindrance register:** a record of events blocking work (site not available, drawing pending, customer decision pending), linked to activities and nodes, with start and end dates.

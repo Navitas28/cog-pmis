@@ -1,4 +1,4 @@
-import type { AttentionKind, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { AttentionKind, CostCurve, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -113,9 +113,19 @@ export interface ActivityRow {
   owner: string | null;
   predecessors: string[];
   linkCount: number;
+  /** Curve for the next baseline; null follows the item category's curve. */
+  costCurve: CostCurve | null;
   value: string;
   plannedPercent: number | null;
   donePercent: number | null;
+}
+
+/** An activity's links with their weights, its curve, and where else each allocation of the project is linked. */
+export interface ActivityLinks {
+  allocationIds: string[];
+  costCurve: CostCurve | null;
+  links: { allocationId: string; weight: number }[];
+  elsewhere: Record<string, { activities: number; weight: number }>;
 }
 
 export interface Baseline {

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import type { CostCurve } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -9,8 +10,16 @@ import { activities, activityAllocations, activityDependencies, allocations, bas
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
-import { plannedFractionAt } from "./cost-loading";
+import { mixedFractionAt } from "./cost-loading";
 import { type ParsedSchedule, readScheduleFile, type ReadScheduleOptions, type ScheduleActivity, type ScheduleIssue } from "./schedule-file";
+
+export interface SetLinksInput {
+  allocationIds: string[];
+  /** Weight per allocation id, for links of this activity; links left out keep their weight (new ones weigh 1). */
+  weights?: Record<string, number>;
+  /** Undefined leaves the curve as it is; null follows the item category's curve. */
+  costCurve?: CostCurve | null;
+}
 
 export interface ActivityRow {
   id: string;
@@ -28,9 +37,11 @@ export interface ActivityRow {
   owner: string | null;
   predecessors: string[];
   linkCount: number;
-  /** Value of linked work (shared allocations split evenly). */
+  /** Cost loading curve set on the activity for the next baseline; null follows the item category's curve. */
+  costCurve: CostCurve | null;
+  /** Value of linked work (shared allocations split by link weight). */
   value: string;
-  /** Planned percent done today, from the active baseline dates (or current dates without a baseline). */
+  /** Planned percent done today, from the active baseline dates and frozen curves (or current dates without a baseline). */
   plannedPercent: number | null;
   /** Value-weighted percent done from linked allocations. Null when nothing is linked. */
   donePercent: number | null;
@@ -151,8 +162,18 @@ export class ScheduleService {
 
       let linksCreated = 0;
       if (parsed.hasLinkColumns) {
-        await tx.delete(activityAllocations).where(and(eq(activityAllocations.tenantId, ctx.tenantId), inArray(activityAllocations.activityId, fileIds)));
-        const linkRows = parsed.activities.flatMap((a) => (links.get(a.wbs) ?? []).map((l) => ({ activityId: idByWbs.get(a.wbs)!, allocationId: l.id, tenantId: ctx.tenantId })));
+        const old = await tx
+          .delete(activityAllocations)
+          .where(and(eq(activityAllocations.tenantId, ctx.tenantId), inArray(activityAllocations.activityId, fileIds)))
+          .returning({ activityId: activityAllocations.activityId, allocationId: activityAllocations.allocationId, weight: activityAllocations.weight });
+        // Links the file keeps keep their weight (C6).
+        const weightOf = new Map(old.map((o) => [`${o.activityId}:${o.allocationId}`, o.weight]));
+        const linkRows = parsed.activities.flatMap((a) =>
+          (links.get(a.wbs) ?? []).map((l) => {
+            const activityId = idByWbs.get(a.wbs)!;
+            return { activityId, allocationId: l.id, tenantId: ctx.tenantId, weight: weightOf.get(`${activityId}:${l.id}`) ?? "1" };
+          }),
+        );
         for (let i = 0; i < linkRows.length; i += 500) await tx.insert(activityAllocations).values(linkRows.slice(i, i + 500));
         linksCreated = linkRows.length;
       }
@@ -168,14 +189,15 @@ export class ScheduleService {
     const [acts, base, linkRows, depRows] = await Promise.all([
       this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
       this.db.execute(sql`
-        select ba.activity_id, ba.planned_start, ba.planned_finish
+        select ba.activity_id, ba.planned_start, ba.planned_finish,
+               (select json_agg(json_build_object('curve', bal.cost_curve, 'value', bal.planned_value)) from baseline_allocations bal where bal.baseline_id = ba.baseline_id and bal.activity_id = ba.activity_id) as curves
         from baseline_activities ba join baselines b on b.id = ba.baseline_id
         where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active
       `),
       this.db.execute(sql`
         select aa.activity_id,
-               (a.quantity * coalesce(bi.rate, 0)) / count(*) over (partition by aa.allocation_id) as value,
-               (least(coalesce(pe.done, 0), a.quantity) * coalesce(bi.rate, 0)) / count(*) over (partition by aa.allocation_id) as achieved
+               (a.quantity * coalesce(bi.rate, 0)) * aa.weight / sum(aa.weight) over (partition by aa.allocation_id) as value,
+               (least(coalesce(pe.done, 0), a.quantity) * coalesce(bi.rate, 0)) * aa.weight / sum(aa.weight) over (partition by aa.allocation_id) as achieved
         from activity_allocations aa
         join activities act on act.id = aa.activity_id
         join allocations a on a.id = aa.allocation_id
@@ -190,7 +212,12 @@ export class ScheduleService {
         order by p.sort
       `),
     ]);
-    const baseOf = new Map(base.rows.map((r: Record<string, unknown>) => [String(r.activity_id), { start: (r.planned_start as string) ?? null, finish: (r.planned_finish as string) ?? null }]));
+    const baseOf = new Map(
+      base.rows.map((r: Record<string, unknown>) => [
+        String(r.activity_id),
+        { start: (r.planned_start as string) ?? null, finish: (r.planned_finish as string) ?? null, curves: ((r.curves as { curve: CostCurve; value: string }[] | null) ?? []).map((c) => ({ curve: c.curve, value: Number(c.value) })) },
+      ]),
+    );
     const own = new Map<string, { value: number; achieved: number; links: number }>();
     for (const r of linkRows.rows as Record<string, unknown>[]) {
       const k = String(r.activity_id);
@@ -219,13 +246,15 @@ export class ScheduleService {
         const b = baseOf.get(a.id);
         const start = b?.start ?? a.plannedStart;
         const finish = b?.finish ?? a.plannedFinish;
+        // Along the curves frozen in the baseline; without one, along the activity's own curve.
+        const fraction = start && finish ? mixedFractionAt(b?.curves ?? [], start, finish, on, a.costCurve ?? "linear") : 0;
         const index = out.length;
         out.push({} as ActivityRow);
         const kids = walk(a.id, depth + 1);
         const mine = own.get(a.id);
         const value = (mine?.value ?? 0) + kids.value;
         const achieved = (mine?.achieved ?? 0) + kids.achieved;
-        const planned = (mine && start && finish ? mine.value * plannedFractionAt(start, finish, on) : 0) + kids.planned;
+        const planned = (mine ? mine.value * fraction : 0) + kids.planned;
         sum.value += value;
         sum.achieved += achieved;
         sum.planned += planned;
@@ -245,9 +274,10 @@ export class ScheduleService {
           owner: a.ownerName,
           predecessors: preds.get(a.id) ?? [],
           linkCount: mine?.links ?? 0,
+          costCurve: a.costCurve ?? null,
           value: value.toFixed(2),
           // Without linked value, fall back to time: planned share of the activity's own dates.
-          plannedPercent: value > 0 ? round((planned / value) * 100) : start && finish ? round(plannedFractionAt(start, finish, on) * 100) : null,
+          plannedPercent: value > 0 ? round((planned / value) * 100) : start && finish ? round(fraction * 100) : null,
           donePercent: value > 0 ? round((achieved / value) * 100) : null,
         };
       }
@@ -257,32 +287,73 @@ export class ScheduleService {
     return out;
   }
 
+  /**
+   * The allocations an activity is linked to with each link's weight, the activity's curve, and for every allocation of
+   * the project linked to other activities their number and total weight, so a share can be shown before saving.
+   */
   async links(ctx: RequestContext, projectId: string, activityId: string) {
     await this.access.get(ctx, projectId);
-    const rows = await this.db
-      .select({ id: activityAllocations.allocationId })
-      .from(activityAllocations)
-      .innerJoin(activities, eq(activities.id, activityAllocations.activityId))
-      .where(and(eq(activityAllocations.activityId, activityId), eq(activities.projectId, projectId), eq(activityAllocations.tenantId, ctx.tenantId)));
-    return { allocationIds: rows.map((r) => r.id) };
+    const act = await this.db.query.activities.findFirst({ where: and(eq(activities.id, activityId), eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)), columns: { costCurve: true } });
+    if (!act) throw new NotFoundException("Activity not found");
+    const res = await this.db.execute(sql`
+      select aa.allocation_id, aa.activity_id = ${activityId} as own, aa.weight
+      from activity_allocations aa join activities act on act.id = aa.activity_id
+      where act.project_id = ${projectId} and aa.tenant_id = ${ctx.tenantId}
+    `);
+    const links: { allocationId: string; weight: number }[] = [];
+    const elsewhere: Record<string, { activities: number; weight: number }> = {};
+    for (const r of res.rows as Record<string, unknown>[]) {
+      const id = String(r.allocation_id);
+      if (r.own) links.push({ allocationId: id, weight: Number(r.weight) });
+      else {
+        const e = (elsewhere[id] ??= { activities: 0, weight: 0 });
+        e.activities++;
+        e.weight += Number(r.weight);
+      }
+    }
+    return { allocationIds: links.map((l) => l.allocationId), costCurve: act.costCurve ?? null, links, elsewhere };
   }
 
-  /** Replaces the allocations an activity is linked to. */
-  async setLinks(ctx: RequestContext, projectId: string, activityId: string, allocationIds: string[]) {
+  /**
+   * Replaces the allocations an activity is linked to, and optionally the weight of its links and its cost loading
+   * curve (C6). Links kept keep their weight unless a new one is given; new links weigh 1. Changes reach the plan at
+   * the next baseline freeze.
+   */
+  async setLinks(ctx: RequestContext, projectId: string, activityId: string, input: SetLinksInput) {
     await this.access.get(ctx, projectId);
     const act = await this.db.query.activities.findFirst({ where: and(eq(activities.id, activityId), eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)) });
     if (!act) throw new NotFoundException("Activity not found");
-    if (act.isSummary && allocationIds.length) throw new BadRequestException("Link the activities under this summary instead");
-    const ids = [...new Set(allocationIds)];
+    const ids = [...new Set(input.allocationIds)];
+    if (act.isSummary && ids.length) throw new BadRequestException("Link the activities under this summary instead");
+    const weights = input.weights ?? {};
+    if (Object.keys(weights).some((id) => !ids.includes(id))) throw new BadRequestException("Weights can only be given for linked allocations");
     if (ids.length) {
       const found = await this.db.select({ id: allocations.id }).from(allocations).where(and(eq(allocations.projectId, projectId), eq(allocations.tenantId, ctx.tenantId), inArray(allocations.id, ids)));
       if (found.length !== ids.length) throw new BadRequestException("Some allocations do not belong to this project");
     }
     await this.db.transaction(async (tx) => {
-      const before = await tx.select({ id: activityAllocations.allocationId }).from(activityAllocations).where(and(eq(activityAllocations.activityId, activityId), eq(activityAllocations.tenantId, ctx.tenantId)));
+      const before = await tx
+        .select({ id: activityAllocations.allocationId, weight: activityAllocations.weight })
+        .from(activityAllocations)
+        .where(and(eq(activityAllocations.activityId, activityId), eq(activityAllocations.tenantId, ctx.tenantId)));
+      const kept = new Map(before.map((b) => [b.id, b.weight]));
+      const after = ids.map((allocationId) => ({ allocationId, weight: weights[allocationId] !== undefined ? String(weights[allocationId]) : (kept.get(allocationId) ?? "1") }));
       await tx.delete(activityAllocations).where(and(eq(activityAllocations.activityId, activityId), eq(activityAllocations.tenantId, ctx.tenantId)));
-      if (ids.length) await tx.insert(activityAllocations).values(ids.map((allocationId) => ({ activityId, allocationId, tenantId: ctx.tenantId })));
-      await this.audit.record(ctx, { action: "link", entityType: "activity", entityId: activityId, before: before.map((b) => b.id), after: ids }, tx);
+      if (after.length) await tx.insert(activityAllocations).values(after.map((l) => ({ activityId, allocationId: l.allocationId, weight: l.weight, tenantId: ctx.tenantId })));
+      if (input.costCurve !== undefined && input.costCurve !== act.costCurve) {
+        await tx.update(activities).set({ costCurve: input.costCurve }).where(and(eq(activities.id, activityId), eq(activities.tenantId, ctx.tenantId)));
+      }
+      await this.audit.record(
+        ctx,
+        {
+          action: "link",
+          entityType: "activity",
+          entityId: activityId,
+          before: { links: before.map((b) => ({ allocationId: b.id, weight: Number(b.weight) })), costCurve: act.costCurve },
+          after: { links: after.map((l) => ({ allocationId: l.allocationId, weight: Number(l.weight) })), costCurve: input.costCurve === undefined ? act.costCurve : input.costCurve },
+        },
+        tx,
+      );
     });
     return { linkCount: ids.length };
   }
@@ -312,7 +383,8 @@ export class ScheduleService {
 
   /** Freezes the current schedule as the new active baseline. Earlier baselines are kept for comparison. */
   async freeze(ctx: RequestContext, projectId: string, name?: string) {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
+    const settings = await this.settings.forProject(ctx, project);
     const check = await this.db.execute(sql`
       select count(*) filter (where not is_summary)::int as n,
              count(*) filter (where not is_summary and (planned_start is null or planned_finish is null))::int as undated
@@ -326,7 +398,7 @@ export class ScheduleService {
       if (dup.length) throw new ConflictException(`A baseline named "${trimmed}" already exists`);
     }
     return this.db.transaction(async (tx) => {
-      const b = await freezeBaseline(tx, ctx.tenantId, projectId, ctx.identityId, trimmed || undefined);
+      const b = await freezeBaseline(tx, ctx.tenantId, projectId, ctx.identityId, trimmed || undefined, settings.costCurvesByCategory);
       const totals = await tx.execute(sql`select coalesce(sum(planned_value), 0)::text as v, count(*) filter (where planned_value = 0)::int as zero from baseline_activities ba join activities a on a.id = ba.activity_id where ba.baseline_id = ${b.id} and ba.tenant_id = ${ctx.tenantId} and not a.is_summary`);
       const result = { id: b.id, name: b.name, plannedValue: String(totals.rows[0]?.v ?? "0"), activitiesWithoutValue: Number(totals.rows[0]?.zero ?? 0) };
       await this.audit.record(ctx, { action: "freeze", entityType: "baseline", entityId: b.id, after: result }, tx);

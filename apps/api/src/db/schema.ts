@@ -3,10 +3,11 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import type { SettingsOverrides } from "@pmis/shared";
+import type { CostCurve, SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   customType,
   date,
   index,
@@ -293,9 +294,15 @@ export const activities = pgTable(
     ownerName: text("owner_name"),
     /** Id in the source system (MS Project UID, Primavera task id). Owned by the import adapter. */
     externalId: text("external_id"),
+    /** Cost loading curve of this activity's value (C6). Null follows the item category's curve, then linear. */
+    costCurve: text("cost_curve").$type<CostCurve>(),
     createdAt: createdAt(),
   },
-  (t) => [index("activities_project").on(t.projectId), uniqueIndex("activities_project_wbs").on(t.projectId, t.wbs)],
+  (t) => [
+    index("activities_project").on(t.projectId),
+    uniqueIndex("activities_project_wbs").on(t.projectId, t.wbs),
+    check("activities_cost_curve", sql`${t.costCurve} in ('linear', 'front_loaded', 'back_loaded', 's_curve')`),
+  ],
 );
 
 export const activityAllocations = pgTable(
@@ -308,8 +315,13 @@ export const activityAllocations = pgTable(
       .notNull()
       .references(() => allocations.id, { onDelete: "cascade" }),
     tenantId: tenantId(),
+    /**
+     * Relative weight of this link among the allocation's links (C6): an allocation linked to several activities is
+     * split by weight / sum of its weights. All 1 is an even split.
+     */
+    weight: numeric("weight", { precision: 12, scale: 4 }).notNull().default("1"),
   },
-  (t) => [primaryKey({ columns: [t.activityId, t.allocationId] })],
+  (t) => [primaryKey({ columns: [t.activityId, t.allocationId] }), check("activity_allocations_weight", sql`${t.weight} > 0`)],
 );
 
 export const activityDependencies = pgTable(
@@ -358,8 +370,8 @@ export const baselineActivities = pgTable(
 );
 
 /**
- * Frozen cost loading per allocation: which share of an allocation each baseline activity plans.
- * An allocation linked to several activities is split evenly between them, so its value is never counted twice.
+ * Frozen cost loading per allocation: which share of an allocation each baseline activity plans, and along which curve.
+ * An allocation linked to several activities is split by link weight between them, so its value is never counted twice.
  * Planned progress per location comes from these rows and the baseline activity dates, so later link changes
  * never move a frozen plan.
  */
@@ -380,8 +392,14 @@ export const baselineAllocations = pgTable(
     plannedValue: money("planned_value").notNull(),
     /** Planned cost: planned quantity x budget rate at freeze time. Feeds the baseline outflow (domain model 13.1). */
     plannedCost: money("planned_cost").notNull().default("0"),
+    /** Cost loading curve frozen with the baseline: the activity's curve, else its item category's, else linear. */
+    costCurve: text("cost_curve").$type<CostCurve>().notNull().default("linear"),
   },
-  (t) => [primaryKey({ columns: [t.baselineId, t.activityId, t.allocationId] }), index("baseline_allocations_allocation").on(t.allocationId)],
+  (t) => [
+    primaryKey({ columns: [t.baselineId, t.activityId, t.allocationId] }),
+    index("baseline_allocations_allocation").on(t.allocationId),
+    check("baseline_allocations_cost_curve", sql`${t.costCurve} in ('linear', 'front_loaded', 'back_loaded', 's_curve')`),
+  ],
 );
 
 // ---------- Progress and AI ----------

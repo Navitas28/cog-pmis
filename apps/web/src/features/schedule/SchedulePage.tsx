@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { COST_CURVE_LABELS } from "@pmis/shared";
 import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
+import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
@@ -27,6 +29,13 @@ export function SchedulePage() {
   const [importOpen, setImportOpen] = useState(false);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [linkFor, setLinkFor] = useState<ActivityRow | null>(null);
+  // An earlier baseline's curve to compare with; null shows the active one.
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const compared = useQuery({
+    queryKey: ["curve", projectId, compareId],
+    queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve?baselineId=${compareId}`),
+    enabled: compareId !== null,
+  });
 
   const refresh = async () => {
     await Promise.all(["activities", "baselines", "curve"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
@@ -39,6 +48,9 @@ export function SchedulePage() {
   const linked = tasks.filter((r) => r.linkCount > 0).length;
   const active = baselines.data!.find((b) => b.active) ?? null;
   const c = curve.data;
+  const comparing = compareId !== null && baselines.data!.some((b) => b.id === compareId);
+  const shown = comparing ? compared : curve;
+  const shownBaseline = (comparing && baselines.data!.find((b) => b.id === compareId)) || active;
 
   return (
     <Page
@@ -83,18 +95,29 @@ export function SchedulePage() {
             <CardHeader
               title="Planned S-curve"
               subtitle={
-                active
-                  ? `${active.name}: value of linked work spread over planned dates, by month. Percent of all allocated value${c && Number(c.unplannedValue) > 0 ? `; ${formatMoneyShort(c.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
+                shownBaseline
+                  ? `${shownBaseline.name}: value of linked work spread over planned dates, by month, along the cost loading curves it was frozen with. Percent of all allocated value${shown.data && Number(shown.data.unplannedValue) > 0 ? `; ${formatMoneyShort(shown.data.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
                   : undefined
               }
             />
             <CardBody>
+              {baselines.data!.length > 1 && (
+                <div className="mb-5 w-72">
+                  <span className="mb-1 block text-[0.8125rem] text-muted">{L("baseline")} shown</span>
+                  <Dropdown
+                    ariaLabel={`${L("baseline")} shown`}
+                    value={comparing ? compareId : (active?.id ?? null)}
+                    onChange={(id) => setCompareId(id === active?.id ? null : id)}
+                    options={baselines.data!.map((b) => ({ value: b.id, label: b.name, hint: `${b.active ? "Active, f" : "F"}rozen ${formatDate(b.frozenAt)}` }))}
+                  />
+                </div>
+              )}
               {!active ? (
                 <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
-              ) : curve.error ? (
-                <ErrorNote error={curve.error} />
-              ) : c && c.months.length ? (
-                <SCurve curve={c} />
+              ) : shown.error ? (
+                <ErrorNote error={shown.error} />
+              ) : shown.data && shown.data.months.length ? (
+                <SCurve curve={shown.data} />
               ) : (
                 <PageLoading />
               )}
@@ -177,6 +200,11 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
                 <td className="truncate px-3 py-2.5 text-muted">{r.owner ?? "-"}</td>
                 <td className="tabular whitespace-nowrap px-3 py-2.5 text-right">
                   {Number(r.value) > 0 ? formatMoneyShort(r.value) : <span className="text-muted">{r.isSummary ? "-" : "Not linked"}</span>}
+                  {r.costCurve && (
+                    <p className="text-xs text-muted" title={`Cost loading curve from the next ${inSentence(L("baseline"))} frozen`}>
+                      {COST_CURVE_LABELS[r.costCurve]}
+                    </p>
+                  )}
                 </td>
                 <td className="px-3 py-1.5">
                   {r.donePercent !== null ? (
