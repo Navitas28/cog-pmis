@@ -1,5 +1,5 @@
 {
-  "id": "d2b83981-3c10-435e-9657-d3ba5a0b94e7",
+  "id": "4e5dc59e-5706-48af-8a3c-48e705eee30c",
   "prevId": "216e6e0e-4183-4e0d-8f4b-ed7e06e2773d",
   "version": "7",
   "dialect": "postgresql",
@@ -4329,6 +4329,23 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "progress_entries_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
         },
         "work_date": {
           "name": "work_date",

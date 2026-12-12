@@ -14,8 +14,11 @@ How a removal is stored decides how coverage is read from every progress entry a
 
 - **A removal is a progress entry.** Progress stays append-only: a range correction is a new entry with the chainage range, side and a reason, flagged `removes_range`.
   Its quantity is the share of the allocation the removed covered length represents, as a negative number, never taking the allocation below zero.
-  The stretch leaves the coverage even when nothing is left to take off the quantity, so such an entry can have quantity zero.
-- **Coverage is computed, in order.** Coverage of an allocation is its range entries applied in the order they were recorded (`created_at`): an addition merges in, a removal cuts out, per lane (left and right).
+  An addition likewise takes the share of the newly covered length, never above the allocated quantity.
+  Coverage changes even when the quantity cannot (nothing left to take off, or nothing left to report), so such an entry has quantity zero and the map still follows it.
+- **Coverage is computed, in order.** Coverage of an allocation is its range entries applied in the order they were recorded: an addition merges in, a removal cuts out, per lane (left and right).
+  The order is a new identity column `seq` on progress entries, taken at insert time.
+  `created_at` is the start of the transaction, so an update that waited on the allocation lock behind a correction would sort before it; `seq` does not.
   So a stretch removed and reported again is covered, and removing a stretch that was never covered changes nothing.
   The pure function is `coverageOf` in `apps/api/src/progress/chainage.ts`; the map, the quantity of a new range entry and a new removal all read it.
 - **One path for every source.** `ProgressService.applyRangeChange(tx, ctx, projectId, change)` adds or removes coverage over a range for one BOQ item and layer, in the caller's transaction, with the source and an optional observation.
@@ -27,6 +30,8 @@ How a removal is stored decides how coverage is read from every progress entry a
 ## Consequences
 
 - The quantity and the map agree after a correction, and the history keeps both the original range and its removal.
+  They can still differ where quantity was also changed without a range (below).
 - Coverage depends on the order of entries, so entries are never reordered or back-dated into coverage by their work date; the date of work stays what it is for the S-curve and periods.
+  The history lists entries by date of work, so a back-dated correction can show below entries it was recorded after.
 - A negative quantity without a range still exists for non-linear work and for linear work where the quantity alone was wrong.
   It lowers the quantity without changing coverage, as before.

@@ -6,6 +6,7 @@
 import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type CostCurve, type MeasurementRowInput, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   customType,
@@ -525,6 +526,8 @@ export const progressEntries = pgTable(
     side: text("side"),
     /** A range correction: the chainage range is taken out of the covered work instead of added (domain model 8.2). */
     removesRange: boolean("removes_range").notNull().default(false),
+    /** Order the entry was recorded in, across transactions: coverage applies range entries in this order (ADR 0018). */
+    seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
     workDate: date("work_date").notNull(),
     source: text("source").notNull(),
     observationId: uuid("observation_id"),

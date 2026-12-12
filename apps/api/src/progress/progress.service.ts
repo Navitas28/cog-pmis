@@ -18,7 +18,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 10_000) / 100 : null);
 
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The per-allocation part of a new entry; date, source and author are shared by the whole update. */
 type EntryPart = Pick<typeof progressEntries.$inferInsert, "allocationId" | "quantity" | "stage" | "fromChainage" | "toChainage" | "side" | "removesRange">;
 type EntryRow = typeof progressEntries.$inferSelect;
@@ -140,17 +140,13 @@ export class ProgressService {
       const to = Math.min(change.toChainage, a.toChainage!);
       const side = a.side as Side | null;
       const before = recorded.get(a.id) ?? [];
-      const moved = coveredLength(coverageOf([...before, { from, to, side: change.side, removes }]), side) - coveredLength(coverageOf(before), side);
-      const share = (Math.abs(moved) / (a.toChainage! - a.fromChainage!)) * a.quantity;
-      if (removes) {
-        // The stretch leaves the covered work even when nothing is left to take off the quantity.
-        if (moved >= -EPS) continue;
-        out.push({ allocationId: a.id, quantity: q4(-Math.min(share, Math.max(0, a.done))), stage: null, fromChainage: String(from), toChainage: String(to), side: change.side, removesRange: true });
-      } else {
-        const delta = Math.min(share, a.quantity - a.done);
-        if (moved <= EPS || delta <= EPS) continue;
-        out.push({ allocationId: a.id, quantity: q4(delta), stage: null, fromChainage: String(from), toChainage: String(to), side: change.side, removesRange: false });
-      }
+      /** Covered length gained (positive) or lost (negative) by this change. */
+      const coveredDelta = coveredLength(coverageOf([...before, { from, to, side: change.side, removes }]), side) - coveredLength(coverageOf(before), side);
+      if (removes ? coveredDelta >= -EPS : coveredDelta <= EPS) continue;
+      const shareOfQuantity = (Math.abs(coveredDelta) / (a.toChainage! - a.fromChainage!)) * a.quantity;
+      // Coverage changes even when the quantity is already at zero or at the allocated quantity, so the entry can be zero.
+      const delta = removes ? -Math.min(shareOfQuantity, Math.max(0, a.done)) : Math.min(shareOfQuantity, Math.max(0, a.quantity - a.done));
+      out.push({ allocationId: a.id, quantity: q4(delta), stage: null, fromChainage: String(from), toChainage: String(to), side: change.side, removesRange: removes });
     }
     if (!out.length) return [];
     const base = { tenantId: ctx.tenantId, projectId, workDate: change.workDate, source: change.source, note: change.note, observationId: change.observationId ?? null, createdBy: ctx.identityId };
@@ -524,7 +520,7 @@ async function rangeEntriesByAllocation(db: Db | Tx, tenantId: string, where: Re
   const res = await db.execute(sql`
     select allocation_id, from_chainage, to_chainage, side, removes_range from progress_entries
     where tenant_id = ${tenantId} and ${where} and from_chainage is not null and to_chainage is not null
-    order by created_at, id
+    order by seq
   `);
   const out = new Map<string, RangeEntry[]>();
   for (const r of res.rows as Record<string, unknown>[]) {
