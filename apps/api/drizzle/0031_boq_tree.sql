@@ -1,0 +1,1 @@
+CREATE INDEX "allocations_project" ON "allocations" USING btree ("project_id");
