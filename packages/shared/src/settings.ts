@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { notificationEmailSetting } from "./collaboration.js";
 import { categoryKey, COST_CURVES } from "./cost-curves.js";
+import { DEFAULT_HOME_LAYOUT, homeLayoutSchema } from "./widgets.js";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -39,6 +40,13 @@ export const varianceReasonDef = z.object({
   active: z.boolean(),
 });
 export type VarianceReasonDef = z.infer<typeof varianceReasonDef>;
+
+/**
+ * Key of the built-in variance reason for work held up by something outside the team's control. Recovery actions of
+ * items behind target for this reason are the project's hindrances (domain model 19). Its label can change; the key
+ * cannot.
+ */
+export const HINDRANCE_REASON = "hindrance";
 
 /** Why a customer certified less than claimed on a bill line (ADR 0013). Same rules as variance reasons; some need a comment. */
 export const certificationReasonDef = varianceReasonDef.extend({ needsComment: z.boolean() });
@@ -126,6 +134,8 @@ const settingsFields = z.object({
    * otherwise for themselves (notification preferences); this is what applies when they have not.
    */
   notificationEmail: notificationEmailSetting,
+  /** Order and hidden widgets of the home screens (ADR 0023). A company setting; projects cannot override it. */
+  homeLayout: homeLayoutSchema,
 });
 
 /** Effective settings: every field present and consistent. */
@@ -222,6 +232,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ],
   scheduleCalendar: "six_day_week",
   notificationEmail: { mention: true, task_assigned: true, task_reminder: true },
+  homeLayout: DEFAULT_HOME_LAYOUT,
 };
 
 /** The calendar a project's schedule is calculated on. */

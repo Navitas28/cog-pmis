@@ -22,6 +22,17 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Point at the marker on each progress bar: where the baseline says the project should be today.
 - Money position: contract value, billed, certified, due from customers, retention held, received, paid to vendors and net cash, from the running bills and receipts behind each project's cash flow.
 - Needs attention, grouped by project: overdue recovery actions, periods waiting to close, delays, and places where the site reports more than the AI sees.
+- Approvals waiting: road variation V-001 (granular sub-base for widened shoulders, about 1.2 crore) passed the project manager and waits for the director, because the company's variation workflow adds a director step from 1 crore. "Review" opens it.
+- Cash flow vs budget: cash received and paid on every project, cumulative, against the baseline's planned value and budget cost.
+- Cost overrun risk: the road's costs run above the budget cost of the work done; the building is within budget.
+- Company settings > Home screens: move a widget up or hide one; every user's home follows the company layout. "Use the default" puts it back.
+
+## 1b. Project manager home (2 minutes) - `pm@navkar.demo`, SH-17
+
+- The S-curve's target line: each period's targets on top of what was achieved before it, next to plan and achieved.
+- Milestones: utility shifting cleared 46 days late, subgrade complete projected late, open to traffic on time.
+- Hindrances: the open recovery action for the utility shifting, overdue.
+- My tasks: only the project manager's own, here the measurements waiting for their check.
 
 ## 2. Building setup (4 minutes) - `pm@navkar.demo`, Whitefield Residences
 
@@ -128,4 +139,4 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## Known limits to mention if asked
 
 See `shortcuts.md`.
-The ones most likely to come up: tasks have no notifications (28), and the director home has no approvals waiting yet (29).
+The ones most likely to come up: tasks have no notifications (28), the home screens have no NCR or snag risks yet (82), and milestones are inferred from one-day activities without linked work (83).

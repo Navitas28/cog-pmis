@@ -1,30 +1,32 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { APPROVAL_TASK_ENTITY, ATTENTION_KINDS, type ProjectHealth } from "@pmis/shared";
+import { useQuery } from "@tanstack/react-query";
+import { ATTENTION_KINDS, type ProjectHealth, type WidgetArea, widgetDef, type WidgetKey } from "@pmis/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, CalendarClock, Check, ChevronRight, ClipboardList, FolderKanban, Lock, MapPin, Plus, ScanEye, Stamp, TrendingDown } from "lucide-react";
+import { AlertTriangle, ChevronRight, FolderKanban, Lock, MapPin, Plus, ScanEye, TrendingDown } from "lucide-react";
 import { lazy, type ReactNode, Suspense } from "react";
 import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
-import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { MyTasksCard } from "@/features/home/MyTasksCard";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { LabelScope, inSentence, useLabels } from "@/lib/labels";
-import type { Home, HomeProject, TaskRow } from "@/lib/types";
+import type { Home, HomeProject } from "@/lib/types";
+import { ApprovalsCard, CostRiskCard, PortfolioCashFlowCard } from "./DirectorWidgets";
+import type { PortfolioHome } from "./home-types";
 
 const PortfolioMap = lazy(() => import("./PortfolioMap"));
 
 const healthTone: Record<ProjectHealth, "ok" | "warn" | "bad" | "neutral"> = { on_track: "ok", delayed: "warn", critical: "bad", no_plan: "neutral" };
 
 /**
- * Home screen (domain model 19). Directors (admins) see the whole portfolio: status, money position and what needs
- * attention. Project managers and site engineers see their projects, what needs attention and their own tasks.
+ * Home screen (domain model 19). Directors (admins) see the whole portfolio; project managers and site engineers
+ * their projects. The widgets and their order come from the company's home layout (ADR 0023).
  */
 export function PortfolioPage() {
-  const home = useQuery({ queryKey: ["portfolio"], queryFn: () => api.get<Home>("/portfolio") });
+  const home = useQuery({ queryKey: ["portfolio"], queryFn: () => api.get<PortfolioHome>("/portfolio") });
   const navigate = useNavigate();
   const { can, allProjects } = useAccess();
 
@@ -45,56 +47,32 @@ export function PortfolioPage() {
   );
 }
 
-/** The director view is for roles that see every project; its money follows the role's field visibility (ADR 0019). */
-function HomeBody({ home, director }: { home: Home; director: boolean }) {
+/**
+ * The home body: widgets in the order of the company's home layout (ADR 0023), as the API lists them for this role
+ * (money widgets only with their tag). Full-width widgets go across the top, then the main and side columns.
+ */
+function HomeBody({ home, director }: { home: PortfolioHome; director: boolean }) {
   const L = useLabels();
-  const { sees } = useAccess();
-  const seesMoney = sees("contract_money");
   const list = home.projects;
-  const achieved = list.reduce((a, p) => a + Number(p.achievedValue), 0);
-  const allocated = list.reduce((a, p) => a + Number(p.allocatedValue), 0);
-  const count = (h: ProjectHealth) => list.filter((p) => p.health === h).length;
-  const m = home.money;
-  return (
-    <>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
-          tone="lavender"
-          label={L("project", "many")}
-          value={list.length}
-          sub={[`${count("on_track")} ${inSentence(L("on_track"))}`, `${count("delayed")} ${inSentence(L("delayed"))}`, `${count("critical")} ${inSentence(L("critical"))}`].join(" · ")}
-        />
-        {seesMoney ? (
-          <>
-            <StatTile tone="blue" label="Contract value" value={formatMoneyShort(m.contractValue)} />
-            <StatTile tone="mint" label="Work done (value)" value={formatMoneyShort(m.workDone)} sub={`${allocated > 0 ? ((achieved / allocated) * 100).toFixed(1) : "0.0"}% overall, weighted by value`} />
-          </>
-        ) : (
-          <>
-            <StatTile tone="blue" label={L("on_track")} value={count("on_track")} sub={`Of ${list.length} ${inSentence(L("project", list.length === 1 ? "one" : "many"))}`} valueTone={count("on_track") === list.length ? "ok" : undefined} />
-            <StatTile tone="mint" label="Behind plan" value={count("delayed") + count("critical")} sub={`${count("critical")} ${inSentence(L("critical"))}`} valueTone={count("critical") ? "bad" : count("delayed") ? "warn" : "ok"} />
-          </>
-        )}
-        {director && sees("margin") ? (
-          <StatTile tone="peach" label="Net cash" value={formatMoneyShort(m.netCash)} valueTone={m.netCash < 0 ? "bad" : undefined} sub={`Received minus paid to ${inSentence(L("vendor", "many"))}`} />
-        ) : (
-          <StatTile tone="peach" label="Needs attention" value={home.attention.length} valueTone={home.attention.length ? "warn" : "ok"} sub="Items listed below" />
-        )}
-      </div>
-
-      <div className={cn("grid gap-6", "xl:grid-cols-[minmax(0,1fr)_26rem]")}>
-        <div className="min-w-0 space-y-6">
-          {list.length > 0 && (
-            <Card>
-              <CardHeader title="Map" subtitle={`Every ${inSentence(L("project"))} by status. Click a pin for progress.`} />
-              <CardBody>
-                <Suspense fallback={<div className="h-[24rem] w-full animate-pulse rounded-xl border border-line bg-slate-100" aria-label="Loading map" />}>
-                  <PortfolioMap projects={list} />
-                </Suspense>
-              </CardBody>
-            </Card>
-          )}
-          <Card>
+  const area = (a: WidgetArea) => home.widgets.filter((k) => widgetDef("portfolio", k)?.area === a);
+  const widget = (key: WidgetKey<"portfolio">): ReactNode => {
+    switch (key) {
+      case "summary":
+        return <Summary key={key} home={home} director={director} />;
+      case "map":
+        return list.length > 0 ? (
+          <Card key={key}>
+            <CardHeader title="Map" subtitle={`Every ${inSentence(L("project"))} by status. Click a pin for progress.`} />
+            <CardBody>
+              <Suspense fallback={<div className="h-[24rem] w-full animate-pulse rounded-xl border border-line bg-slate-100" aria-label="Loading map" />}>
+                <PortfolioMap projects={list} />
+              </Suspense>
+            </CardBody>
+          </Card>
+        ) : null;
+      case "projects":
+        return (
+          <Card key={key}>
             <CardHeader title={L("project", "many")} subtitle="Progress weighted by value. The marker shows where the baseline plans to be today." />
             <CardBody>
               {list.length === 0 ? (
@@ -110,14 +88,71 @@ function HomeBody({ home, director }: { home: Home; director: boolean }) {
               )}
             </CardBody>
           </Card>
+        );
+      case "cash_flow":
+        return home.cashFlow ? <PortfolioCashFlowCard key={key} cashFlow={home.cashFlow} /> : null;
+      case "attention":
+        return <Attention key={key} home={home} />;
+      case "approvals":
+        return home.approvals ? <ApprovalsCard key={key} approvals={home.approvals} /> : null;
+      case "cost_risk":
+        return home.costRisk ? <CostRiskCard key={key} rows={home.costRisk} /> : null;
+      case "money":
+        return <MoneyPosition key={key} money={home.money} />;
+      case "my_tasks":
+        return <MyTasksCard key={key} withoutApprovals={home.widgets.includes("approvals")} />;
+    }
+  };
+  const main = area("main");
+  const side = area("side");
+  return (
+    <>
+      {area("full").map(widget)}
+      {(main.length > 0 || side.length > 0) && (
+        <div className={cn("grid gap-6", main.length && side.length && "xl:grid-cols-[minmax(0,1fr)_26rem]")}>
+          {main.length > 0 && <div className="min-w-0 space-y-6">{main.map(widget)}</div>}
+          {side.length > 0 && <div className="min-w-0 space-y-6">{side.map(widget)}</div>}
         </div>
-        <div className="space-y-6">
-          <Attention home={home} />
-          {director && seesMoney && <MoneyPosition money={m} cost={sees("cost")} margin={sees("margin")} />}
-          <MyTasks />
-        </div>
-      </div>
+      )}
     </>
+  );
+}
+
+/** Headline tiles: projects by status, contract value and work done (or status counts without money), net cash. */
+function Summary({ home, director }: { home: PortfolioHome; director: boolean }) {
+  const L = useLabels();
+  const { sees } = useAccess();
+  const seesMoney = sees("contract_money");
+  const list = home.projects;
+  const achieved = list.reduce((a, p) => a + Number(p.achievedValue), 0);
+  const allocated = list.reduce((a, p) => a + Number(p.allocatedValue), 0);
+  const count = (h: ProjectHealth) => list.filter((p) => p.health === h).length;
+  const m = home.money;
+  return (
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <StatTile
+        tone="lavender"
+        label={L("project", "many")}
+        value={list.length}
+        sub={[`${count("on_track")} ${inSentence(L("on_track"))}`, `${count("delayed")} ${inSentence(L("delayed"))}`, `${count("critical")} ${inSentence(L("critical"))}`].join(" · ")}
+      />
+      {seesMoney ? (
+        <>
+          <StatTile tone="blue" label="Contract value" value={formatMoneyShort(m.contractValue)} />
+          <StatTile tone="mint" label="Work done (value)" value={formatMoneyShort(m.workDone)} sub={`${allocated > 0 ? ((achieved / allocated) * 100).toFixed(1) : "0.0"}% overall, weighted by value`} />
+        </>
+      ) : (
+        <>
+          <StatTile tone="blue" label={L("on_track")} value={count("on_track")} sub={`Of ${list.length} ${inSentence(L("project", list.length === 1 ? "one" : "many"))}`} valueTone={count("on_track") === list.length ? "ok" : undefined} />
+          <StatTile tone="mint" label="Behind plan" value={count("delayed") + count("critical")} sub={`${count("critical")} ${inSentence(L("critical"))}`} valueTone={count("critical") ? "bad" : count("delayed") ? "warn" : "ok"} />
+        </>
+      )}
+      {director && sees("margin") ? (
+        <StatTile tone="peach" label="Net cash" value={formatMoneyShort(m.netCash)} valueTone={m.netCash < 0 ? "bad" : undefined} sub={`Received minus paid to ${inSentence(L("vendor", "many"))}`} />
+      ) : (
+        <StatTile tone="peach" label="Needs attention" value={home.attention.length} valueTone={home.attention.length ? "warn" : "ok"} sub="Items listed below" />
+      )}
+    </div>
   );
 }
 
@@ -259,8 +294,11 @@ function AttentionItem({ a }: { a: Home["attention"][number] }) {
   );
 }
 
-function MoneyPosition({ money, cost, margin }: { money: Home["money"]; cost: boolean; margin: boolean }) {
+function MoneyPosition({ money }: { money: Home["money"] }) {
   const L = useLabels();
+  const { sees } = useAccess();
+  const cost = sees("cost");
+  const margin = sees("margin");
   const row = (label: string, value: number, note?: string, tone?: string) => (
     <div className="flex items-baseline justify-between py-2.5">
       <span className="text-sm">
@@ -282,74 +320,6 @@ function MoneyPosition({ money, cost, margin }: { money: Home["money"]; cost: bo
         {row("Received", money.received)}
         {cost && row(`Paid to ${inSentence(L("vendor", "many"))}`, money.paid)}
         {margin && row("Net cash", money.netCash, "received minus paid", money.netCash < 0 ? "text-bad" : "text-ok")}
-      </CardBody>
-    </Card>
-  );
-}
-
-function MyTasks() {
-  const L = useLabels();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const tasks = useQuery({ queryKey: ["tasks", "mine", "open"], queryFn: () => api.get<TaskRow[]>("/tasks?scope=mine&status=open") });
-  const done = useMutation({
-    mutationFn: (id: string) => api.patch(`/tasks/${id}`, { status: "done" }),
-    onSuccess: async () => {
-      toast("ok", "Marked done");
-      await Promise.all(["tasks", "portfolio", "period"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
-    },
-    onError: (e) => toast("error", e.message),
-  });
-  return (
-    <Card>
-      <CardHeader title={`My ${inSentence(L("task", "many"))}`} subtitle={`${L("approval", "many")} waiting for you, open ${inSentence(L("recovery_action", "many"))} and other work assigned to you`} />
-      <CardBody className="pt-1">
-        {tasks.isLoading ? (
-          <PageLoading />
-        ) : tasks.error ? (
-          <ErrorNote error={tasks.error} />
-        ) : !tasks.data!.length ? (
-          <p className="flex items-center gap-2 py-4 text-sm text-muted">
-            <ClipboardList className="size-4" /> Nothing assigned to you.
-          </p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {tasks.data!.map((t) =>
-              t.entityType === APPROVAL_TASK_ENTITY && t.projectId && t.entityId ? (
-                <li key={t.id} className="flex items-start gap-3 py-3" aria-label={t.title}>
-                  <Stamp className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{t.title}</p>
-                    <p className="text-[0.8125rem] text-muted">
-                      {t.projectName} · waiting for your decision
-                    </p>
-                  </div>
-                  <Link
-                    to="/projects/$projectId/approvals/$requestId"
-                    params={{ projectId: t.projectId, requestId: t.entityId }}
-                    aria-label={`Review: ${t.title}`}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line bg-white px-3 text-[0.8125rem] font-medium text-brand-600 hover:border-brand-200 hover:bg-brand-50"
-                  >
-                    Review <ChevronRight className="size-4" />
-                  </Link>
-                </li>
-              ) : (
-                <li key={t.id} className="flex items-start gap-3 py-3" aria-label={t.title}>
-                  <CalendarClock className={cn("mt-0.5 size-4 shrink-0", t.overdue ? "text-bad" : "text-muted")} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{t.title}</p>
-                    <p className="text-[0.8125rem] text-muted">
-                      {t.projectName} · due {formatDate(t.dueDate)} {t.overdue && <Badge tone="bad">Overdue</Badge>}
-                    </p>
-                  </div>
-                  <Button size="sm" variant="ghost" title="Mark done" aria-label={`Mark done: ${t.title}`} onClick={() => done.mutate(t.id)}>
-                    <Check className="size-4" />
-                  </Button>
-                </li>
-              ),
-            )}
-          </ul>
-        )}
       </CardBody>
     </Card>
   );

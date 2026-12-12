@@ -76,6 +76,22 @@ export const SENSITIVE_FIELDS = {
   period_summary: { planValue: C, targetValue: C, achievedValue: C },
   period_row: { rate: C, budgetRate: K },
   money_position: { contractValue: C, workDone: C, billed: C, certified: C, received: C, receivable: C, retentionHeld: C, paid: K, netCash: M },
+  portfolio_cash_month: {
+    inflowBaseline: C,
+    inflowBaselineCum: C,
+    inflowActual: C,
+    inflowActualCum: C,
+    inflowForecast: C,
+    inflowForecastCum: C,
+    outflowBaseline: K,
+    outflowBaselineCum: K,
+    outflowActual: K,
+    outflowActualCum: K,
+    outflowForecast: K,
+    outflowForecastCum: K,
+  },
+  cost_risk: { budgetTotal: K, budgetOfWorkDone: K, costToDate: K, costOverrun: K, costOverrunPercent: K },
+  period_target_point: { targetValue: C, achievedBeforeValue: C, targetCumValue: C },
 } as const satisfies Record<string, Record<string, FieldTag>>;
 
 export type SensitiveEntity = keyof typeof SENSITIVE_FIELDS;

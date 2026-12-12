@@ -151,6 +151,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "NotificationsController.preferences": "any",
   "NotificationsController.setPreferences": "any",
   "NotificationsController.read": "any",
+  "ProjectHomeController.get": "any",
   "RolesController.list": "any",
   "RolesController.get": "any",
   "RolesController.create": ["admin"],

@@ -1,18 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
-import { APPROVAL_TASK_ENTITY, getPack } from "@pmis/shared";
+import { Fragment, lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { getPack, widgetDef, type WidgetKey } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, PillAction, ProgressBar, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { MyTasksCard } from "@/features/home/MyTasksCard";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, ScheduleForecast, TaskRow, VariationSummaryRow } from "@/lib/types";
+import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, ScheduleForecast, VariationSummaryRow } from "@/lib/types";
 import { CashFlowCard } from "./CashFlowCard";
+import type { ProjectHome } from "./home-types";
+import { HindrancesCard, MilestonesCard } from "./ManagerWidgets";
 import { StackView } from "./StackView";
 import type { SpatialInfo } from "./SiteMap";
 import { useProject, useProjectId } from "./useProject";
@@ -28,84 +31,149 @@ export function ProjectOverviewPage() {
   const L = useLabels();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
   const p = projects.data?.find((x) => x.id === projectId);
+  // Widgets in the company's layout order, with what only the home endpoint serves (ADR 0023).
+  const home = useQuery({ queryKey: ["project-home", projectId], queryFn: () => api.get<ProjectHome>(`/projects/${projectId}/home`) });
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
-  const planned = curve.data?.plannedPercentToDate ?? null;
+
+  return (
+    <Page title={p?.name ?? "Project"} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
+      {projects.isLoading || home.isLoading ? (
+        <PageLoading />
+      ) : !p ? (
+        <ErrorNote error={projects.error ?? new Error("Project not found")} />
+      ) : home.error ? (
+        <ErrorNote error={home.error} />
+      ) : (
+        <OverviewWidgets project={p} home={home.data!} curve={curve.data} />
+      )}
+    </Page>
+  );
+}
+
+/**
+ * The project manager's widgets in layout order. Consecutive half-width widgets share a row two by two; an odd one
+ * out takes the full width, so no row is left half empty.
+ */
+function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary; home: ProjectHome; curve: ProgressCurve | undefined }) {
+  const L = useLabels();
+  const projectId = p.id;
+  const seesMoney = useAccess().sees("contract_money");
+  const targets = useMemo(() => (home.targets ?? []).flatMap((t) => (t.targetPercent === null ? [] : [{ end: t.end, percent: t.targetPercent }])), [home.targets]);
+  const node = (key: WidgetKey<"project">): ReactNode => {
+    switch (key) {
+      case "status":
+        return <StatusCard project={p} curve={curve} />;
+      case "period":
+        return <ThisPeriodCard projectId={projectId} />;
+      case "my_tasks":
+        return <MyTasksCard projectId={projectId} />;
+      case "milestones":
+        return home.milestones ? <MilestonesCard projectId={projectId} milestones={home.milestones} /> : null;
+      case "hindrances":
+        return home.hindrances ? <HindrancesCard projectId={projectId} hindrances={home.hindrances} /> : null;
+      case "spatial":
+        return <SpatialCard projectId={projectId} vertical={p.vertical} />;
+      case "s_curve":
+        return curve && curve.months.length > 0 ? (
+          <Card>
+            <CardHeader
+              title="Physical S-curve"
+              subtitle={curve.baseline ? `Plan: ${curve.baseline.name}. ${targets.length ? `${L("target")}: each ${inSentence(L("period"))}'s ${inSentence(L("target", "many"))} on top of what was achieved before it. ` : ""}Weighted by value.` : "No baseline yet: achieved only"}
+            />
+            <CardBody>
+              <SCurve curve={curve} target={{ name: L("target"), points: targets }} />
+            </CardBody>
+          </Card>
+        ) : null;
+      case "cash_flow":
+        return seesMoney ? <CashFlowCard projectId={projectId} /> : null;
+    }
+  };
+  const shown = home.widgets.flatMap((key) => {
+    const n = node(key);
+    return n === null ? [] : [{ key, half: widgetDef("project", key)?.area === "half", n }];
+  });
+  // Runs of half-width widgets, two to a row.
+  const rows: (typeof shown)[] = [];
+  for (const w of shown) {
+    const last = rows.at(-1);
+    if (w.half && last?.[0]?.half) last.push(w);
+    else rows.push([w]);
+  }
+  return (
+    <>
+      {rows.map((row) =>
+        row[0]!.half ? (
+          <div key={row[0]!.key} className="grid gap-6 xl:grid-cols-2">
+            {row.map((w, i) => (
+              <div key={w.key} className={cn("min-w-0 [&>*]:h-full", row.length % 2 === 1 && i === row.length - 1 && "xl:col-span-2")}>
+                {w.n}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Fragment key={row[0]!.key}>{row[0]!.n}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Value, progress and projected finish, from the same records as the variations and schedule screens. */
+function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: ProgressCurve | undefined }) {
+  const L = useLabels();
+  const projectId = p.id;
+  const planned = curve?.plannedPercentToDate ?? null;
   // The same figures the variations and schedule screens show, so the overview never disagrees with them.
   const variations = useQuery({ queryKey: ["variations", projectId], queryFn: () => api.get<{ summary: ContractValues; variations: VariationSummaryRow[] }>(`/projects/${projectId}/variations`) });
   const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
   const contract = variations.data?.summary ?? null;
-  const { sees } = useAccess();
-  const seesMoney = sees("contract_money");
+  const seesMoney = useAccess().sees("contract_money");
   const projectedFinish = forecast.data?.projectedFinish ?? null;
-
   return (
-    <Page title={p?.name ?? "Project"} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
-      {projects.isLoading ? (
-        <PageLoading />
-      ) : !p ? (
-        <ErrorNote error={projects.error ?? new Error("Project not found")} />
-      ) : (
-        <Card>
-          <CardHeader title="Project status" />
-          <CardBody>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              {seesMoney ? (
-                <>
-                  <StatTile
-                    tone="lavender"
-                    label="Contract value"
-                    value={formatMoneyShort(contract?.revised ?? p.boqValue)}
-                    sub={contract && Number(contract.revised) !== Number(p.boqValue) ? `${L("boq")} ${formatMoneyShort(p.boqValue)} with items not confirmed` : "Original plus approved variations"}
-                  />
-                  <StatTile tone="blue" label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
-                </>
-              ) : (
-                <>
-                  <StatTile
-                    tone="lavender"
-                    label="Delay"
-                    value={forecast.data?.delayDays == null ? "-" : forecast.data.delayDays > 0 ? `${forecast.data.delayDays} days` : "On time"}
-                    valueTone={forecast.data?.delayDays ? (forecast.data.delayDays > 0 ? "warn" : "ok") : undefined}
-                    sub="Projected finish against the baseline"
-                  />
-                  <StatTile tone="blue" label="Planned by today" value={planned === null ? "-" : `${planned.toFixed(1)}%`} sub={curve.data && !curve.data.baseline ? "No baseline yet" : "From the active baseline"} />
-                </>
-              )}
-              <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
+    <Card>
+      <CardHeader title={`${L("project")} status`} />
+      <CardBody>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          {seesMoney ? (
+            <>
               <StatTile
-                tone="peach"
-                label={projectedFinish ? "Projected finish" : "Finish"}
-                value={formatDate(projectedFinish ?? p.endDate)}
-                sub={projectedFinish && p.endDate ? `Contract finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
+                tone="lavender"
+                label="Contract value"
+                value={formatMoneyShort(contract?.revised ?? p.boqValue)}
+                sub={contract && Number(contract.revised) !== Number(p.boqValue) ? `${L("boq")} ${formatMoneyShort(p.boqValue)} with items not confirmed` : "Original plus approved variations"}
               />
-            </div>
-            <div className="mt-7">
-              <div className="mb-2 flex justify-between text-sm">
-                <span className="font-medium">Work done</span>
-                <span className="tabular text-muted">{p.progressPercent.toFixed(1)}%</span>
-              </div>
-              <ProgressBar value={p.progressPercent} planned={planned ?? undefined} />
-            </div>
-          </CardBody>
-        </Card>
-      )}
-      {p && (
-        <div className="grid gap-6 xl:grid-cols-2">
-          <ThisPeriodCard projectId={projectId} />
-          <OpenActionsCard projectId={projectId} />
+              <StatTile tone="blue" label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
+            </>
+          ) : (
+            <>
+              <StatTile
+                tone="lavender"
+                label="Delay"
+                value={forecast.data?.delayDays == null ? "-" : forecast.data.delayDays > 0 ? `${forecast.data.delayDays} days` : "On time"}
+                valueTone={forecast.data?.delayDays ? (forecast.data.delayDays > 0 ? "warn" : "ok") : undefined}
+                sub="Projected finish against the baseline"
+              />
+              <StatTile tone="blue" label="Planned by today" value={planned === null ? "-" : `${planned.toFixed(1)}%`} sub={curve && !curve.baseline ? "No baseline yet" : "From the active baseline"} />
+            </>
+          )}
+          <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
+          <StatTile
+            tone="peach"
+            label={projectedFinish ? "Projected finish" : "Finish"}
+            value={formatDate(projectedFinish ?? p.endDate)}
+            sub={projectedFinish && p.endDate ? `Contract finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
+          />
         </div>
-      )}
-      {p && <SpatialCard projectId={projectId} vertical={p.vertical} />}
-      {p && curve.data && curve.data.months.length > 0 && (
-        <Card>
-          <CardHeader title="Physical S-curve" subtitle={curve.data.baseline ? `Plan: ${curve.data.baseline.name}. Weighted by value.` : "No baseline yet: achieved only"} />
-          <CardBody>
-            <SCurve curve={curve.data} />
-          </CardBody>
-        </Card>
-      )}
-      {p && seesMoney && <CashFlowCard projectId={projectId} />}
-    </Page>
+        <div className="mt-7">
+          <div className="mb-2 flex justify-between text-sm">
+            <span className="font-medium">Work done</span>
+            <span className="tabular text-muted">{p.progressPercent.toFixed(1)}%</span>
+          </div>
+          <ProgressBar value={p.progressPercent} planned={planned ?? undefined} />
+        </div>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -233,46 +301,6 @@ function ThisPeriodCard({ projectId }: { projectId: string }) {
               {ended && <Badge tone="brand">Waiting to close</Badge>}
             </div>
           </>
-        )}
-      </CardBody>
-    </Card>
-  );
-}
-
-/**
- * Open recovery actions on this project. Approval tasks are left out: each approver gets one, so they would repeat
- * here, and they already show in "My tasks" and on the record waiting for approval.
- */
-function OpenActionsCard({ projectId }: { projectId: string }) {
-  const L = useLabels();
-  const tasks = useQuery({ queryKey: ["tasks", "project", projectId], queryFn: () => api.get<TaskRow[]>(`/tasks?scope=all&status=open&projectId=${projectId}`) });
-  const rows = (tasks.data ?? []).filter((t) => t.entityType !== APPROVAL_TASK_ENTITY);
-  return (
-    <Card>
-      <CardHeader title={`Open ${inSentence(L("recovery_action", "many"))}`} subtitle={`${rows.filter((t) => t.overdue).length} overdue`} />
-      <CardBody className="pt-1">
-        {tasks.isLoading ? (
-          <PageLoading />
-        ) : rows.length === 0 ? (
-          <p className="py-2 text-sm text-muted">Nothing open.</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {rows.slice(0, 5).map((t) => (
-              <li key={t.id} className="flex items-start justify-between gap-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium" title={t.title}>
-                    {t.title}
-                  </p>
-                  <p className="text-[0.8125rem] text-muted">
-                    {t.assigneeName ?? "-"} · due {formatDate(t.dueDate)}
-                  </p>
-                </div>
-                <Badge tone={t.overdue ? "bad" : "neutral"} className="shrink-0">
-                  {t.overdue ? "Overdue" : "Open"}
-                </Badge>
-              </li>
-            ))}
-          </ul>
         )}
       </CardBody>
     </Card>

@@ -35,6 +35,8 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   period_review: { one: "Period review", many: "Period reviews" },
   variance_reason: { one: "Variance reason", many: "Variance reasons" },
   recovery_action: { one: "Recovery action", many: "Recovery actions" },
+  hindrance: { one: "Hindrance", many: "Hindrances" },
+  milestone: { one: "Milestone", many: "Milestones" },
   task: { one: "Task", many: "Tasks" },
   comment: { one: "Comment", many: "Comments" },
   notification: { one: "Notification", many: "Notifications" },

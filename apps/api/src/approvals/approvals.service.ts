@@ -359,7 +359,18 @@ export class ApprovalsService {
     );
   }
 
-  private async views(ctx: RequestContext, where: ReturnType<typeof sql>): Promise<ApprovalRequestView[]> {
+  /**
+   * Requests on these projects waiting for the caller: pending, with a pending step the caller may decide (the same
+   * rule as canDecide on each project's approval list). Newest first. The caller has already checked project access.
+   */
+  async waitingFor(ctx: RequestContext, projectIds: string[]): Promise<ApprovalRequestView[]> {
+    if (!projectIds.length || !ctx.identityId) return [];
+    // Every pending request: a limit before the canDecide filter could drop some waiting for the caller.
+    const views = await this.views(ctx, sql`r.status = 'pending' and r.project_id in (${sql.join(projectIds.map((i) => sql`${i}`), sql`, `)})`, null);
+    return views.filter((v) => v.canDecide);
+  }
+
+  private async views(ctx: RequestContext, where: ReturnType<typeof sql>, limit: number | null = 200): Promise<ApprovalRequestView[]> {
     const reqs = (
       await this.db.execute(sql`
         select r.id, r.project_id, p.name as project_name, r.record_type, r.record_id, r.title, r.amount::text as amount, r.status, r.note,
@@ -367,7 +378,7 @@ export class ApprovalsService {
         from approval_requests r join projects p on p.id = r.project_id join identities s on s.id = r.submitted_by
         where r.tenant_id = ${ctx.tenantId} and ${where}
         order by r.submitted_at desc
-        limit 200
+        ${limit === null ? sql`` : sql`limit ${limit}`}
       `)
     ).rows as Record<string, unknown>[];
     if (!reqs.length) return [];

@@ -151,6 +151,11 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Period report | A PDF of one closed period, generated from its snapshots, so it gives the same figures every time. The internal version shows rates, amounts, budget cost and margin; the customer version has quantities, dates and percentages only. |
 | Variance reason | Why an item fell behind its target in a period, from a configured list (hindrance, material, labour, design, customer). A reason that is no longer offered is retired, not removed, once a review uses it. |
 | Recovery action | What the project manager will do to recover a shortfall. Each one becomes a task with an owner and due date. |
+| Hindrance | Work held up by something outside the team's control. For now, an item behind target reviewed with the built-in hindrance variance reason; its recovery action is the hindrance to clear (shortcut 84). |
+| Milestone | A point in the schedule worth watching, such as foundations complete or handover. For now, an activity that starts and finishes on one day with no linked work (shortcut 83). |
+| Cost overrun | Cost incurred to date (vendor invoices, or payments where they are more) minus the budget cost of the work done (done quantity, up to the allocated quantity, at the budget rate). |
+| Widget | One block of a home screen, from a fixed catalogue per screen. A widget showing sensitive money names the tag a role needs to see it (ADR 0023). |
+| Home layout | A company setting: the order of each home screen's widgets and which are hidden (ADR 0023). |
 | Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
 | Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
@@ -698,17 +703,24 @@ One viewer with GIS as the base.
 ## 19. Dashboards and home screens
 
 Each role lands on its own home screen.
-Widgets are defined as configuration, so tenants can rearrange them and vertical packs can add their own.
+Widgets are defined as configuration (ADR 0023): a catalogue per screen in `packages/shared/src/widgets.ts`, and a home layout per company (a setting) that orders them and hides some.
+Widgets the layout leaves out of its order follow in catalogue order, so a new widget appears without a layout change.
+A widget showing sensitive money names its tag, and roles without the tag never get it or its figures (ADR 0019).
+Vertical packs adding their own widgets, and layouts per role or per person, come later.
 
-- **Contractor director (portfolio):**
+- **Contractor director (portfolio):** widgets `summary`, `map`, `projects`, `cash_flow`, `attention`, `approvals`, `cost_risk`, `money`, `my_tasks`.
   - Projects by status (on track, delayed, critical) with a map of sites.
-  - Top risks across projects: schedule slip, cost overrun, open NCRs and snags.
-  - Money position: contract value, certified to date, receivable, paid to vendors, net cash, portfolio cash flow vs budget.
-  - Approvals waiting, AI-vs-reported variance alerts, overdue recovery actions.
-- **Project manager (project):**
+  - Top risks across projects: schedule slip (status and needs attention) and cost overrun (cost incurred to date against the budget cost of the work done, per project, worst first). Open NCRs and snags come with the quality and snag modules (shortcut 82).
+  - Money position: contract value, billed, certified, receivable, retention held, received, paid to vendors, net cash.
+  - Cash flow vs budget: every project's monthly cash flow (received and paid, the default actual bases) added up, cumulative, against the baselines' planned value and budget cost.
+  - Approvals waiting: pending requests whose current step the caller may decide, across their projects.
+  - AI-vs-reported variance alerts and overdue recovery actions, in needs attention; my tasks.
+- **Project manager (project overview):** widgets `status`, `period`, `my_tasks`, `milestones`, `hindrances`, `spatial`, `s_curve`, `cash_flow`.
   - Physical S-curve (plan, target, achieved) and financial S-curve (baseline, actual, forecast).
+    The target line joins each period's achieved-before-it plus its targets, at the period's end.
   - Spatial viewer thumbnail, latest photos and AI observations.
-  - Current period target vs achieved, milestones, hindrances, open NCRs and snags, my tasks.
+  - Current period target vs achieved; milestones with planned, projected and reached dates from the schedule forecast; hindrances (open recovery actions for the hindrance reason); my tasks on this project only.
+  - Open NCRs and snags come with the quality and snag modules (shortcut 82).
 - **Site engineer:** today's work list for assigned locations, pending inspections, my tasks.
 - **Vendor:** my orders, my progress to report, my snags and NCRs, my bills and payment status.
 - **End customer (for example a developer):**
@@ -717,7 +729,7 @@ Widgets are defined as configuration, so tenants can rearrange them and vertical
   - Monthly reports, plus bills and drawings waiting for their approval.
   - Cost, budget and margin data is never shown.
 
-All dashboard figures come from the same records and period snapshots as reports, so numbers always match.
+All dashboard figures come from the same records and period snapshots as reports, so numbers always match: each widget reads what its report reads (approval lists, the cash flow report, the BOQ, period reviews, the schedule forecast), and API tests compare them.
 
 ## 20. Metadata framework: Excel and grid editor
 

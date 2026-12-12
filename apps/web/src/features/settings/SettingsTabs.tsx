@@ -16,6 +16,7 @@ export function SettingsTabs() {
     { to: "/settings/parties", label: L("party", "many"), module: "projects" },
     { to: "/settings/integrations", label: "Integrations" },
     { to: "/settings/approvals", label: "Approvals" },
+    { to: "/settings/home", label: "Home screens" },
   ];
   return (
     <nav aria-label="Settings sections" className={segmentedTrack}>

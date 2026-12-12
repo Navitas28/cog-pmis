@@ -175,6 +175,16 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     });
   });
 
+  // Milestones: zero-length activities with no linked work (domain model 19). Foundations were reached late, after
+  // the second raft; topping out and handover are still ahead.
+  acts.push({ wbs: "1.4", name: "Foundations complete", parentWbs: "1", start: addDays(start, 95), finish: addDays(start, 95), after: [{ wbs: "1.2" }, { wbs: "1.3" }], reached: addDays(start, 107), owner: "Ravi Kumar" });
+  towers.forEach((_, ti) => {
+    const toppedOut = addDays(start, 80 + ti * 25 + (FLOORS - 1) * 14 + 14);
+    acts.push({ wbs: `${ti + 2}.5`, name: `Tower ${ti + 1} structure topped out`, parentWbs: `${ti + 2}`, start: toppedOut, finish: toppedOut, after: [{ wbs: `${ti + 2}.1.${FLOORS}` }], owner: ti === 0 ? "Ravi Kumar" : "Suresh Naik" });
+  });
+  const handover = addDays(start, 80 + (TOWERS - 1) * 25 + 150 + (FLOORS - 1) * 14 + 16 + 5);
+  acts.push({ wbs: `${TOWERS + 2}`, name: "Handover to the customer", start: handover, finish: handover, after: towers.map((_, ti) => ({ wbs: `${ti + 2}.4.${FLOORS}` })) });
+
   await tx.insert(s.allocations).values(allocRows);
   const ids = await seedSchedule(tx, ctx, projectId, acts);
   // Cost loading curves (C6) wait for the next baseline: the contract baseline above was frozen linear, so freezing a
@@ -191,4 +201,5 @@ export const BUILDING_REVIEWS = [
   { reason: "material", action: "Tie up a second supplier so material for this work is on site a week ahead" },
   { reason: "labour", action: "Add a second gang on this work from Monday" },
   { reason: "design", action: "Get the pending drawings for this work released by the architect" },
+  { reason: "hindrance", action: "Get the tower crane back in service after the breakdown" },
 ];
