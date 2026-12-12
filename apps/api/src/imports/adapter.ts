@@ -11,9 +11,10 @@
  * every marked provider when the application starts, so no file lists them.
  */
 import { DiscoveryService } from "@nestjs/core";
-import type { DefinitionContext, EntityDefinition, EntityKey, ImportIssue, VerticalPack } from "@pmis/shared";
+import type { DateOrder, DefinitionContext, EntityDefinition, EntityKey, ImportIssue, VerticalPack } from "@pmis/shared";
 import type { Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
+import type { ValidatedRow } from "./engine";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The database or the transaction a step runs in. Adapters read and write through it only. */
@@ -34,6 +35,8 @@ export interface ImportScope {
   label: Label;
   /** The definition the batch is read with (adapter.definition, or the shared one). */
   definition: EntityDefinition;
+  /** How numeric text dates are read: the project's (or the tenant's) date order setting. */
+  dateOrder: DateOrder;
 }
 
 /** A record that exists, by id, with its values keyed by definition field keys in the form validateRow produces. */
@@ -106,6 +109,16 @@ export interface ImportAdapter {
    * created, and a create writes the filled values. Must not change a value the file gives.
    */
   fill?(scope: ImportScope, db: DbOrTx): Promise<RowFill> | RowFill;
+
+  /**
+   * Turns validated rows into the values the entity stores, before they are matched to existing records, so a file
+   * that says the same thing in other words is a skip, not an update (predecessors written in another order, a finish
+   * given as a duration, summary dates spanning their children). Gets every row whose cells passed validation; may
+   * change `row.row`, add input fields it derives, and push issues onto `row.issues` (the row becomes an error row).
+   * Returns warnings for the whole batch ("Row 7: predecessor 9 is not in the file; the link is skipped"), shown with
+   * the dry run. Runs in the dry run and again inside the commit.
+   */
+  prepare?(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[], db: DbOrTx): Promise<string[]> | string[];
 
   /**
    * Rules across rows and existing records that one cell cannot show (a parent code must exist in the file or the

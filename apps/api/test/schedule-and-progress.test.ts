@@ -2,7 +2,7 @@ import { type INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
 import { buildSampleBuildingSchedule, buildSampleRoadScheduleXml } from "../src/schedule/sample-schedule";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, dryRunImport, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -55,20 +55,22 @@ describe("schedule, baseline and progress", () => {
       await pm.post(url("/allocations")).send({ boqItemId: items.get("1.1.a")!.id, locationNodeId: siteNodeId, quantity: 1850 }).expect(201);
     });
 
-    it("previews the sample Excel schedule with links resolved and no errors", async () => {
+    it("checks the sample Excel schedule: header under a title row, day-first dates, links resolved, no errors", async () => {
       const file = await buildSampleBuildingSchedule();
-      const p = await pm.post(url("/schedule/import/preview")).attach("file", file, "programme.xlsx").expect(200);
-      expect(p.body.format).toBe("excel");
-      expect(p.body.errorCount).toBe(0);
-      expect(p.body.activities).toHaveLength(21);
-      expect(p.body.newCount).toBe(21);
-      const floor3 = p.body.activities.find((a: { wbs: string }) => a.wbs === "2.3");
-      expect(floor3).toMatchObject({ name: "Floor 3 structure", location: "Tower 1 > Floor 3", linkCount: 2 });
+      const { analysis, batch, rows } = await dryRunImport(pm, url("/imports/activity"), file, "programme.xlsx");
+      expect(analysis.reader).toBe("excel");
+      expect(analysis.headerRow).toBe(2);
+      expect(analysis.mapping).toEqual({ wbs: 0, name: 1, plannedStart: 2, plannedFinish: 3, predecessors: 4, location: 5, boqItems: 6, owner: 7 });
+      expect(batch.counts).toEqual({ create: 21, update: 0, skip: 0, error: 0 });
+      expect(rows.find((r) => r.businessKey === "1.1")!.values).toMatchObject({ plannedStart: "2026-09-01", plannedFinish: "2026-09-30", boqItems: "1.1, 1.2", owner: "Ravi Kumar" });
+      expect(rows.find((r) => r.businessKey === "2.3")!.values).toMatchObject({ name: "Floor 3 structure", location: "Tower 1 > Floor 3" });
+      // The summary spans its activities.
+      expect(rows.find((r) => r.businessKey === "1")!.values).toMatchObject({ plannedStart: "2026-09-01", plannedFinish: "2026-10-11" });
       // Blockwork items are not assigned to locations yet: a warning, not an error.
-      expect(p.body.issues.some((i: { level: string; message: string }) => i.level === "warning" && /item 3\.1, 3\.2 at Tower 1 > Floor 1/.test(i.message))).toBe(true);
+      expect(batch.warnings.some((w: string) => /BOQ item 3\.1, 3\.2 at Tower 1 > Floor 1/.test(w))).toBe(true);
     });
 
-    it("blocks the import when a location or item does not exist", async () => {
+    it("does not import rows whose location or item does not exist", async () => {
       const ExcelJS = (await import("exceljs")).default;
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet("Plan");
@@ -76,30 +78,32 @@ describe("schedule, baseline and progress", () => {
       ws.addRow(["1", "Slab", "01-10-2026", "10-10-2026", "Tower 9 > Floor 1", "2.2"]);
       ws.addRow(["2", "Steel", "01-10-2026", "10-10-2026", "Floor 1", "9.9"]);
       const file = Buffer.from(await wb.xlsx.writeBuffer());
-      const p = await pm.post(url("/schedule/import/preview")).attach("file", file, "bad.xlsx").expect(200);
-      expect(p.body.issues).toEqual([
-        { row: 2, level: "error", message: 'Location "Tower 9 > Floor 1" not found. Use a location code or a name path such as "Parent > Child".' },
-        { row: 3, level: "error", message: "BOQ item 9.9 not found" },
+      const { batch, rows } = await dryRunImport(pm, url("/imports/activity"), file, "bad.xlsx");
+      expect(batch.counts).toEqual({ create: 0, update: 0, skip: 0, error: 2 });
+      expect(rows.map((r) => [r.rowNumber, r.issues])).toEqual([
+        [2, [{ field: "location", column: 4, message: 'Location "Tower 9 > Floor 1" not found. Use a location code or a name path such as "Parent > Child".' }]],
+        [3, [{ field: "boqItems", column: 5, message: "BOQ item 9.9 not found." }]],
       ]);
-      await pm.post(url("/schedule/import/commit")).attach("file", file, "bad.xlsx").expect(400);
     });
 
-    it("imports, and a second import of the same file updates instead of duplicating", async () => {
+    it("imports, and a second import of the same file changes nothing instead of duplicating", async () => {
       const file = await buildSampleBuildingSchedule();
-      const c = await pm.post(url("/schedule/import/commit")).attach("file", file, "programme.xlsx").expect(201);
-      expect(c.body).toMatchObject({ created: 21, updated: 0, linksReplaced: true });
-      const again = await pm.post(url("/schedule/import/commit")).attach("file", file, "programme.xlsx").expect(201);
-      expect(again.body).toMatchObject({ created: 0, updated: 21 });
-      const acts = (await pm.get(url("/activities")).expect(200)).body as { wbs: string; depth: number; linkCount: number; value: string; predecessors: string[]; isSummary: boolean }[];
+      const first = await importThroughEngine(pm, url("/imports/activity"), file, "programme.xlsx");
+      expect(first.counts).toEqual({ create: 21, update: 0, skip: 0, error: 0 });
+      const again = await importThroughEngine(pm, url("/imports/activity"), file, "programme.xlsx");
+      expect(again.counts).toEqual({ create: 0, update: 0, skip: 21, error: 0 });
+      const acts = (await pm.get(url("/activities")).expect(200)).body as { wbs: string; depth: number; linkCount: number; value: string; predecessors: string[]; isSummary: boolean; owner: string | null }[];
       expect(acts).toHaveLength(21);
       expect(acts.find((a) => a.wbs === "2")).toMatchObject({ isSummary: true, depth: 0 });
+      expect(acts.find((a) => a.wbs === "2.3")).toMatchObject({ depth: 1, linkCount: 2, owner: "Suresh Naik" });
       // Floor 1 structure: 1/5 of RCC 2.2 (1240 m3 x 7750) and of steel 2.3 (148 MT x 71500).
       expect(Number(acts.find((a) => a.wbs === "2.1")!.value)).toBeCloseTo(248 * 7750 + 29.6 * 71500, 0);
       expect(acts.find((a) => a.wbs === "3.2")!.predecessors).toEqual(["2.2FS+14d", "3.1"]);
+      expect(acts.find((a) => a.wbs === "1.2")!.predecessors).toEqual(["1.1FS-5d"]);
     });
 
     it("does not let a site engineer import a schedule or freeze a baseline", async () => {
-      await site.post(url("/schedule/import/preview")).attach("file", await buildSampleBuildingSchedule(), "p.xlsx").expect(403);
+      await site.post(url("/imports/activity")).attach("file", await buildSampleBuildingSchedule(), "p.xlsx").expect(403);
       await site.post(url("/baselines")).send({}).expect(403);
     });
 
@@ -204,11 +208,14 @@ describe("schedule, baseline and progress", () => {
 
     it("imports the MS Project XML sample and freezes a baseline", async () => {
       const file = buildSampleRoadScheduleXml();
-      const p = await pm.post(url("/schedule/import/preview")).attach("file", file, "programme.xml").expect(200);
-      expect(p.body.format).toBe("msproject");
-      expect(p.body.errorCount).toBe(0);
-      expect(p.body.activities.find((a: { wbs: string }) => a.wbs === "2.2")).toMatchObject({ location: "P1-ST1", itemCodes: ["B1"], linkCount: 1 });
-      await pm.post(url("/schedule/import/commit")).attach("file", file, "programme.xml").expect(201);
+      const { analysis, batch, rows, id } = await dryRunImport(pm, url("/imports/activity"), file, "programme.xml");
+      expect(analysis.reader).toBe("msproject");
+      expect(analysis.mapping).toMatchObject({ externalId: 0, wbs: 1, name: 2, plannedStart: 3, plannedFinish: 4, predecessors: 5, owner: 6, location: 7, boqItems: 8 });
+      expect(batch.counts.error).toBe(0);
+      expect(rows.find((r) => r.businessKey === "2.2")!.values).toMatchObject({ location: "P1-ST1", boqItems: "B1" });
+      await pm.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+      const acts = (await pm.get(url("/activities")).expect(200)).body as { wbs: string; linkCount: number }[];
+      expect(acts.find((a) => a.wbs === "2.2")!.linkCount).toBe(1);
       const b = await pm.post(url("/baselines")).send({}).expect(201);
       expect(b.body.name).toBe("Baseline 1");
       expect(Number(b.body.plannedValue)).toBeCloseTo(37200 * 1650, 0);

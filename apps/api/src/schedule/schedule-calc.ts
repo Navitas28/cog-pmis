@@ -7,9 +7,9 @@
  * 5-day activity starting on day 0 finishes at boundary 5 and its last working day is day 4.
  */
 import { type CalendarRules, WorkCalendar } from "./calendar";
-import type { DependencyKind } from "./schedule-file";
 
-export type { DependencyKind };
+/** Link types: finish-to-start, start-to-start, finish-to-finish, start-to-finish. */
+export type DependencyKind = "fs" | "ss" | "ff" | "sf";
 
 export interface CalcActivity {
   id: string;

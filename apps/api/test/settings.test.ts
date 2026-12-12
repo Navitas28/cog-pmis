@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, type Settings } from "@pmis/shared";
 import { Client } from "pg";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, dryRunImport, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface ProjectSettings {
@@ -175,17 +175,18 @@ describe("settings", () => {
     ws.addRow(["WBS", "Activity", "Start", "Finish"]);
     ws.addRow(["S1", "Mobilise", "10/21/2026", "11/03/2026"]);
     const file = Buffer.from(await wb.xlsx.writeBuffer());
-    const preview = async () => (await pm.post(`/api/v1/projects/${building}/schedule/import/preview`).attach("file", file, "us.xlsx").expect(200)).body;
+    const check = () => dryRunImport(pm, `/projects/${building}/imports/activity`, file, "us.xlsx");
 
-    const dayFirst = await preview();
-    expect(dayFirst.dateOrder).toBe("day_first");
-    expect(dayFirst.errorCount).toBeGreaterThan(0);
+    const dayFirst = await check();
+    expect(dayFirst.batch.counts.error).toBe(1);
+    expect(dayFirst.rows[0]!.issues[0]).toMatchObject({ field: "plannedStart", column: 2, message: 'Planned start "10/21/2026" is not a date. Use a date like 21-10-2026.' });
 
     await admin.put("/api/v1/settings").send({ scheduleDateOrder: "month_first" }).expect(200);
-    const monthFirst = await preview();
-    expect(monthFirst.dateOrder).toBe("month_first");
-    expect(monthFirst.errorCount).toBe(0);
-    expect(monthFirst.activities[0]).toMatchObject({ start: "2026-10-21", startText: "10/21/2026", finish: "2026-11-03", finishText: "11/03/2026" });
+    const monthFirst = await check();
+    expect(monthFirst.batch.counts).toMatchObject({ error: 0, create: 1 });
+    // The file's text shows on the mapping step; the check shows the date it was read as.
+    expect(monthFirst.analysis.sample[0]).toEqual(["S1", "Mobilise", "10/21/2026", "11/03/2026"]);
+    expect(monthFirst.rows[0]!.values).toMatchObject({ plannedStart: "2026-10-21", plannedFinish: "2026-11-03" });
   });
 
   it("checks the settings as a whole, keeping every project consistent", async () => {

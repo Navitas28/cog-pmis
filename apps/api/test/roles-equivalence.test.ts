@@ -101,8 +101,6 @@ const OLD_MATRIX: Record<string, OldRule> = {
   "ProjectsController.create": ["project_manager"],
   "ProjectsController.get": "any",
   "ProjectsController.members": "any",
-  "ScheduleController.preview": ["project_manager"],
-  "ScheduleController.commit": ["project_manager"],
   "ScheduleController.forecast": "any",
   "ScheduleController.list": "any",
   "ScheduleController.links": "any",

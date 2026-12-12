@@ -3,10 +3,11 @@ import { DiscoveryModule } from "@nestjs/core";
 import { ImportsController } from "./imports.controller";
 import { ImportsService } from "./imports.service";
 import { ExcelReader } from "./readers/excel.reader";
+import { MsProjectReader } from "./readers/msproject.reader";
 
 /**
  * The metadata-driven import engine (ADR 0021). Entity adapters are providers of their own modules, marked with
  * @RegisterImportAdapter() and found at start; this module only brings the engine and the file readers.
  */
-@Module({ imports: [DiscoveryModule], controllers: [ImportsController], providers: [ImportsService, ExcelReader] })
+@Module({ imports: [DiscoveryModule], controllers: [ImportsController], providers: [ImportsService, ExcelReader, MsProjectReader] })
 export class ImportsModule {}

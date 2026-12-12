@@ -5,14 +5,14 @@ import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
-import { newId } from "../common/tree";
-import { activities, activityAllocations, activityDependencies, allocations, baselines } from "../db/schema";
+import { activities, activityAllocations, allocations, baselines } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
 import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
+import { compareWbs, type Predecessor, predecessorList } from "./activity-rows";
 import { mixedFractionAt } from "./cost-loading";
-import { type ParsedSchedule, readScheduleFile, type ReadScheduleOptions, type ScheduleActivity, type ScheduleIssue } from "./schedule-file";
+import type { DependencyKind } from "./schedule-calc";
 
 export interface SetLinksInput {
   allocationIds: string[];
@@ -55,14 +55,12 @@ export interface ActivityRow {
   donePercent: number | null;
 }
 
-interface PreviewActivity extends ScheduleActivity {
-  linkCount: number;
-  linkedValue: number;
-}
-
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 
-/** Schedule: activities imported from Excel or MS Project, links to allocations, baselines (domain model 11). */
+/**
+ * Schedule: activities (imported through the import engine by ActivityImportAdapter), links to allocations and
+ * baselines (domain model 11).
+ */
 @Injectable()
 export class ScheduleService {
   constructor(
@@ -72,125 +70,6 @@ export class ScheduleService {
     private readonly settings: SettingsService,
     private readonly forecasts: ScheduleForecastService,
   ) {}
-
-  /** Step 1 of import: read the file and show what would change, with row errors. Nothing is saved. */
-  async preview(ctx: RequestContext, projectId: string, file: Buffer, opts: ReadScheduleOptions) {
-    const project = await this.access.get(ctx, projectId);
-    const { scheduleDateOrder: dateOrder } = await this.settings.forProject(ctx, project);
-    const parsed = await this.read(file, { ...opts, dateOrder });
-    const { links, issues } = await this.resolveLinks(ctx, projectId, parsed.activities);
-    const allIssues = [...parsed.issues, ...issues].sort((a, b) => a.row - b.row);
-    const existing = await this.db.select({ wbs: activities.wbs }).from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)));
-    const existingWbs = new Set(existing.map((e) => e.wbs));
-    const fileWbs = new Set(parsed.activities.map((a) => a.wbs));
-    const rows: PreviewActivity[] = parsed.activities.map((a) => {
-      const l = links.get(a.wbs) ?? [];
-      return { ...a, linkCount: l.length, linkedValue: l.reduce((s, x) => s + x.value, 0) };
-    });
-    return {
-      ...parsed,
-      /** How numeric text dates were read, from the project's settings. */
-      dateOrder,
-      activities: rows,
-      issues: allIssues,
-      errorCount: allIssues.filter((i) => i.level === "error").length,
-      warningCount: allIssues.filter((i) => i.level === "warning").length,
-      newCount: parsed.activities.filter((a) => !existingWbs.has(a.wbs)).length,
-      updateCount: parsed.activities.filter((a) => existingWbs.has(a.wbs)).length,
-      /** Activities already in the project that the file does not mention. They are kept unchanged. */
-      keptCount: [...existingWbs].filter((w) => !fileWbs.has(w)).length,
-      linkCount: rows.reduce((s, a) => s + a.linkCount, 0),
-    };
-  }
-
-  /**
-   * Step 2: save. Activities are matched by WBS code, so a re-import updates planned dates instead of duplicating.
-   * The file owns names, planned dates and dependencies; actual dates stay as recorded here (domain model 21).
-   * Links to allocations are replaced only when the file has location or BOQ item columns.
-   */
-  async commit(ctx: RequestContext, projectId: string, file: Buffer, opts: ReadScheduleOptions & { fileName?: string }) {
-    const project = await this.access.get(ctx, projectId);
-    const { scheduleDateOrder: dateOrder } = await this.settings.forProject(ctx, project);
-    const parsed = await this.read(file, { ...opts, dateOrder });
-    const { links, issues } = await this.resolveLinks(ctx, projectId, parsed.activities);
-    const errors = [...parsed.issues, ...issues].filter((i) => i.level === "error").length;
-    if (errors > 0) throw new BadRequestException(`Fix the ${errors} error(s) shown in the preview before importing`);
-    if (!parsed.activities.length) throw new BadRequestException("No activities found in the file");
-
-    return this.db.transaction(async (tx) => {
-      const existing = await tx.select({ id: activities.id, wbs: activities.wbs }).from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)));
-      const idByWbs = new Map(existing.map((e) => [e.wbs, e.id]));
-      let created = 0;
-      for (const a of parsed.activities) {
-        if (!idByWbs.has(a.wbs)) {
-          idByWbs.set(a.wbs, newId());
-          created++;
-        }
-      }
-      const rows = parsed.activities.map((a, i) => ({
-        id: idByWbs.get(a.wbs)!,
-        tenantId: ctx.tenantId,
-        projectId,
-        parentId: a.parentWbs ? idByWbs.get(a.parentWbs)! : null,
-        wbs: a.wbs,
-        name: a.name,
-        sort: i,
-        isSummary: a.isSummary,
-        plannedStart: a.start,
-        plannedFinish: a.finish,
-        ownerName: a.owner,
-        externalId: a.externalId,
-      }));
-      const excluded = (col: string) => sql.raw(`excluded.${col}`);
-      for (let i = 0; i < rows.length; i += 500) {
-        await tx
-          .insert(activities)
-          .values(rows.slice(i, i + 500))
-          .onConflictDoUpdate({
-            target: [activities.projectId, activities.wbs],
-            set: {
-              parentId: excluded("parent_id"),
-              name: excluded("name"),
-              sort: excluded("sort"),
-              isSummary: excluded("is_summary"),
-              plannedStart: excluded("planned_start"),
-              plannedFinish: excluded("planned_finish"),
-              ownerName: excluded("owner_name"),
-              externalId: excluded("external_id"),
-            },
-          });
-      }
-      const fileIds = rows.map((r) => r.id);
-      await tx.delete(activityDependencies).where(and(eq(activityDependencies.tenantId, ctx.tenantId), inArray(activityDependencies.successorId, fileIds)));
-      const deps = parsed.activities.flatMap((a) =>
-        a.predecessors.map((p) => ({ predecessorId: idByWbs.get(p.wbs)!, successorId: idByWbs.get(a.wbs)!, kind: p.kind, lagDays: p.lagDays, tenantId: ctx.tenantId })),
-      );
-      // One row per pair: the first link written in the file wins when a pair is repeated.
-      const uniqueDeps = [...new Map(deps.map((d) => [`${d.predecessorId}:${d.successorId}`, d])).values()];
-      for (let i = 0; i < uniqueDeps.length; i += 500) await tx.insert(activityDependencies).values(uniqueDeps.slice(i, i + 500));
-
-      let linksCreated = 0;
-      if (parsed.hasLinkColumns) {
-        const old = await tx
-          .delete(activityAllocations)
-          .where(and(eq(activityAllocations.tenantId, ctx.tenantId), inArray(activityAllocations.activityId, fileIds)))
-          .returning({ activityId: activityAllocations.activityId, allocationId: activityAllocations.allocationId, weight: activityAllocations.weight });
-        // Links the file keeps keep their weight (C6).
-        const weightOf = new Map(old.map((o) => [`${o.activityId}:${o.allocationId}`, o.weight]));
-        const linkRows = parsed.activities.flatMap((a) =>
-          (links.get(a.wbs) ?? []).map((l) => {
-            const activityId = idByWbs.get(a.wbs)!;
-            return { activityId, allocationId: l.id, tenantId: ctx.tenantId, weight: weightOf.get(`${activityId}:${l.id}`) ?? "1" };
-          }),
-        );
-        for (let i = 0; i < linkRows.length; i += 500) await tx.insert(activityAllocations).values(linkRows.slice(i, i + 500));
-        linksCreated = linkRows.length;
-      }
-      const result = { created, updated: parsed.activities.length - created, dependencies: uniqueDeps.length, linksCreated, linksReplaced: parsed.hasLinkColumns };
-      await this.audit.record(ctx, { action: "import", entityType: "schedule", entityId: projectId, after: { fileName: opts.fileName, format: parsed.format, ...result }, source: "import" }, tx);
-      return result;
-    });
-  }
 
   /** Activities in outline order, with baseline dates, links, planned and done percent, and the forecast. */
   async list(ctx: RequestContext, projectId: string): Promise<ActivityRow[]> {
@@ -218,7 +97,6 @@ export class ScheduleService {
         select d.successor_id, p.wbs, d.kind, d.lag_days
         from activity_dependencies d join activities p on p.id = d.predecessor_id
         where p.project_id = ${projectId} and d.tenant_id = ${ctx.tenantId}
-        order by p.sort
       `),
       this.forecasts.forProject(ctx, projectId),
     ]);
@@ -238,13 +116,12 @@ export class ScheduleService {
       t.links++;
       own.set(k, t);
     }
-    const preds = new Map<string, string[]>();
+    const links = new Map<string, Predecessor[]>();
     for (const r of depRows.rows as Record<string, unknown>[]) {
       const k = String(r.successor_id);
-      const lag = Number(r.lag_days);
-      const kind = String(r.kind).toUpperCase();
-      preds.set(k, [...(preds.get(k) ?? []), `${r.wbs}${kind === "FS" && !lag ? "" : kind}${lag ? (lag > 0 ? `+${lag}d` : `${lag}d`) : ""}`]);
+      links.set(k, [...(links.get(k) ?? []), { wbs: String(r.wbs), kind: r.kind as DependencyKind, lagDays: Number(r.lag_days) }]);
     }
+    const preds = new Map([...links].map(([k, l]) => [k, predecessorList(l)]));
 
     const on = today();
     const children = new Map<string | null, typeof acts>();
@@ -253,7 +130,7 @@ export class ScheduleService {
     // Depth-first so summaries can add up their children; rows are emitted in outline order.
     const walk = (parentId: string | null, depth: number): { value: number; achieved: number; planned: number } => {
       const sum = { value: 0, achieved: 0, planned: 0 };
-      for (const a of (children.get(parentId) ?? []).sort((x, y) => x.sort - y.sort || x.wbs.localeCompare(y.wbs))) {
+      for (const a of (children.get(parentId) ?? []).sort((x, y) => compareWbs(x.wbs, y.wbs))) {
         const b = baseOf.get(a.id);
         const start = b?.start ?? a.plannedStart;
         const finish = b?.finish ?? a.plannedFinish;
@@ -423,79 +300,5 @@ export class ScheduleService {
       await this.audit.record(ctx, { action: "freeze", entityType: "baseline", entityId: b.id, after: result }, tx);
       return result;
     });
-  }
-
-  private async read(file: Buffer, opts: ReadScheduleOptions): Promise<ParsedSchedule> {
-    try {
-      return await readScheduleFile(file, opts);
-    } catch (e) {
-      throw new BadRequestException(e instanceof Error ? e.message : "Could not read the file");
-    }
-  }
-
-  /**
-   * Resolves each activity's location and BOQ item references to allocations.
-   * Location: a location code, or a name path such as "Parent > Child" (matched from the end); covers its subtree.
-   * BOQ items: item codes; a parent code covers its sub-items. With both, the allocations of those items in that place.
-   */
-  private async resolveLinks(ctx: RequestContext, projectId: string, acts: ScheduleActivity[]) {
-    const links = new Map<string, { id: string; value: number }[]>();
-    const issues: ScheduleIssue[] = [];
-    const wanted = acts.filter((a) => a.location || a.itemCodes.length);
-    if (!wanted.length) return { links, issues };
-    const [nodes, items, allocs] = await Promise.all([
-      this.db.execute(sql`select id, parent_id, code, name, path::text as path from location_nodes where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`),
-      this.db.execute(sql`select id, code, path::text as path from boq_items where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`),
-      this.db.execute(sql`
-        select a.id, a.quantity * coalesce(b.rate, 0) as value, n.path::text as node_path, b.path::text as item_path
-        from allocations a join location_nodes n on n.id = a.location_node_id join boq_items b on b.id = a.boq_item_id
-        where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
-      `),
-    ]);
-    const nodeRows = nodes.rows as { id: string; parent_id: string | null; code: string; name: string; path: string }[];
-    const nodeById = new Map(nodeRows.map((n) => [n.id, n]));
-    const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-    const chain = (n: (typeof nodeRows)[number]) => {
-      const names: string[] = [];
-      for (let c: (typeof nodeRows)[number] | undefined = n; c; c = c.parent_id ? nodeById.get(c.parent_id) : undefined) names.unshift(key(c.name));
-      return names;
-    };
-    const chains = nodeRows.map((n) => ({ node: n, names: chain(n) }));
-    const itemByCode = new Map((items.rows as { id: string; code: string; path: string }[]).map((i) => [key(i.code), i]));
-    const under = (path: string, root: string) => path === root || path.startsWith(`${root}.`);
-
-    for (const a of wanted) {
-      let nodePath: string | null = null;
-      if (a.location) {
-        const byCode = nodeRows.filter((n) => key(n.code) === key(a.location!));
-        const parts = a.location.split(/\s*[>/]\s*/).map(key).filter(Boolean);
-        const matches = byCode.length ? byCode : chains.filter((c) => parts.length <= c.names.length && parts.every((p, i) => c.names[c.names.length - parts.length + i] === p)).map((c) => c.node);
-        if (!matches.length) {
-          issues.push({ row: a.row, level: "error", message: `Location "${a.location}" not found. Use a location code or a name path such as "Parent > Child".` });
-          continue;
-        }
-        if (matches.length > 1) {
-          issues.push({ row: a.row, level: "error", message: `Location "${a.location}" matches ${matches.length} locations. Use its code or a longer path.` });
-          continue;
-        }
-        nodePath = matches[0]!.path;
-      }
-      const itemPaths: string[] = [];
-      const unknown = a.itemCodes.filter((c) => !itemByCode.has(key(c)));
-      if (unknown.length) {
-        issues.push({ row: a.row, level: "error", message: `BOQ item ${unknown.join(", ")} not found` });
-        continue;
-      }
-      for (const c of a.itemCodes) itemPaths.push(itemByCode.get(key(c))!.path);
-      const found = (allocs.rows as { id: string; value: string; node_path: string; item_path: string }[]).filter(
-        (r) => (!nodePath || under(r.node_path, nodePath)) && (!itemPaths.length || itemPaths.some((p) => under(r.item_path, p))),
-      );
-      if (!found.length) {
-        const what = [a.itemCodes.length ? `item ${a.itemCodes.join(", ")}` : null, a.location ? `at ${a.location}` : null].filter(Boolean).join(" ");
-        issues.push({ row: a.row, level: "warning", message: `Nothing of ${what} is assigned to locations yet, so activity ${a.wbs} has no value` });
-      }
-      links.set(a.wbs, found.map((r) => ({ id: r.id, value: Number(r.value) })));
-    }
-    return { links, issues };
   }
 }

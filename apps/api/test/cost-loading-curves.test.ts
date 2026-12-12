@@ -1,7 +1,7 @@
 import { type INestApplication } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Month {
@@ -50,7 +50,7 @@ describe("cost loading curves", () => {
     ws.addRow(["1", "Shuttering", "2026-01-01", "2026-02-28", "Main site", code]);
     ws.addRow(["2", "Casting", "2026-03-01", "2026-03-31", "Main site", code]);
     plan = Buffer.from(await wb.xlsx.writeBuffer());
-    await pm.post(url("/schedule/import/commit")).attach("file", plan, "plan.xlsx").expect(201);
+    await importThroughEngine(pm, url("/imports/activity"), plan, "plan.xlsx");
     const acts = (await pm.get(url("/activities")).expect(200)).body as { id: string; wbs: string }[];
     shuttering = acts.find((a) => a.wbs === "1")!.id;
     casting = acts.find((a) => a.wbs === "2")!.id;
@@ -105,7 +105,7 @@ describe("cost loading curves", () => {
   });
 
   it("keeps link weights and curves when the schedule is imported again", async () => {
-    await pm.post(url("/schedule/import/commit")).attach("file", plan, "plan.xlsx").expect(201);
+    await importThroughEngine(pm, url("/imports/activity"), plan, "plan.xlsx");
     const links = (await pm.get(url(`/activities/${shuttering}/allocations`)).expect(200)).body;
     expect(links).toMatchObject({ costCurve: "front_loaded", links: [{ allocationId, weight: 3 }] });
   });

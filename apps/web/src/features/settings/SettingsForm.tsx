@@ -342,7 +342,7 @@ export function SettingsForm({
       </Card>
 
       <Card>
-        <CardHeader title="Schedule import" subtitle="How text dates in Excel programmes are read. Real Excel dates and dates such as 2026-10-21 are always read correctly." />
+        <CardHeader title="Imports" subtitle="How text dates in imported files, such as Excel programmes, are read. Real Excel dates and dates such as 2026-10-21 are always read correctly." />
         <CardBody className="divide-y divide-line pt-0">
           {row(
             "scheduleDateOrder",

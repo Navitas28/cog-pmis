@@ -126,7 +126,7 @@ test("admin stops overdue reminders going by email; the setting saves and goes b
   noErrors();
 });
 
-test("project manager sets month-first text dates; the schedule import preview reads them so", async ({ page }) => {
+test("project manager sets month-first text dates; the schedule import reads them so", async ({ page }) => {
   // A project setting, not the company one: other specs import schedules in parallel and must keep day-first dates.
   const noErrors = watchConsole(page);
   const wb = new ExcelJS.Workbook();
@@ -142,14 +142,18 @@ test("project manager sets month-first text dates; the schedule import preview r
   await dates.getByRole("tab", { name: /Month first/ }).click();
   await save(page, "Project settings saved");
 
-  // Preview only: nothing is imported into the seeded project.
+  // Checked only: nothing is imported into the seeded project.
   await page.getByRole("link", { name: "Schedule", exact: true }).click();
   await page.getByRole("button", { name: "Import schedule" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles(file);
-  await expect(page.getByText("Text dates are read month first (10/21/2026), as set in Settings.")).toBeVisible();
-  const row = page.getByRole("row", { name: /Mobilise/ });
-  await expect(row).toContainText('21 Oct 2026from "10/21/2026"');
-  await expect(row).toContainText('3 Nov 2026from "11/03/2026"');
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[type="file"]').setInputFiles(file);
+  // The mapping step shows the text of the file; the check shows the dates it was read as.
+  await expect(dialog.getByRole("cell", { name: "10/21/2026" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Check rows" }).click();
+  const row = dialog.getByRole("row", { name: "Row 2" });
+  await expect(row.getByRole("cell", { name: "21 Oct 2026" })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "3 Nov 2026" })).toBeVisible();
+  await expect(tileValue(page, "Errors")).toHaveText("0");
   await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "Settings", exact: true }).click();

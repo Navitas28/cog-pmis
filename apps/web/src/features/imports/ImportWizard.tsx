@@ -19,12 +19,34 @@ const STEPS: { key: Step; label: string }[] = [
   { key: "check", label: "Check and import" },
 ];
 
+/** The files a wizard takes: their extensions and how people call them. */
+export interface ImportFormats {
+  extensions: readonly string[];
+  /** "Excel", "Excel or MS Project (XML)". */
+  label: string;
+}
+
+export const EXCEL_FORMATS: ImportFormats = { extensions: [".xlsx", ".xls"], label: "Excel" };
+
 /**
  * The generic import wizard (domain model 20.2, ADR 0021) for any entity with an import adapter: upload, match
  * columns (saved per person), dry run with per-cell errors, confirm. Large files are checked and saved in the
  * background; the wizard follows their status, and the import log keeps them if the wizard is closed.
  */
-export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: EntityKey; projectId: string | null; onClose: () => void; onDone: () => Promise<unknown> | void }) {
+export function ImportWizard({
+  entity,
+  projectId,
+  formats = EXCEL_FORMATS,
+  onClose,
+  onDone,
+}: {
+  entity: EntityKey;
+  projectId: string | null;
+  /** The files the entity's import reads; Excel by default. */
+  formats?: ImportFormats;
+  onClose: () => void;
+  onDone: () => Promise<unknown> | void;
+}) {
   const L = useLabels();
   const toast = useToast();
   const qc = useQueryClient();
@@ -121,9 +143,11 @@ export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: E
     onError: (e) => toast("error", e.message),
   });
 
+  const extensionList = formats.extensions.join(", ").replace(/, ([^,]*)$/, " or $1");
+  const aFile = `${/^[aeiou]/i.test(formats.label) ? "an" : "a"} ${formats.label} file`;
   const pick = (f: File | undefined) => {
     if (!f) return;
-    if (!/\.xlsx?$/i.test(f.name)) return toast("error", "Choose an Excel file (.xlsx or .xls).");
+    if (!formats.extensions.some((e) => f.name.toLowerCase().endsWith(e))) return toast("error", `Choose ${aFile} (${extensionList}).`);
     if (f.size > IMPORT_MAX_BYTES) return toast("error", `The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     setFileName(f.name);
     upload.mutate(f);
@@ -158,7 +182,7 @@ export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: E
       open
       onClose={onClose}
       size="xl"
-      title={`Import ${many} from Excel`}
+      title={`Import ${many} from ${formats.label}`}
       subtitle={
         <span className="flex items-center gap-2">
           {STEPS.map((s, i) => (
@@ -188,11 +212,11 @@ export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: E
           <div className="mb-5 grid size-16 place-items-center rounded-full bg-brand-100 text-brand-600">
             <UploadCloud className="size-7" />
           </div>
-          <p className="text-xl font-semibold">Drop your Excel file here</p>
+          <p className="text-xl font-semibold">Drop your {formats.label} file here</p>
           <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">
-            .xlsx or .xls. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
+            {extensionList}. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
           </p>
-          <input ref={input} type="file" accept=".xlsx,.xls" className="hidden" aria-label="Excel file" onChange={(e) => pick(e.target.files?.[0])} />
+          <input ref={input} type="file" accept={formats.extensions.join(",")} className="hidden" aria-label="File to import" onChange={(e) => pick(e.target.files?.[0])} />
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button variant="primary" loading={upload.isPending} onClick={() => input.current?.click()}>
               Choose file
@@ -351,12 +375,25 @@ export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: E
               sub={b.counts.error ? "These rows are not imported" : "Every row can be imported"}
             />
           </div>
-          {b.warnings.map((w) => (
-            <div key={w} role="note" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          {b.warnings.length > 0 && (
+            <div role="note" aria-label="Warnings" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
-              <span>{w}</span>
+              {b.warnings.length === 1 ? (
+                <span>{b.warnings[0]}</span>
+              ) : (
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {b.warnings.length} warnings. The rows are imported; check these before you confirm.
+                  </p>
+                  <ul className="mt-2 max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
+                    {b.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-          ))}
+          )}
           {b.error && (
             <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
               <XCircle className="mt-0.5 size-5 shrink-0" />

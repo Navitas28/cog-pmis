@@ -35,9 +35,10 @@ import { JobsService } from "../jobs/jobs.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { loadAccess } from "../roles/access";
 import { importFileKey } from "../storage/keys";
+import { SettingsService } from "../settings/settings.service";
 import { StorageService } from "../storage/storage.service";
 import { type BatchRecords, type DbOrTx, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
-import { countActions, detectLayout, headerCells, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, planRows, sameValue, settle, suggestMapping } from "./engine";
+import { countActions, detectLayout, headerCells, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, sameValue, settle, suggestMapping, type ValidatedRow, validateRows } from "./engine";
 import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
 
 /** The job queue of large dry runs and commits (ADR 0020). */
@@ -61,6 +62,8 @@ const CHUNK = 500;
 const SAMPLE_ROWS = 5;
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/** MIME type of a stored file by its extension. */
+const contentType = (key: string) => (key.endsWith(".xlsx") ? XLSX_TYPE : key.endsWith(".xml") ? "application/xml" : "application/octet-stream");
 
 /**
  * The metadata-driven import engine (domain model 20.2, ADR 0021): upload, column mapping with saved mappings, dry run
@@ -80,6 +83,7 @@ export class ImportsService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   async onModuleInit() {
@@ -98,9 +102,13 @@ export class ImportsService implements OnModuleInit {
     return ENTITY_KEYS.filter((k) => this.adapters.has(k));
   }
 
-  /** File extensions the readers accept, for the file picker. */
-  extensions(): string[] {
-    return this.readers.flatMap((r) => [...r.extensions]);
+  /** File extensions the readers of an entity accept. */
+  extensions(entity: EntityKey): string[] {
+    return this.readersOf(entity).flatMap((r) => [...r.extensions]);
+  }
+
+  private readersOf(entity: EntityKey): ImportFileReader[] {
+    return this.readers.filter((r) => !r.entities || r.entities.includes(entity));
   }
 
   // ---------- Steps ----------
@@ -113,8 +121,8 @@ export class ImportsService implements OnModuleInit {
     if (!file?.buffer?.length) throw new BadRequestException("Attach a file to import.");
     if (file.size > IMPORT_MAX_BYTES) throw new BadRequestException(`The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     const name = file.originalname || "import";
-    const reader = this.readers.find((r) => r.accepts({ name, bytes: file.buffer }));
-    if (!reader) throw new BadRequestException(`This file cannot be imported. Upload ${this.extensions().join(" or ")}.`);
+    const reader = this.readersOf(adapter.entity).find((r) => r.accepts({ name, bytes: file.buffer }));
+    if (!reader) throw new BadRequestException(`This file cannot be imported. Upload ${this.extensions(adapter.entity).join(" or ")}.`);
     const book = await this.open(reader, file.buffer);
     const tables = book.sheets.map((s) => ({ name: s, table: readTable(book, s) }));
     const layout = detectLayout(scope.definition, tables, scope.label);
@@ -123,7 +131,7 @@ export class ImportsService implements OnModuleInit {
     const id = newId();
     const ext = reader.extensions.find((e) => name.toLowerCase().endsWith(e)) ?? reader.extensions[0]!;
     const key = importFileKey(ctx.tenantId, projectId, id, ext);
-    await this.storage.put(key, file.buffer, ext === ".xlsx" ? XLSX_TYPE : "application/octet-stream", "private, no-store");
+    await this.storage.put(key, file.buffer, contentType(key), "private, no-store");
     await this.db.insert(importBatches).values({
       id,
       tenantId: ctx.tenantId,
@@ -314,25 +322,31 @@ export class ImportsService implements OnModuleInit {
     if (batch.identityId !== ctx.identityId && scope.definition.fields.some((f) => !seesDefinedField(f, ctx.access.fields))) {
       throw new ForbiddenException("The file may hold fields your role does not see.");
     }
-    return this.storage.downloadUrl(batch.fileKey, { contentType: batch.fileKey.endsWith(".xlsx") ? XLSX_TYPE : "application/octet-stream", fileName: batch.fileName, attachment: true });
+    return this.storage.downloadUrl(batch.fileKey, { contentType: contentType(batch.fileKey), fileName: batch.fileName, attachment: true });
   }
 
   // ---------- Running the steps ----------
 
-  /** Plans every row against the records as they are: cell validation, business-key matching, then the adapter's rules. */
-  private async plan(scope: ImportScope, batch: Batch, table: ImportTable, db: DbOrTx): Promise<PlannedRow[]> {
+  /**
+   * Plans every row against the records as they are: cell validation, the adapter's prepare step, business-key
+   * matching, then the adapter's rules. Returns the rows and the adapter's warnings for the batch.
+   */
+  private async plan(scope: ImportScope, batch: Batch, table: ImportTable, db: DbOrTx): Promise<{ rows: PlannedRow[]; warnings: string[] }> {
     const adapter = this.adapter(batch.entity);
     const existing = await adapter.load(scope, db);
-    const rows = planRows({
+    const input = {
       definition: scope.definition,
-      context: { label: scope.label, pack: scope.pack },
+      context: { label: scope.label, pack: scope.pack, dateOrder: scope.dateOrder },
       visible: scope.ctx.access.fields,
       table,
       headerRow: batch.headerRow,
       mapping: batch.mapping ?? {},
       existing,
       fill: adapter.fill ? await adapter.fill(scope, db) : undefined,
-    });
+    };
+    const validated = validateRows(input);
+    const warnings = adapter.prepare ? await adapter.prepare(scope, validated.filter((v): v is ValidatedRow & { row: Record<string, unknown> } => v.row !== null && !v.issues.length), existing, db) : [];
+    const rows = matchRows(input, validated);
     if (!can(scope.ctx.access, scope.definition.module, "edit")) {
       const what = withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase();
       for (const r of rows) if (r.action === "update") r.issues.push({ field: "", column: null, message: `Your role can add ${what} but not change existing ones.` });
@@ -347,15 +361,16 @@ export class ImportsService implements OnModuleInit {
     settle(rows);
     // Adapters name the field of an issue; its column comes from the mapping.
     for (const r of rows) for (const i of r.issues) if (i.column === null && i.field && batch.mapping?.[i.field] !== undefined) i.column = batch.mapping[i.field]!;
-    return rows;
+    return { rows, warnings };
   }
 
   private async runDryRun(scope: ImportScope, batch: Batch, table?: ImportTable) {
     const t = table ?? readTable(await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey)), batch.sheet!);
-    const rows = await this.plan(scope, batch, t, this.db);
-    const warnings = ignoredColumns(scope.definition, headerCells(t, batch.headerRow), scope.label, scope.ctx.access.fields).map(
-      (c) => `Column "${c.header}" is not read: your role does not see this field.`,
-    );
+    const { rows, warnings: found } = await this.plan(scope, batch, t, this.db);
+    const warnings = [
+      ...ignoredColumns(scope.definition, headerCells(t, batch.headerRow), scope.label, scope.ctx.access.fields).map((c) => `Column "${c.header}" is not read: your role does not see this field.`),
+      ...found,
+    ];
     await this.db.transaction(async (tx) => {
       // A commit or another check may have moved the batch on meanwhile: never overwrite a saved batch's rows.
       const [locked] = await tx.select({ status: importBatches.status }).from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
@@ -376,7 +391,7 @@ export class ImportsService implements OnModuleInit {
       const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
       if (!locked || !["validated", "committing"].includes(locked.status)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
       await this.lockEntity(tx, scope.ctx.tenantId, locked);
-      const rows = await this.plan(scope, locked, table, tx);
+      const { rows } = await this.plan(scope, locked, table, tx);
       const write = rows.filter((r) => r.action === "create" || r.action === "update");
       if (write.length) await adapter.apply(scope, tx, write);
       const missing = write.find((r) => !r.recordId);
@@ -475,12 +490,14 @@ export class ImportsService implements OnModuleInit {
     }
     const project = projectId ? await this.access.get(ctx, projectId) : null;
     const label = project ? (await projectLabels(this.db, ctx.tenantId, project.id)).label : (await tenantLabels(this.db, ctx.tenantId)).label;
+    const settings = project ? await this.settings.forProject(ctx, project) : await this.settings.ofTenant(ctx.tenantId);
     const base = {
       ctx,
       batchId,
       project: project ? { id: project.id, code: project.code, vertical: project.vertical } : null,
       pack: project ? getPack(project.vertical as VerticalKey) : null,
       label: (key: string, form: "one" | "many") => label(key, form),
+      dateOrder: settings.scheduleDateOrder,
     };
     const definition = adapter.definition ? await adapter.definition(base) : shared;
     if (definition.key !== shared.key || definition.scope !== shared.scope || definition.module !== shared.module || definition.businessKey.join() !== shared.businessKey.join()) {

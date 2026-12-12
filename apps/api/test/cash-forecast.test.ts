@@ -4,7 +4,7 @@ import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { todayIn } from "../src/common/dates";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Line {
@@ -87,7 +87,7 @@ describe("cash forecast", () => {
     ws.addRow(["WBS", "Activity", "Start", "Finish", "Predecessors", "BOQ items"]);
     ws.addRow(["1", "Excavation", dmy(day(-40)), dmy(day(20)), "", "1.1"]);
     ws.addRow(["2", "Footings", dmy(day(bStart)), dmy(day(bFinish)), "1", "1.2"]);
-    await pm.post(url("/schedule/import/commit")).attach("file", Buffer.from(await wb.xlsx.writeBuffer()), "programme.xlsx").expect(201);
+    await importThroughEngine(pm, url("/imports/activity"), Buffer.from(await wb.xlsx.writeBuffer()), "programme.xlsx");
   };
   const activityId = async (wbs: string) => ((await pm.get(url("/activities")).expect(200)).body as { id: string; wbs: string }[]).find((a) => a.wbs === wbs)!.id;
 

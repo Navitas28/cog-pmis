@@ -449,6 +449,12 @@ export const activities = pgTable(
     ownerName: text("owner_name"),
     /** Id in the source system (MS Project UID, Primavera task id). Owned by the import adapter. */
     externalId: text("external_id"),
+    /**
+     * The location and BOQ items an import linked the activity by (a code or name path; item codes), as the file wrote
+     * them, so a re-import that names the same ones in the same words changes nothing and a revert writes them back.
+     */
+    linkLocation: text("link_location"),
+    linkItems: text("link_items"),
     /** Cost loading curve of this activity's value (C6). Null follows the item category's curve, then linear. */
     costCurve: text("cost_curve").$type<CostCurve>(),
     createdAt: createdAt(),

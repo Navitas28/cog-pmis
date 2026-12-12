@@ -1,12 +1,13 @@
 /**
  * File readers of the import engine (ADR 0021). A reader turns a file into tables of cells: one per sheet, the header
  * row among the rows. Everything after (header detection, column matching, validation) is the engine's, so a new
- * format is only a reader: Excel now; an MS Project XML reader would give one table whose first row holds the XML
- * element names (WBS, Name, Start, ...) as headers, matched to fields by the definition's aliases.
+ * format is only a reader: Excel, and MS Project XML for activities, whose one table has the names of MS Project's
+ * columns (WBS, Name, Start, ...) as headers, matched to fields by the definition's aliases.
  *
  * A reader is a Nest provider marked with @RegisterImportReader(); the engine finds every marked provider at start.
  */
 import { DiscoveryService } from "@nestjs/core";
+import type { EntityKey } from "@pmis/shared";
 
 /** A cell: numbers stay numbers, dates are YYYY-MM-DD text, booleans stay booleans, everything else is trimmed text. */
 export type ImportCell = string | number | boolean | null;
@@ -31,6 +32,8 @@ export interface ImportFileReader {
   readonly key: string;
   /** File extensions it reads, for the upload screen's file picker (".xlsx"). */
   readonly extensions: readonly string[];
+  /** The entities whose files it reads; every entity when left out. */
+  readonly entities?: readonly EntityKey[];
   /** Whether it reads this file, judged by its first bytes (and name only where the format has no signature). */
   accepts(file: { name: string; bytes: Buffer }): boolean;
   /** Opens the file. Throws an Error with a message for people when it cannot. `maxRows` caps the rows of a table. */

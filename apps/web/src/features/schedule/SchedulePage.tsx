@@ -17,7 +17,11 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/lib/types";
 import { ExportButton } from "@/features/exports/ExportButton";
 import { LinkDrawer } from "./LinkDrawer";
-import { ScheduleImport } from "./ScheduleImport";
+import { ImportButton } from "@/features/imports/ImportButton";
+import { type ImportFormats, ImportWizard } from "@/features/imports/ImportWizard";
+
+/** A schedule comes from Excel or from MS Project saved as XML. */
+const SCHEDULE_FORMATS: ImportFormats = { extensions: [".xlsx", ".xls", ".xml"], label: "Excel or MS Project (XML)" };
 
 export function SchedulePage() {
   const projectId = useProjectId();
@@ -66,11 +70,7 @@ export function SchedulePage() {
       actions={
         <>
           {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly }} />}
-          {canImport && (
-            <Button onClick={() => setImportOpen(true)}>
-              <Upload className="size-4" /> Import schedule
-            </Button>
-          )}
+          <ImportButton entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
           {canEdit && (
             <Button variant="primary" disabled={!tasks.length} onClick={() => setFreezeOpen(true)}>
               <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
@@ -83,11 +83,11 @@ export function SchedulePage() {
         <EmptyState
           icon={CalendarRange}
           title="No schedule yet"
-          body="Import the programme from Excel or MS Project (XML). Location and BOQ item columns link each activity to the work it covers."
+          body={`Import the programme from Excel or MS Project (XML). ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.`}
           action={
             canImport && (
               <Button variant="primary" onClick={() => setImportOpen(true)}>
-                Import schedule
+                <Upload className="size-4" /> Import {inSentence(L("schedule"))}
               </Button>
             )
           }
@@ -166,7 +166,7 @@ export function SchedulePage() {
         </>
       )}
 
-      {importOpen && <ScheduleImport projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
+      {importOpen && <ImportWizard entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {freezeOpen && <FreezeDialog projectId={projectId} baselines={baselines.data!} unlinked={tasks.length - linked} onClose={() => setFreezeOpen(false)} onDone={refresh} />}
       {linkFor && <LinkDrawer projectId={projectId} activity={linkFor} onClose={() => setLinkFor(null)} onDone={refresh} />}
     </Page>

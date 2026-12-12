@@ -10,7 +10,7 @@ How settings are stored and inherited is expensive to change once tenants have c
 
 ## Decision
 
-- One typed settings model in `packages/shared/src/settings.ts`, validated by zod: AI confidence threshold, AI variance threshold, period rule (kind and close day), behind-target threshold, project status thresholds, variance reasons, and the date order for text dates in schedule imports.
+- One typed settings model in `packages/shared/src/settings.ts`, validated by zod: AI confidence threshold, AI variance threshold, period rule (kind and close day), behind-target threshold, project status thresholds, variance reasons, and the date order for text dates in imports (`scheduleDateOrder`, read by every import of a project since backlog F1c).
 - Three levels: built-in defaults in code, tenant overrides (`tenants.settings`), project overrides (`projects.settings`), both JSONB.
   An override replaces a top-level setting whole; structured settings (the period rule, the reason list) are never merged field by field.
 - The effective settings are resolved on every request and must pass the whole schema, including cross-field rules (critical above delayed).
