@@ -587,7 +587,7 @@ export const observations = pgTable(
     index("observations_allocation").on(t.allocationId, t.capturedAt),
     index("observations_activity").on(t.activityId, t.capturedAt),
     check("observations_work", sql`${t.allocationId} is not null or ${t.activityId} is not null`),
-    check("observations_percent_of_range", sql`not ${t.percentOfRange} or (${t.allocationId} is not null and ${t.fromChainage} is not null and ${t.estimatedPercent} in (0, 100))`),
+    check("observations_percent_of_range", sql`not ${t.percentOfRange} or (${t.allocationId} is not null and ${t.fromChainage} is not null and ${t.toChainage} is not null and ${t.estimatedPercent} in (0, 100))`),
   ],
 );
 

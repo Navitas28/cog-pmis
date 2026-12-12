@@ -1,5 +1,5 @@
 {
-  "id": "c82ce11d-0059-46fc-8034-2d1eaa0f1698",
+  "id": "24fbdc7c-181e-4c2d-9fa3-2480bc80c720",
   "prevId": "88bf56f6-3042-44bf-9c57-3e7567f32752",
   "version": "7",
   "dialect": "postgresql",
@@ -3622,7 +3622,7 @@
         },
         "observations_percent_of_range": {
           "name": "observations_percent_of_range",
-          "value": "not \"observations\".\"percent_of_range\" or (\"observations\".\"allocation_id\" is not null and \"observations\".\"from_chainage\" is not null and \"observations\".\"estimated_percent\" in (0, 100))"
+          "value": "not \"observations\".\"percent_of_range\" or (\"observations\".\"allocation_id\" is not null and \"observations\".\"from_chainage\" is not null and \"observations\".\"to_chainage\" is not null and \"observations\".\"estimated_percent\" in (0, 100))"
         }
       },
       "isRLSEnabled": false

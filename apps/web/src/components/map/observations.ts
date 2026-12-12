@@ -3,7 +3,7 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { type GeoJSONSource, type Map as MapLibre, type MapLayerMouseEvent, Popup } from "maplibre-gl";
 import { formatDate, formatPercent } from "@/lib/format";
 import type { useLabels } from "@/lib/labels";
-import { observationTone, observedWork, rangeEffect } from "@/features/observations/observed";
+import { isEstimate, observationTone, observedWork, rangeEffect } from "@/features/observations/observed";
 import type { ObservationRow } from "@/lib/types";
 import { esc } from "./geo";
 
@@ -82,7 +82,7 @@ export function bindObservations(map: MapLibre, projectId: string, rows: () => O
     const o = rows().find((x) => x.id === id);
     if (!o) return;
     const tone = observationTone(o);
-    const status = tone === "stale" ? "Out of date" : o.status !== "shown" ? "Waiting for review" : o.allocationId !== null && !o.percentOfRange ? "Shown as estimate" : "High confidence";
+    const status = tone === "stale" ? "Out of date" : o.status !== "shown" ? "Waiting for review" : isEstimate(o) ? "Shown as estimate" : "High confidence";
     const where = [o.locationName, o.layer ? L(o.layer) : null, formatDate(o.capturedAt)].filter(Boolean).join(" · ");
     // Over a range the AI says the stretch is done or not done, and the site figure is its coverage of the stretch.
     const effect = rangeEffect(o);

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { formatChainage, getPack, type ObservationInput, observationInput, type Side, stagesFor } from "@pmis/shared";
+import { formatChainageRange, getPack, type ObservationInput, observationInput, type Side, stagesFor } from "@pmis/shared";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -269,8 +269,9 @@ export class ObservationsService {
       const percentOfRange = Boolean(r.percent_of_range);
       // Over a range the site's figure is its coverage of that range; an observation of an activity alone has no site
       // figure to compare, since activity progress comes from its linked work.
-      const reportedPercent = percentOfRange
-        ? Math.round(coveredShareWithin(coverage.get(String(r.allocation_id)) ?? [], (r.alloc_side as Side | null) ?? null, Number(r.from_chainage), Number(r.to_chainage)) * 10_000) / 100
+      const rangeShare = percentOfRange ? coveredShareWithin(coverage.get(String(r.allocation_id)) ?? [], (r.alloc_side as Side | null) ?? null, Number(r.from_chainage), Number(r.to_chainage)) : null;
+      const reportedPercent = rangeShare !== null
+        ? Math.round(rangeShare * 10_000) / 100
         : r.allocation_id === null
           ? null
           : allocated > 0
@@ -301,6 +302,8 @@ export class ObservationsService {
         toChainage: (r.to_chainage as string) ?? null,
         /** Estimated and reported percent are of the chainage range (100 done, 0 not done), not of the work. */
         percentOfRange,
+        /** For a range observation: the site's coverage of the range already matches it, so accepting records nothing. */
+        rangeAgrees: rangeShare === null ? null : Math.abs(rangeShare * 100 - estimatedPercent) < 1e-6,
         estimatedPercent,
         reportedPercent,
         /** Reported minus AI estimate, in percentage points, as of now. */
@@ -371,7 +374,7 @@ export class ObservationsService {
     const done = Number(o.estimatedPercent) === 100;
     const from = Number(o.fromChainage);
     const to = Number(o.toChainage);
-    const range = `${formatChainage(from)} to ${formatChainage(to)}${a.side && a.side !== "both" ? ` ${a.side.toUpperCase()}` : ""}`;
+    const range = formatChainageRange(from, to, a.side);
     const [entry] = await this.progress.applyRangeChange(tx, ctx, projectId, {
       action: done ? "add" : "remove",
       boqItemId: a.boq_item_id,

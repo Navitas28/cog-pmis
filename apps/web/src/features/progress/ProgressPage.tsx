@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { formatChainage } from "@pmis/shared";
+import { formatChainage, formatChainageRange } from "@pmis/shared";
 import { ChevronDown, ChevronRight, ClipboardCheck, MapPin, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PhotoViewer } from "@/components/media/PhotoViewer";
@@ -202,7 +202,7 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
   const L = useLabels();
   const qty = Number(e.quantity);
   const range =
-    e.fromChainage !== null && e.toChainage !== null ? `${formatChainage(Number(e.fromChainage))} to ${formatChainage(Number(e.toChainage))}${e.side && e.side !== "both" ? ` ${e.side.toUpperCase()}` : ""}` : null;
+    e.fromChainage !== null && e.toChainage !== null ? formatChainageRange(Number(e.fromChainage), Number(e.toChainage), e.side) : null;
   const what = e.stage ? `${L("stage")}: ${L(e.stage)}` : range && e.action === "remove" ? `Removed ${range}` : range;
   return (
     <li className="py-3.5">

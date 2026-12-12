@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ObservationRow } from "@/lib/types";
-import { observedRange, observedWork, rangeEffect } from "./observed";
+import { isEstimate, observedRange, observedWork, rangeEffect } from "./observed";
 
 const pts = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`;
 type AiThreshold = Pick<Settings, "aiVarianceThresholdPts">;
@@ -220,7 +220,7 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
               {activityOnly && <span className="text-muted">{L("activity")} </span>}
               {observedWork(o)}
             </p>
-            <StatusBadge status={o.status} estimate={!activityOnly && !o.percentOfRange} />
+            <StatusBadge status={o.status} estimate={isEstimate(o)} />
             {o.stale && (
               <Badge tone="neutral" className="border border-line bg-white">
                 Out of date

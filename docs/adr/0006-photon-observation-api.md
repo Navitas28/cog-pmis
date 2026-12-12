@@ -62,10 +62,13 @@ Accepting a percent of the allocation recorded a quantity without a range, so th
   The field is appended to the idempotency check, so a resend of an observation stored before this revision still matches it, and a resend that adds `percentOfRange: true` is a 409.
 - Accepting a range observation uses the range corrections of ADR 0018 (`ProgressService.applyRangeChange`, limited to the observed allocation, on its layer and side): 100 adds coverage over the range, 0 removes it.
   The entry has source `ai_accepted` and the observation's ID; a removal's note says what the AI saw and names the model ("AI observation accepted: 2+500 to 3+000 not done, seen by photon-road 1.4.0 (confidence 0.93)").
-  Its quantity follows the covered length, as for any range entry. When the site's coverage already agrees, the observation is accepted and no entry is recorded.
+  Its quantity follows the covered length, as for any range entry.
+  When the site's coverage already agrees, the observation is accepted and no entry is recorded.
 - The site figure next to a range observation in the review queue is the share of the range the site covers, on the allocation's side, so "reported" and "AI" compare the same stretch.
   The review page says what accepting will do, for example "Accepting adds coverage 1+000 to 2+000".
 - A range observation is not the AI estimate of its allocation (it says nothing about the rest of it), so it raises no variance on the location table.
 - Two range observations of one allocation are the same work only where their ranges overlap: a newer one outdates an older one only then, so stretches of a long allocation can be reviewed one by one.
+  Likewise, site work dated after the capture day outdates a range observation only when it has no range or its range overlaps the observed one.
   Any other newer observation of the allocation still outdates an older one.
 - Feedback carries `percentOfRange` next to `estimatedPercent`.
+- Coverage comes from range entries only (ADR 0018). Where the site reported linear work as a quantity without a range, the stretch shows as not covered, so a "not done" observation over it changes nothing when accepted.

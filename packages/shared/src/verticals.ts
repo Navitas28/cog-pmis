@@ -143,6 +143,11 @@ export function formatChainage(metres: number): string {
   return `${km}+${String(m).padStart(3, "0")}`;
 }
 
+/** A chainage range with its side when the work is on one side only: "1+000 to 1+500", or "1+000 to 1+500 LHS". */
+export function formatChainageRange(from: number, to: number, side?: string | null): string {
+  return `${formatChainage(from)} to ${formatChainage(to)}${side && side !== "both" ? ` ${side.toUpperCase()}` : ""}`;
+}
+
 /** Parses "12+350" or "12.350" (km) or a plain number of metres. Returns metres. */
 export function parseChainage(text: string): number {
   const t = text.trim();

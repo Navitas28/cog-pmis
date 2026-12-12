@@ -12,6 +12,7 @@ interface Row {
   status: string;
   stale: boolean;
   percentOfRange: boolean;
+  rangeAgrees: boolean | null;
   estimatedPercent: number;
   reportedPercent: number | null;
   variance: number | null;
@@ -109,7 +110,7 @@ describe("AI observations over a chainage range", () => {
 
     // The figures compare over the observed range: nothing reported there, the AI sees all of it done.
     const before = (await list()).find((o) => o.id === id)!;
-    expect(before).toMatchObject({ percentOfRange: true, estimatedPercent: 100, reportedPercent: 0, variance: -100, stale: false });
+    expect(before).toMatchObject({ percentOfRange: true, rangeAgrees: false, estimatedPercent: 100, reportedPercent: 0, variance: -100, stale: false });
 
     const accepted = await pm.post(url(`/observations/${id}/accept`)).expect(201);
     expect(Number(accepted.body.progressEntry.quantity)).toBe(2250);
@@ -126,7 +127,7 @@ describe("AI observations over a chainage range", () => {
     expect(entry).toMatchObject({ source: "ai_accepted", action: "add" });
     expect([Number(entry.fromChainage), Number(entry.toChainage)]).toEqual([1000, 1500]);
     expect(Number(entry.quantity)).toBe(2250);
-    expect((await list()).find((o) => o.id === id)).toMatchObject({ status: "accepted", reportedPercent: 100 });
+    expect((await list()).find((o) => o.id === id)).toMatchObject({ status: "accepted", reportedPercent: 100, rangeAgrees: true });
   });
 
   it("removes coverage over the observed range when the AI sees it not done, with a note naming the observation", async () => {
@@ -165,6 +166,20 @@ describe("AI observations over a chainage range", () => {
     const none = await pm.post(url(`/observations/${overlapping}/accept`)).expect(201);
     expect(none.body.progressEntry).toBeNull();
     expect(await covered()).toContainEqual(["lhs", 5000, 5500]);
+  });
+
+  it("is outdated by later site work only where that work overlaps its range", async () => {
+    const yesterday = new Date(Date.now() - 86_400_000 - 60_000).toISOString();
+    const apart = (await photon(obs(7500, { fromChainage: 7500, toChainage: 8000, estimatedPercent: 100, percentOfRange: true, capturedAt: yesterday })).expect(201)).body.observation.id;
+    const under = (await photon(obs(7500, { fromChainage: 9000, toChainage: 9500, estimatedPercent: 100, percentOfRange: true, capturedAt: yesterday })).expect(201)).body.observation.id;
+    // The site reports 9+200 to 9+400 today, after both were captured.
+    await pm.post(url("/progress-entries")).send({ mode: "range", workDate: today, boqItemId: wmmItem, layer: "wmm", side: "both", fromChainage: 9200, toChainage: 9400 }).expect(201);
+    const rows = await list();
+    expect(rows.find((o) => o.id === apart)!.stale).toBe(false);
+    expect(rows.find((o) => o.id === under)!.stale).toBe(true);
+    // A quantity without a range could be anywhere, so it outdates every observation of the allocation.
+    await pm.post(url("/progress-entries")).send({ mode: "allocations", workDate: today, entries: [{ allocationId: wmm.get(7500)!.id, quantity: 10 }] }).expect(201);
+    expect((await list()).find((o) => o.id === apart)!.stale).toBe(true);
   });
 
   it("is not the AI estimate of the whole allocation", async () => {
