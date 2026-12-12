@@ -162,6 +162,10 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
 
   await tx.insert(s.allocations).values(allocRows);
   const ids = await seedSchedule(tx, ctx, projectId, acts);
+  // Cost loading curves (C6) wait for the next baseline: the contract baseline above was frozen linear, so freezing a
+  // revised baseline in the demo shows excavation front-loaded and finishes back-loaded, while the contract stays.
+  await tx.update(s.projects).set({ settings: { costCurvesByCategory: { finishes: "back_loaded" } } }).where(sql`${s.projects.id} = ${projectId}`);
+  await tx.update(s.activities).set({ costCurve: "front_loaded" }).where(sql`${s.activities.id} = ${ids.get("1.1")!}`);
   await seedProgress(tx, ctx, projectId, acts, ids, 42);
   await seedObservations(tx, ctx, projectId, "building", 11);
   await seedPeriods(tx, ctx, projectId, [

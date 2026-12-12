@@ -205,6 +205,7 @@ Acceptance:
 
 ### C6. Cost loading curves
 
+Done (ADR 0005 addendum).
 Pays back 14.
 
 - Front-loaded, back-loaded and S-shaped curves per activity or item category, and a weight per allocation-activity link.

@@ -2,6 +2,7 @@
  * Period review records (domain model 12.6): open a period with proposed targets, compute its live figures,
  * and freeze them at close. Used by PeriodsService and by the demo seed, so both follow the same rules.
  */
+import type { CostCurve } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { periodSnapshots, periods, periodTargets } from "../db/schema";
@@ -66,7 +67,7 @@ export async function liveFigures(db: Conn, tenantId: string, projectId: string,
     group by a.id, a.quantity, b.rate
   `);
   const plan = await db.execute(sql`
-    select bal.allocation_id, bal.planned_quantity, ba.planned_start, ba.planned_finish
+    select bal.allocation_id, bal.planned_quantity, bal.cost_curve, ba.planned_start, ba.planned_finish
     from baseline_allocations bal
     join baselines bl on bl.id = bal.baseline_id
     join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
@@ -79,7 +80,7 @@ export async function liveFigures(db: Conn, tenantId: string, projectId: string,
   const slices = new Map<string, PlanSlice[]>();
   for (const r of plan.rows as Record<string, unknown>[]) {
     const k = String(r.allocation_id);
-    slices.set(k, [...(slices.get(k) ?? []), { start: String(r.planned_start), finish: String(r.planned_finish), quantity: Number(r.planned_quantity) }]);
+    slices.set(k, [...(slices.get(k) ?? []), { start: String(r.planned_start), finish: String(r.planned_finish), quantity: Number(r.planned_quantity), curve: r.cost_curve as CostCurve }]);
   }
   const target = new Map((targets.rows as Record<string, unknown>[]).map((r) => [String(r.allocation_id), Number(r.target_quantity)]));
   return (allocs.rows as Record<string, unknown>[]).map((a) => {

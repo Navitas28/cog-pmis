@@ -34,7 +34,8 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   await expect(drawer.getByRole("img", { name: "floor1-slab.png" })).toBeVisible();
   await expect(drawer.getByRole("img", { name: "site-photo.jpg" })).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Progress update saved: 2 entries, 2 photos")).toBeVisible();
+  // Photos are processed on the server (thumbnail and preview); allow for a busy local S3 server.
+  await expect(page.getByText("Progress update saved: 2 entries, 2 photos")).toBeVisible({ timeout: 20_000 });
 
   await expect(row("Floor 1")).toContainText("%");
   await expect(row("Floor 1")).not.toContainText("0.0%");

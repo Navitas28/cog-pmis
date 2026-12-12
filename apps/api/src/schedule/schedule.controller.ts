@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { COST_CURVES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Ctx, type RequestContext, Roles } from "../common/request-context";
@@ -12,6 +13,12 @@ const importOptions = z.object({
   sheet: z.string().optional(),
   headerRow: z.coerce.number().int().min(0).optional(),
   mapping: z.preprocess((v) => (typeof v === "string" ? (v ? JSON.parse(v) : undefined) : v), z.partialRecord(z.enum(SCHEDULE_FIELDS), z.number().int().min(0)).optional()),
+});
+
+const linksInput = z.object({
+  allocationIds: z.array(z.string().uuid()).max(5000),
+  weights: z.record(z.string().uuid(), z.number().min(0.0001, "A link weight must be at least 0.0001").max(1_000_000)).optional(),
+  costCurve: z.enum(COST_CURVES).nullable().optional(),
 });
 
 function requireFile(file?: Express.Multer.File): Buffer {
@@ -51,8 +58,7 @@ export class ScheduleController {
   @Put("activities/:activityId/allocations")
   @Roles("project_manager")
   setLinks(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("activityId") activityId: string, @Body() body: unknown) {
-    const { allocationIds } = parseInput(z.object({ allocationIds: z.array(z.string().uuid()).max(5000) }), body);
-    return this.schedule.setLinks(ctx, projectId, parseInput(z.string().uuid(), activityId), allocationIds);
+    return this.schedule.setLinks(ctx, projectId, parseInput(z.string().uuid(), activityId), parseInput(linksInput, body));
   }
 
   @Get("baselines")

@@ -1,4 +1,8 @@
 import {
+  categoryKey,
+  COST_CURVE_LABELS,
+  COST_CURVES,
+  type CostCurve,
   type DateOrder,
   MONTH_CLOSE_DAYS,
   type MonthCloseDay,
@@ -26,6 +30,12 @@ interface ReasonDraft {
   active: boolean;
 }
 
+interface CurveDraft {
+  id: string;
+  category: string;
+  curve: CostCurve;
+}
+
 /** Form values. Numbers stay text while typed so a half-typed value is not lost. */
 interface Draft {
   aiVarianceThresholdPts: string;
@@ -36,6 +46,7 @@ interface Draft {
   statusCriticalPts: string;
   varianceReasons: ReasonDraft[];
   scheduleDateOrder: DateOrder;
+  costCurvesByCategory: CurveDraft[];
 }
 
 const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodBehindThresholdPct", "statusDelayedPts", "statusCriticalPts"] as const;
@@ -50,6 +61,10 @@ const toDraft = (s: Settings): Draft => ({
   statusCriticalPts: String(s.statusCriticalPts),
   varianceReasons: s.varianceReasons.map((r) => ({ ...r, id: `r${nextId++}` })),
   scheduleDateOrder: s.scheduleDateOrder,
+  // By name: the stored object does not keep the order rows were added in.
+  costCurvesByCategory: Object.entries(s.costCurvesByCategory)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, curve]) => ({ id: `c${nextId++}`, category, curve })),
 });
 
 /** One setting's value from the draft, as the API takes it. */
@@ -59,6 +74,7 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
     return (text === "" ? Number.NaN : Number(text)) as SettingsUpdateInput[K];
   }
   if (key === "varianceReasons") return draft.varianceReasons.map(({ key: k, label, active }) => (k ? { key: k, label: label.trim(), active } : { label: label.trim(), active })) as SettingsUpdateInput[K];
+  if (key === "costCurvesByCategory") return Object.fromEntries(draft.costCurvesByCategory.map((c) => [c.category.trim(), c.curve])) as SettingsUpdateInput[K];
   return draft[key as "period" | "scheduleDateOrder"] as SettingsUpdateInput[K];
 }
 
@@ -74,6 +90,7 @@ export function SettingsForm({
   saving,
   onSave,
   periodNote,
+  categories = [],
 }: {
   scope: "tenant" | "project";
   /** What applies where this scope sets nothing. */
@@ -84,6 +101,8 @@ export function SettingsForm({
   onSave: (input: SettingsUpdateInput) => void;
   /** Extra line under the period settings, such as the next period's dates. */
   periodNote?: ReactNode;
+  /** Item categories to suggest for cost loading curves. */
+  categories?: string[];
 }) {
   const L = useLabels();
   const inheritLabel = scope === "tenant" ? "Built-in default" : `${L("tenant")} setting`;
@@ -111,8 +130,14 @@ export function SettingsForm({
     const r = settingsSchema.safeParse({ ...inherited, ...input, varianceReasons: reasons });
     const out: Partial<Record<SettingKey, string>> = {};
     if (!r.success) for (const i of r.error.issues) out[i.path[0] as SettingKey] ??= i.message.replace(/^Invalid input: expected number, received NaN$/, "Enter a number");
+    // Two rows with the same category would collapse into one when sent; say so instead.
+    if (own.has("costCurvesByCategory")) {
+      const keys = draft.costCurvesByCategory.map((c) => categoryKey(c.category));
+      if (keys.some((k) => !k)) out.costCurvesByCategory = "Name the item category";
+      else if (new Set(keys).size !== keys.length) out.costCurvesByCategory = "Each item category can have one curve";
+    }
     return out;
-  }, [input, inherited]);
+  }, [input, inherited, own, draft.costCurvesByCategory]);
   const saved = useMemo(() => {
     const d = toDraft({ ...inherited, ...overrides });
     return JSON.stringify(Object.fromEntries((Object.keys(overrides) as SettingKey[]).map((k) => [k, valueOf(d, k)])));
@@ -231,6 +256,23 @@ export function SettingsForm({
               ]}
             />,
             inherited.scheduleDateOrder === "day_first" ? "Day first" : "Month first",
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Cost loading" subtitle={`How planned value is spread over ${inSentence(L("activity"))} dates. Read when a ${inSentence(L("baseline"))} is frozen; frozen ${inSentence(L("baseline", "many"))} never change.`} />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "costCurvesByCategory",
+            "Curve per category",
+            `How the value of each ${inSentence(L("boq_item"))} category is spread over its ${inSentence(L("activity"))} dates, unless the ${inSentence(L("activity"))} has its own curve. Other categories load linearly.`,
+            <CurvesEditor rows={draft.costCurvesByCategory} categories={categories} disabled={disabled("costCurvesByCategory")} onChange={(v) => set("costCurvesByCategory", v)} />,
+            Object.keys(inherited.costCurvesByCategory).length
+              ? Object.entries(inherited.costCurvesByCategory)
+                  .map(([c, v]) => `${c}: ${COST_CURVE_LABELS[v].toLowerCase()}`)
+                  .join(", ")
+              : "linear for every category",
           )}
         </CardBody>
       </Card>
@@ -368,6 +410,46 @@ function ReasonsEditor({ reasons, disabled, onChange }: { reasons: ReasonDraft[]
       {!disabled && (
         <Button size="sm" onClick={() => onChange([...reasons, { id: `r${nextId++}`, label: "", active: true }])}>
           <Plus className="size-4" /> Add a reason
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CurvesEditor({ rows, categories, disabled, onChange }: { rows: CurveDraft[]; categories: string[]; disabled: boolean; onChange: (v: CurveDraft[]) => void }) {
+  const update = (id: string, patch: Partial<CurveDraft>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const unused = categories.filter((c) => !rows.some((r) => categoryKey(r.category) === categoryKey(c)));
+  return (
+    <div className={cn("space-y-2", disabled && "opacity-60")}>
+      {rows.length > 0 && (
+        <ul className="space-y-2">
+          {rows.map((r, i) => (
+            <li key={r.id} className="flex items-center gap-2">
+              <Input aria-label={`Category ${i + 1}`} list="cost-curve-categories" placeholder="Category" value={r.category} maxLength={100} disabled={disabled} onChange={(e) => update(r.id, { category: e.target.value })} className="max-w-56 [&::-webkit-calendar-picker-indicator]:opacity-0" />
+              <Select aria-label={`Curve ${i + 1}`} className="w-44" value={r.curve} disabled={disabled} onChange={(e) => update(r.id, { curve: e.target.value as CostCurve })}>
+                {COST_CURVES.map((c) => (
+                  <option key={c} value={c}>
+                    {COST_CURVE_LABELS[c]}
+                  </option>
+                ))}
+              </Select>
+              {!disabled && (
+                <Button size="sm" variant="ghost" onClick={() => onChange(rows.filter((x) => x.id !== r.id))}>
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <datalist id="cost-curve-categories">
+        {unused.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      {!disabled && (
+        <Button size="sm" onClick={() => onChange([...rows, { id: `c${nextId++}`, category: unused[0] ?? "", curve: "front_loaded" }])}>
+          <Plus className="size-4" /> Add a category curve
         </Button>
       )}
     </div>

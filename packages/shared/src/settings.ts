@@ -3,6 +3,7 @@
  * per project. Each top-level setting is replaced whole by an override, never merged field by field.
  */
 import { z } from "zod";
+import { categoryKey, COST_CURVES } from "./cost-curves.js";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -64,6 +65,14 @@ const settingsFields = z.object({
     .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two variance reasons have the same name")
     .refine((list) => list.some((r) => r.active), "Keep at least one variance reason in use"),
   scheduleDateOrder: z.enum(DATE_ORDERS),
+  /**
+   * Cost loading curve per BOQ item category (matched ignoring case), for activities without a curve of their own.
+   * Read when a baseline is frozen; frozen baselines keep the curves they were frozen with (ADR 0005).
+   */
+  costCurvesByCategory: z
+    .record(z.string().trim().min(1, "Name the item category").max(100), z.enum(COST_CURVES))
+    .refine((r) => Object.keys(r).length <= 100, "At most 100 category curves")
+    .refine((r) => new Set(Object.keys(r).map(categoryKey)).size === Object.keys(r).length, "Each item category can have one curve"),
 });
 
 /** Effective settings: every field present and consistent. */
@@ -105,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { key: "customer_hold", label: "Customer", active: true },
   ],
   scheduleDateOrder: "day_first",
+  costCurvesByCategory: {},
 };
 
 /** Defaults, then tenant overrides, then project overrides. Throws when the result is inconsistent. */

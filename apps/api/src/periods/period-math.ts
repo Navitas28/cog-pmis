@@ -2,7 +2,7 @@
  * Period review arithmetic (domain model 12.6). Pure functions over ISO dates ("YYYY-MM-DD", whole UTC days)
  * and quantities, shared by the API and the demo seed.
  */
-import type { MonthCloseDay, PeriodRule, Weekday } from "@pmis/shared";
+import type { CostCurve, MonthCloseDay, PeriodRule, Weekday } from "@pmis/shared";
 import { plannedFractionAt } from "../schedule/cost-loading";
 
 export interface PeriodRange {
@@ -63,11 +63,13 @@ export interface PlanSlice {
   start: string;
   finish: string;
   quantity: number;
+  /** Cost loading curve frozen with the baseline; linear when absent. */
+  curve?: CostCurve;
 }
 
 /** Quantity the baseline plans done by the end of a date. */
 export function plannedBy(slices: PlanSlice[], date: string): number {
-  return slices.reduce((sum, s) => sum + s.quantity * plannedFractionAt(s.start, s.finish, date), 0);
+  return slices.reduce((sum, s) => sum + s.quantity * plannedFractionAt(s.start, s.finish, date, s.curve), 0);
 }
 
 /** Quantity the baseline plans inside the period: planned by its end minus planned before its start. */

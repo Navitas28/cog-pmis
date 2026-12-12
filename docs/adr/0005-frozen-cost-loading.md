@@ -23,3 +23,18 @@ Planned progress is needed per location (roll-up, map colours, period targets), 
 - Planned progress per location is cheap and exact, and period snapshots can read it directly.
 - An uneven split (for example 60% to casting, 40% to shuttering) needs a weight per link later; the table already holds the planned quantity per row, so that is an additive change.
 - Existing baselines were backfilled from the links at migration time (migration 0002).
+
+## Addendum 2026-12-12 - Cost loading curves and link weights (backlog C6)
+
+Contractors plan some work heavier at the start (mobilisation, excavation) or at the end (finishes), and one allocation is often shared unevenly between activities (shuttering and casting of one slab).
+
+- Four curves: linear, front-loaded (1 - (1 - t)^2 of the value once a share t of the time has passed), back-loaded (t^2) and S-shaped (3t^2 - 2t^3), in `packages/shared/src/cost-curves.ts`.
+  Time is counted in whole calendar days as before, so a linear plan gives exactly the figures it gave before.
+- A curve can be set on an activity (`activities.cost_curve`) or per BOQ item category in the settings (`costCurvesByCategory`, ADR 0010), matched ignoring case.
+  The activity's curve wins, then the category's, then linear.
+- Each activity-allocation link has a weight (`activity_allocations.weight`, default 1); an allocation's value is split by weight over the sum of its weights.
+- Freezing writes the resolved curve on every `baseline_allocations` row (`cost_curve`) and splits quantity, value and cost by weight.
+  Every reader (S-curve, cash flow, home screens, item position, period targets, location roll-up, activity list) loads each row along its own frozen curve.
+  An activity whose allocations froze with different curves is planned as their value-weighted mix.
+- Changing a curve, a category curve or a weight changes nothing until the next freeze; existing baselines were frozen linear and stay so (the column defaults to `linear`).
+- The progress curve can be read for any baseline of the project (`GET /progress/curve?baselineId=`), so the schedule screen can compare an earlier baseline with the active one.

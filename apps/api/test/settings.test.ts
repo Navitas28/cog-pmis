@@ -31,6 +31,8 @@ describe("settings", () => {
   let db: Client;
   let building: string;
   let road: string;
+  // Project settings as seeded, put back after each test.
+  let seeded: { id: string; settings: unknown }[];
 
   const projectSettings = async (id: string) => (await pm.get(`/api/v1/projects/${id}/settings`).expect(200)).body as ProjectSettings;
   const home = async () => (await admin.get("/api/v1/portfolio").expect(200)).body as { projects: HomeProject[] };
@@ -46,11 +48,12 @@ describe("settings", () => {
     const projects = (await pm.get("/api/v1/projects").expect(200)).body as { id: string; code: string }[];
     building = projects.find((p) => p.code === "WFR-01")!.id;
     road = projects.find((p) => p.code === "SH17-W")!.id;
+    seeded = (await db.query(`select id, settings from projects where id in ($1, $2)`, [building, road])).rows;
   });
   // Other test files share the seeded tenant: every test leaves the settings as it found them.
   afterEach(async () => {
     await db.query(`update tenants set settings = '{}' where code = 'navkar'`);
-    await db.query(`update projects set settings = '{}' where id in ($1, $2)`, [building, road]);
+    for (const p of seeded) await db.query(`update projects set settings = $2 where id = $1`, [p.id, p.settings]);
   });
   afterAll(async () => {
     await db.end();
@@ -58,11 +61,12 @@ describe("settings", () => {
   });
 
   it("starts from the built-in defaults, and every project's settings come with the project", async () => {
+    // The seeded building project sets one thing of its own: finishes are cost-loaded back-loaded (C6).
     const t = (await site.get("/api/v1/settings").expect(200)).body as { overrides: object; effective: Settings };
     expect(t.overrides).toEqual({});
     expect(t.effective).toMatchObject({ aiVarianceThresholdPts: 10, aiConfidenceThreshold: 0.75, period: { kind: "month", closeDay: "last" }, scheduleDateOrder: "day_first" });
     const p = (await site.get(`/api/v1/projects/${building}`).expect(200)).body as { settings: Settings };
-    expect(p.settings).toEqual(t.effective);
+    expect(p.settings).toEqual({ ...t.effective, costCurvesByCategory: { finishes: "back_loaded" } });
   });
 
   it("changes the AI variance threshold on one project only; the variance flag on that project follows it", async () => {
@@ -219,7 +223,7 @@ describe("settings", () => {
 
     const audit = await db.query(`select entity_type, before, after from audit_log where action = 'update_settings' and tenant_id = (select id from tenants where code = 'navkar') order by at desc limit 2`);
     expect(audit.rows).toEqual([
-      { entity_type: "project", before: {}, after: { aiVarianceThresholdPts: 7 } },
+      { entity_type: "project", before: { costCurvesByCategory: { finishes: "back_loaded" } }, after: { aiVarianceThresholdPts: 7 } },
       { entity_type: "tenant", before: {}, after: { aiVarianceThresholdPts: 12 } },
     ]);
   });
