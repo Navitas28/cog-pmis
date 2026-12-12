@@ -10,6 +10,9 @@ import { SettingsService } from "../settings/settings.service";
 import { actualDatesFromProgress, type LinkedProgress } from "./actuals";
 import { type ActivityStatus, type CalcDependency, calculateSchedule, type DependencyKind } from "./schedule-calc";
 
+/** One allocation linked to an activity: its quantity, item rate and progress entries. */
+type LinkedWork = LinkedProgress & { rate: number };
+
 /** Forecast of one activity: actual dates from progress, projected dates, slack and delay (ADR 0014). */
 export interface ActivityForecastRow {
   id: string;
@@ -89,9 +92,9 @@ export class ScheduleForecastService {
     for (const r of progress.rows as { allocation_id: string; work_date: string; quantity: string }[]) {
       entriesOf.set(r.allocation_id, [...(entriesOf.get(r.allocation_id) ?? []), { workDate: r.work_date, quantity: Number(r.quantity) }]);
     }
-    const linksOf = new Map<string, { quantity: number; rate: number; entries: LinkedProgress["entries"] }[]>();
+    const linksOf = new Map<string, LinkedWork[]>();
     for (const r of links.rows as { activity_id: string; allocation_id: string; quantity: string; rate: string }[]) {
-      const l = { quantity: Number(r.quantity), rate: Number(r.rate), entries: entriesOf.get(r.allocation_id) ?? [] };
+      const l: LinkedWork = { quantity: Number(r.quantity), rate: Number(r.rate), entries: entriesOf.get(r.allocation_id) ?? [] };
       linksOf.set(r.activity_id, [...(linksOf.get(r.activity_id) ?? []), l]);
     }
     const baselineFinish = new Map((base.rows as { activity_id: string; planned_finish: string | null }[]).map((r) => [r.activity_id, r.planned_finish]));
@@ -153,7 +156,7 @@ export class ScheduleForecastService {
 }
 
 /** Share of linked work done, weighted by value; by quantity when the linked work has no value. Done is capped at each allocation's quantity. */
-function percentDone(links: { quantity: number; rate: number; entries: LinkedProgress["entries"] }[]): number | null {
+function percentDone(links: LinkedWork[]): number | null {
   const parts = links
     .filter((l) => l.quantity > 0)
     .map((l) => ({ share: Math.min(1, Math.max(0, l.entries.reduce((s, e) => s + e.quantity, 0) / l.quantity)), value: l.quantity * l.rate }));

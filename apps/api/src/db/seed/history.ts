@@ -5,6 +5,7 @@
 import { eq, sql } from "drizzle-orm";
 import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
+import type { DependencyKind } from "../../schedule/schedule-file";
 import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
 import { DEFAULT_SETTINGS, getPack, type StageDef, stagesFor } from "@pmis/shared";
 import { isBehind, periodContaining } from "../../periods/period-math";
@@ -34,7 +35,7 @@ export interface ActivitySeed {
   paceFactor?: number;
   owner?: string;
   /** Predecessors by WBS code; finish-to-start without lag unless given. Lag in working days. */
-  after?: { wbs: string; kind?: "fs" | "ss" | "ff" | "sf"; lag?: number }[];
+  after?: { wbs: string; kind?: DependencyKind; lag?: number }[];
 }
 
 export async function seedSchedule(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[]) {

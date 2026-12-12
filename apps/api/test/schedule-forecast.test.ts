@@ -87,6 +87,7 @@ describe("schedule calculation", () => {
     // Other test files share the seeded tenant: leave its settings as they were.
     const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
+    await db.query(`update projects set settings = '{}' where id = $1`, [projectId]);
     await db.query(`update tenants set settings = '{}' where code = 'navkar'`);
     await db.end();
     await app.close();
@@ -146,7 +147,17 @@ describe("schedule calculation", () => {
     await pm.put(url("/settings")).send({}).expect(200);
     const f = await forecast();
     expect(f.calendar.key).toBe("six_day_week");
+    // On the six-day week nothing is projected on a Sunday, and the boundary wall's 25 calendar days of slack lose their Sundays.
+    const open = f.activities.filter((a) => a.status !== "done");
+    for (const a of open) for (const d of [a.projectedStart!, a.projectedFinish!]) expect(new Date(`${d}T00:00:00Z`).getUTCDay(), `${a.wbs} on ${d}`).not.toBe(0);
+    expect(byWbs(f, "4").slackDays).toBeLessThan(25);
+    expect(byWbs(f, "4").slackDays).toBeGreaterThanOrEqual(20);
     await pm.put(url("/settings")).send({ scheduleCalendar: "seven_day_week" }).expect(200);
+  });
+
+  it("keeps calendars a company setting: a project picks one but cannot define its own", async () => {
+    const res = await pm.put(url("/settings")).send({ calendars: [SEVEN_DAY], scheduleCalendar: "seven_day_week" }).expect(400);
+    expect(res.body.message).toMatch(/company setting/);
   });
 
   it("keeps the forecast inside the tenant", async () => {

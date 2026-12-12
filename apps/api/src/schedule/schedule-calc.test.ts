@@ -143,4 +143,24 @@ describe("schedule calculation", () => {
     expect(pick(r, "A")).toMatchObject({ projectedFinish: "2027-01-08", delayDays: 0 });
     expect(r.delayDays).toBe(0);
   });
+
+  it("keeps started work out of start links in the backward pass, and holds its finish to finish links", () => {
+    // Data date Wednesday 6 January (day 2). P started Monday, 40% of 5 days done: 3 days remain, to day 5.
+    // Q starts a day after P (SS +1) but not before the data date: days 2 to 5.
+    // R started Monday too, half of 4 days done (2 remain, to day 4), but must finish 2 days after Q (FF +2): day 7.
+    const r = calculateSchedule({
+      activities: [
+        act("P", "2027-01-04", "2027-01-08", { actualStart: "2027-01-04", percentDone: 0.4 }),
+        act("Q", "2027-01-05", "2027-01-07"),
+        act("R", "2027-01-04", "2027-01-07", { actualStart: "2027-01-04", percentDone: 0.5 }),
+      ],
+      dependencies: [dep("P", "Q", "ss", 1), dep("Q", "R", "ff", 2)],
+      calendar: fiveDay,
+      dataDate: "2027-01-06",
+    });
+    expect(pick(r, "R")).toMatchObject({ projectedStart: "2027-01-04", projectedFinish: "2027-01-12", slackDays: 0, critical: true });
+    expect(pick(r, "Q")).toMatchObject({ projectedStart: "2027-01-06", projectedFinish: "2027-01-08", slackDays: 0, critical: true });
+    // P has started, so its start link to Q cannot hold it; only the project end does.
+    expect(pick(r, "P")).toMatchObject({ projectedFinish: "2027-01-08", slackDays: 2, critical: false });
+  });
 });

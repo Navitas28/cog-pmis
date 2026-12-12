@@ -7,8 +7,9 @@
  * 5-day activity starting on day 0 finishes at boundary 5 and its last working day is day 4.
  */
 import { type CalendarRules, WorkCalendar } from "./calendar";
+import type { DependencyKind } from "./schedule-file";
 
-export type DependencyKind = "fs" | "ss" | "ff" | "sf";
+export type { DependencyKind };
 
 export interface CalcActivity {
   id: string;
@@ -104,7 +105,6 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
   const edges = expandSummaryLinks(input.dependencies, activities, byId, nodes);
   const order = topologicalOrder([...nodes.keys()], edges);
   const done = new Set<string>();
-  const usedIn = new Map<string, Edge[]>();
   const usedOut = new Map<string, Edge[]>();
 
   // Forward pass: earliest start and finish.
@@ -112,7 +112,6 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
     const n = nodes.get(id)!;
     const incoming = (edges.into.get(id) ?? []).filter((e) => done.has(e.pred));
     for (const e of incoming) {
-      usedIn.set(e.succ, [...(usedIn.get(e.succ) ?? []), e]);
       usedOut.set(e.pred, [...(usedOut.get(e.pred) ?? []), e]);
     }
     if (n.status === "done") {

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, reasonKeyFor, resolveSettings, settingsOverrides, varianceReasonLabel } from "@pmis/shared";
+import { DEFAULT_SETTINGS, keyFromLabel, resolveSettings, settingsOverrides, varianceReasonLabel } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 
 describe("settings resolution", () => {
@@ -47,9 +47,9 @@ describe("variance reasons", () => {
   });
 
   it("makes a key from the label that does not clash", () => {
-    expect(reasonKeyFor("Monsoon rain!", [])).toBe("monsoon_rain");
-    expect(reasonKeyFor("Design", ["design"])).toBe("design_2");
-    expect(reasonKeyFor("2nd shift", [])).toBe("r_2nd_shift");
+    expect(keyFromLabel("Monsoon rain!", [])).toBe("monsoon_rain");
+    expect(keyFromLabel("Design", ["design"])).toBe("design_2");
+    expect(keyFromLabel("2nd shift", [])).toBe("r_2nd_shift");
   });
 
   it("defaults to a six-day week with the national holidays, and a project can pick another tenant calendar", () => {

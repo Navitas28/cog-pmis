@@ -188,8 +188,8 @@ export function varianceReasonLabel(settings: Pick<Settings, "varianceReasons">,
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** A stable key for a new reason, from its label, not clashing with existing keys. */
-export function reasonKeyFor(label: string, taken: Iterable<string>): string {
+/** A stable key for a new variance reason or calendar, from its label, not clashing with existing keys. */
+export function keyFromLabel(label: string, taken: Iterable<string>): string {
   const used = new Set(taken);
   const base = (label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(?=\d)/, "r_") || "reason").slice(0, 36);
   if (!used.has(base)) return base;

@@ -4,7 +4,7 @@ import {
   MONTH_CLOSE_DAYS,
   type MonthCloseDay,
   type PeriodRule,
-  reasonKeyFor,
+  keyFromLabel,
   type SettingKey,
   type Settings,
   type SettingsOverrides,
@@ -82,7 +82,7 @@ function calendarKeys(calendars: CalendarDraft[]): Map<string, string> {
   const taken = new Set(calendars.flatMap((c) => (c.key ? [c.key] : [])));
   return new Map(
     calendars.map((c) => {
-      const key = c.key ?? reasonKeyFor(c.name || "calendar", taken);
+      const key = c.key ?? keyFromLabel(c.name || "calendar", taken);
       taken.add(key);
       return [c.id, key];
     }),

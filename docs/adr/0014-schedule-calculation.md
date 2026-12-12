@@ -16,6 +16,7 @@ How dates are counted, which plan dates bind the forecast and how recorded work 
   Other modules (the cash forecast, period snapshots) call that service; nothing is stored, so the forecast always follows the latest progress, corrections and imports.
 - **Working calendars.** A calendar is a set of working weekdays and a holiday list; a holiday either falls on one date or on the same day every year.
   Calendars are a tenant setting (`calendars`, ADR 0010) and a project picks one (`scheduleCalendar`), defaulting to the tenant's choice.
+  Unlike other settings, a project cannot override the calendar list itself; the API refuses it.
   The built-in default is a six-day week (Monday to Saturday) with Republic Day, Independence Day and Gandhi Jayanti every year.
 - **Working days.** Durations, lags and slack count working days of the project's calendar.
   An activity's duration is the number of working days between its planned start and finish, at least one.
