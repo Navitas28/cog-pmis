@@ -69,7 +69,7 @@ export class SettingsService {
       for (const p of list) {
         const prefix = `Project ${p.code} overrides some of these settings: `;
         const s = check(() => resolveSettings(after, p.settings), prefix);
-        keepUsedReasons(s, used.get(p.id), `Project ${p.code} has reviews with `);
+        keepUsedReasons(s, used.get(p.id), `Project ${p.code}`);
       }
       await tx.update(tenants).set({ settings: after }).where(eq(tenants.id, ctx.tenantId));
       await this.audit.record(ctx, { action: "update_settings", entityType: "tenant", entityId: ctx.tenantId, before, after }, tx);
@@ -98,7 +98,7 @@ export class SettingsService {
       const before = row!.settings;
       const after = withReasonKeys(input, this.resolve(tenant, before, projectId));
       const effective = check(() => resolveSettings(tenant, after));
-      keepUsedReasons(effective, (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId), "This project has reviews with ");
+      keepUsedReasons(effective, (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId), "This project");
       await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "update_settings", entityType: "project", entityId: projectId, before, after }, tx);
       return { overrides: after, inherited: resolveSettings(tenant), effective };
@@ -158,11 +158,15 @@ async function usedReasons(tx: Tx, tenantId: string, projectId?: string): Promis
 }
 
 /** A reason used on a review or a bill must stay in its list (retired at most), so the record keeps its label. */
-function keepUsedReasons(settings: Settings, used: UsedReasons | undefined, prefix: string) {
-  const missing = [...(used?.variance ?? [])].filter((k) => !settings.varianceReasons.some((r) => r.key === k));
-  if (missing.length) throw new BadRequestException(`${prefix}the variance reason ${missing.join(", ")}. Retire a reason instead of removing it.`);
-  const missingCert = [...(used?.certification ?? [])].filter((k) => !settings.certificationReasons.some((r) => r.key === k));
-  if (missingCert.length) throw new BadRequestException(`${prefix.replace("reviews", "bills")}the certification reason ${missingCert.join(", ")}. Retire a reason instead of removing it.`);
+function keepUsedReasons(settings: Settings, used: UsedReasons | undefined, scope: string) {
+  const lists = [
+    { keys: used?.variance, list: settings.varianceReasons, records: "reviews", what: "variance reason" },
+    { keys: used?.certification, list: settings.certificationReasons, records: "bills", what: "certification reason" },
+  ];
+  for (const l of lists) {
+    const missing = [...(l.keys ?? [])].filter((k) => !l.list.some((r) => r.key === k));
+    if (missing.length) throw new BadRequestException(`${scope} has ${l.records} with the ${l.what} ${missing.join(", ")}. Retire a reason instead of removing it.`);
+  }
 }
 
 /** Gives new reasons a key from their label that is not taken in this scope. */

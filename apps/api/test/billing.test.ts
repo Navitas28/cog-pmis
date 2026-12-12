@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BillsService } from "../src/billing/bills.service";
+import { measuredQuantities } from "../src/billing/measured";
 import { todayIn } from "../src/common/dates";
 import { createTestApp, loginAs } from "./helpers";
 
@@ -217,6 +218,7 @@ describe("measurement book and running bills", () => {
     const before = await money();
     await pm.post(url("/receipts")).send({ billId: bill1.id, amount: "95000.01", receivedOn: day(-3) }).expect(409);
     await pm.post(url("/receipts")).send({ amount: "10", receivedOn: day(-3) }).expect(400);
+    await pm.post(url("/receipts")).send({ billId: bill1.id, amount: "10", receivedOn: day(-16) }).expect(400);
     const r = (await pm.post(url("/receipts")).send({ billId: bill1.id, amount: "50000", receivedOn: day(-3), reference: "UTR 123" }).expect(201)).body as { billId: string; amount: string };
     expect(r).toMatchObject({ billId: bill1.id, amount: "50000" });
     expect(await bill(bill1.id)).toMatchObject({ received: "50000", outstanding: "45000" });
@@ -290,6 +292,10 @@ describe("measurement book and running bills", () => {
       ["defect_liability_end", "2500"],
     ]);
     await other.get(url("/bills/ledger")).expect(404);
+    // Measured quantity per allocation as at a date, for period snapshots (C7): before the correction, and after it.
+    const db2 = app.get(BillsService)["db"] as Parameters<typeof measuredQuantities>[0];
+    expect((await measuredQuantities(db2, tenantId, projectId, day(-12))).get(slabsA)).toBe("50");
+    expect((await measuredQuantities(db2, tenantId, projectId, day(0))).get(slabsA)).toBe("40");
   });
 
   it("a certification reason used on a bill cannot be removed from the list, only retired", async () => {

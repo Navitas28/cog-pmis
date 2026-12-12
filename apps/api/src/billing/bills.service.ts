@@ -18,7 +18,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
-import { cashTransactions, contracts, runningBillLines, runningBills } from "../db/schema";
+import { cashTransactions, contracts, projects, runningBillLines, runningBills } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { ScheduleForecastService } from "../schedule/forecast.service";
 import { SettingsService } from "../settings/settings.service";
@@ -381,6 +381,8 @@ export class BillsService {
       const lines = await linesOf(tx, ctx.tenantId, bill.id);
       const given = new Map(input.lines.map((l) => [l.lineId, l]));
       for (const lineId of given.keys()) if (!lines.some((l) => l.id === lineId)) throw new NotFoundException("Bill line not found");
+      // Certified never goes past the approved quantity, even if a variation reduced it after the claim.
+      await checkItemCaps(tx, ctx.tenantId, lines, new Map(lines.map((l) => [l.id, given.get(l.id)?.certifiedQuantity ?? l.claimedQuantity])), terms);
       const work = await measuredWork(tx, ctx.tenantId, projectId, bill.measuredUpTo);
       for (const line of lines) {
         const g = given.get(line.id);
@@ -428,6 +430,7 @@ export class BillsService {
       if (input.billId) {
         const bill = await findBill(tx, ctx.tenantId, projectId, input.billId, true);
         if (bill.status !== "certified") throw new ConflictException("Receipts settle certified bills. Record the bill's certification first.");
+        if (input.receivedOn < bill.certifiedOn!) throw new BadRequestException(`The receipt cannot be dated before the bill was certified (${bill.certifiedOn})`);
         const received = await receivedOn(tx, ctx.tenantId, bill.id);
         const left = decimal.sub(bill.netPayable, received);
         if (decimal.cmp(input.amount, left) > 0) throw new ConflictException(`Only ${decimal.round(left, 2)} is outstanding on bill ${bill.number}`);
@@ -485,6 +488,9 @@ export class BillsService {
   // ---------- internals ----------
 
   private async summaries(db: Conn, tenantId: string, projectId: string, billId?: string): Promise<BillSummary[]> {
+    const [project] = await db.select({ timezone: projects.timezone }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId)));
+    // The day the claim was sent, at the site.
+    const siteDay = new Intl.DateTimeFormat("en-CA", { timeZone: project?.timezone ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit" });
     const rows = await db
       .select({
         bill: runningBills,
@@ -504,7 +510,7 @@ export class BillsService {
         status: b.status as BillStatus,
         billDate: b.billDate,
         measuredUpTo: b.measuredUpTo,
-        claimedOn: b.claimedAt ? b.claimedAt.toISOString().slice(0, 10) : null,
+        claimedOn: b.claimedAt ? siteDay.format(b.claimedAt) : null,
         certifiedOn: b.certifiedOn,
         certificationReference: b.certificationReference,
         dueDate: certified && b.certifiedOn ? dueDate(b.certifiedOn, b.terms) : null,

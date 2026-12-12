@@ -135,7 +135,7 @@ export function BillsPage() {
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Bill</th>
+                    <th className="px-4 py-2.5 font-medium">{L("running_bill")}</th>
                     <th className="px-4 py-2.5 font-medium">Dated</th>
                     <th className="px-4 py-2.5 text-right font-medium">This bill, claimed</th>
                     <th className="px-4 py-2.5 text-right font-medium">This bill, certified</th>
@@ -188,7 +188,7 @@ export function BillsPage() {
           subtitle={`Money received from the ${inSentence(L("customer"))}, against the bill it settles.`}
           actions={
             <Button size="sm" onClick={() => setAdvance(true)}>
-              <ReceiptIndianRupee className="size-4" /> Receipt without a bill
+              <ReceiptIndianRupee className="size-4" /> {L("receipt")} without a bill
             </Button>
           }
         />

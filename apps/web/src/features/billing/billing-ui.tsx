@@ -286,6 +286,7 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
 
 /** Edits the contract's payment terms. Bills already made keep the terms copied to them. */
 export function TermsModal({ projectId, terms, onClose }: { projectId: string; terms: PaymentTerms; onClose: () => void }) {
+  const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const [t, setT] = useState({
@@ -340,7 +341,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
     <Modal
       open
       onClose={onClose}
-      title="Payment terms"
+      title={L("payment_terms")}
       subtitle="Copied to each bill when it is made, so a change never rewrites a bill already made."
       footer={
         <>
@@ -355,7 +356,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
     >
       <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
         {field("creditDays", "Credit days", "days", "From certification to payment")}
-        {field("retentionPercent", "Retention", "% of each bill")}
+        {field("retentionPercent", L("retention"), "% of each bill")}
         {field("atCompletion", "Released at completion", "% of retention", "The rest after the defect liability period")}
         {field("defectLiabilityMonths", "Defect liability period", "months")}
         {field("advanceAmount", "Mobilisation advance", "₹")}
@@ -370,6 +371,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
 
 /** Records money received against a certified bill, or (without a bill) a mobilisation advance. */
 export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; bill?: BillSummary; onClose: () => void }) {
+  const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const billName = useBillName();
@@ -387,7 +389,7 @@ export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; 
         note: note.trim() || undefined,
       }),
     onSuccess: async () => {
-      toast("ok", "Receipt recorded");
+      toast("ok", `${L("receipt")} recorded`);
       await Promise.all(["bills", "bill", "receipts", "portfolio", "cash-flow"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       onClose();
     },
@@ -397,7 +399,7 @@ export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; 
     <Modal
       open
       onClose={onClose}
-      title={bill ? `Receipt for ${billName(bill)}` : "Receipt without a bill"}
+      title={bill ? `${L("receipt")} for ${inSentence(billName(bill))}` : `${L("receipt")} without a bill`}
       subtitle={
         bill ? `${formatMoney(bill.outstanding)} outstanding of ${formatMoney(bill.netPayable)} payable, due ${formatDate(bill.dueDate)}.` : "Such as a mobilisation advance. Say what it is for."
       }

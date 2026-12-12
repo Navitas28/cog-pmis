@@ -15,7 +15,7 @@ export interface MoneyPosition {
   paid: string;
   /** Net payable of certified bills minus what was received against them. */
   receivable: string;
-  /** Retention deducted on certified bills and not released yet. */
+  /** Retention deducted on certified bills. Releases are not recorded yet; the cash forecast (C5) dates them from the bill terms. */
   retentionHeld: string;
 }
 

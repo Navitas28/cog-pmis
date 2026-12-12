@@ -12,6 +12,7 @@
  */
 import { decimal, measurementCode, measurementQuantity, type MeasurementRowInput, type PaymentTerms } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
+import { projectLabels } from "../../common/labels";
 import { newId } from "../../common/tree";
 import { billLineOrder, billTotals, defaultClaims, dueDate, valueOfQuantity } from "../../billing/bill-math";
 import * as s from "../schema";
@@ -41,6 +42,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
   const [contract] = await tx.select().from(s.contracts).where(and(eq(s.contracts.tenantId, tenantId), eq(s.contracts.projectId, projectId), eq(s.contracts.direction, "upstream")));
   const terms: PaymentTerms = contract!.paymentTerms;
   const today = iso(todayUtc());
+  const L = await projectLabels(tx, tenantId, projectId);
   const currentMonth = today.slice(0, 7);
 
   // Allocations in bill order, with their item's approved quantity and rate.
@@ -90,7 +92,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
       const qty = doneIn.get(`${a.id}|${month}`) ?? 0;
       if (qty < 0.0005) continue;
       const m = addMeasurement(a.id, end, [{ description: "Measured jointly with the customer's engineer", quantity: q4(qty) }], "approved");
-      approved("measurement", m.id, `Measurement ${measurementCode(m.number)}: ${a.code}, ${decimal.norm(m.quantity)}`, decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, end, end);
+      approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${a.code}, ${decimal.norm(m.quantity)}`, decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, end, end);
     }
   }
 
@@ -181,7 +183,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
       certifiedAt: certifiedOn ? at(certifiedOn, 12) : null,
     });
     lineRows.push(...lines);
-    approved("running_bill", billId, `Running bill ${number}: claim of ${decimal.round(decimal.sub(claimedAmount, previousAmount), 2)}`, decimal.abs(decimal.sub(claimedAmount, previousAmount)), ctx.qs, billDate, day(billDate, 1), "Checked against the measurement book.");
+    approved("running_bill", billId, `${L.label("running_bill")} ${number}: claim of ${decimal.round(decimal.sub(claimedAmount, previousAmount), 2)}`, decimal.abs(decimal.sub(claimedAmount, previousAmount)), ctx.qs, billDate, day(billDate, 1), "Checked against the measurement book.");
     bills.push({ id: billId, number, certifiedOn, netPayable: t.netPayable });
     previous = { lines: new Map(lines.map((l) => [l.allocationId, { quantity: l.certifiedQuantity ?? "0", amount: l.certifiedAmount ?? "0" }])), certifiedAmount: certifiedAmount ?? "0", claimedAmount };
   }
@@ -208,7 +210,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
     if (done) {
       const cut = decimal.round(decimal.percentOf(done.measuredQuantity, "3", 4), 2);
       const m = addMeasurement(done.allocationId, today, [{ description: "Re-measured jointly: deduction for openings missed earlier", quantity: decimal.neg(cut) }], "approved", "Joint re-measurement with the customer's engineer");
-      approved("measurement", m.id, `Measurement ${measurementCode(m.number)}: ${ctx.correctionItemCode}, ${m.quantity}`, decimal.round(decimal.abs(decimal.mul(m.quantity, alloc.get(done.allocationId)!.rate)), 2), ctx.site, today, today);
+      approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${ctx.correctionItemCode}, ${m.quantity}`, decimal.round(decimal.abs(decimal.mul(m.quantity, alloc.get(done.allocationId)!.rate)), 2), ctx.site, today, today);
     }
   }
   const current = allocs.filter((a) => (doneIn.get(`${a.id}|${currentMonth}`) ?? 0) > 0.001).slice(0, 4);
@@ -232,7 +234,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
   const approvers = [ctx.pm, ctx.qs];
   for (const m of pending) {
     const requestId = newId();
-    const title = `Measurement ${measurementCode(m.number)}: ${m.code}, ${decimal.norm(m.quantity)}`;
+    const title = `${L.label("measurement")} ${measurementCode(m.number)}: ${m.code}, ${decimal.norm(m.quantity)}`;
     const rate = allocs.find((a) => a.code === m.code)!.rate;
     await tx.insert(s.approvalRequests).values({ id: requestId, tenantId, projectId, recordType: "measurement", recordId: m.id, title, amount: decimal.round(decimal.mul(m.quantity, rate), 2), status: "pending", submittedBy: ctx.site, submittedAt: at(today, 6) });
     await tx.insert(s.approvalSteps).values({ tenantId, requestId, position: 1, name: "Project manager", approverRole: "project_manager", status: "pending" });
