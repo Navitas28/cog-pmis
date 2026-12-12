@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
-import { Building2, LayoutDashboard, LogOut, Settings, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
+import { Building2, LayoutDashboard, ListTodo, LogOut, Settings, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
 import { useAccess, useLogout, useMe } from "@/features/auth/session";
+import { RecordThreadDrawer } from "@/features/collaboration/RecordThreadDrawer";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
@@ -59,9 +60,16 @@ export function AppShell() {
 
           <SidebarContext.Provider value={collapsed}>
             <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden", collapsed ? "px-3" : "px-4")}>
-              <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
-                Portfolio
-              </NavItem>
+              <div className="space-y-1">
+                <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
+                  Portfolio
+                </NavItem>
+                {can("tasks", "view") && (
+                  <NavItem to="/tasks" active={!!matchRoute({ to: "/tasks" })} icon={ListTodo}>
+                    {L("task", "many")}
+                  </NavItem>
+                )}
+              </div>
 
               {projects.data && projects.data.length > 0 &&
                 (collapsed ? (
@@ -138,6 +146,7 @@ export function AppShell() {
           {current ? (
             <LabelScope vertical={current.vertical}>
               <Outlet />
+              <RecordThreadDrawer />
             </LabelScope>
           ) : (
             <Outlet />

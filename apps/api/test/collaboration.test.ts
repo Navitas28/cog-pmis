@@ -204,6 +204,15 @@ describe("comments, tasks and notifications", () => {
     await site.get("/api/v1/notifications?before=nonsense").expect(400);
   });
 
+  it("names the record a thread is about, for people who can open it", async () => {
+    const res = await site.get(`/api/v1/projects/${building}/comments/record?entityType=boq_item&entityId=${item.id}`).expect(200);
+    expect(res.body).toEqual({ entityType: "boq_item", entityId: item.id, projectId: building, name: "2.1 PCC M10 below foundations", labelKey: "boq_item" });
+    const roadItem = (await db.query(`select id from boq_items where project_id = $1 limit 1`, [road])).rows[0].id as string;
+    await site.get(`/api/v1/projects/${building}/comments/record?entityType=boq_item&entityId=${roadItem}`).expect(404);
+    await site.get(`/api/v1/projects/${building}/comments/record?entityType=boq_item`).expect(400);
+    await other.get(`/api/v1/projects/${building}/comments/record?entityType=boq_item&entityId=${item.id}`).expect(404);
+  });
+
   it("only mentions people who can open the record", async () => {
     // The admin of another tenant, and a made-up id.
     const outsider = (await db.query(`select id from identities where email = 'owner@otherco.demo'`)).rows[0].id as string;

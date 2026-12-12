@@ -6,6 +6,7 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
+import { CommentsPanel } from "@/features/collaboration/CommentsPanel";
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -203,6 +204,13 @@ export function VariationPage() {
       </Card>
 
       <ApprovalHistory requests={history} canSeeAmount={canSeeCost} />
+
+      <Card>
+        <CardHeader title={L("comment", "many")} subtitle={`Questions and notes on this ${inSentence(L("variation"))}. Mention people with @ to tell them.`} />
+        <CardBody className="pt-2">
+          <CommentsPanel projectId={projectId} entityType="variation" entityId={variationId} heading={false} className="max-w-3xl" />
+        </CardBody>
+      </Card>
 
       {adding && boq.data && <AddLineModal projectId={projectId} variationId={variationId} items={boq.data} onClose={() => setAdding(false)} />}
       {submitting && <SubmitVariationModal projectId={projectId} variation={d} canSeeAmount={canSeeCost} onClose={() => setSubmitting(false)} />}

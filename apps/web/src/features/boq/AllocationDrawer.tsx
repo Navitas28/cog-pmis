@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
 import { Button, Field, Input, ProgressBar, Segmented, Select } from "@/components/ui";
+import { CommentsPanel } from "@/features/collaboration/CommentsPanel";
 import { ExportButton } from "@/features/exports/ExportButton";
 import { api } from "@/lib/api";
 import { formatQty } from "@/lib/format";
@@ -20,6 +21,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
   const allocs = useQuery({ queryKey: ["allocations", project.id, item.id], queryFn: () => api.get<AllocationRow[]>(`/projects/${project.id}/allocations?boqItemId=${item.id}`) });
   const locations = useQuery({ queryKey: ["locations", project.id], queryFn: () => api.get<LocationRow[]>(`/projects/${project.id}/locations`) });
   const [mode, setMode] = useState<"spread" | "single">("spread");
+  const [tab, setTab] = useState<"assign" | "comments">("assign");
 
   const qty = Number(item.quantity ?? 0);
   const allocated = (allocs.data ?? []).reduce((a, r) => a + Number(r.quantity), 0);
@@ -38,78 +40,91 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
   });
 
   return (
-    <Drawer open onClose={onClose} title={`${item.code} ${item.name}`} subtitle={`Assign the quantity to ${inSentence(L("location", "many"))}`}>
-      <div className="space-y-7">
-        <div className="rounded-xl bg-tile-lavender px-5 py-4">
-          <div className="mb-2 flex justify-between text-sm">
-            <span className="text-muted">Assigned</span>
-            <span className="tabular font-medium">
-              {formatQty(allocated)} of {formatQty(qty)} {item.unit}
-            </span>
+    <Drawer open onClose={onClose} title={`${item.code} ${item.name}`} subtitle={tab === "assign" ? `Assign the quantity to ${inSentence(L("location", "many"))}` : L("boq_item")}>
+      <Segmented
+        className="mb-6"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "assign", label: L("location", "many") },
+          { value: "comments", label: L("comment", "many") },
+        ]}
+      />
+      {tab === "comments" ? (
+        <CommentsPanel projectId={project.id} entityType="boq_item" entityId={item.id} />
+      ) : (
+        <div className="space-y-7">
+          <div className="rounded-xl bg-tile-lavender px-5 py-4">
+            <div className="mb-2 flex justify-between text-sm">
+              <span className="text-muted">Assigned</span>
+              <span className="tabular font-medium">
+                {formatQty(allocated)} of {formatQty(qty)} {item.unit}
+              </span>
+            </div>
+            <ProgressBar value={qty > 0 ? (allocated / qty) * 100 : 0} />
+            <p className="mt-2 text-[0.8125rem] text-muted">
+              {remaining > 1e-6 ? `${formatQty(remaining)} ${item.unit ?? ""} still to assign` : "Fully assigned"}
+            </p>
           </div>
-          <ProgressBar value={qty > 0 ? (allocated / qty) * 100 : 0} />
-          <p className="mt-2 text-[0.8125rem] text-muted">
-            {remaining > 1e-6 ? `${formatQty(remaining)} ${item.unit ?? ""} still to assign` : "Fully assigned"}
-          </p>
-        </div>
 
-        {remaining > 1e-6 && locations.data && (
+          {remaining > 1e-6 && locations.data && (
+            <div>
+              <Segmented
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: "spread", label: "Spread over many" },
+                  { value: "single", label: "One location" },
+                ]}
+              />
+              <div className="mt-4">
+                {mode === "spread" ? (
+                  <SpreadForm project={project} locations={locations.data} remaining={remaining} unit={item.unit} itemId={item.id} defaultLayer={guessLayer} onDone={refresh} />
+                ) : (
+                  <SingleForm project={project} locations={locations.data} remaining={remaining} itemId={item.id} defaultLayer={guessLayer} onDone={refresh} />
+                )}
+              </div>
+            </div>
+          )}
+
           <div>
-            <Segmented
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: "spread", label: "Spread over many" },
-                { value: "single", label: "One location" },
-              ]}
-            />
-            <div className="mt-4">
-              {mode === "spread" ? (
-                <SpreadForm project={project} locations={locations.data} remaining={remaining} unit={item.unit} itemId={item.id} defaultLayer={guessLayer} onDone={refresh} />
-              ) : (
-                <SingleForm project={project} locations={locations.data} remaining={remaining} itemId={item.id} defaultLayer={guessLayer} onDone={refresh} />
-              )}
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-[0.9375rem] font-semibold">Current assignments</p>
+              {!!allocs.data?.length && <ExportButton entity="allocation" path={`/projects/${project.id}/allocations/export`} filters={{ boqItemId: item.id }} size="sm" />}
+            </div>
+            {allocs.data && allocs.data.length === 0 && <p className="text-sm text-muted">Nothing assigned yet.</p>}
+            <div className="divide-y divide-line rounded-xl border border-line">
+              {allocs.data?.map((a) => (
+                <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{a.locationName}</p>
+                    <p className="truncate text-[0.8125rem] text-muted">
+                      {a.locationCode}
+                      {isRoad && a.fromChainage !== null && ` · ${formatChainage(Number(a.fromChainage))} to ${formatChainage(Number(a.toChainage))}`}
+                      {a.layer && ` · ${L(a.layer)}`}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="tabular font-medium">
+                      {formatQty(a.quantity)} {a.unit}
+                    </p>
+                    <p className="tabular text-[0.8125rem] text-muted">{Number(a.quantity) > 0 ? `${((Number(a.doneQuantity) / Number(a.quantity)) * 100).toFixed(0)}% done` : ""}</p>
+                  </div>
+                  <button
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-bad disabled:opacity-30"
+                    title={Number(a.doneQuantity) > 0 ? "Progress reported, cannot remove" : "Remove"}
+                    disabled={Number(a.doneQuantity) > 0 || remove.isPending}
+                    onClick={() => remove.mutate(a.id)}
+                    aria-label="Remove assignment"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
-        )}
-
-        <div>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-[0.9375rem] font-semibold">Current assignments</p>
-            {!!allocs.data?.length && <ExportButton entity="allocation" path={`/projects/${project.id}/allocations/export`} filters={{ boqItemId: item.id }} size="sm" />}
-          </div>
-          {allocs.data && allocs.data.length === 0 && <p className="text-sm text-muted">Nothing assigned yet.</p>}
-          <div className="divide-y divide-line rounded-xl border border-line">
-            {allocs.data?.map((a) => (
-              <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{a.locationName}</p>
-                  <p className="truncate text-[0.8125rem] text-muted">
-                    {a.locationCode}
-                    {isRoad && a.fromChainage !== null && ` · ${formatChainage(Number(a.fromChainage))} to ${formatChainage(Number(a.toChainage))}`}
-                    {a.layer && ` · ${L(a.layer)}`}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="tabular font-medium">
-                    {formatQty(a.quantity)} {a.unit}
-                  </p>
-                  <p className="tabular text-[0.8125rem] text-muted">{Number(a.quantity) > 0 ? `${((Number(a.doneQuantity) / Number(a.quantity)) * 100).toFixed(0)}% done` : ""}</p>
-                </div>
-                <button
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-bad disabled:opacity-30"
-                  title={Number(a.doneQuantity) > 0 ? "Progress reported, cannot remove" : "Remove"}
-                  disabled={Number(a.doneQuantity) > 0 || remove.isPending}
-                  onClick={() => remove.mutate(a.id)}
-                  aria-label="Remove assignment"
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
-            ))}
-          </div>
         </div>
-      </div>
+      )}
     </Drawer>
   );
 }
