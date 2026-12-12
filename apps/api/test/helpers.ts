@@ -5,6 +5,7 @@ import { AppModule } from "../src/app.module";
 import { AUTH_CONFIG, type AuthConfig, authConfigFromEnv } from "../src/auth/auth-config";
 import { SMS_SENDER, type SmsSender } from "../src/auth/sms/sms-sender";
 import { DEMO_PASSWORD, demoUser } from "../src/db/seed/users";
+import { JobsService } from "../src/jobs/jobs.service";
 import { configureApp } from "../src/main";
 import { systemRoleRows } from "../src/roles/access";
 
@@ -54,4 +55,12 @@ export async function addSystemRoles(db: { query: (sql: string, params: unknown[
       JSON.stringify(r.fields),
     ]);
   }
+}
+
+/**
+ * Runs every queued background job to completion (ADR 0020), including jobs those jobs send, and returns how many ran
+ * and failed. Retries waiting out a delay are not run.
+ */
+export function drainJobs(app: INestApplication) {
+  return app.get(JobsService).drain();
 }

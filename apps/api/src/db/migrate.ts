@@ -1,6 +1,8 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "node:path";
 import { Pool } from "pg";
+import { PgBoss } from "pg-boss";
+import { bossOptions, JOBS_SCHEMA } from "../jobs/jobs-config";
 import { checkDatabaseConnection, createDb, DATABASE_URL, isLocalDatabase, poolConfig } from "./client";
 
 async function prepare() {
@@ -33,11 +35,42 @@ const ENABLE_RLS = `
   end $$;
 `;
 
+/**
+ * Installs or upgrades pg-boss's own schema (ADR 0020), so the running API only reads and writes jobs.
+ * The schema is not in Supabase's exposed schemas, and no role but its owner may use it, so the Data API and the
+ * public key cannot reach it even if someone exposes it later. Our API connects as the owner.
+ */
+async function installJobs(pool: Pool) {
+  const boss = new PgBoss({ ...bossOptions(true), supervise: false, schedule: false, registerInstance: false });
+  boss.on("error", (e) => console.error(`pg-boss: ${e.message}`));
+  await boss.start();
+  await boss.stop({ graceful: false });
+  await pool.query(`
+    revoke all on schema ${JOBS_SCHEMA} from public;
+    revoke all on all tables in schema ${JOBS_SCHEMA} from public;
+    revoke all on all sequences in schema ${JOBS_SCHEMA} from public;
+    revoke all on all functions in schema ${JOBS_SCHEMA} from public;
+    do $$
+    declare r text;
+    begin
+      foreach r in array array['anon', 'authenticated', 'service_role'] loop
+        if exists (select 1 from pg_roles where rolname = r) then
+          execute format('revoke all on schema ${JOBS_SCHEMA} from %I', r);
+          execute format('revoke all on all tables in schema ${JOBS_SCHEMA} from %I', r);
+          execute format('revoke all on all sequences in schema ${JOBS_SCHEMA} from %I', r);
+          execute format('revoke all on all functions in schema ${JOBS_SCHEMA} from %I', r);
+        end if;
+      end loop;
+    end $$;
+  `);
+}
+
 async function main() {
   await prepare();
   const { db, pool } = createDb();
   await migrate(db, { migrationsFolder: path.join(__dirname, "../../drizzle") });
   await pool.query(ENABLE_RLS);
+  await installJobs(pool);
   await pool.end();
   console.log(`Migrations applied to ${isLocalDatabase() ? "local database" : new URL(DATABASE_URL).host}`);
 }

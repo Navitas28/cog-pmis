@@ -1,3 +1,6 @@
+# One project name for every checkout (git worktrees too), so they share these services instead of clashing on ports.
+name: cog-pmis
+
 services:
   db:
     image: imresamu/postgis:17-3.5
@@ -28,6 +31,20 @@ services:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
       interval: 3s
       retries: 30
+
+  # Catches every email in development and tests (ADR 0020): SMTP on 1035, web inbox and API on 8035.
+  # Shared by all checkouts and test runs, so tests send to addresses unique to the run.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    environment:
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "1035:1025"
+      - "8035:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 3s
+      retries: 20
 
 volumes:
   pmis-db:

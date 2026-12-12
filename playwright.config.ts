@@ -28,6 +28,12 @@ const apiEnv = {
   MSG91_AUTH_KEY: "",
   MSG91_TEMPLATE_ID: "",
   MSG91_SENDER_ID: "",
+  // Email through the local Mailpit from docker compose, never a real mail server; e2e/mailbox.ts reads it (ADR 0020).
+  EMAIL_PROVIDER: "smtp",
+  SMTP_URL: "smtp://localhost:1035",
+  EMAIL_FROM: "PMIS <no-reply@pmis.e2e>",
+  JOBS_WORKERS: "true",
+  JOBS_POLL_SECONDS: "1",
 };
 
 const external = process.env.E2E_BASE_URL;
