@@ -1,0 +1,1 @@
+ALTER TABLE "progress_entries" ADD COLUMN "removes_range" boolean DEFAULT false NOT NULL;

@@ -121,7 +121,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Cost loading | Spreading each activity's BOQ value over its planned dates to get planned value per period. |
 | Cost loading curve | The shape cost loading follows over an activity's dates: linear, front-loaded, back-loaded or S-shaped. Set per activity or per BOQ item category (a setting); frozen with each baseline. |
 | Link weight | The relative weight of one activity's link to an allocation. An allocation linked to several activities is split between them by weight; equal weights split it evenly. |
-| Coverage | The done length of linear work for one allocation: reported chainage ranges merged per side, so a stretch reported twice counts once. |
+| Coverage | The done length of linear work for one allocation: reported chainage ranges merged per side, so a stretch reported twice counts once, minus the stretches removed by range corrections. |
+| Range correction | A progress entry that removes coverage over a chainage range, side and layer, with a reason. Its quantity is the share of the allocation the removed length represents, as a negative number. |
 | Activity | A schedule task with dates, duration, dependencies and an owner. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
 | Working calendar | The working weekdays and holidays a schedule is calculated on. Durations, lags and slack count its working days. A tenant setting; each project picks one (ADR 0014). |
@@ -247,6 +248,8 @@ Linear nodes add:
 
 Progress on a linear node is recorded as a range, for example "DBM, left side, 12+350 to 12+800".
 The system computes coverage per layer by merging ranges.
+A **range correction** removes a stretch again, for example "WMM, both sides, 2+500 to 3+000, failed density test".
+Coverage is the additions minus the removals, applied in the order they were recorded, so a removed stretch can be reported again later (ADR 0018).
 Ranges may cross segment boundaries; the system splits them for roll-up.
 This avoids forcing users to create a node for every 100 m.
 
@@ -483,6 +486,7 @@ Violations are flagged.
 - Sources: manual, measurement, import, AI accepted.
 - Current reported value is the cumulative sum of entries, not an editable field.
   Corrections are new entries with a reason.
+  On linear work a correction is a range correction, so coverage on the map and the quantity go down together (8.2).
 
 ### 12.3 Stage-based progress
 

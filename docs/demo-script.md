@@ -95,6 +95,8 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Locations: package split into stretches by chainage; layers (subgrade, GSB, WMM, DBM, BC).
 - Progress: record a layer over a chainage range; a stretch reported twice counts once.
+  Record WMM 2+000 to 3+000, then record 2+500 to 3+000 again with "Change: Remove (correction)" and a reason such as a failed density test.
+  The history keeps both entries, the removal marked "Range correction"; the stretch quantity and the map show only 2+000 to 2+500 done.
 - Overview: the map along the alignment coloured by layer coverage per side.
 - Period reviews: rows show layer and chainage; the closed period shows reasons such as utility shifting.
 

@@ -523,10 +523,12 @@ export const progressEntries = pgTable(
     fromChainage: qty("from_chainage"),
     toChainage: qty("to_chainage"),
     side: text("side"),
+    /** A range correction: the chainage range is taken out of the covered work instead of added (domain model 8.2). */
+    removesRange: boolean("removes_range").notNull().default(false),
     workDate: date("work_date").notNull(),
     source: text("source").notNull(),
     observationId: uuid("observation_id"),
-    /** Required for corrections (negative quantity). */
+    /** Required for corrections (negative quantity or a range removal). */
     note: text("note"),
     createdBy: uuid("created_by").references(() => identities.id),
     createdAt: createdAt(),

@@ -13,6 +13,10 @@ export type ProgressSource = (typeof PROGRESS_SOURCES)[number];
 export const SIDES = ["lhs", "rhs", "both"] as const;
 export type Side = (typeof SIDES)[number];
 
+/** What a range entry does to the covered work: add the stretch, or remove it again (a range correction). */
+export const RANGE_ACTIONS = ["add", "remove"] as const;
+export type RangeAction = (typeof RANGE_ACTIONS)[number];
+
 export const observationInput = z
   .object({
     idempotencyKey: z.string().min(1).max(200),
@@ -78,6 +82,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
  * - allocations: quantity done (negative = correction, needs a note) or the stage reached, per allocation.
  * - range: linear work done over a chainage range for one BOQ item (and layer); the range is split over the
  *   allocations it crosses and already-reported stretches are not counted again.
+ *   With action "remove" it is a range correction: the stretch is taken out of the covered work again, which needs a note.
  */
 export const progressInput = z.discriminatedUnion("mode", [
   z.object({
@@ -104,8 +109,10 @@ export const progressInput = z.discriminatedUnion("mode", [
       fromChainage: z.number().nonnegative(),
       toChainage: z.number().nonnegative(),
       side: z.enum(SIDES),
+      action: z.enum(RANGE_ACTIONS).default("add"),
     })
-    .refine((o) => o.toChainage > o.fromChainage, { message: "End chainage must be greater than start chainage", path: ["toChainage"] }),
+    .refine((o) => o.toChainage > o.fromChainage, { message: "End chainage must be greater than start chainage", path: ["toChainage"] })
+    .refine((o) => o.action !== "remove" || !!o.note, { message: "A range correction needs a note with the reason", path: ["note"] }),
 ]);
 export type ProgressInput = z.infer<typeof progressInput>;
 
