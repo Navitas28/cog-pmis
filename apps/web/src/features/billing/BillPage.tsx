@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, HiddenForRole, Input, PageLoading, Select, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
+import { CommentsButton } from "@/features/collaboration/CommentsButton";
 import { useAccess } from "@/features/auth/session";
 import { useProject } from "@/features/project/useProject";
 import { api } from "@/lib/api";
@@ -173,33 +174,36 @@ export function BillPage() {
       subtitle={`Dated ${formatDate(b.billDate)}, ${inSentence(L("measurement", "many"))} up to ${formatDate(b.measuredUpTo)}`}
       wide
       actions={
-        canEdit && (
-          <>
-            {draft && (
-              <>
-                <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
-                  <Trash2 className="size-4" /> Delete draft
+        <>
+          <CommentsButton projectId={projectId} entityType="running_bill" entityId={b.id} />
+          {canEdit && (
+            <>
+              {draft && (
+                <>
+                  <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+                    <Trash2 className="size-4" /> Delete draft
+                  </Button>
+                  <Button disabled={!claimsDirty || claimInvalid} loading={saveClaims.isPending} onClick={() => saveClaims.mutate()}>
+                    <Save className="size-4" /> Save claims
+                  </Button>
+                  <Button variant="primary" disabled={claimsDirty} title={claimsDirty ? "Save the claims first" : undefined} loading={submit.isPending} onClick={() => submit.mutate()}>
+                    <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+                  </Button>
+                </>
+              )}
+              {b.status === "claimed" && !certifying && (
+                <Button variant="primary" onClick={() => setCertifying(true)}>
+                  <BadgeCheck className="size-4" /> Record certification
                 </Button>
-                <Button disabled={!claimsDirty || claimInvalid} loading={saveClaims.isPending} onClick={() => saveClaims.mutate()}>
-                  <Save className="size-4" /> Save claims
+              )}
+              {certified && can("bills", "create") && decimal.cmp(b.outstanding, "0") > 0 && (
+                <Button variant="primary" onClick={() => setReceipt(true)}>
+                  <ReceiptIndianRupee className="size-4" /> Record receipt
                 </Button>
-                <Button variant="primary" disabled={claimsDirty} title={claimsDirty ? "Save the claims first" : undefined} loading={submit.isPending} onClick={() => submit.mutate()}>
-                  <Send className="size-4" /> Submit for {inSentence(L("approval"))}
-                </Button>
-              </>
-            )}
-            {b.status === "claimed" && !certifying && (
-              <Button variant="primary" onClick={() => setCertifying(true)}>
-                <BadgeCheck className="size-4" /> Record certification
-              </Button>
-            )}
-            {certified && can("bills", "create") && decimal.cmp(b.outstanding, "0") > 0 && (
-              <Button variant="primary" onClick={() => setReceipt(true)}>
-                <ReceiptIndianRupee className="size-4" /> Record receipt
-              </Button>
-            )}
-          </>
-        )
+              )}
+            </>
+          )}
+        </>
       }
     >
       {pending && (
@@ -324,7 +328,7 @@ export function BillPage() {
                   const label = `${l.itemCode} at ${placeOf(l)}`;
                   return (
                     <tr key={l.id} className={cn("border-t border-line", short && "bg-amber-50/50")} aria-label={label}>
-                      <td className="px-4 py-2.5">
+                      <td className="min-w-60 px-4 py-2.5">
                         <span className="font-medium">{l.itemCode}</span> <span className="text-muted">{l.itemName}</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-muted">

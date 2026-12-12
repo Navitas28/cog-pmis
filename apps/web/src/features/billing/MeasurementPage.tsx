@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
+import { CommentsButton } from "@/features/collaboration/CommentsButton";
 import { useAccess, useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney, formatQty } from "@/lib/format";
@@ -73,19 +74,22 @@ export function MeasurementPage() {
       title={`${L("measurement")} ${d.code}`}
       subtitle={`${d.itemCode} ${d.itemName} at ${placeOf(d)}`}
       actions={
-        canEdit && (
-          <>
-            <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
-              <Trash2 className="size-4" /> Delete draft
-            </Button>
-            <Button onClick={() => setEditing(true)}>
-              <Pencil className="size-4" /> Edit
-            </Button>
-            <Button variant="primary" loading={submit.isPending} onClick={() => submit.mutate()}>
-              <Send className="size-4" /> Submit for checking
-            </Button>
-          </>
-        )
+        <>
+          <CommentsButton projectId={projectId} entityType="measurement" entityId={d.id} />
+          {canEdit && (
+            <>
+              <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+                <Trash2 className="size-4" /> Delete draft
+              </Button>
+              <Button onClick={() => setEditing(true)}>
+                <Pencil className="size-4" /> Edit
+              </Button>
+              <Button variant="primary" loading={submit.isPending} onClick={() => submit.mutate()}>
+                <Send className="size-4" /> Submit for checking
+              </Button>
+            </>
+          )}
+        </>
       }
     >
       {pending && (

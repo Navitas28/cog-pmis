@@ -4,7 +4,29 @@ import type { EntityType } from "@pmis/shared";
 import { useCallback } from "react";
 import { api } from "@/lib/api";
 import { type Target, threadParam } from "./records";
-import type { Person } from "./types";
+import type { CommentView, Person } from "./types";
+
+/** The comments on one record, oldest first. The comment panel and the comments button share this query. */
+export function useCommentThread(projectId: string, entityType: EntityType, entityId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["comments", projectId, entityType, entityId],
+    queryFn: () => api.get<CommentView[]>(`/projects/${projectId}/comments?entityType=${entityType}&entityId=${entityId}`),
+    enabled,
+  });
+}
+
+/**
+ * How many comments each record of a type in the project has, by record id (records without comments are absent).
+ * One request for a whole list screen; under the "comments" key, so posting a comment refreshes it.
+ */
+export function useCommentCounts(projectId: string, entityType: EntityType, enabled = true) {
+  return useQuery({
+    queryKey: ["comments", "counts", projectId, entityType],
+    queryFn: () => api.get<Record<string, number>>(`/projects/${projectId}/comments/counts?entityType=${entityType}`),
+    enabled,
+    staleTime: 30_000,
+  });
+}
 
 /** People who can be mentioned on, or given a task about, records of `entityType` in the project. */
 export function usePeople(projectId: string | null | undefined, entityType: string, enabled = true) {

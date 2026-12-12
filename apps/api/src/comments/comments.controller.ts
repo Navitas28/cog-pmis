@@ -6,7 +6,8 @@ import { Ctx, type RequestContext, SignedIn } from "../common/request-context";
 import { CommentsService } from "./comments.service";
 
 const entityQuery = z.object({ entityType: z.enum(ENTITY_TYPE_KEYS), entityId: z.string().uuid() });
-const peopleQuery = z.object({ entityType: z.enum(ENTITY_TYPE_KEYS) });
+/** Records of one type in the project. */
+const typeQuery = z.object({ entityType: z.enum(ENTITY_TYPE_KEYS) });
 
 /**
  * Comments on records of a project (ADR 0022). Open to every signed-in person: the service allows only those who can
@@ -33,7 +34,14 @@ export class CommentsController {
   @Get("people")
   @SignedIn()
   people(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() query: unknown) {
-    return this.comments.people(ctx, projectId, parseInput(peopleQuery, query).entityType);
+    return this.comments.people(ctx, projectId, parseInput(typeQuery, query).entityType);
+  }
+
+  /** How many comments each record of a type in the project has, by record id; records without comments are left out. */
+  @Get("counts")
+  @SignedIn()
+  counts(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() query: unknown) {
+    return this.comments.counts(ctx, projectId, parseInput(typeQuery, query).entityType);
   }
 
   /** The record a thread is about, by name, for the heading of a thread shown away from the record's own screen. */

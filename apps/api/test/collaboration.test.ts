@@ -213,6 +213,32 @@ describe("comments, tasks and notifications", () => {
     await other.get(`/api/v1/projects/${building}/comments/record?entityType=boq_item&entityId=${item.id}`).expect(404);
   });
 
+  it("counts the comments on each record of a type in a project, for people who can open them", async () => {
+    const counts = async (agent: Agent, entityType: string, project = building) =>
+      (await agent.get(`/api/v1/projects/${project}/comments/counts?entityType=${entityType}`).expect(200)).body as Record<string, number>;
+    const parent = (await db.query(`select id from boq_items where project_id = $1 and code = '2'`, [building])).rows[0].id as string;
+    const before = await counts(site, "boq_item");
+    await comment(pm, "Is the whole group on the critical path?", [], { type: "boq_item", id: parent }).expect(201);
+    await comment(pm, "And the slab cycle?", [], { type: "boq_item", id: parent }).expect(201);
+    const after = await counts(site, "boq_item");
+    expect(after[parent]).toBe((before[parent] ?? 0) + 2);
+    // Only records with comments are listed, and only of the type asked for.
+    expect(Object.values(after).every((n) => n > 0)).toBe(true);
+    const { rows } = await db.query(
+      `select entity_id, count(*)::int as n from comments where project_id = $1 and entity_type = 'boq_item' group by entity_id`,
+      [building],
+    );
+    expect(after).toEqual(Object.fromEntries(rows.map((r) => [r.entity_id, r.n])));
+    // Another project of the tenant has its own counts.
+    expect((await counts(pm, "boq_item", road))[parent]).toBeUndefined();
+
+    const planner = await loginAs(app, "planner@navkar.demo");
+    await planner.get(`/api/v1/projects/${building}/comments/counts?entityType=running_bill`).expect(403);
+    await site.get(`/api/v1/projects/${building}/comments/counts`).expect(400);
+    await site.get(`/api/v1/projects/${building}/comments/counts?entityType=nonsense`).expect(400);
+    await other.get(`/api/v1/projects/${building}/comments/counts?entityType=boq_item`).expect(404);
+  });
+
   it("only mentions people who can open the record", async () => {
     // The admin of another tenant, and a made-up id.
     const outsider = (await db.query(`select id from identities where email = 'owner@otherco.demo'`)).rows[0].id as string;

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
-import { Ban, Download, FilePen, FileSpreadsheet, Plus, Send } from "lucide-react";
+import { Ban, Download, FilePen, FileSpreadsheet, MessagesSquare, Plus, Send } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -8,6 +8,8 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageL
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
+import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
+import { useCommentCounts } from "@/features/collaboration/hooks";
 import { ImportButton } from "@/features/imports/ImportButton";
 import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
@@ -47,6 +49,29 @@ const decimalText = (v: unknown) => (typeof v === "number" && Number.isFinite(v)
 const isMoneyField = (field: string): field is LeafMoneyField => (LEAF_MONEY_FIELDS as readonly string[]).includes(field);
 /** What a BOQ row is found by in the search. */
 const searchText = (r: BoqRow) => `${r.code} ${r.name} ${r.description ?? ""}`;
+
+/** The comments column heading: the comments icon, named for screen readers. */
+function CommentsHeader() {
+  const L = useLabels();
+  return (
+    <span className="flex w-full justify-center text-muted">
+      <MessagesSquare className="size-4" strokeWidth={1.75} aria-hidden />
+      <span className="sr-only">{L("comment", "many")}</span>
+    </span>
+  );
+}
+
+/** Every row, parent or leaf, opens its comment thread here, with the count when it has comments. */
+function CommentsCell({ data }: ICellRendererParams<BoqRow>) {
+  const projectId = useProjectId();
+  const counts = useCommentCounts(projectId, "boq_item");
+  if (!data) return null;
+  return (
+    <span className="flex h-full items-center justify-center">
+      <RowCommentsButton entityType="boq_item" entityId={data.id} name={`${data.code} ${data.name}`} count={counts.data?.[data.id] ?? 0} />
+    </span>
+  );
+}
 
 export function BoqPage() {
   const projectId = useProjectId();
@@ -187,6 +212,17 @@ export function BoqPage() {
             </span>
           );
         },
+      },
+      {
+        headerName: "",
+        headerTooltip: L("comment", "many"),
+        headerComponent: CommentsHeader,
+        colId: "comments",
+        pinned: "right",
+        width: 64,
+        resizable: false,
+        sortable: false,
+        cellRenderer: CommentsCell,
       },
     );
     return cols;

@@ -139,6 +139,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "CommentsController.list": "any",
   "CommentsController.create": "any",
   "CommentsController.people": "any",
+  "CommentsController.counts": "any",
   "CommentsController.record": "any",
   "CommentsController.toTask": "any",
   // The import engine serves every entity, so the guard lets signed-in people through and the service checks the
