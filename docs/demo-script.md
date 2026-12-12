@@ -27,6 +27,11 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   The submitter cannot approve their own submission, and a rejection needs a comment, which stays in the approval history on the BOQ screen.
   Optional, as the director: Company settings > Approvals adds a director step from an amount, for example 1 crore.
 - Mention the Excel import with column matching and a validation preview (sample file in `docs/samples`).
+- Variations: in the BOQ, edit the quantity of a confirmed item: instead of saving, the screen offers "Raise variation" with the new quantity.
+  Add a new item line (it is non-tendered), submit, and approve it as `qs@navkar.demo`: the current quantity changes, the original stays.
+  The Variations screen shows original, approved, pending, rejected and revised contract value; V-001 is approved and V-002 (plaster to lift lobbies) waits for `pm@navkar.demo`.
+  Item position: plaster shows "+2,400 pending" and "600 ahead of approval": work placed before the variation is approved, never billed until it is.
+  Re-importing the BOQ after confirmation creates a draft variation instead of overwriting.
 
 ## 3. Schedule and progress (4 minutes)
 
@@ -75,7 +80,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 7. Close (1 minute)
 
 - Everything shown comes from one set of records, so the dashboard, the period review and the reports always agree.
-- Next on the roadmap: variations and measurement book and running bills, both approved through the same approval engine.
+- Next on the roadmap: measurement book and running bills, approved through the same approval engine and billed on approved quantities only.
 
 ## Known limits to mention if asked
 

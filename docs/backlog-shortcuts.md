@@ -137,7 +137,9 @@ Acceptance:
 
 ### C2. Variations
 
-Pays back 10, 11, 12 and 8.
+Done (ADR 0012).
+Pays back 10, 11, 12 and 8; adds shortcuts 45 to 47 for the variation reason list, downstream variations and the valuation of rate changes.
+Decision taken: allocations and progress may run ahead on lines of a submitted variation, flagged "ahead of approval"; nothing on a pending line is billed until approved.
 
 - Original and current quantity and rate on BOQ items; current is original plus approved variation lines.
 - Migration: each existing item's quantity and rate become its original values; no history variations are created.

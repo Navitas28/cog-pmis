@@ -352,7 +352,8 @@ Further types (percentage, cost-plus) come through configuration later.
   - A parent's amount is always the sum of its children; parents never hold their own rate.
   - In Excel, levels come from the item code (1, 1.1, 1.1.2) or an indent column.
 - Reusable groups of items are **assemblies** in the library (see 10.5); inserting an assembly creates a parent with sub-items.
-- **Status lifecycle:** Draft > Requested > Confirmed, plus Change Requested, Cancellation Requested, Cancelled.
+- **Status lifecycle:** Draft > Requested > Confirmed, plus Proposed (a new item on a submitted variation) and Cancelled.
+  Changes and cancellations of confirmed items are variation lines, not statuses (ADR 0012).
   Work orders and purchase orders may only reference Confirmed items (configurable as warning or block).
 - **Contract values are fixed once confirmed.**
   The quantity and rate a confirmed item was agreed at are never overwritten.
@@ -408,10 +409,10 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
   - a quantity change on an existing item (+ or -),
   - a rate change on an existing item, with an effective date,
   - a new item (created as non-tendered, with its own code, unit, quantity and rate).
-- **Status lifecycle:** Draft > Submitted to customer > Approved, Partly approved or Rejected, plus Withdrawn.
+- **Status lifecycle:** Draft > Submitted > Approved, Partly approved or Rejected, through the approval engine (ADR 0011). Withdrawn comes with withdrawing a submission (shortcut 40).
   The customer may approve a different quantity or rate than proposed; both values are kept.
 - Only **approved** lines change the item's current quantity and rate.
-  Allocations, progress and billing may run ahead on a submitted variation if the tenant allows it, and such work is flagged "billing at risk".
+  Allocations and progress may run ahead on lines of a submitted variation; such work is flagged "ahead of approval" in the item position view, and nothing on a pending line is billed or certified until it is approved (open question 11, ADR 0012).
 - Downstream excesses marked recoverable (see [section 10.3](#103-budget)) link to a variation, so the report "costs waiting on a customer variation" is always available.
 - Downstream contracts have their own variations with the same structure.
 - Reports: original contract value, approved variations, pending variations, rejected variations, and revised contract value.
@@ -790,6 +791,6 @@ Cognecto defines this contract; Photon produces data in this format.
 8. For "sub-items", do customers mean a scope breakdown (billed per sub-item), a rate analysis (internal cost), or both? This draft supports both.
 9. Which basis should be the default "actual" in cash flow: billed, certified, received or paid?
 10. Weekly or monthly as the default review period, and which close day?
-11. Do pilot customers bill against submitted (not yet approved) variations, and how do they track that today?
+11. Answered (backlog C2): work may run ahead of a submitted variation, flagged, but is never billed before approval.
 12. What is the default back-to-back basis for subcontractor bills: reported, measured or certified quantity?
 13. Do pilot customers already use a cost code structure (for example from their accounting system) that the default tree should follow?
