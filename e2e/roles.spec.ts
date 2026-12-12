@@ -44,7 +44,8 @@ test("admin creates a role without cost access, assigns it, and deletes it again
   const roleOf = page.getByLabel("Role of Kavya Nair");
   await expect(roleOf).toHaveValue("planning_engineer");
   // Nobody changes their own role, admins included.
-  await expect(page.getByLabel("Role of Anita Rao")).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: "Role of Anita Rao" })).toHaveCount(0);
+  await expect(page.getByLabel(/^Role of Anita Rao: Admin\. Nobody changes their own role$/)).toBeVisible();
   await page.screenshot({ path: "test-results/users.png", fullPage: true });
   await roleOf.selectOption({ label: "Quantity checker" });
   await expect(page.getByText("Kavya Nair is now quantity checker")).toBeVisible();

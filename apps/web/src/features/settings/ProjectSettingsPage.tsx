@@ -42,7 +42,7 @@ export function ProjectSettingsPage() {
   const next = periods.data?.next;
   return (
     <Page
-      title="Settings"
+      title={L("settings")}
       subtitle={`${project.data?.name ?? ""}. Settings not set here follow the ${inSentence(L("tenant"))} settings.${canEdit ? "" : " Your role cannot change these."}`}
     >
       {settings.isLoading ? (

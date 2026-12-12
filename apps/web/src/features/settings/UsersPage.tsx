@@ -1,7 +1,7 @@
 import { accessBeyond, ADMIN_ROLE, isWithin } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Users } from "lucide-react";
+import { Lock, Users } from "lucide-react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, Select } from "@/components/ui";
@@ -96,12 +96,16 @@ export function UsersPage() {
                         </td>
                         <td className="px-4 py-3 text-muted">{m.email}</td>
                         <td className="px-4 py-2">
-                          {canEdit ? (
+                          {canEdit && why ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 text-ink" title={why} aria-label={`${L("role")} of ${m.name}: ${nameOf(m.role)}. ${why}`}>
+                              {nameOf(m.role)}
+                              <Lock className="size-3.5 text-slate-400" aria-hidden />
+                            </span>
+                          ) : canEdit ? (
                             <Select
                               aria-label={`${L("role")} of ${m.name}`}
-                              title={why ?? undefined}
                               value={m.role}
-                              disabled={setRole.isPending || !!why}
+                              disabled={setRole.isPending}
                               onChange={(e) => setRole.mutate({ member: m, role: e.target.value })}
                             >
                               {roles.data!.map((r) => (
