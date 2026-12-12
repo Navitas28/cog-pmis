@@ -37,6 +37,7 @@ export function msg91Config(env: NodeJS.ProcessEnv): Msg91Config | null {
 export class Msg91SmsSender implements SmsSender {
   readonly name = "msg91";
   readonly showsCode = false;
+  readonly canSend = true;
   private readonly log = new Logger("Msg91");
 
   constructor(

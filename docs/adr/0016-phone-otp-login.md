@@ -27,27 +27,58 @@ The product owner decided (backlog E1): MSG91 as the SMS provider, with DLT regi
   Only the latest challenge of a phone can be verified, under a row lock, so a code cannot be used twice by two requests at once.
   The table holds no tenant data and has no `tenant_id`: a challenge comes before any tenant is known, and is kept for numbers that belong to nobody too.
   Rows older than a day are deleted on the next request.
-- **No account enumeration.** A number without an active member gets the same answer as one with; nothing is sent and no code matches.
-- **Limits**, counted in the database so they hold across restarts and API instances; requests for one phone and from one address are serialised with transaction advisory locks (phone first, then address), so concurrent requests cannot pass a limit together:
+- **No account enumeration.** A number without an active member gets the same answer as one with: the same status, the same body and the same timing.
+  Nothing is sent and no code matches.
+  The SMS is sent after the answer, in the background (see below), so neither a slow provider nor a failed send shows in the answer.
+- **Limits**, counted in the database so they hold across restarts and API instances; steps for one phone, one email and one address are serialised with transaction advisory locks (phone or email first, then address), so concurrent requests cannot pass a limit together:
   - five wrong codes lock the challenge, even against the right code, until a new code is asked for;
+  - ten wrong codes for one phone within 24 hours, across all its challenges, lock the phone: no code is sent and no code is accepted, the right one included, until the oldest of those ten is 24 hours old.
+    A sign-in does not clear them, so signing in once cannot reopen guessing; the "tries left" on screen is the smaller of what the challenge and the phone have left.
+    At ten guesses a day, guessing a six-digit code takes on average over a hundred years;
   - 30 seconds before another code for the same phone, unless the last one was used to sign in;
   - five codes per phone per hour, counted since the phone's last sign-in, so signing in on a second device is not held back;
-  - 30 codes per client address per hour that were not used to sign in.
-  Behind a load balancer `TRUST_PROXY` must be set (the number of proxies), so the client address is the person's and not the proxy's.
+  - 30 codes per client address per hour that were not used to sign in;
+  - the admin password login: ten wrong passwords for one email (lower case) within an hour lock that email, and 30 wrong passwords from one client address within an hour lock that address, the right password included, until enough of them are an hour old.
+    The answer to a wrong password stays "Email or password is incorrect"; a locked email or address answers 429 with the wait, for emails with and without an account alike, and a missing account costs the same bcrypt comparison as a wrong password.
+  Wrong codes and wrong passwords are kept as login failures (`login_failures`: method, phone or email, client address, time), a day long; like challenges they come before any tenant is known and have no `tenant_id`.
+  Behind a load balancer `TRUST_PROXY` must be set to the number of proxies, so the client address is the person's and not the proxy's.
+  Only a whole number is accepted: `true` or a list would trust addresses the client writes into `X-Forwarded-For` itself and let it pick a new address per request; anything else stops the API at start.
 - **SMS adapter.** `SmsSender` sends a code to a phone and holds no rules.
-  - MSG91 when `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` and `MSG91_SENDER_ID` are all set (some but not all stops the API at start).
+  The provider is an explicit choice, `SMS_PROVIDER`:
+  - `msg91`: MSG91, which needs `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` and `MSG91_SENDER_ID`.
     It posts to the v5 Flow API (`https://control.msg91.com/api/v5/flow`) with the `authkey` header, the template id, the sender id and the number without the plus.
     The MSG91 template carries the DLT-registered text and its DLT template id; the code fills the variable named by `MSG91_OTP_VARIABLE` (default `otp`, so the text holds `##otp##`).
-    A failed send drops the challenge and answers 503, so the person can try again at once.
-  - Otherwise the development adapter: it logs the code and the API returns it to the login screen (`devCode`), because nothing is sent.
-  - In production without MSG91, phone login answers 503 "not set up" and codes are never shown.
-- **Demo tenants never get a real SMS.** Their phone numbers are placeholders that may belong to strangers, so when a phone belongs to demo tenants only, the code is returned to the screen instead of sent, in every environment.
-  Demo tenants are already open to anyone shown the demo.
+  - `development`: sends nothing, logs the code and returns it to the login screen (`devCode`) for every number with an account, so anyone can sign in as anyone.
+    For local development and tests only; refused when `NODE_ENV=production`.
+  - `none` or unset: phone login answers 503 "not set up" for every number, and codes are never shown.
+  The API refuses to start on an unknown provider, `msg91` without its variables, some but not all MSG91 variables, MSG91 variables without `SMS_PROVIDER`, or `development` in production.
+  Nothing falls back to the development provider: a deployment that forgets the setting gets no phone login, never an open one.
+- **Background sending.** The code is sent after the answer, by an in-process delivery queue (`OtpDelivery`).
+  A failed send is logged (the number masked, never the code) and tried twice more, after 5 and 30 seconds, while the code is still the phone's latest, unused and unexpired.
+  If every attempt fails the person gets no SMS and asks again after the 30-second wait, as they would for a lost SMS; the 503 that used to tell them at once is gone, because it also told everyone which numbers have an account.
+  The queue is in memory, not a pg-boss job: pg-boss is not set up in the API yet, a durable job would keep the plain code at rest in the database, and a code lives only five minutes, so surviving a restart gains little.
+  A send in flight when the API restarts is lost, and the person asks again.
+- **Session secret.** `SESSION_SECRET` (at least 32 characters) signs sessions and keys the code hashes; the API refuses to start without it.
+  A fixed development secret stands in only with `SMS_PROVIDER=development` outside production, where every code is shown on screen anyway.
+- **Demo tenants never get a real SMS.** Their phone numbers are placeholders that may belong to strangers.
+  With `DEMO_LOGIN_CODES=true`, a phone that belongs to demo tenants only gets its code on screen instead of by SMS, whatever the provider, even `none`.
+  The flag is off by default: then such a phone is treated like a number without an account (nothing sent, nothing shown, no code matches), except with the development provider, which shows every code.
+  `npm run dev`, the API tests and the end-to-end tests turn it on; a hosted demo turns it on explicitly.
+  Demo tenants are open to anyone shown the demo, so showing their codes there gives nothing away.
+- **Configuration**, all read once at start:
+  - `SMS_PROVIDER` (`msg91`, `development`, `none`; default `none`), `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`, `MSG91_SENDER_ID`, `MSG91_OTP_VARIABLE`;
+  - `DEMO_LOGIN_CODES` (`true` or `false`; default `false`);
+  - `SESSION_SECRET` (required outside explicit development mode);
+  - `TRUST_PROXY` (a whole number of proxies; default none).
+  The API dev script sets `PMIS_LOCAL_DEV=true`, which defaults `SMS_PROVIDER=development` and `DEMO_LOGIN_CODES=true` after the repo-root `.env` is read, so `.env` can still choose otherwise; nothing else sets it.
 
 ## Consequences
 
 - The login screen shows the phone and code flow by default and the admin password form behind a button; demos and local development read the code from the screen.
-- Tests sign in demo users the way people do: API tests and end-to-end tests read `devCode`; admins without a phone use the password.
+- Tests sign in demo users the way people do: API tests and end-to-end tests opt in to the development provider and demo codes and read `devCode`; admins without a phone use the password.
+- Lockouts can be used against a person: anyone who knows a phone number or an admin email can lock it with wrong guesses (a phone for up to a day, an email for up to an hour).
+  We accept that over guessable sign-ins; an admin locked out of the password can still use their phone, and the windows end on their own.
+- A failed SMS no longer shows on the screen; operators see it in the API log.
 - MSG91 needs an approved DLT entity, sender id and OTP template before production; until then production cannot send codes, and admins sign in with their password.
 - Moving to another provider (Twilio, a WhatsApp channel) is a new `SmsSender`; codes, limits and sessions do not change.
 - There is still no screen to add people or change a phone; phones and admin passwords come from the seed or the database (shortcut 68).

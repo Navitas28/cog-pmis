@@ -6,15 +6,14 @@ import { AppModule } from "./app.module";
 import type { Pool } from "pg";
 import { PG_POOL } from "./common/db.module";
 import { checkDatabaseConnection, databaseLabel } from "./db/client";
+import { trustProxyHops } from "./env";
 
 export async function configureApp(app: import("@nestjs/common").INestApplication) {
   app.setGlobalPrefix("api/v1");
-  // Behind a load balancer or proxy, TRUST_PROXY (for example 1, the number of proxies) makes req.ip the client's
-  // address, which the per-address limit on login codes counts (ADR 0016).
-  if (process.env.TRUST_PROXY) {
-    const hops = Number(process.env.TRUST_PROXY);
-    (app as NestExpressApplication).set("trust proxy", Number.isInteger(hops) ? hops : process.env.TRUST_PROXY);
-  }
+  // Behind a load balancer or proxy, TRUST_PROXY (the number of proxies, for example 1) makes req.ip the client's
+  // address, which the login limits count (ADR 0016). Anything but a whole number stops the API here.
+  const hops = trustProxyHops(process.env.TRUST_PROXY);
+  if (hops !== undefined) (app as NestExpressApplication).set("trust proxy", hops);
   app.use(cookieParser());
   app.enableShutdownHooks();
   return app;

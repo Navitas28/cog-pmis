@@ -2,15 +2,20 @@ import { type INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
+import { AUTH_CONFIG, type AuthConfig, authConfigFromEnv } from "../src/auth/auth-config";
 import { SMS_SENDER, type SmsSender } from "../src/auth/sms/sms-sender";
 import { DEMO_PASSWORD, demoUser } from "../src/db/seed/users";
 import { configureApp } from "../src/main";
 import { systemRoleRows } from "../src/roles/access";
 
-/** The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise. */
-export async function createTestApp(options: { sms?: SmsSender } = {}): Promise<INestApplication> {
+/**
+ * The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise
+ * (vitest.config.mts); `auth` overrides sign-in settings, such as DEMO_LOGIN_CODES, which is on otherwise.
+ */
+export async function createTestApp(options: { sms?: SmsSender; auth?: Partial<AuthConfig> } = {}): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] });
   if (options.sms) builder.overrideProvider(SMS_SENDER).useValue(options.sms);
+  if (options.auth) builder.overrideProvider(AUTH_CONFIG).useValue({ ...authConfigFromEnv(process.env), ...options.auth });
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   await configureApp(app);
