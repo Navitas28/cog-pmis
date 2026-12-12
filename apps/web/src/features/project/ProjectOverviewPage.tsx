@@ -61,8 +61,14 @@ export function ProjectOverviewPage() {
                 </>
               ) : (
                 <>
-                  <StatTile tone="lavender" label="Status" value={L(p.status)} sub="From progress against the plan" />
-                  <StatTile tone="blue" label="Planned by today" value={planned === null ? "-" : `${planned.toFixed(1)}%`} sub={planned === null ? "No baseline yet" : "From the active baseline"} />
+                  <StatTile
+                    tone="lavender"
+                    label="Delay"
+                    value={forecast.data?.delayDays == null ? "-" : forecast.data.delayDays > 0 ? `${forecast.data.delayDays} days` : "On time"}
+                    valueTone={forecast.data?.delayDays ? (forecast.data.delayDays > 0 ? "warn" : "ok") : undefined}
+                    sub="Projected finish against the baseline"
+                  />
+                  <StatTile tone="blue" label="Planned by today" value={planned === null ? "-" : `${planned.toFixed(1)}%`} sub={curve.data && !curve.data.baseline ? "No baseline yet" : "From the active baseline"} />
                 </>
               )}
               <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />

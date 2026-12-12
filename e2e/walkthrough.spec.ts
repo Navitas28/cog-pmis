@@ -42,7 +42,7 @@ async function walkProject(page: Page, name: string, spatial: string) {
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
 }
 
-for (const email of ["admin@navkar.demo", "pm@navkar.demo", "site@navkar.demo"]) {
+for (const email of ["admin@navkar.demo", "pm@navkar.demo", "site@navkar.demo", "planner@navkar.demo"]) {
   test(`walkthrough as ${email}: home, both demo projects, period review`, async ({ page }) => {
     test.setTimeout(120_000);
     const noErrors = watchConsole(page);

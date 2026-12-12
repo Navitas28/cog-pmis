@@ -281,7 +281,7 @@ export function BoqPage() {
   return (
     <Page
       title={L("boq")}
-      subtitle="Bill of quantities with sub-items. Click a cell to edit; totals of parent items are calculated."
+      subtitle={`Bill of quantities with sub-items. ${canEdit ? "Click a cell to edit; totals" : "Totals"} of parent items are calculated.`}
       actions={
         <>
           {canEdit && drafts.length > 0 && !pending && (

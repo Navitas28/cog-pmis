@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import {
+  ADMIN_ROLE,
   APPROVAL_TASK_ENTITY,
   type ApprovalDecisionInput,
   type ApprovalRequestStatus,
@@ -9,7 +10,6 @@ import {
   type ApproverRule,
   type ModuleKey,
 } from "@pmis/shared";
-import { ADMIN_ROLE } from "@pmis/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -51,11 +51,12 @@ export interface ApprovalRequestView {
   cannotDecideReason: string | null;
 }
 
-/** A role approver carries the role's name when it is a custom role; system roles are named by their label. */
 export interface WorkflowView {
   recordType: string;
   labelKey: string;
+  /** Module whose approve action makes a role an approver of these records (ADR 0019). */
   module: ModuleKey;
+  /** A role approver carries the role's name when it is a custom role; system roles are named by their label. */
   steps: (ApprovalStepDef & { approver: ApproverRule & { name?: string } })[];
   /** True when the tenant has no workflow of its own and the record type's default applies. */
   isDefault: boolean;

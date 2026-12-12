@@ -1,5 +1,5 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from "@nestjs/common";
-import { type Access, type Action, ADMIN_ROLE, isSystemRole, type ModuleKey, SYSTEM_ROLES } from "@pmis/shared";
+import { type Access, type Action, isSystemRole, type ModuleKey, SYSTEM_ROLES } from "@pmis/shared";
 
 /** Who is calling, as the session cookie or API key says. Resolved from them, never from request input (ADR 0002). */
 export interface Caller {
@@ -31,7 +31,6 @@ export function systemAccess(key: string): Access {
   const def = SYSTEM_ROLES[key];
   return { role: { key, name: null, system: true }, allProjects: def.allProjects, permissions: def.permissions, fields: def.fields };
 }
-export const isAdminRole = (access: Access) => access.role.key === ADMIN_ROLE;
 
 export const IS_PUBLIC = "isPublic";
 export const Public = () => SetMetadata(IS_PUBLIC, true);
