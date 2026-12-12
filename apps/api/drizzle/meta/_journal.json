@@ -162,6 +162,13 @@
       "when": 1797055138560,
       "tag": "0022_forecast_certification_days_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797057578769,
+      "tag": "0023_observation_position_activity",
+      "breakpoints": true
     }
   ]
 }

@@ -13,7 +13,8 @@ export interface AiEstimate {
 
 /**
  * An observation is out of date when the site has recorded work dated after the day it was captured (in the
- * project's timezone), or when a newer observation of the same work exists (unless that one was rejected).
+ * project's timezone), or when a newer observation of the same work exists (unless that one was rejected). Same work
+ * is the same allocation; for an observation of an activity alone, a newer one of that activity alone.
  * Out-of-date observations are not the AI estimate and cannot be accepted: accepting one would undo later work.
  * Use with the observation aliased as `o`.
  */
@@ -24,8 +25,8 @@ export const outdatedByProgress = sql`exists (
 )`;
 export const outdatedByNewer = sql`exists (
   select 1 from observations n
-  where n.allocation_id = o.allocation_id and n.tenant_id = o.tenant_id and n.id <> o.id
-    and n.status <> 'rejected' and n.captured_at > o.captured_at
+  where n.tenant_id = o.tenant_id and n.id <> o.id and n.status <> 'rejected' and n.captured_at > o.captured_at
+    and (n.allocation_id = o.allocation_id or (o.allocation_id is null and n.allocation_id is null and n.activity_id = o.activity_id))
 )`;
 
 /**

@@ -142,7 +142,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
 | Media | A stored file, usually a photo, with when and where it was taken (from its EXIF data) and a thumbnail and preview. Evidence, so the original is never altered. |
 | Media link | Attaches one media file to a record (a progress entry, later a measurement, NCR or snag). One photo can be evidence for several records. |
-| Observation | An AI result received from Photon or another vision source. Not progress until accepted. |
+| Observation | An AI result received from Photon or another vision source, of an allocation, an activity or both. Not progress until accepted. |
+| Frame position | The GPS position (latitude, longitude, accuracy) where the camera frame behind an observation was taken. Places the observation on maps. |
 | AI estimate | Per allocation, the estimated percent of its latest observation that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
@@ -654,7 +655,7 @@ One viewer with GIS as the base.
 - **Mapping:** each CAD layer or zone is mapped to a location node, not to a package or contract.
   Unmapped layers stay as reference only.
 - **Progress overlay:** colours nodes or linear ranges by reported, planned, AI estimate or variance.
-- **Observation overlay:** shows Photon observations at their location, with evidence media.
+- **Observation overlay:** shows Photon observations at their frame position on every map; on a road map, an observation without one is drawn along its chainage range.
 - **Roads:** the GIS alignment is primary; chainage ranges are drawn along it per layer.
 - **Buildings:** the CAD/BIM model is primary; floors and zones are coloured by progress.
 - Real-site work will refine formats and coordinate handling.
@@ -759,8 +760,8 @@ Cognecto defines this contract; Photon produces data in this format.
 | Group | Fields |
 |---|---|
 | Identity | observation ID, idempotency key, Photon job ID |
-| Where | location node ID, optional linear range, optional zone geometry, capture device ID |
-| What | allocation ID (activity observations come later), detected stage (the last stage fully reached, from our stage list), estimated percent of the allocation, optional estimated quantity and unit |
+| Where | location node ID, optional linear range, optional zone geometry, capture device ID, optional frame position (GPS latitude, longitude and accuracy) |
+| What | allocation ID, activity ID, or both (at least one), detected stage (the last stage fully reached, from the allocation's stage list), estimated percent of the allocation (of the activity when only an activity is given), optional estimated quantity and unit |
 | Trust | confidence (0-1), model name, model version |
 | Time | captured at, processed at |
 | Evidence | frame, mask and render references (URLs or uploaded files), optional bounding regions |
@@ -776,6 +777,8 @@ Cognecto defines this contract; Photon produces data in this format.
   Accepting brings the allocation's cumulative progress to the AI estimate, which may be a correction downwards.
   Rejections are returned to Photon as feedback for model improvement (`GET /api/v1/observations/feedback`).
 - Observations referencing unknown IDs are rejected with a clear error, not stored.
+  An allocation given with an activity must be linked to that activity.
+- An observation of an activity alone is not an AI estimate and cannot be accepted, since progress is recorded on allocations; it can be rejected (shortcut 67).
 
 ## 23. Audit and history
 

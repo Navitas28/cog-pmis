@@ -10,6 +10,7 @@ import {
   check,
   customType,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -28,6 +29,10 @@ export const ltree = customType<{ data: string }>({ dataType: () => "ltree" });
 /** PostGIS geometry in WGS84. Written as GeoJSON via ST_GeomFromGeoJSON; read with ST_AsGeoJSON in queries. */
 export const geometry = customType<{ data: string; driverData: string }>({
   dataType: () => "geometry(Geometry, 4326)",
+});
+/** A PostGIS point in WGS84, written with ST_MakePoint and read with ST_X and ST_Y. */
+export const point = customType<{ data: string; driverData: string }>({
+  dataType: () => "geometry(Point, 4326)",
 });
 
 const qty = (name: string) => numeric(name, { precision: 20, scale: 4 });
@@ -544,7 +549,9 @@ export const observations = pgTable(
     locationNodeId: uuid("location_node_id")
       .notNull()
       .references(() => locationNodes.id, { onDelete: "cascade" }),
+    /** The work observed: an allocation, an activity, or both (ADR 0006 revision 1). At least one is set. */
     allocationId: uuid("allocation_id").references(() => allocations.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id").references(() => activities.id, { onDelete: "cascade" }),
     stage: text("stage"),
     estimatedPercent: numeric("estimated_percent", { precision: 6, scale: 2 }).notNull(),
     fromChainage: qty("from_chainage"),
@@ -554,6 +561,9 @@ export const observations = pgTable(
     modelName: text("model_name").notNull(),
     modelVersion: text("model_version").notNull(),
     captureDeviceId: text("capture_device_id"),
+    /** Where the frame was taken: a WGS84 point, and the GPS accuracy in metres when Photon knows it. */
+    position: point("position"),
+    positionAccuracyM: doublePrecision("position_accuracy_m"),
     capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
     processedAt: timestamp("processed_at", { withTimezone: true }),
     evidence: jsonb("evidence").$type<{ kind: string; url: string }[]>().notNull().default([]),
@@ -568,6 +578,8 @@ export const observations = pgTable(
     uniqueIndex("observations_tenant_idem").on(t.tenantId, t.idempotencyKey),
     index("observations_project").on(t.projectId),
     index("observations_allocation").on(t.allocationId, t.capturedAt),
+    index("observations_activity").on(t.activityId, t.capturedAt),
+    check("observations_work", sql`${t.allocationId} is not null or ${t.activityId} is not null`),
   ],
 );
 
