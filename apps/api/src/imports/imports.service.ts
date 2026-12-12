@@ -1,0 +1,616 @@
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, type OnModuleInit } from "@nestjs/common";
+import { DiscoveryService } from "@nestjs/core";
+import {
+  type Action,
+  can,
+  ENTITY_DEFINITIONS,
+  ENTITY_KEYS,
+  type EntityDefinition,
+  type EntityKey,
+  fieldGuidance,
+  fieldHeader,
+  getPack,
+  IMPORT_JOB_THRESHOLD,
+  IMPORT_MAX_BYTES,
+  IMPORT_MAX_ROWS,
+  type ImportAction,
+  type ImportAnalysis,
+  type ImportBatchView,
+  type ImportRowsPage,
+  type ImportStatus,
+  importFields,
+  seesDefinedField,
+  type VerticalKey,
+  withLabels,
+} from "@pmis/shared";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { AuditService } from "../common/audit.service";
+import { InjectDb, type Db } from "../common/db.module";
+import { isUuid } from "../common/ids";
+import { projectLabels, tenantLabels } from "../common/labels";
+import type { RequestContext } from "../common/request-context";
+import { newId } from "../common/tree";
+import { identities, importBatches, importBatchRows, importMappings } from "../db/schema";
+import { JobsService } from "../jobs/jobs.service";
+import { ProjectAccessService } from "../projects/project-access.service";
+import { loadAccess } from "../roles/access";
+import { importFileKey } from "../storage/keys";
+import { StorageService } from "../storage/storage.service";
+import { type BatchRecords, type DbOrTx, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
+import { countActions, detectLayout, headerCells, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, planRows, sameValue, settle, suggestMapping } from "./engine";
+import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
+
+/** The job queue of large dry runs and commits (ADR 0020). */
+export const IMPORT_QUEUE = "imports";
+
+/** A job: the batch and which step to run. The job rebuilds the person's role from the batch's membership. */
+export interface ImportJob {
+  batchId: string;
+  tenantId: string;
+  step: "dry_run" | "commit";
+}
+
+type Batch = typeof importBatches.$inferSelect;
+
+/** Rows of a batch saved per insert. */
+const CHUNK = 500;
+/** Rows of the sample shown under the headers on the mapping step. */
+const SAMPLE_ROWS = 5;
+
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/**
+ * The metadata-driven import engine (domain model 20.2, ADR 0021): upload, column mapping with saved mappings, dry run
+ * with per-cell errors, commit by business key, background jobs for large files, import log and batch revert.
+ * Entity specifics come from the adapters modules register (adapter.ts); file formats from the readers.
+ */
+@Injectable()
+export class ImportsService implements OnModuleInit {
+  private readonly log = new Logger("Imports");
+  private readonly adapters = new Map<EntityKey, ImportAdapter>();
+  private readonly readers: ImportFileReader[] = [];
+
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly discovery: DiscoveryService,
+    private readonly storage: StorageService,
+    private readonly jobs: JobsService,
+    private readonly access: ProjectAccessService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async onModuleInit() {
+    for (const w of this.discovery.getProviders({ metadataKey: RegisterImportAdapter.KEY })) {
+      const adapter = w.instance as ImportAdapter;
+      if (!ENTITY_KEYS.includes(adapter.entity)) throw new Error(`Import adapter ${w.name} names unknown entity ${adapter.entity}`);
+      if (this.adapters.has(adapter.entity)) throw new Error(`Two import adapters for ${adapter.entity}`);
+      this.adapters.set(adapter.entity, adapter);
+    }
+    for (const w of this.discovery.getProviders({ metadataKey: RegisterImportReader.KEY })) this.readers.push(w.instance as ImportFileReader);
+    await this.jobs.work<ImportJob>(IMPORT_QUEUE, (job) => this.runJob(job));
+  }
+
+  /** Entities that have an adapter, so the screens offer imports only for them. */
+  entities(): EntityKey[] {
+    return ENTITY_KEYS.filter((k) => this.adapters.has(k));
+  }
+
+  /** File extensions the readers accept, for the file picker. */
+  extensions(): string[] {
+    return this.readers.flatMap((r) => [...r.extensions]);
+  }
+
+  // ---------- Steps ----------
+
+  /** Stores and reads an uploaded file, and answers with what the mapping step needs. */
+  async upload(ctx: RequestContext, entity: string, projectId: string | null, file: { originalname: string; buffer: Buffer; size: number } | undefined): Promise<ImportAnalysis> {
+    const adapter = this.adapter(entity);
+    const scope = await this.scope(ctx, adapter, projectId, "");
+    this.require(ctx, scope.definition, "create");
+    if (!file?.buffer?.length) throw new BadRequestException("Attach a file to import.");
+    if (file.size > IMPORT_MAX_BYTES) throw new BadRequestException("The file is larger than 15 MB.");
+    const name = file.originalname || "import";
+    const reader = this.readers.find((r) => r.accepts({ name, bytes: file.buffer }));
+    if (!reader) throw new BadRequestException(`This file cannot be imported. Upload ${this.extensions().join(" or ")}.`);
+    const book = await this.open(reader, file.buffer);
+    const tables = book.sheets.map((s) => ({ name: s, table: readTable(book, s) }));
+    const layout = detectLayout(scope.definition, tables, scope.label);
+    const table = tables.find((t) => t.name === layout.sheet)!.table;
+
+    const id = newId();
+    const ext = reader.extensions.find((e) => name.toLowerCase().endsWith(e)) ?? reader.extensions[0]!;
+    const key = importFileKey(ctx.tenantId, projectId, id, ext);
+    await this.storage.put(key, file.buffer, ext === ".xlsx" ? XLSX_TYPE : "application/octet-stream", "private, no-store");
+    await this.db.insert(importBatches).values({
+      id,
+      tenantId: ctx.tenantId,
+      projectId,
+      entity: adapter.entity,
+      identityId: ctx.identityId!,
+      membershipId: ctx.membershipId!,
+      fileName: name.slice(0, 200),
+      fileKey: key,
+      fileSize: file.size,
+      reader: reader.key,
+      sheet: layout.sheet,
+      headerRow: layout.headerRow,
+      totalRows: dataRowCount(table, layout.headerRow),
+    });
+    await this.audit.record(ctx, { action: "upload_import", entityType: adapter.entity, entityId: id, after: { fileName: name, projectId } });
+    return this.analysisOf(ctx, await this.batch(ctx, id), scope, book, layout);
+  }
+
+  /** The mapping step again, for another sheet or header row (nothing is saved until the dry run). */
+  async analysis(ctx: RequestContext, batchId: string, layout: { sheet?: string; headerRow?: number }): Promise<ImportAnalysis> {
+    const batch = await this.owned(ctx, batchId);
+    const scope = await this.batchScope(ctx, batch);
+    const book = await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey));
+    const sheet = layout.sheet ?? batch.sheet ?? book.sheets[0]!;
+    if (!book.sheets.includes(sheet)) throw new BadRequestException(`The file has no sheet "${sheet}".`);
+    return this.analysisOf(ctx, batch, scope, book, { sheet, headerRow: layout.headerRow ?? (sheet === batch.sheet ? batch.headerRow : null) });
+  }
+
+  /**
+   * Validates every row with the mapping and plans what it does (create, update, skip, error), saving the mapping
+   * for the person's next import of the entity. Large files run as a background job: the batch answers "validating".
+   */
+  async dryRun(ctx: RequestContext, batchId: string, input: { sheet: string; headerRow: number; mapping: Record<string, number> }): Promise<ImportBatchView> {
+    const batch = await this.owned(ctx, batchId);
+    if (!["uploaded", "validated", "failed"].includes(batch.status)) throw new ConflictException(statusConflict(batch.status));
+    const scope = await this.batchScope(ctx, batch);
+    this.require(ctx, scope.definition, "create");
+    const book = await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey));
+    if (!book.sheets.includes(input.sheet)) throw new BadRequestException(`The file has no sheet "${input.sheet}".`);
+    const table = readTable(book, input.sheet);
+    if (input.headerRow >= Math.max(table.rows.length, 1)) throw new BadRequestException("The header row is below the last row of the sheet.");
+    const headers = headerCells(table, input.headerRow);
+    const columns = Math.max(headers.length, ...table.rows.map((r) => r.length));
+    const problems = mappingProblems(scope.definition, input.mapping, columns, scope.label, ctx.access.fields);
+    if (problems.length) throw new BadRequestException({ message: problems[0], issues: problems.map((message) => ({ path: "mapping", message })) });
+
+    await this.db
+      .insert(importMappings)
+      .values({ tenantId: ctx.tenantId, identityId: ctx.identityId!, entity: batch.entity, mapping: mappingToSave(input.mapping, headers) })
+      .onConflictDoUpdate({ target: [importMappings.tenantId, importMappings.identityId, importMappings.entity], set: { mapping: mappingToSave(input.mapping, headers), updatedAt: new Date() } });
+    const totalRows = dataRowCount(table, input.headerRow);
+    const background = totalRows > IMPORT_JOB_THRESHOLD;
+    await this.db
+      .update(importBatches)
+      .set({ sheet: input.sheet, headerRow: input.headerRow, mapping: input.mapping, totalRows, error: null, status: background ? "validating" : batch.status })
+      .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId)));
+    if (background) await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "dry_run" });
+    else await this.runDryRun(scope, { ...batch, sheet: input.sheet, headerRow: input.headerRow, mapping: input.mapping }, table);
+    return this.view(ctx, await this.batch(ctx, batch.id));
+  }
+
+  /** Confirms a validated batch: saves its create and update rows, planned again against the records as they are now. */
+  async commit(ctx: RequestContext, batchId: string): Promise<ImportBatchView> {
+    const batch = await this.owned(ctx, batchId);
+    if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
+    const scope = await this.batchScope(ctx, batch);
+    this.require(ctx, scope.definition, "create");
+    if (batch.totalRows > IMPORT_JOB_THRESHOLD) {
+      const [moved] = await this.db
+        .update(importBatches)
+        .set({ status: "committing", error: null })
+        .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId), eq(importBatches.status, "validated")))
+        .returning({ id: importBatches.id });
+      if (!moved) throw new ConflictException("This import is already being saved.");
+      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit" });
+    } else {
+      await this.runCommit(scope, batch);
+    }
+    return this.view(ctx, await this.batch(ctx, batch.id));
+  }
+
+  /**
+   * Undoes a committed batch: deletes the records it created and restores the ones it updated. Refuses with the
+   * reason when a record it updated was changed or deleted since, or when its records are used downstream.
+   */
+  async revert(ctx: RequestContext, batchId: string): Promise<ImportBatchView> {
+    const batch = await this.batch(ctx, batchId);
+    const scope = await this.batchScope(ctx, batch);
+    this.require(ctx, scope.definition, "create");
+    if (batch.updateCount > 0) this.require(ctx, scope.definition, "edit");
+    const adapter = this.adapter(batch.entity);
+    await this.db.transaction(async (tx) => {
+      const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId))).for("update");
+      if (locked?.status !== "committed") throw new ConflictException(locked?.status === "reverted" ? "This import was already reverted." : "Only a saved import can be reverted.");
+      await this.lockEntity(tx, ctx.tenantId, batch);
+      const rows = await tx
+        .select()
+        .from(importBatchRows)
+        .where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId), inArray(importBatchRows.action, ["create", "update"])))
+        .orderBy(asc(importBatchRows.rowNumber));
+      const current = new Map((await adapter.load(scope, tx)).map((r) => [r.id, r.values]));
+      const records: BatchRecords = { created: [], updated: [] };
+      const changed: string[] = [];
+      for (const r of rows) {
+        if (!r.recordId) continue;
+        if (r.action === "create") {
+          if (current.has(r.recordId)) records.created.push(r.recordId);
+          continue;
+        }
+        const now = current.get(r.recordId);
+        const before = r.before ?? {};
+        const after = Object.fromEntries(Object.keys(before).map((k) => [k, r.values[k] ?? null]));
+        const fields = scope.definition.fields.filter((f) => f.key in before);
+        if (!now) changed.push(`${r.businessKey || `row ${r.rowNumber}`} was deleted`);
+        else if (fields.some((f) => !sameValue(f, now[f.key], after[f.key]))) changed.push(`${r.businessKey || `row ${r.rowNumber}`} was changed`);
+        else records.updated.push({ id: r.recordId, before, after });
+      }
+      if (changed.length) {
+        const more = changed.length > 3 ? ` and ${changed.length - 3} more` : "";
+        throw new ConflictException(`This import cannot be reverted: ${changed.slice(0, 3).join(", ")}${more} after it.`);
+      }
+      const reason = await adapter.usage(scope, tx, records);
+      if (reason) throw new ConflictException(`This import cannot be reverted: ${reason}`);
+      await adapter.revert(scope, tx, records);
+      await tx
+        .update(importBatches)
+        .set({ status: "reverted", revertedAt: new Date(), revertedBy: ctx.identityId })
+        .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "revert_import", entityType: batch.entity, entityId: batch.id, after: { deleted: records.created.length, restored: records.updated.length }, source: "import" }, tx);
+    });
+    return this.view(ctx, await this.batch(ctx, batch.id));
+  }
+
+  // ---------- Reading ----------
+
+  async get(ctx: RequestContext, batchId: string): Promise<ImportBatchView> {
+    const batch = await this.batch(ctx, batchId);
+    await this.batchScope(ctx, batch);
+    return this.view(ctx, batch);
+  }
+
+  /** Rows of a batch, in sheet order, optionally of one action. Values of fields the caller does not see are left out. */
+  async rows(ctx: RequestContext, batchId: string, query: { action?: ImportAction; offset: number; limit: number }): Promise<ImportRowsPage> {
+    const batch = await this.batch(ctx, batchId);
+    const scope = await this.batchScope(ctx, batch);
+    const where = and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId), query.action ? eq(importBatchRows.action, query.action) : undefined);
+    const [{ total } = { total: 0 }] = await this.db.select({ total: count() }).from(importBatchRows).where(where);
+    const rows = await this.db.select().from(importBatchRows).where(where).orderBy(asc(importBatchRows.rowNumber)).offset(query.offset).limit(query.limit);
+    const hidden = new Set(scope.definition.fields.filter((f) => !seesDefinedField(f, ctx.access.fields)).map((f) => f.key));
+    const visible = (v: Record<string, unknown> | null) => (v ? Object.fromEntries(Object.entries(v).filter(([k]) => !hidden.has(k))) : null);
+    return {
+      total,
+      rows: rows.map((r) => ({
+        rowNumber: r.rowNumber,
+        action: r.action as ImportAction,
+        businessKey: r.businessKey,
+        recordId: r.recordId,
+        values: visible(r.values)!,
+        before: visible(r.before),
+        issues: r.issues,
+      })),
+    };
+  }
+
+  /** The import log of a project (its entities the caller may view), newest first. */
+  async projectLog(ctx: RequestContext, projectId: string): Promise<ImportBatchView[]> {
+    await this.access.get(ctx, projectId);
+    const entities = ENTITY_KEYS.filter((k) => ENTITY_DEFINITIONS[k].scope === "project" && can(ctx.access, ENTITY_DEFINITIONS[k].module, "view"));
+    return this.logOf(ctx, and(eq(importBatches.projectId, projectId), entities.length ? inArray(importBatches.entity, entities) : sql`false`));
+  }
+
+  /** The import log of tenant entities (parties) the caller may view, newest first. */
+  async tenantLog(ctx: RequestContext): Promise<ImportBatchView[]> {
+    const entities = ENTITY_KEYS.filter((k) => ENTITY_DEFINITIONS[k].scope === "tenant" && can(ctx.access, ENTITY_DEFINITIONS[k].module, "view"));
+    return this.logOf(ctx, and(isNull(importBatches.projectId), entities.length ? inArray(importBatches.entity, entities) : sql`false`));
+  }
+
+  /** A signed link to the uploaded file. */
+  async fileUrl(ctx: RequestContext, batchId: string): Promise<string> {
+    const batch = await this.batch(ctx, batchId);
+    await this.batchScope(ctx, batch);
+    return this.storage.downloadUrl(batch.fileKey, { contentType: batch.fileKey.endsWith(".xlsx") ? XLSX_TYPE : "application/octet-stream", fileName: batch.fileName, attachment: true });
+  }
+
+  // ---------- Running the steps ----------
+
+  /** Plans every row against the records as they are: cell validation, business-key matching, then the adapter's rules. */
+  private async plan(scope: ImportScope, batch: Batch, table: ImportTable, db: DbOrTx): Promise<PlannedRow[]> {
+    const adapter = this.adapter(batch.entity);
+    const existing = await adapter.load(scope, db);
+    const rows = planRows({
+      definition: scope.definition,
+      context: { label: scope.label, pack: scope.pack },
+      visible: scope.ctx.access.fields,
+      table,
+      headerRow: batch.headerRow,
+      mapping: batch.mapping ?? {},
+      existing,
+    });
+    if (!can(scope.ctx.access, scope.definition.module, "edit")) {
+      const what = withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase();
+      for (const r of rows) if (r.action === "update") r.issues.push({ field: "", column: null, message: `Your role can add ${what} but not change existing ones.` });
+      settle(rows);
+    }
+    await adapter.check?.(
+      scope,
+      rows.filter((r) => r.action !== "error"),
+      existing,
+      db,
+    );
+    settle(rows);
+    // Adapters name the field of an issue; its column comes from the mapping.
+    for (const r of rows) for (const i of r.issues) if (i.column === null && i.field && batch.mapping?.[i.field] !== undefined) i.column = batch.mapping[i.field]!;
+    return rows;
+  }
+
+  private async runDryRun(scope: ImportScope, batch: Batch, table?: ImportTable) {
+    const t = table ?? readTable(await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey)), batch.sheet!);
+    const rows = await this.plan(scope, batch, t, this.db);
+    const warnings = ignoredColumns(scope.definition, headerCells(t, batch.headerRow), scope.label, scope.ctx.access.fields).map(
+      (c) => `Column "${c.header}" is not read: your role does not see this field.`,
+    );
+    await this.db.transaction(async (tx) => {
+      await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows);
+      const counts = countActions(rows);
+      await tx
+        .update(importBatches)
+        .set({ status: "validated", validatedAt: new Date(), error: null, warnings, ...countColumns(counts) })
+        .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId)));
+    });
+  }
+
+  private async runCommit(scope: ImportScope, batch: Batch) {
+    const adapter = this.adapter(batch.entity);
+    const table = readTable(await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey)), batch.sheet!);
+    await this.db.transaction(async (tx) => {
+      const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
+      if (!locked || !["validated", "committing"].includes(locked.status)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
+      await this.lockEntity(tx, scope.ctx.tenantId, locked);
+      const rows = await this.plan(scope, locked, table, tx);
+      const write = rows.filter((r) => r.action === "create" || r.action === "update");
+      if (write.length) await adapter.apply(scope, tx, write);
+      const missing = write.find((r) => !r.recordId);
+      if (missing) throw new Error(`The ${batch.entity} import adapter did not report the record of row ${missing.rowNumber}`);
+      await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows);
+      const counts = countActions(rows);
+      await tx
+        .update(importBatches)
+        .set({ status: "committed", committedAt: new Date(), error: null, ...countColumns(counts) })
+        .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId)));
+      await this.audit.record(scope.ctx, { action: "import", entityType: batch.entity, entityId: batch.id, after: { fileName: batch.fileName, projectId: batch.projectId, ...counts }, source: "import" }, tx);
+    });
+  }
+
+  /** A background step. Safe to run twice: it only acts while the batch still waits for it. */
+  private async runJob({ batchId, tenantId, step }: ImportJob) {
+    const [batch] = await this.db.select().from(importBatches).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
+    if (!batch || batch.status !== (step === "dry_run" ? "validating" : "committing")) return;
+    try {
+      const access = await loadAccess(this.db, tenantId, batch.membershipId);
+      if (!access) throw new Error("The person who started this import is no longer an active member.");
+      const ctx: RequestContext = { tenantId, identityId: batch.identityId, membershipId: batch.membershipId, role: access.role.key, source: "ui", access };
+      const scope = await this.batchScope(ctx, batch);
+      this.require(ctx, scope.definition, "create");
+      if (step === "dry_run") await this.runDryRun(scope, batch);
+      else await this.runCommit(scope, batch);
+    } catch (e) {
+      const message = e instanceof HttpException || e instanceof Error ? e.message : String(e);
+      if (!(e instanceof HttpException)) this.log.error(`Import ${batchId} ${step} failed: ${message}`);
+      // A failed dry run can be run again; a failed commit leaves the batch validated, to confirm again.
+      await this.db
+        .update(importBatches)
+        .set({ status: step === "dry_run" ? "failed" : "validated", error: message })
+        .where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
+    }
+  }
+
+  private async saveRows(tx: Tx, tenantId: string, batchId: string, rows: PlannedRow[]) {
+    await tx.delete(importBatchRows).where(and(eq(importBatchRows.batchId, batchId), eq(importBatchRows.tenantId, tenantId)));
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      await tx.insert(importBatchRows).values(
+        rows.slice(i, i + CHUNK).map((r) => ({
+          tenantId,
+          batchId,
+          rowNumber: r.rowNumber,
+          action: r.action,
+          businessKey: r.businessKey.slice(0, 500),
+          recordId: r.action === "error" ? null : r.recordId,
+          // Updates keep the whole row for the log; `before` names the fields the update changed.
+          values: r.action === "update" ? r.row : r.values,
+          before: r.action === "update" ? r.before : null,
+          issues: r.issues,
+        })),
+      );
+    }
+  }
+
+  /** One import or revert at a time per entity and scope, so two files cannot both create the same business key. */
+  private async lockEntity(tx: Tx, tenantId: string, batch: Batch) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${tenantId}:${batch.projectId ?? "tenant"}:${batch.entity}`}))`);
+  }
+
+  // ---------- Helpers ----------
+
+  private adapter(entity: string): ImportAdapter {
+    const a = this.adapters.get(entity as EntityKey);
+    if (!a) throw new NotFoundException(`Nothing imports "${entity}" yet.`);
+    return a;
+  }
+
+  private reader(key: string): ImportFileReader {
+    const r = this.readers.find((x) => x.key === key);
+    if (!r) throw new Error(`No import reader "${key}"`);
+    return r;
+  }
+
+  private async open(reader: ImportFileReader, bytes: Buffer): Promise<ImportWorkbook> {
+    try {
+      return await reader.open(bytes, { maxRows: IMPORT_MAX_ROWS });
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+
+  private require(ctx: RequestContext, def: EntityDefinition, action: Action) {
+    if (!can(ctx.access, def.module, action)) throw new ForbiddenException("Your role does not allow this");
+  }
+
+  /** The scope of a step: the project the caller may access (or none for tenant entities), labels, pack and definition. */
+  private async scope(ctx: RequestContext, adapter: ImportAdapter, projectId: string | null, batchId: string): Promise<ImportScope> {
+    const shared = ENTITY_DEFINITIONS[adapter.entity];
+    if ((shared.scope === "project") !== !!projectId) throw new NotFoundException(shared.scope === "project" ? "Choose a project to import into." : "These records belong to the whole company, not a project.");
+    const project = projectId ? await this.access.get(ctx, projectId) : null;
+    const label = project ? (await projectLabels(this.db, ctx.tenantId, project.id)).label : (await tenantLabels(this.db, ctx.tenantId)).label;
+    const base = {
+      ctx,
+      batchId,
+      project: project ? { id: project.id, code: project.code, vertical: project.vertical } : null,
+      pack: project ? getPack(project.vertical as VerticalKey) : null,
+      label: (key: string, form: "one" | "many") => label(key, form),
+    };
+    const definition = adapter.definition ? await adapter.definition(base) : shared;
+    if (definition.key !== shared.key || definition.scope !== shared.scope || definition.module !== shared.module || definition.businessKey.join() !== shared.businessKey.join()) {
+      throw new Error(`The ${adapter.entity} import adapter changed the definition's key, scope, module or business key`);
+    }
+    return { ...base, definition };
+  }
+
+  /** The scope of an existing batch; checks the caller may see it (project access and the module's view action). */
+  private async batchScope(ctx: RequestContext, batch: Batch): Promise<ImportScope> {
+    const scope = await this.scope(ctx, this.adapter(batch.entity), batch.projectId, batch.id);
+    this.require(ctx, scope.definition, "view");
+    return scope;
+  }
+
+  private async batch(ctx: RequestContext, batchId: string): Promise<Batch> {
+    if (!isUuid(batchId)) throw new NotFoundException("Import not found");
+    const [batch] = await this.db.select().from(importBatches).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, ctx.tenantId)));
+    if (!batch) throw new NotFoundException("Import not found");
+    return batch;
+  }
+
+  /** A batch the caller uploaded: only they map, dry-run and confirm it. */
+  private async owned(ctx: RequestContext, batchId: string): Promise<Batch> {
+    const batch = await this.batch(ctx, batchId);
+    if (batch.identityId !== ctx.identityId) throw new ForbiddenException("Only the person who uploaded this file can continue its import.");
+    return batch;
+  }
+
+  private async analysisOf(ctx: RequestContext, batch: Batch, scope: ImportScope, book: ImportWorkbook, layout: { sheet: string; headerRow: number | null }): Promise<ImportAnalysis> {
+    const table = readTable(book, layout.sheet);
+    const headerRow = layout.headerRow ?? detectLayout(scope.definition, [{ name: layout.sheet, table }], scope.label).headerRow;
+    if (headerRow >= Math.max(table.rows.length, 1)) throw new BadRequestException("The header row is below the last row of the sheet.");
+    const headers = headerCells(table, headerRow);
+    const [saved] = await this.db
+      .select({ mapping: importMappings.mapping })
+      .from(importMappings)
+      .where(and(eq(importMappings.tenantId, ctx.tenantId), eq(importMappings.identityId, ctx.identityId ?? ""), eq(importMappings.entity, batch.entity)));
+    const sameLayout = batch.mapping && batch.sheet === layout.sheet && batch.headerRow === headerRow;
+    const mapping = sameLayout ? batch.mapping! : suggestMapping(scope.definition, headers, scope.label, ctx.access.fields, saved?.mapping ?? null);
+    const sample: (string | null)[][] = [];
+    for (let r = headerRow + 1; r < table.rows.length && sample.length < SAMPLE_ROWS; r++) {
+      const texts = table.texts[r] ?? [];
+      if (texts.every((t) => !t) || (r === headerRow + 1 && isGuidanceRow(texts))) continue;
+      sample.push(headers.map((_, c) => texts[c] ?? null));
+    }
+    const ctxDef = { label: scope.label, pack: scope.pack };
+    return {
+      batch: await this.view(ctx, batch),
+      reader: batch.reader,
+      sheets: book.sheets,
+      sheet: layout.sheet,
+      headerRow,
+      headers,
+      sample,
+      dataRows: dataRowCount(table, headerRow),
+      fields: importFields(scope.definition, ctx.access.fields).map((f) => ({
+        key: f.key,
+        header: fieldHeader(f, scope.label),
+        type: f.type,
+        required: !!f.required,
+        businessKey: scope.definition.businessKey.includes(f.key),
+        guidance: fieldGuidance(f, ctxDef),
+      })),
+      mapping,
+      ignored: ignoredColumns(scope.definition, headers, scope.label, ctx.access.fields),
+    };
+  }
+
+  private async logOf(ctx: RequestContext, where: ReturnType<typeof and>): Promise<ImportBatchView[]> {
+    const rows = await this.db
+      .select()
+      .from(importBatches)
+      .where(and(eq(importBatches.tenantId, ctx.tenantId), where))
+      .orderBy(desc(importBatches.createdAt))
+      .limit(200);
+    return this.views(ctx, rows);
+  }
+
+  private async view(ctx: RequestContext, batch: Batch): Promise<ImportBatchView> {
+    return (await this.views(ctx, [batch]))[0]!;
+  }
+
+  private async views(ctx: RequestContext, batches: Batch[]): Promise<ImportBatchView[]> {
+    const ids = [...new Set(batches.flatMap((b) => [b.identityId, b.revertedBy]).filter((x): x is string => !!x))];
+    const people = ids.length ? await this.db.select({ id: identities.id, name: identities.name }).from(identities).where(inArray(identities.id, ids)) : [];
+    const name = (id: string) => people.find((p) => p.id === id)?.name ?? "Unknown";
+    const iso = (d: Date | null) => (d ? d.toISOString() : null);
+    return batches.map((b) => ({
+      id: b.id,
+      entity: b.entity as EntityKey,
+      projectId: b.projectId,
+      fileName: b.fileName,
+      status: b.status as ImportStatus,
+      error: b.error,
+      sheet: b.sheet,
+      headerRow: b.headerRow,
+      mapping: b.mapping,
+      totalRows: b.totalRows,
+      counts: { create: b.createCount, update: b.updateCount, skip: b.skipCount, error: b.errorCount },
+      warnings: b.warnings,
+      background: b.totalRows > IMPORT_JOB_THRESHOLD,
+      createdBy: { id: b.identityId, name: name(b.identityId) },
+      createdAt: b.createdAt.toISOString(),
+      validatedAt: iso(b.validatedAt),
+      committedAt: iso(b.committedAt),
+      revertedAt: iso(b.revertedAt),
+      revertedBy: b.revertedBy ? { id: b.revertedBy, name: name(b.revertedBy) } : null,
+      mine: b.identityId === ctx.identityId,
+    }));
+  }
+}
+
+function readTable(book: ImportWorkbook, sheet: string): ImportTable {
+  try {
+    return book.table(sheet);
+  } catch (e) {
+    throw new BadRequestException((e as Error).message);
+  }
+}
+
+/** Data rows under the header: rows with any cell, without the template's guidance row. */
+function dataRowCount(table: ImportTable, headerRow: number): number {
+  let n = 0;
+  for (let r = headerRow + 1; r < table.rows.length; r++) {
+    const texts = table.texts[r] ?? [];
+    if (texts.every((t) => !t)) continue;
+    if (r === headerRow + 1 && isGuidanceRow(texts)) continue;
+    n++;
+  }
+  return n;
+}
+
+const countColumns = (c: Record<ImportAction, number>) => ({ createCount: c.create, updateCount: c.update, skipCount: c.skip, errorCount: c.error });
+
+function statusConflict(status: string): string {
+  switch (status) {
+    case "validating":
+      return "The dry run of this import is still running.";
+    case "committing":
+      return "This import is being saved.";
+    case "committed":
+      return "This import is already saved.";
+    case "reverted":
+      return "This import was reverted.";
+    case "uploaded":
+    case "failed":
+      return "Run the dry run first.";
+    default:
+      return "This import cannot do that now.";
+  }
+}

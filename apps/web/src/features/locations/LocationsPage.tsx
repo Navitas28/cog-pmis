@@ -7,6 +7,7 @@ import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Select, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { ExportButton } from "@/features/exports/ExportButton";
+import { ImportButton } from "@/features/imports/ImportButton";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -44,6 +45,7 @@ export function LocationsPage() {
       subtitle={isRoad ? "Packages, stretches and structures along the chainage" : "Break the site down to the level where work is tracked"}
       actions={
         <>
+          <ImportButton entity="location_node" projectId={projectId} invalidate={["locations", projectId]} />
           {rows.length > 0 && <ExportButton entity="location_node" path={`/projects/${projectId}/locations/export`} />}
           {can("locations", "create") && (
             <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>

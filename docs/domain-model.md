@@ -95,6 +95,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Entity definition | The metadata of one bulk-editable entity (BOQ item, allocation, activity, location node, party): its fields with label, type, unit, allowed values, validation, source, formula and sensitivity tag, and its business key. Drives Excel export, import templates, row validation and field visibility (ADR 0021). |
 | Business key | The fields that identify a row of an entity within its project or tenant, such as an item code or a WBS code, so a re-import updates the row instead of adding a copy. |
 | Import template | An empty Excel sheet generated from an entity definition: the columns a role may fill, with a guidance row and drop-downs of allowed values. |
+| Import batch | One file imported into one entity: the file as uploaded, its column mapping, what each row did (create, update, skip or error) with the values before for updates, and its status. Listed in the import log; a batch can be reverted as a whole while its records are not used downstream (domain model 20.2). |
+| Import mapping | Which column of a file fills which field of an entity. Each person's last mapping per entity is saved and suggested for their next file. |
+| Import adapter | The part of an entity's module that the import engine calls to load, check, write and revert its records, and to say what uses them downstream (ADR 0021). |
 | One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it, and ten wrong codes for one phone in a day lock the phone (ADR 0016). |
 | Login failure | One wrong one-time code or wrong password, kept for a day with the phone or email and the client address. Lockouts count login failures in rolling windows; a successful sign-in clears none (ADR 0016). |
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
@@ -751,14 +754,22 @@ Defined so far: BOQ item, allocation, activity, location node and party.
 
 ### 20.2 Excel import
 
+One import engine serves every entity with an import adapter (ADR 0021); parties and location nodes so far, BOQ items, allocations and activities next.
+
 1. Download a generated template (the columns the role may fill, a guidance row, drop-downs of allowed values), or upload any file.
-2. Match columns, with saved mappings per user.
-3. Validation preview with per-row and per-cell errors.
-4. Dry-run summary: rows to create, update, skip.
-5. Confirm; large files run as background jobs.
-6. Import log kept; a whole import batch can be reverted where the records have not been used downstream.
+   The file is kept in object storage with its import batch.
+2. Match columns: the header row and sheet are found automatically; columns match fields by label and alias, or by the person's saved mapping for the entity, which every check updates.
+3. Validation preview with per-row and per-cell errors: cell values against the definition, then the entity's own rules across rows (a parent must exist, a type must fit under its parent's).
+4. Dry-run summary: rows to create, update (only the changed cells), skip (nothing changes) or not import (errors).
+5. Confirm: the rows are planned again against the records as they are now and saved in one transaction; rows with errors are not imported.
+   Files with more than 1,000 data rows are checked and saved as background jobs, and the screen follows their status.
+6. Import log kept per project (and for company records such as parties): each batch records what every row did and, for updates, the values before.
+   A whole batch can be reverted: created records are deleted and updated ones get their values back.
+   A revert is refused, with the reason, when a record it would touch was changed or deleted since, or when its records are used downstream (a location with quantities assigned, a party named on a contract).
 
 Matching by business key makes re-uploads update rather than duplicate.
+Importing needs the create action on the entity's module, and rows that change existing records need edit too.
+A role without a field's sensitivity tag neither sees nor writes the field: such columns are ignored, with a warning.
 
 ### 20.3 Excel export
 

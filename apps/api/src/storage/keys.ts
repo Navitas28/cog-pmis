@@ -3,6 +3,14 @@
  * together. Keys are built only from server-generated ids.
  *
  *   {tenantId}/{projectId}/media/{mediaId}/original.jpg | thumb.webp | preview.webp
+ *   {tenantId}/{projectId}/imports/{batchId}/source.xlsx, and {tenantId}/tenant/imports/{batchId}/... for tenant records
  */
 export const projectPrefix = (tenantId: string, projectId: string) => `${tenantId}/${projectId}/`;
 export const mediaPrefix = (tenantId: string, projectId: string, mediaId: string) => `${projectPrefix(tenantId, projectId)}media/${mediaId}/`;
+
+/**
+ * An imported file (domain model 20.2): `{tenantId}/{projectId}/imports/{batchId}/source.xlsx`, or for tenant records
+ * (parties) `{tenantId}/tenant/imports/{batchId}/source.xlsx`.
+ */
+export const importFileKey = (tenantId: string, projectId: string | null, batchId: string, ext: string) =>
+  `${projectId ? projectPrefix(tenantId, projectId) : `${tenantId}/tenant/`}imports/${batchId}/source${ext}`;

@@ -926,6 +926,111 @@ export const periodActivitySnapshots = pgTable(
   (t) => [primaryKey({ columns: [t.periodId, t.activityId] })],
 );
 
+// ---------- Imports (domain model 20) ----------
+
+/**
+ * One file imported into one entity (domain model 20.2, ADR 0021): the uploaded file in object storage, the column
+ * mapping, the dry-run and commit counts, and whether it was reverted. Tenant entities (parties) have no project.
+ */
+export const importBatches = pgTable(
+  "import_batches",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** Entity key of the definition (party, location_node, ...). */
+    entity: text("entity").notNull(),
+    /** Who imported; their membership gives the role a background job acts with. */
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    fileName: text("file_name").notNull(),
+    /** Object storage key of the uploaded file (ADR 0008). */
+    fileKey: text("file_key").notNull(),
+    fileSize: integer("file_size").notNull(),
+    /** File reader that read it (excel). */
+    reader: text("reader").notNull(),
+    sheet: text("sheet"),
+    /** 0-based row of the column headers. */
+    headerRow: integer("header_row").notNull().default(0),
+    /** Field key to 0-based column index, as confirmed by the person. */
+    mapping: jsonb("mapping").$type<Record<string, number>>(),
+    /** uploaded, validating, validated, committing, committed, reverted, failed */
+    status: text("status").notNull().default("uploaded"),
+    /** Why a background step failed, for people. */
+    error: text("error"),
+    /** Data rows of the sheet, and the dry-run or commit outcome. */
+    totalRows: integer("total_rows").notNull().default(0),
+    createCount: integer("create_count").notNull().default(0),
+    updateCount: integer("update_count").notNull().default(0),
+    skipCount: integer("skip_count").notNull().default(0),
+    errorCount: integer("error_count").notNull().default(0),
+    /** Warnings of the dry run that are not about one row (ignored columns). */
+    warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
+    createdAt: createdAt(),
+    validatedAt: timestamp("validated_at", { withTimezone: true }),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+    revertedAt: timestamp("reverted_at", { withTimezone: true }),
+    revertedBy: uuid("reverted_by").references(() => identities.id),
+  },
+  (t) => [
+    index("import_batches_project").on(t.tenantId, t.projectId, t.createdAt),
+    check("import_batches_status", sql`${t.status} in ('uploaded', 'validating', 'validated', 'committing', 'committed', 'reverted', 'failed')`),
+  ],
+);
+
+/**
+ * One data row of an import batch: the dry run's planned action and its cell errors, then after commit the record it
+ * created or updated and, for updates, the values before, so the batch can be reverted.
+ */
+export const importBatchRows = pgTable(
+  "import_batch_rows",
+  {
+    tenantId: tenantId(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => importBatches.id, { onDelete: "cascade" }),
+    /** 1-based row number in the sheet, as people see it in Excel. */
+    rowNumber: integer("row_number").notNull(),
+    /** create, update, skip or error */
+    action: text("action").notNull(),
+    /** The row's business key as written, for people. */
+    businessKey: text("business_key").notNull().default(""),
+    recordId: uuid("record_id"),
+    /** Values the row writes, by field key. */
+    values: jsonb("values").$type<Record<string, unknown>>().notNull().default({}),
+    /** Updates: the record's values of the same fields before the import. */
+    before: jsonb("before").$type<Record<string, unknown>>(),
+    /** Errors: field key (or "" for the row) with column index and message. */
+    issues: jsonb("issues").$type<{ field: string; column: number | null; message: string }[]>().notNull().default([]),
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.rowNumber] }),
+    index("import_batch_rows_record").on(t.tenantId, t.recordId),
+    check("import_batch_rows_action", sql`${t.action} in ('create', 'update', 'skip', 'error')`),
+  ],
+);
+
+/** A person's last column mapping for an entity: field key to the header it was matched to, reused on the next upload. */
+export const importMappings = pgTable(
+  "import_mappings",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    entity: text("entity").notNull(),
+    /** Field key to normalised header text. */
+    mapping: jsonb("mapping").$type<Record<string, string>>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("import_mappings_owner").on(t.tenantId, t.identityId, t.entity)],
+);
+
 // ---------- Collaboration and audit ----------
 
 /** A task (domain model 17, ADR 0022): on a project, usually about one record of it. Created through TasksService, which notifies the assignee. */

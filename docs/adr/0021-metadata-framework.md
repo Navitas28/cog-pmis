@@ -82,3 +82,68 @@ It describes the entity as people see it in a sheet, and is shared by the API an
 - Exports run in the request and hold the whole file in memory (shortcut 74).
 - Custom fields have a hook and storage only on location nodes; no configuration supplies them yet (shortcut 75).
 - Parties have a list screen and an export but no way to add or edit them on screen (shortcut 76).
+
+## Addendum: the import engine (F1b)
+
+Date: 2026-12-12.
+
+### Decision
+
+`apps/api/src/imports` is one import engine for every entity with a definition (domain model 20.2).
+It owns everything generic; each entity plugs in an import adapter that owns what only the entity knows.
+
+- **Flow.** Upload (`POST /projects/:id/imports/:entity`, or `POST /imports/:entity` for tenant entities) stores the file in object storage under `{tenant}/{project}/imports/{batch}/source.xlsx` (`{tenant}/tenant/imports/...` for parties, ADR 0008) and creates an import batch.
+  The answer finds the sheet and header row whose cells name the most fields, and suggests a mapping: the person's saved mapping for the entity where its headers are found, then labels and aliases (`matchColumns`).
+  `GET /imports/batches/:id/analysis?sheet&headerRow` reads another sheet or header row.
+  `POST .../dry-run` with sheet, header row and mapping saves the mapping for the person and entity, validates every row and plans it: create, update (only changed fields), skip (nothing changes) or error, with per-cell errors (field and column).
+  `GET .../rows?action&offset&limit` pages the rows; `POST .../commit` saves; `POST .../revert` undoes; `GET /projects/:id/imports` and `GET /imports` are the logs; `GET .../file` downloads the file as uploaded.
+- **Readers.** A file reader (`readers/reader.ts`) turns bytes into tables of cells, one per sheet, the header among the rows.
+  Excel (`.xlsx`, `.xls`) ships now; an MS Project XML reader would give one table whose first row holds element names (WBS, Name, Start) as headers, matched by the definition's aliases.
+  Readers are providers marked `@RegisterImportReader()`.
+- **Validation.** Cells are validated with `validateRow` on the definition narrowed to the mapped fields the caller sees, so a role without a tag never reads a tagged column (the dry run warns that the column is ignored), and the batch's rows show a viewer only the fields their role sees.
+  Required fields are required for new records only.
+  Two rows with one business key, and a row whose key matches several records, are errors.
+  The template's guidance row is skipped.
+- **Permissions.** Routes are open to signed-in people and the service checks the entity's module: create to upload, check, confirm and revert; edit too for rows that change existing records (they become errors without it) and for reverting a batch that updated records; view to see the log.
+  Only the uploader checks and confirms their batch.
+- **Commit.** The commit plans the rows again against the records as they are now, inside one transaction holding an advisory lock per tenant, project and entity, so two files cannot both create the same key.
+  Rows with errors are not imported.
+  The batch is audited (`import`, `revert_import`, source `import`); its rows hold each record's action, values and before-values.
+- **Large files.** Above `IMPORT_JOB_THRESHOLD` (1,000 data rows) the dry run and the commit run as jobs on the `imports` queue (ADR 0020), carrying only the batch and tenant ids.
+  The job rebuilds the person's role from the batch's membership, acts only while the batch still waits for it (so a retried job does nothing twice), and on failure leaves the batch `failed` (dry run) or `validated` with the error (commit).
+  Screens poll `GET /imports/batches/:id`.
+  Files hold at most 20,000 data rows and 15 MB.
+- **Revert.** Allowed for a committed batch only, refused with the reason when a record it updated was changed or deleted since (the values must equal what the batch wrote, so reverting an older batch under a newer one is refused), or when the adapter reports downstream use.
+  Updated records are restored first, then created ones deleted.
+
+### Writing an import adapter
+
+An adapter is a provider of the entity's own module, marked `@RegisterImportAdapter()` and implementing `ImportAdapter` (`apps/api/src/imports/adapter.ts`).
+The engine finds every marked provider at start (Nest's `DiscoveryService`), so there is no registry file to edit; two adapters for one entity stop the application.
+Every method gets an `ImportScope`: the importing person's `ctx` (filter every query by `ctx.tenantId`, and by `project.id` for project entities), the batch id, the project, the vertical pack, the label helper and the definition.
+
+- `entity`: the definition key.
+- `definition?(scope)`: the definition to read the file with, for example with custom fields added; it must keep the shared definition's key, scope, module and business key.
+- `load(scope, db)`: every record in scope as `{ id, values }`, values keyed by field key in the form `validateRow` produces (decimal strings, enum keys, arrays for enum lists, references by business key such as `parentCode`).
+  The engine matches by `businessKeyOf`, compares values to decide update or skip, keeps before-values from them, and checks them before a revert.
+- `check?(scope, rows, existing, db)`: rules across rows and records; push `{ field, column: null, message }` onto `row.issues` (the engine fills the column from the mapping and turns the row into an error).
+  Rows that fail are not imported, so repeat the checks until no new row fails when one row depends on another.
+  `row.row` has every mapped value, `row.values` what the row writes, `row.existing` the record's values.
+- `apply(scope, tx, rows)`: write the create and update rows inside the commit's transaction, in the order the entity needs, writing only the fields in `row.values`, and set `row.recordId` on created rows.
+  Throwing rolls the batch back.
+- `usage(scope, tx, { created, updated })`: a sentence for people naming the record and its use ("Location B1-F2 has BOQ quantities assigned.") or null.
+  Include records added under a created one after the import.
+- `revert(scope, tx, { created, updated })`: delete `created`, restore each of `updated` to `before` (only those fields).
+
+For the packages that follow:
+
+- **BOQ items**: business key `code`; `check` derives the parent from the code (or a parent code), refuses quantity and rate on parents and changes to a confirmed BOQ (or turns them into a draft variation, as the old importer does); `apply` keeps the BOQ revision record; `usage` refuses items with allocations, progress, measurements or variation lines.
+- **Allocations**: composite business key (item code, location code, layer, chainage range, side); `check` resolves `itemCode` and `locationCode` to leaf items and nodes of the project; `usage` refuses allocations with progress entries, activity links or measurements.
+- **Activities**: business key `wbs`; an MS Project XML reader plus aliases cover the schedule file; `apply` writes dependencies after every activity exists and recalculates the schedule; `usage` refuses activities in a baseline or with progress.
+
+### Consequences
+
+- A new importable entity is an adapter; upload, mapping, validation, dry run, jobs, log and revert come with it.
+- Sensitivity, permissions and tenant isolation are enforced once, in the engine.
+- The old BOQ and schedule importers stay until their adapters replace them (shortcut 5).
+- Unconfirmed batches and their files are kept, a checked batch is confirmed only from its wizard, and the audit trail records batches rather than each record (shortcut 77).
