@@ -104,6 +104,25 @@ test("admin adds a variance reason; the period review offers it", async ({ page 
   noErrors();
 });
 
+test("admin stops overdue reminders going by email; the setting saves and goes back", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page, "admin@navkar.demo");
+  await page.getByRole("link", { name: "Company settings" }).click();
+  const email = setting(page, "By email");
+  await expect(email.getByText("Mentions, New tasks, Overdue task reminders")).toBeVisible();
+  await email.getByLabel(/Use the built-in default/).uncheck();
+  await email.getByLabel("Overdue task reminders", { exact: true }).uncheck();
+  await email.screenshot({ path: test.info().outputPath("notification-email-setting.png") });
+  await save(page, "Company settings saved");
+  await page.reload();
+  await expect(setting(page, "By email").getByLabel("Overdue task reminders", { exact: true })).not.toBeChecked();
+  await expect(setting(page, "By email").getByLabel("Mentions", { exact: true })).toBeChecked();
+
+  await setting(page, "By email").getByLabel(/Use the built-in default/).check();
+  await save(page, "Company settings saved");
+  noErrors();
+});
+
 test("project manager sets month-first text dates; the schedule import preview reads them so", async ({ page }) => {
   // A project setting, not the company one: other specs import schedules in parallel and must keep day-first dates.
   const noErrors = watchConsole(page);

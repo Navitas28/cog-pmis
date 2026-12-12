@@ -48,10 +48,20 @@ export class SettingsService {
 
   /** Effective settings of many projects of the caller's tenant, by project id. */
   async forProjects(ctx: RequestContext, projectIds: string[]): Promise<Map<string, Settings>> {
+    return this.ofProjects(ctx.tenantId, projectIds);
+  }
+
+  /** Effective settings of projects of a tenant, by project id, for work done outside a request (background jobs). */
+  async ofProjects(tenantId: string, projectIds: string[]): Promise<Map<string, Settings>> {
     if (!projectIds.length) return new Map();
-    const tenant = await this.tenantOverrides(ctx.tenantId);
-    const rows = await this.db.query.projects.findMany({ where: and(eq(projects.tenantId, ctx.tenantId), inArray(projects.id, projectIds)), columns: { id: true, settings: true } });
+    const tenant = await this.tenantOverrides(tenantId);
+    const rows = await this.db.query.projects.findMany({ where: and(eq(projects.tenantId, tenantId), inArray(projects.id, projectIds)), columns: { id: true, settings: true } });
     return new Map(rows.map((r) => [r.id, this.resolve(tenant, r.settings, r.id)]));
+  }
+
+  /** Effective settings of the tenant alone (what applies where no project is involved). */
+  async ofTenant(tenantId: string): Promise<Settings> {
+    return this.resolve(await this.tenantOverrides(tenantId), {});
   }
 
   async getTenant(ctx: RequestContext) {

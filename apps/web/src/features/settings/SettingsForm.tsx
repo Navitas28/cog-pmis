@@ -7,6 +7,9 @@ import {
   type DateOrder,
   MONTH_CLOSE_DAYS,
   type MonthCloseDay,
+  NOTIFICATION_KINDS,
+  type NotificationEmailSetting,
+  type NotificationKind,
   type PeriodRule,
   keyFromLabel,
   type SettingKey,
@@ -72,6 +75,7 @@ interface Draft {
   calendars: CalendarDraft[];
   /** Local id of the chosen calendar. */
   scheduleCalendar: string;
+  notificationEmail: NotificationEmailSetting;
 }
 
 const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodBehindThresholdPct", "statusDelayedPts", "statusCriticalPts"] as const;
@@ -95,7 +99,20 @@ const toDraft = (s: Settings): Draft => ({
     .map(([category, curve]) => ({ id: `c${nextId++}`, category, curve })),
   calendars: toCalendarDrafts(s.calendars),
   scheduleCalendar: s.scheduleCalendar,
+  notificationEmail: { ...s.notificationEmail },
 });
+
+/** What a notification kind is about, in the tenant's words. */
+function notificationKindName(kind: NotificationKind, L: ReturnType<typeof useLabels>): string {
+  switch (kind) {
+    case "mention":
+      return "Mentions";
+    case "task_assigned":
+      return `New ${inSentence(L("task", "many"))}`;
+    case "task_reminder":
+      return `Overdue ${inSentence(L("task"))} reminders`;
+  }
+}
 
 /** Keys of the drafted calendars: saved ones keep theirs, new ones get one from their name. */
 function calendarKeys(calendars: CalendarDraft[]): Map<string, string> {
@@ -130,7 +147,7 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
     })) as SettingsUpdateInput[K];
   }
   if (key === "scheduleCalendar") return (calendarKeys(draft.calendars).get(draft.scheduleCalendar) ?? draft.scheduleCalendar) as SettingsUpdateInput[K];
-  return draft[key as "period" | "scheduleDateOrder"] as SettingsUpdateInput[K];
+  return draft[key as "period" | "scheduleDateOrder" | "notificationEmail"] as SettingsUpdateInput[K];
 }
 
 /**
@@ -338,6 +355,34 @@ export function SettingsForm({
               ]}
             />,
             inherited.scheduleDateOrder === "day_first" ? "Day first" : "Month first",
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={L("notification", "many")} subtitle="Every notification shows in the app. These also go by email, unless a person chooses otherwise for themselves." />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "notificationEmail",
+            "By email",
+            "Which notifications are also sent by email.",
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {NOTIFICATION_KINDS.map((k) => (
+                <label key={k} className="flex cursor-pointer items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-brand-600"
+                    checked={draft.notificationEmail[k]}
+                    disabled={disabled("notificationEmail")}
+                    onChange={(e) => set("notificationEmail", { ...draft.notificationEmail, [k]: e.target.checked })}
+                  />
+                  {notificationKindName(k, L)}
+                </label>
+              ))}
+            </div>,
+            NOTIFICATION_KINDS.filter((k) => inherited.notificationEmail[k])
+              .map((k) => notificationKindName(k, L))
+              .join(", ") || "none",
           )}
         </CardBody>
       </Card>

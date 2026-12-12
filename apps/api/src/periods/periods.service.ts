@@ -7,10 +7,10 @@ import { projectLabels } from "../common/labels";
 import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
-import { tasks } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { ProjectsService } from "../projects/projects.service";
 import { SettingsService } from "../settings/settings.service";
+import { TasksService } from "../tasks/tasks.service";
 import { addDays, isBehind, nextPeriod, type PeriodRange, periodContaining } from "./period-math";
 import { type PeriodReportModel, renderPeriodReport, type ReportItem, type ReportVersion, reportDate } from "./period-report";
 import { type ActivityFigures, closePeriod, liveActivityFigures, liveFigures, openPeriod, type PeriodFigures, periodTotals, snapshotActivityFigures, snapshotFigures } from "./periods";
@@ -48,6 +48,7 @@ export class PeriodsService {
     private readonly projects: ProjectsService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly tasks: TasksService,
   ) {}
 
   async list(ctx: RequestContext, projectId: string) {
@@ -220,14 +221,14 @@ export class PeriodsService {
       const info = (await this.allocationInfo(ctx, projectId, allocationId)).get(allocationId);
       const title = `${input.recoveryAction} (${info?.itemCode ?? ""} at ${info?.locationName ?? ""})`;
       let taskId = (snap.task_id as string) ?? null;
+      // Through TasksService, so the owner is told when the action becomes theirs (ADR 0022).
       if (taskId) {
-        await tx.update(tasks).set({ title, assigneeId: input.ownerId, dueDate: input.dueDate }).where(sql`id = ${taskId} and tenant_id = ${ctx.tenantId}`);
+        await this.tasks.change(tx, ctx.tenantId, taskId, { title, assigneeId: input.ownerId, dueDate: input.dueDate }, ctx.identityId);
       } else {
-        const [t] = await tx
-          .insert(tasks)
-          .values({ tenantId: ctx.tenantId, projectId, title, assigneeId: input.ownerId, dueDate: input.dueDate, entityType: "allocation", entityId: allocationId, periodId, createdBy: ctx.identityId })
-          .returning({ id: tasks.id });
-        taskId = t!.id;
+        const [created] = await this.tasks.create(tx, ctx.tenantId, [
+          { projectId, title, assigneeId: input.ownerId, dueDate: input.dueDate, entityType: "allocation", entityId: allocationId, periodId, createdBy: ctx.identityId },
+        ]);
+        taskId = created!;
       }
       await tx.execute(sql`
         update period_snapshots set reason = ${input.reason}, recovery_action = ${input.recoveryAction}, task_id = ${taskId}

@@ -3,9 +3,10 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -145,6 +146,8 @@ export const memberships = pgTable(
     /** Role key; a role of the same tenant (ADR 0019). */
     role: text("role").notNull(),
     active: boolean("active").notNull().default(true),
+    /** The person's own notification choices (ADR 0022). Validated by notificationPreferences in @pmis/shared. */
+    notificationPreferences: jsonb("notification_preferences").$type<NotificationPreferences>().notNull().default({ email: {} }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -924,24 +927,111 @@ export const periodActivitySnapshots = pgTable(
 
 // ---------- Collaboration and audit ----------
 
-export const tasks = pgTable("tasks", {
-  id: id(),
-  tenantId: tenantId(),
-  projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
-  title: text("title").notNull(),
-  assigneeId: uuid("assignee_id").references(() => identities.id),
-  dueDate: date("due_date"),
-  /** open or done */
-  status: text("status").notNull().default("open"),
-  /** What the task is about, for example an allocation reviewed in a period. */
-  entityType: text("entity_type"),
-  entityId: uuid("entity_id"),
-  /** Period whose review created the task, for recovery actions. */
-  periodId: uuid("period_id").references(() => periods.id, { onDelete: "cascade" }),
-  createdBy: uuid("created_by").references(() => identities.id),
-  createdAt: createdAt(),
-  doneAt: timestamp("done_at", { withTimezone: true }),
-});
+/** A task (domain model 17, ADR 0022): on a project, usually about one record of it. Created through TasksService, which notifies the assignee. */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    assigneeId: uuid("assignee_id").references(() => identities.id),
+    dueDate: date("due_date"),
+    /** open or done */
+    status: text("status").notNull().default("open"),
+    /** What the task is about: an entity type key (ENTITY_TYPES in @pmis/shared) or approval_request. */
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    /** Period whose review created the task, for recovery actions. */
+    periodId: uuid("period_id").references(() => periods.id, { onDelete: "cascade" }),
+    /** The comment the task was made from. One task per comment. */
+    sourceCommentId: uuid("source_comment_id").references((): AnyPgColumn => comments.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    closedBy: uuid("closed_by").references(() => identities.id),
+    /** When the assignee was last reminded the task is overdue; at most once a day in the project's timezone. */
+    lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("tasks_assignee").on(t.tenantId, t.assigneeId, t.status),
+    index("tasks_entity").on(t.tenantId, t.entityType, t.entityId),
+    index("tasks_overdue").on(t.dueDate).where(sql`status = 'open' and due_date is not null`),
+    uniqueIndex("tasks_source_comment").on(t.sourceCommentId),
+  ],
+);
+
+/** A comment on a record of a project (domain model 17, ADR 0022). Who may read it follows view on the record's module. */
+export const comments = pgTable(
+  "comments",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    /** An entity type key (ENTITY_TYPES in @pmis/shared). */
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    body: text("body").notNull(),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("comments_entity").on(t.tenantId, t.entityType, t.entityId, t.createdAt)],
+);
+
+/** People mentioned in a comment. Each is notified once. */
+export const commentMentions = pgTable(
+  "comment_mentions",
+  {
+    tenantId: tenantId(),
+    commentId: uuid("comment_id")
+      .notNull()
+      .references(() => comments.id, { onDelete: "cascade" }),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.identityId] }), index("comment_mentions_identity").on(t.tenantId, t.identityId)],
+);
+
+/**
+ * Something a person is told (domain model 17, ADR 0022). Every notification shows in the app; `email_status` says
+ * whether it also goes by email: none (not by email), pending (a job will send it) or sent.
+ * Title and body are written when it is created, in the project's labels, so the inbox never changes afterwards.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    recipientId: uuid("recipient_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    /** NOTIFICATION_KINDS in @pmis/shared: mention, task_assigned, task_reminder. */
+    kind: text("kind").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** The record it is about. */
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+    /** Who caused it; null for the system (reminders). */
+    actorId: uuid("actor_id").references(() => identities.id),
+    title: text("title").notNull(),
+    body: text("body"),
+    emailStatus: text("email_status").notNull().default("none"),
+    emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("notifications_recipient").on(t.tenantId, t.recipientId, t.createdAt),
+    index("notifications_unread").on(t.tenantId, t.recipientId).where(sql`read_at is null`),
+    check("notifications_email_status", sql`${t.emailStatus} in ('none', 'pending', 'sent')`),
+  ],
+);
 
 // ---------- Approvals (domain model 17, ADR 0011) ----------
 

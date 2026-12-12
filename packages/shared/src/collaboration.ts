@@ -1,0 +1,116 @@
+/**
+ * Collaboration contracts (domain model 17, ADR 0022): comments with mentions, tasks on any record, notifications and
+ * their channel preferences. Shared by the API and the web app.
+ */
+import { z } from "zod";
+import type { ModuleKey } from "./access.js";
+
+// ---------- Records people comment on and tasks link to ----------
+
+/**
+ * Records a comment or a task can be about, with the module whose view permission opens them (ADR 0019) and the label
+ * key of their name. Commenting needs view on that module; so does being mentioned or given a task on the record.
+ */
+export const ENTITY_TYPES = {
+  project: { module: "projects", labelKey: "project" },
+  location: { module: "locations", labelKey: "location" },
+  boq_item: { module: "boq", labelKey: "boq_item" },
+  allocation: { module: "boq", labelKey: "allocation" },
+  variation: { module: "variations", labelKey: "variation" },
+  activity: { module: "schedule", labelKey: "activity" },
+  measurement: { module: "measurements", labelKey: "measurement" },
+  running_bill: { module: "bills", labelKey: "running_bill" },
+  period: { module: "periods", labelKey: "period" },
+  task: { module: "tasks", labelKey: "task" },
+} as const satisfies Record<string, { module: ModuleKey; labelKey: string }>;
+export type EntityType = keyof typeof ENTITY_TYPES;
+export const ENTITY_TYPE_KEYS = Object.keys(ENTITY_TYPES) as [EntityType, ...EntityType[]];
+export const isEntityType = (v: string): v is EntityType => v in ENTITY_TYPES;
+
+// ---------- Comments ----------
+
+export const commentInput = z.object({
+  entityType: z.enum(ENTITY_TYPE_KEYS),
+  entityId: z.string().uuid(),
+  body: z.string().trim().min(1, "Write a comment").max(4000, "Keep a comment under 4000 characters"),
+  /** People mentioned, by identity id. The body names them; the ids are what notifies them. */
+  mentionIds: z
+    .array(z.string().uuid())
+    .max(20, "Mention at most 20 people in one comment")
+    .default([])
+    .refine((ids) => new Set(ids).size === ids.length, "Mention each person once"),
+});
+export type CommentInput = z.infer<typeof commentInput>;
+
+// ---------- Tasks ----------
+
+export const TASK_STATUSES = ["open", "done"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+const title = z.string().trim().min(3, "Give the task a title of at least 3 characters").max(200);
+const description = z.string().trim().max(4000);
+
+/** A task someone creates by hand, on a project or on one record of it. */
+export const taskInput = z
+  .object({
+    projectId: z.string().uuid(),
+    entityType: z.enum(ENTITY_TYPE_KEYS).optional(),
+    entityId: z.string().uuid().optional(),
+    title,
+    description: description.optional(),
+    /** Defaults to the caller. Anyone else needs edit on tasks. */
+    assigneeId: z.string().uuid().optional(),
+    dueDate: isoDate.optional(),
+  })
+  .refine((t) => !t.entityType === !t.entityId, { message: "Give both the record type and its id, or neither", path: ["entityId"] });
+export type TaskInput = z.infer<typeof taskInput>;
+
+/** Turning a comment into a task: everything is optional, the comment supplies the title, description and record. */
+export const commentTaskInput = z.object({
+  title: title.optional(),
+  description: description.optional(),
+  assigneeId: z.string().uuid().optional(),
+  dueDate: isoDate.optional(),
+});
+export type CommentTaskInput = z.infer<typeof commentTaskInput>;
+
+/** A change to a task: its status, or (for its creator or someone with edit on tasks) its details. */
+export const taskUpdateInput = z
+  .object({
+    status: z.enum(TASK_STATUSES).optional(),
+    title: title.optional(),
+    description: description.nullable().optional(),
+    assigneeId: z.string().uuid().optional(),
+    dueDate: isoDate.nullable().optional(),
+  })
+  .refine((t) => Object.values(t).some((v) => v !== undefined), "Change at least one thing");
+export type TaskUpdateInput = z.infer<typeof taskUpdateInput>;
+
+// ---------- Notifications ----------
+
+/** Why someone is notified. */
+export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/**
+ * Channels a notification goes out on besides the app. In-app notifications are always kept: they are the record of
+ * what was sent. WhatsApp is not built yet (docs/shortcuts.md).
+ */
+export const NOTIFICATION_CHANNELS = ["email"] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+/** Per kind, whether it also goes by email. The tenant (or project) setting `notificationEmail` has this shape. */
+export const notificationEmailSetting = z.object(Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, z.boolean()])) as Record<NotificationKind, z.ZodBoolean>);
+export type NotificationEmailSetting = z.infer<typeof notificationEmailSetting>;
+
+/** A person's own choices, each overriding the setting for that kind; a kind left out follows the setting. */
+export const notificationPreferences = z
+  .object({ email: z.partialRecord(z.enum(NOTIFICATION_KINDS), z.boolean()).default({}) })
+  .strict();
+export type NotificationPreferences = z.infer<typeof notificationPreferences>;
+
+/** Whether a notification of `kind` goes by email: the person's choice, else the project's or tenant's setting. */
+export function emailsFor(kind: NotificationKind, setting: NotificationEmailSetting, own: NotificationPreferences | null | undefined): boolean {
+  return own?.email?.[kind] ?? setting[kind];
+}

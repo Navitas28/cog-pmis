@@ -15,8 +15,9 @@ import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
-import { approvalRequests, approvalSteps, approvalWorkflows, tasks } from "../db/schema";
+import { approvalRequests, approvalSteps, approvalWorkflows } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { TasksService } from "../tasks/tasks.service";
 import { type ApprovalRequestRef, ApprovalRegistry, type Tx } from "./approval-registry";
 import { decisionRefusal, stepsForAmount, type StepApprover } from "./approval-rules";
 
@@ -89,6 +90,7 @@ export class ApprovalsService {
     private readonly registry: ApprovalRegistry,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly tasks: TasksService,
   ) {}
 
   // ---------- Workflows ----------
@@ -280,7 +282,7 @@ export class ApprovalsService {
       await tx.update(approvalSteps).set({ status: outcome, decidedBy: ctx.identityId, decidedAt: new Date(), comment }).where(and(eq(approvalSteps.id, step.id), eq(approvalSteps.tenantId, ctx.tenantId)));
       // The step's tasks close with the decision, for every approver who had one.
       await tx.execute(sql`
-        update tasks set status = 'done', done_at = now()
+        update tasks set status = 'done', done_at = now(), closed_by = ${ctx.identityId}
         where tenant_id = ${ctx.tenantId} and entity_type = ${APPROVAL_TASK_ENTITY} and entity_id = ${req.id} and status = 'open'
       `);
       const next = steps.find((s) => s.position === step.position + 1);
@@ -305,8 +307,11 @@ export class ApprovalsService {
     // Checked at submission too, but people can leave the project while earlier steps decide.
     if (!people.length) throw new ConflictException(`No one can approve the next step, "${step!.name}", on this project. Add an approver to the project, then decide again.`);
     const title = stepCount > 1 ? `Approve: ${req.title} - step ${position} of ${stepCount}, ${step!.name}` : `Approve: ${req.title}`;
-    await tx.insert(tasks).values(
-      people.map((p) => ({ tenantId: ctx.tenantId, projectId: req.projectId, title, assigneeId: p, entityType: APPROVAL_TASK_ENTITY, entityId: req.id, createdBy: req.submittedBy })),
+    // Each approver is told through the task (ADR 0022).
+    await this.tasks.create(
+      tx,
+      ctx.tenantId,
+      people.map((p) => ({ projectId: req.projectId, title, assigneeId: p, entityType: APPROVAL_TASK_ENTITY, entityId: req.id, createdBy: req.submittedBy })),
     );
   }
 

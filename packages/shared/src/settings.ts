@@ -3,6 +3,7 @@
  * per project. Each top-level setting is replaced whole by an override, never merged field by field.
  */
 import { z } from "zod";
+import { notificationEmailSetting } from "./collaboration.js";
 import { categoryKey, COST_CURVES } from "./cost-curves.js";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -120,6 +121,11 @@ const settingsFields = z.object({
     .refine((list) => new Set(list.map((c) => c.name.trim().toLowerCase())).size === list.length, "Two calendars have the same name"),
   /** The calendar the schedule calculation uses: a key from the calendar list. */
   scheduleCalendar: calendarKey,
+  /**
+   * Which notifications also go by email, per kind (ADR 0022). In-app notifications always go. Each person can choose
+   * otherwise for themselves (notification preferences); this is what applies when they have not.
+   */
+  notificationEmail: notificationEmailSetting,
 });
 
 /** Effective settings: every field present and consistent. */
@@ -215,6 +221,7 @@ export const DEFAULT_SETTINGS: Settings = {
     },
   ],
   scheduleCalendar: "six_day_week",
+  notificationEmail: { mention: true, task_assigned: true, task_reminder: true },
 };
 
 /** The calendar a project's schedule is calculated on. */
