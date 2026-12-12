@@ -159,18 +159,48 @@ export function ItemPositionPage() {
       {
         headerName: "Scope",
         children: [
-          { headerName: "Original", colId: "original", ...qty((r) => (r.kind === "item" ? r.originalQuantity : null)) },
+          { headerName: "Original", colId: "original", ...qty((r) => (r.kind === "item" ? r.originalQuantity : null)), headerTooltip: "As confirmed; zero for non-tendered items" },
+          {
+            headerName: L("variation", "many"),
+            colId: "varied",
+            headerTooltip: `Approved ${inSentence(L("variation", "many"))}; pending ones below`,
+            type: "rightAligned",
+            width: 104,
+            valueGetter: (p) => (p.data?.kind === "item" ? p.data.approvedVariationQuantity : null),
+            cellRenderer: (p: ICellRendererParams<Row>) => {
+              const r = p.data!;
+              if (r.kind !== "item" || r.currentQuantity === null) return null;
+              const signed = (v: number) => `${v > 0 ? "+" : ""}${formatQty(v)}`;
+              const approved = r.approvedVariationQuantity ?? 0;
+              const pending = r.pendingQuantity ?? 0;
+              if (!pending) return <span className="tabular">{approved ? signed(approved) : "-"}</span>;
+              return (
+                <span className="flex h-full flex-col items-end justify-center leading-tight">
+                  <span className="tabular">{approved ? signed(approved) : "-"}</span>
+                  <span className="tabular text-xs text-warn">{signed(pending)} pending</span>
+                </span>
+              );
+            },
+          },
           { headerName: "Current", colId: "current", ...qty((r) => (r.kind === "item" ? r.currentQuantity : null)), headerTooltip: "Original plus approved variations" },
           {
             headerName: "Allocated",
             colId: "allocated",
             type: "rightAligned",
-            width: 116,
+            width: 150,
             headerTooltip: "Placed at locations; anything not placed shows below",
             valueGetter: (p) => (p.data ? (p.data.kind === "item" ? p.data.allocatedQuantity : p.data.quantity) : null),
             cellRenderer: (p: ICellRendererParams<Row>) => {
               const r = p.data!;
               const left = r.kind === "item" ? r.unallocatedQuantity : null;
+              if (r.kind === "item" && r.aheadOfApproval) {
+                return (
+                  <span className="flex h-full flex-col items-end justify-center leading-tight" title={`Placed or reported beyond the approved quantity, on a ${inSentence(L("variation"))} not approved yet. Not billable until it is.`}>
+                    <span className="tabular">{formatQty(p.value)}</span>
+                    <span className="tabular text-xs font-medium text-bad">{formatQty(r.aheadQuantity)} ahead of approval</span>
+                  </span>
+                );
+              }
               if (left === null || left <= 0.0001) return formatQty(p.value);
               return (
                 <span className="flex h-full flex-col items-end justify-center leading-tight">

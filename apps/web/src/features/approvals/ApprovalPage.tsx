@@ -39,7 +39,7 @@ export function ApprovalPage() {
   if (req.error) return <ErrorNote error={req.error} />;
   const r = req.data!;
   const status = REQUEST_STATUS[r.status];
-  const route = RECORD_ROUTES[r.recordType];
+  const route = RECORD_ROUTES[r.recordType]?.({ projectId, recordId: r.recordId });
   const needsComment = !comment.trim();
 
   return (
@@ -48,7 +48,7 @@ export function ApprovalPage() {
       subtitle={r.title}
       actions={
         route && (
-          <Link to={route.to} params={{ projectId }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[0.9375rem] font-medium text-ink hover:border-slate-300 hover:bg-slate-50">
+          <Link to={route.to} params={route.params} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[0.9375rem] font-medium text-ink hover:border-slate-300 hover:bg-slate-50">
             Open {L(r.labelKey)} <ArrowUpRight className="size-4" />
           </Link>
         )

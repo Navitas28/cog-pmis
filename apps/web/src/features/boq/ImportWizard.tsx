@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, MapPinned, UploadCloud, XCircle } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, MapPinned, UploadCloud, XCircle } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
@@ -53,6 +54,20 @@ interface Preview {
   updateCount: number;
   existingNotInFile: number;
   allocationCount: number;
+  /** The BOQ is confirmed: importing creates a draft variation instead of changing items. */
+  confirmed: boolean;
+  changedCount: number;
+}
+interface CommitResult {
+  mode: "merge" | "replace" | "variation";
+  created: number;
+  updated: number;
+  removed: number;
+  allocationsCreated: number;
+  allocationsSkipped: string[];
+  skipped: string[];
+  variation: { id: string; code: string; lineCount: number } | null;
+  revision: { number: number };
 }
 
 const colLetter = (i: number) => {
@@ -77,7 +92,9 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
   const [filter, setFilter] = useState<"all" | "issues">("issues");
   const [dragOver, setDragOver] = useState(false);
   const [locationColumns, setLocationColumns] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState<"merge" | "replace">("merge");
   const L = useLabels();
+  const navigate = useNavigate();
   const locations = useQuery({ queryKey: ["locations", projectId], queryFn: () => api.get<LocationRow[]>(`/projects/${projectId}/locations`) });
   const input = useRef<HTMLInputElement>(null);
 
@@ -120,12 +137,20 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
     onError: (e) => toast("error", e.message),
   });
   const commit = useMutation({
-    mutationFn: () => api.post<{ created: number; updated: number; allocationsCreated: number; allocationsSkipped: string[] }>(`/projects/${projectId}/boq/import/commit`, form(importFields())),
+    mutationFn: () => api.post<CommitResult>(`/projects/${projectId}/boq/import/commit`, form({ ...importFields(), mode })),
     onSuccess: async (r) => {
-      toast("ok", `BOQ imported: ${r.created} new, ${r.updated} updated${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${inSentence(L("location", "many"))}` : ""}`);
-      if (r.allocationsSkipped.length) toast("error", `Not placed: ${r.allocationsSkipped.slice(0, 3).join("; ")}${r.allocationsSkipped.length > 3 ? " ..." : ""}`);
+      if (r.variation) {
+        toast("ok", `Revision ${r.revision.number}: draft ${inSentence(L("variation"))} ${r.variation.code} with ${r.variation.lineCount} ${r.variation.lineCount === 1 ? "change" : "changes"}. Check it, then submit it for ${inSentence(L("approval"))}.`);
+      } else if (preview?.confirmed) {
+        toast("ok", `Revision ${r.revision.number}: no quantity or rate differs from the confirmed ${L("boq")}`);
+      } else {
+        toast("ok", `Revision ${r.revision.number}: ${r.created} new, ${r.updated} updated${r.removed ? `, ${r.removed} removed` : ""}${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${inSentence(L("location", "many"))}` : ""}`);
+      }
+      const skipped = [...r.allocationsSkipped, ...r.skipped];
+      if (skipped.length) toast("error", `Not imported: ${skipped.slice(0, 3).join("; ")}${skipped.length > 3 ? " ..." : ""}`);
       await onDone();
       onClose();
+      if (r.variation) await navigate({ to: "/projects/$projectId/variations/$variationId", params: { projectId, variationId: r.variation.id } });
     },
     onError: (e) => toast("error", e.message),
   });
@@ -155,7 +180,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
       <>
         <Button onClick={() => setStep("map")}>Back to columns</Button>
         <Button variant="primary" disabled={!preview || preview.errorCount > 0 || preview.items.length === 0} loading={commit.isPending} onClick={() => commit.mutate()}>
-          Import {preview?.items.length ?? 0} items
+          {preview?.confirmed ? `Create draft ${inSentence(L("variation"))}` : mode === "replace" ? `Replace with ${preview?.items.length ?? 0} items` : `Import ${preview?.items.length ?? 0} items`}
         </Button>
       </>
     ) : undefined;
@@ -340,14 +365,46 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
             <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub={preview.allocationCount ? `${preview.allocationCount} quantities placed at ${inSentence(L("location", "many"))}` : "Do not block the import"} />
           </div>
           {preview.skippedRows.length > 0 && <SkippedSummary rows={preview.skippedRows} />}
-          {preview.existingNotInFile > 0 && (
-            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
+          {preview.confirmed ? (
+            <div role="note" className="flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm text-ink">
+              <Info className="mt-0.5 size-5 shrink-0 text-brand-600" />
               <span>
-                This project already has {preview.existingNotInFile} BOQ {preview.existingNotInFile === 1 ? "item" : "items"} whose codes are not in this file. They stay as they are.
-                {preview.updateCount === 0 && " Nothing in this file matches them, so importing adds a second set of items. If this file replaces the old BOQ, check that the item codes match."}
+                The {L("boq")} is confirmed, so importing changes nothing on the contract. {preview.changedCount} changed {preview.changedCount === 1 ? "item" : "items"} and {preview.newCount} new{" "}
+                {preview.newCount === 1 ? "item" : "items"} become a draft {inSentence(L("variation"))} for you to check and submit for {inSentence(L("approval"))}.
               </span>
             </div>
+          ) : (
+            preview.updateCount + preview.existingNotInFile > 0 && (
+              <div className="space-y-3 rounded-xl border border-line px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm font-medium">This project already has a {L("boq")}</p>
+                  <Segmented
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { value: "merge", label: "Update and add" },
+                      { value: "replace", label: `Replace the ${L("boq")}` },
+                    ]}
+                  />
+                </div>
+                <p className="text-[0.8125rem] text-muted">
+                  {mode === "merge"
+                    ? "Items with the same code are updated and new codes are added. Items not in this file stay as they are."
+                    : "Items with the same code are updated, new codes are added, and items not in this file are removed. Kept as a new revision."}
+                </p>
+                {preview.existingNotInFile > 0 && (
+                  <div className="flex items-start gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
+                    <span>
+                      {preview.existingNotInFile} {preview.existingNotInFile === 1 ? "item is" : "items are"} not in this file.{" "}
+                      {mode === "replace"
+                        ? "Replacing removes them."
+                        : `They stay as they are.${preview.updateCount === 0 ? " Nothing in this file matches them, so importing adds a second set of items: choose replace if this file is the new BOQ." : ""}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )
           )}
           <div className="flex items-center justify-between">
             <Segmented

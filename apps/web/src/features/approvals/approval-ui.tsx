@@ -12,8 +12,9 @@ export const textareaClass = "w-full rounded-lg border border-line bg-white px-3
  * Where each approvable record type is shown, so an approval can link back to its record (ADR 0011).
  * Add an entry when a module registers a new record type.
  */
-export const RECORD_ROUTES: Record<string, { to: "/projects/$projectId/boq" }> = {
-  boq: { to: "/projects/$projectId/boq" },
+export const RECORD_ROUTES: Record<string, (r: { projectId: string; recordId: string }) => { to: string; params: Record<string, string> }> = {
+  boq: (r) => ({ to: "/projects/$projectId/boq", params: { projectId: r.projectId } }),
+  variation: (r) => ({ to: "/projects/$projectId/variations/$variationId", params: { projectId: r.projectId, variationId: r.recordId } }),
 };
 
 export const REQUEST_STATUS: Record<ApprovalRequestStatus, { label: string; tone: "brand" | "ok" | "bad" | "warn" }> = {

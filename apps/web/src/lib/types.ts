@@ -65,8 +65,14 @@ export interface BoqRow {
   depth: number;
   isLeaf: boolean;
   status: string;
+  /** Current quantity and rate: original plus approved variations. */
   quantity: string | null;
   rate: string | null;
+  originalQuantity: string | null;
+  originalRate: string | null;
+  nonTendered: boolean;
+  /** Net quantity change waiting on submitted variations. */
+  pendingQuantity: string;
   amount: string;
   budgetQuantity: string | null;
   budgetRate: string | null;
@@ -313,8 +319,13 @@ export interface ItemPositionItem extends WorkFigures {
   isLeaf: boolean;
   status: string;
   rate: number | null;
+  nonTendered: boolean;
   originalQuantity: number | null;
   currentQuantity: number | null;
+  approvedVariationQuantity: number | null;
+  pendingQuantity: number | null;
+  aheadQuantity: number | null;
+  aheadOfApproval: boolean;
   allocatedQuantity: number | null;
   unallocatedQuantity: number | null;
   plannedQuantity: number | null;
@@ -546,4 +557,62 @@ export interface ApprovalWorkflowRow {
   steps: (Omit<ApprovalStepDef, "approver"> & { approver: ApproverView })[];
   isDefault: boolean;
   defaultSteps: ApprovalStepDef[];
+}
+
+/** Variations (ADR 0012). */
+export interface VariationLine {
+  id: string;
+  sort: number;
+  kind: "quantity" | "rate" | "new_item" | "cancel";
+  status: "proposed" | "approved" | "rejected";
+  boqItemId: string | null;
+  itemCode: string | null;
+  itemName: string | null;
+  unit: string | null;
+  parentItemId: string | null;
+  effectiveDate: string | null;
+  note: string | null;
+  proposedQuantity: string | null;
+  proposedRate: string | null;
+  approvedQuantity: string | null;
+  approvedRate: string | null;
+  beforeQuantity: string | null;
+  beforeRate: string | null;
+  afterQuantity: string | null;
+  afterRate: string | null;
+  value: string | null;
+  approvedValue: string | null;
+  problem: string | null;
+}
+
+export interface VariationSummaryRow {
+  id: string;
+  projectId: string;
+  number: number;
+  code: string;
+  title: string;
+  reason: string;
+  customerReference: string | null;
+  description: string | null;
+  status: "draft" | "submitted" | "approved" | "partly_approved" | "rejected";
+  source: "manual" | "import" | "migration";
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  value: string;
+  approvedValue: string | null;
+  lineCount: number;
+}
+
+export interface VariationDetail extends VariationSummaryRow {
+  lines: VariationLine[];
+}
+
+export interface ContractValues {
+  original: string;
+  approved: string;
+  pending: string;
+  rejected: string;
+  revised: string;
 }

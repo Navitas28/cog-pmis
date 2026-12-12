@@ -18,6 +18,8 @@ import { IntegrationsPage } from "@/features/settings/IntegrationsPage";
 import { TenantSettingsPage } from "@/features/settings/TenantSettingsPage";
 import { ApprovalPage } from "@/features/approvals/ApprovalPage";
 import { ApprovalWorkflowsPage } from "@/features/settings/ApprovalWorkflowsPage";
+import { VariationPage } from "@/features/variations/VariationPage";
+import { VariationsPage } from "@/features/variations/VariationsPage";
 
 function RequireAuth() {
   const { data: me, isLoading } = useMe();
@@ -45,9 +47,11 @@ const periodsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/p
 const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/settings", component: ProjectSettingsPage });
 const itemPositionRoute = createRoute({ getParentRoute: () => projectRoute, path: "/item-position", component: ItemPositionPage });
 const approvalRoute = createRoute({ getParentRoute: () => projectRoute, path: "/approvals/$requestId", component: ApprovalPage });
+const variationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations", component: VariationsPage });
+const variationRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations/$variationId", component: VariationPage });
 const approvalWorkflowsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/approvals", component: ApprovalWorkflowsPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, settingsRoute, integrationsRoute, approvalWorkflowsRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, settingsRoute, integrationsRoute, approvalWorkflowsRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AllCommunityModule, type CellValueChangedEvent, type ColDef, type ICellRendererParams, ModuleRegistry, themeQuartz } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { ChevronDown, ChevronRight, FileSpreadsheet, ListTree, Plus, Search, Send } from "lucide-react";
+import { Ban, ChevronDown, ChevronRight, FilePen, FileSpreadsheet, ListTree, Plus, Search, Send } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -13,6 +13,8 @@ import { api } from "@/lib/api";
 import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
+import { emptyLine, type LineDraft, RaiseVariationModal } from "@/features/variations/variation-ui";
+import type { BoqItemStatus } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
 import { AllocationDrawer } from "./AllocationDrawer";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
@@ -38,22 +40,22 @@ export const gridTheme = themeQuartz.withParams({
   cellHorizontalPadding: 12,
 });
 
-const STATUS_TONE: Record<string, "neutral" | "ok" | "warn" | "bad" | "brand"> = {
+const STATUS_TONE: Record<BoqItemStatus, "neutral" | "ok" | "warn" | "bad" | "brand"> = {
   draft: "neutral",
   requested: "brand",
   confirmed: "ok",
-  change_requested: "warn",
-  cancellation_requested: "warn",
+  proposed: "warn",
   cancelled: "bad",
 };
-const STATUS_LABEL: Record<string, string> = {
+const STATUS_LABEL: Record<BoqItemStatus, string> = {
   draft: "Draft",
   requested: "Waiting for approval",
   confirmed: "Confirmed",
-  change_requested: "Change requested",
-  cancellation_requested: "Cancellation requested",
+  proposed: "Proposed",
   cancelled: "Cancelled",
 };
+/** On the confirmed contract: description, unit, quantity and rate change only through a variation (ADR 0012). */
+const ON_CONTRACT = new Set(["confirmed", "proposed", "cancelled"]);
 
 const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 
@@ -71,6 +73,7 @@ export function BoqPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);
+  const [raise, setRaise] = useState<LineDraft | null>(null);
   const canSeeCost = me?.role !== "site_engineer";
   const canEdit = me?.role !== "site_engineer";
 
@@ -103,7 +106,9 @@ export function BoqPage() {
 
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
-    const locked = (p: { data?: BoqRow }) => p.data?.status === "requested";
+    const locked = (p: { data?: BoqRow }) => p.data?.status === "requested" || ON_CONTRACT.has(p.data?.status ?? "");
+    // Quantity and rate of a confirmed item open "raise variation" instead of saving.
+    const viaVariation = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf && p.data.status === "confirmed";
     const budgetEditable = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf;
     const leafEditable = (p: { data?: BoqRow }) => budgetEditable(p) && !locked(p);
     const cols: ColDef<BoqRow>[] = [
@@ -156,14 +161,17 @@ export function BoqPage() {
         field: "quantity",
         width: 120,
         type: "rightAligned",
-        editable: leafEditable,
+        editable: (p) => leafEditable(p) || viaVariation(p),
         valueFormatter: (p) => (p.data?.isLeaf ? formatQty(p.value) : ""),
         valueParser: (p) => numOrNull(p.newValue),
+        tooltipValueGetter: (p) =>
+          p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) ? `Original ${formatQty(p.data.originalQuantity)}; changed by approved ${inSentence(L("variation", "many"))}` : "",
+        cellClassRules: { "text-brand-700 font-medium": (p) => !!p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) },
       },
     ];
     if (canSeeCost) {
       cols.push(
-        { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: leafEditable, valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatMoney(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
+        { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: (p) => leafEditable(p) || viaVariation(p), valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatMoney(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
         { headerName: "Amount", field: "amount", width: 150, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold") },
         {
           headerName: "Budget rate",
@@ -208,7 +216,17 @@ export function BoqPage() {
         headerName: "Status",
         field: "status",
         width: 170,
-        cellRenderer: (p: ICellRendererParams<BoqRow>) => <Badge tone={STATUS_TONE[p.value] ?? "neutral"}>{STATUS_LABEL[p.value] ?? p.value}</Badge>,
+        cellRenderer: (p: ICellRendererParams<BoqRow>) => {
+          const r = p.data!;
+          const pending = Number(r.pendingQuantity);
+          return (
+            <span className="flex items-center gap-1.5" title={pending ? `${pending > 0 ? "+" : ""}${formatQty(pending)} waiting on a ${inSentence(L("variation"))}` : undefined}>
+              <Badge tone={STATUS_TONE[p.value as BoqItemStatus] ?? "neutral"}>{STATUS_LABEL[p.value as BoqItemStatus] ?? p.value}</Badge>
+              {r.nonTendered && <Badge tone="brand">NT</Badge>}
+              {pending !== 0 && <span className="tabular text-[0.75rem] text-warn">{pending > 0 ? "+" : ""}{formatQty(pending)}</span>}
+            </span>
+          );
+        },
       },
     );
     return cols;
@@ -217,6 +235,13 @@ export function BoqPage() {
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;
     if (e.oldValue === e.newValue) return;
+    if (e.data.status === "confirmed" && (field === "quantity" || field === "rate")) {
+      // Never saved: the grid goes back to the confirmed value and the change becomes a variation line.
+      e.node.setDataValue(field, e.oldValue);
+      if (e.newValue === null) return;
+      setRaise(field === "quantity" ? emptyLine("quantity", { boqItemId: e.data.id, quantity: String(e.newValue) }) : emptyLine("rate", { boqItemId: e.data.id, rate: String(e.newValue) }));
+      return;
+    }
     update.mutate({ id: e.data.id, patch: { [field]: e.newValue } });
   };
 
@@ -228,6 +253,9 @@ export function BoqPage() {
   const confirmedValue = leaves.filter((r) => r.status === "confirmed").reduce((a, r) => a + Number(r.amount), 0);
   const allocatedValue = leaves.reduce((a, r) => a + Number(r.allocatedQuantity) * Number(r.rate ?? 0), 0);
   const drafts = leaves.filter((r) => r.status === "draft");
+  // Once anything is confirmed, items are added and cancelled only through variations.
+  const contractConfirmed = rows.some((r) => ON_CONTRACT.has(r.status));
+  const one = selected.length === 1 ? selected[0]! : null;
   const history = approvals.data ?? [];
   const pending = history.find((a) => a.status === "pending") ?? null;
   const unassigned = leaves.filter((r) => Number(r.quantity) > 0 && Number(r.allocatedQuantity) < Number(r.quantity) - 1e-6).length;
@@ -244,9 +272,15 @@ export function BoqPage() {
                 <Send className="size-4" /> Submit for {inSentence(L("approval"))}
               </Button>
             )}
-            <Button onClick={() => setAddOpen({ parent: null })}>
-              <Plus className="size-4" /> Add item
-            </Button>
+            {contractConfirmed ? (
+              <Button onClick={() => setRaise(emptyLine("new_item"))}>
+                <Plus className="size-4" /> Add item
+              </Button>
+            ) : (
+              <Button onClick={() => setAddOpen({ parent: null })}>
+                <Plus className="size-4" /> Add item
+              </Button>
+            )}
             <Button variant="primary" onClick={() => setImportOpen(true)}>
               <FileSpreadsheet className="size-4" /> Import Excel
             </Button>
@@ -278,10 +312,25 @@ export function BoqPage() {
               </Button>
               {canEdit && selected.length > 0 && (
                 <>
-                  {selected.length === 1 && (
-                    <Button size="sm" onClick={() => setAddOpen({ parent: selected[0]! })}>
+                  {one && !contractConfirmed && (
+                    <Button size="sm" onClick={() => setAddOpen({ parent: one })}>
                       <Plus className="size-4" /> Add sub-item
                     </Button>
+                  )}
+                  {one && contractConfirmed && !one.isLeaf && (
+                    <Button size="sm" onClick={() => setRaise(emptyLine("new_item", { parentItemId: one.id }))}>
+                      <Plus className="size-4" /> Add item here
+                    </Button>
+                  )}
+                  {one?.isLeaf && one.status === "confirmed" && (
+                    <>
+                      <Button size="sm" onClick={() => setRaise(emptyLine("quantity", { boqItemId: one.id }))}>
+                        <FilePen className="size-4" /> Raise {inSentence(L("variation"))}
+                      </Button>
+                      <Button size="sm" onClick={() => setRaise(emptyLine("cancel", { boqItemId: one.id }))}>
+                        <Ban className="size-4" /> Cancel item
+                      </Button>
+                    </>
                   )}
                 </>
               )}
@@ -330,6 +379,7 @@ export function BoqPage() {
       {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={canSeeCost} onClose={() => setSubmitOpen(false)} />}
       {importOpen && <ImportWizard projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} onClose={() => setAddOpen(null)} onDone={refresh} />}
+      {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise} onClose={() => setRaise(null)} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}
     </Page>
   );

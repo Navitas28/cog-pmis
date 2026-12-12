@@ -1,4 +1,4 @@
-import { CalendarCheck, Settings2, CalendarRange, ClipboardCheck, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ScanEye, Table2 } from "lucide-react";
+import { CalendarCheck, Settings2, CalendarRange, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ScanEye, Table2 } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -14,6 +14,7 @@ export const PROJECT_NAV: ProjectNavItem[] = [
   { to: "/projects/$projectId", label: "Overview", icon: Gauge },
   { to: "/projects/$projectId/locations", labelKey: "location", icon: MapPinned },
   { to: "/projects/$projectId/boq", label: "BOQ", icon: FileSpreadsheet },
+  { to: "/projects/$projectId/variations", labelKey: "variation", icon: FilePen, fuzzy: true },
   { to: "/projects/$projectId/schedule", label: "Schedule", icon: CalendarRange },
   { to: "/projects/$projectId/progress", label: "Progress", icon: ClipboardCheck },
   { to: "/projects/$projectId/observations", labelKey: "observation", icon: ScanEye },
