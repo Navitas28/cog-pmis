@@ -3,10 +3,11 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import type { SettingsOverrides } from "@pmis/shared";
+import type { ApprovalStepDef, SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   customType,
   date,
   index,
@@ -607,6 +608,81 @@ export const tasks = pgTable("tasks", {
   createdAt: createdAt(),
   doneAt: timestamp("done_at", { withTimezone: true }),
 });
+
+// ---------- Approvals (domain model 17, ADR 0011) ----------
+
+/**
+ * A tenant's approval workflow for one record type (`boq`, later `variation`, `measurement`, `running_bill`).
+ * Steps are validated by approvalWorkflowInput in @pmis/shared. Without a row the record type's default applies.
+ */
+export const approvalWorkflows = pgTable(
+  "approval_workflows",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    recordType: text("record_type").notNull(),
+    steps: jsonb("steps").$type<ApprovalStepDef[]>().notNull(),
+    updatedBy: uuid("updated_by").references(() => identities.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("approval_workflows_tenant_type").on(t.tenantId, t.recordType)],
+);
+
+/** One submission of a record for approval. At most one pending request per record. */
+export const approvalRequests = pgTable(
+  "approval_requests",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    recordType: text("record_type").notNull(),
+    recordId: uuid("record_id").notNull(),
+    /** What was submitted, in words, for task titles and lists. */
+    title: text("title").notNull(),
+    /** Submitted amount in major units; steps with a minimum amount are chosen from it. Null for records without one. */
+    amount: money("amount"),
+    /** pending, approved, rejected, changes_requested */
+    status: text("status").notNull().default("pending"),
+    note: text("note"),
+    submittedBy: uuid("submitted_by")
+      .notNull()
+      .references(() => identities.id),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("approval_requests_record").on(t.tenantId, t.recordType, t.recordId),
+    index("approval_requests_project").on(t.projectId, t.status),
+    uniqueIndex("approval_requests_one_pending").on(t.tenantId, t.recordType, t.recordId).where(sql`status = 'pending'`),
+  ],
+);
+
+/** The steps of a request, copied from the workflow at submission so later workflow changes never move it. */
+export const approvalSteps = pgTable(
+  "approval_steps",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => approvalRequests.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    name: text("name").notNull(),
+    /** Exactly one of role and person. */
+    approverRole: text("approver_role"),
+    approverId: uuid("approver_id").references(() => identities.id),
+    minAmount: money("min_amount"),
+    /** waiting, pending, approved, rejected, changes_requested */
+    status: text("status").notNull(),
+    decidedBy: uuid("decided_by").references(() => identities.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    comment: text("comment"),
+  },
+  (t) => [
+    uniqueIndex("approval_steps_request_position").on(t.requestId, t.position),
+    check("approval_steps_one_approver", sql`(approver_role is null) <> (approver_id is null)`),
+  ],
+);
 
 /** Append-only audit trail (domain model section 23). */
 export const auditLog = pgTable(

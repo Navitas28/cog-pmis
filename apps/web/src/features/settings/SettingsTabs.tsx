@@ -4,6 +4,7 @@ import { segmentedItem, segmentedTrack } from "@/components/ui";
 const TABS = [
   { to: "/settings", label: "General" },
   { to: "/settings/integrations", label: "Integrations" },
+  { to: "/settings/approvals", label: "Approvals" },
 ] as const;
 
 /** Sections of the company settings screen, one route each so a section can be linked to. */

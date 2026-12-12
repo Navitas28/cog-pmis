@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { SIDES } from "@pmis/shared";
+import { approvalSubmitInput, SIDES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Ctx, type RequestContext, Roles } from "../common/request-context";
@@ -112,12 +112,11 @@ export class BoqController {
     return this.boq.remove(ctx, projectId, itemId);
   }
 
-  @Post("boq/status")
-  @HttpCode(200)
+  /** Submits the draft items for confirmation through the approval engine (ADR 0011). */
+  @Post("boq/submit")
   @Roles("project_manager")
-  setStatus(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
-    const input = parseInput(z.object({ itemIds: z.array(z.string().uuid()).min(1), status: z.enum(["draft", "confirmed"]) }), body);
-    return this.boq.setStatus(ctx, projectId, input.itemIds, input.status);
+  submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.boq.submitForApproval(ctx, projectId, parseInput(approvalSubmitInput, body ?? {}).note);
   }
 
   @Get("allocations")

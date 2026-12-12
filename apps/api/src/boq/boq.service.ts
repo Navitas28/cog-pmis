@@ -1,11 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { ApprovalsService } from "../approvals/approvals.service";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { allocations, boqItems, contracts, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { BOQ_RECORD } from "./boq-approval";
 import { type ColumnMapping, detectHeader, interpretRows, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
 
 export interface BoqRow {
@@ -39,6 +41,9 @@ export interface ImportOptions {
   locationColumns?: Record<string, string>;
 }
 
+/** Items submitted for confirmation are locked until the approval is decided (ADR 0011). */
+const WAITING = "This BOQ is waiting for approval, so its submitted items cannot change until it is decided.";
+
 const num = (v: number | null | undefined) => (v === null || v === undefined ? null : String(v));
 
 @Injectable()
@@ -47,6 +52,7 @@ export class BoqService {
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly approvals: ApprovalsService,
   ) {}
 
   /** Items in tree order with roll-ups. Parent amounts are always the sum of their leaves (domain model 10.2). */
@@ -181,6 +187,7 @@ export class BoqService {
     const contract = await this.upstreamContract(ctx, projectId);
     return this.db.transaction(async (tx) => {
       const existing = await tx.select().from(boqItems).where(and(eq(boqItems.contractId, contract.id), eq(boqItems.tenantId, ctx.tenantId)));
+      if (existing.some((e) => e.status === "requested")) throw new ConflictException(`${WAITING} Import again after the decision.`);
       const byCode = new Map(existing.map((e) => [e.code, e]));
       const allocated = await tx.execute(sql`select distinct boq_item_id from allocations where project_id = ${projectId}`);
       const hasAllocations = new Set(allocated.rows.map((r: Record<string, unknown>) => String(r.boq_item_id)));
@@ -307,6 +314,8 @@ export class BoqService {
   ) {
     await this.access.get(ctx, projectId);
     const item = await this.getItem(ctx, projectId, itemId);
+    const contractFields = ["name", "description", "unit", "quantity", "rate"] as const;
+    if (item.status === "requested" && contractFields.some((f) => input[f] !== undefined)) throw new ConflictException(WAITING);
     const numericFields = ["unit", "quantity", "rate", "budgetQuantity", "budgetRate"] as const;
     if (!item.isLeaf && numericFields.some((f) => input[f] !== undefined)) {
       throw new BadRequestException("This item has sub-items; edit the sub-items instead. Its totals are calculated.");
@@ -336,6 +345,7 @@ export class BoqService {
     await this.access.get(ctx, projectId);
     const contract = await this.upstreamContract(ctx, projectId);
     const parent = input.parentId ? await this.getItem(ctx, projectId, input.parentId) : null;
+    if (parent?.status === "requested") throw new ConflictException(WAITING);
     if (parent?.isLeaf) {
       const res = await this.db.execute(sql`select count(*)::int as n from allocations where boq_item_id = ${parent.id}`);
       if (Number(res.rows[0]?.n) > 0) throw new ConflictException("This item has quantities assigned to locations, so it cannot get sub-items");
@@ -390,6 +400,7 @@ export class BoqService {
       where b.project_id = ${projectId} and b.path <@ ${item.path}::ltree
     `);
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("This item or a sub-item has quantities assigned to locations. Remove those first.");
+    if (item.status === "requested") throw new ConflictException(WAITING);
     // Only draft items may be deleted. Anything past draft is on the contract and is cancelled or changed
     // through a variation instead (domain model 10.2, principle 7).
     if (item.status !== "draft") throw new ConflictException("Confirmed items cannot be deleted. They stay on the contract and are changed through a variation.");
@@ -409,22 +420,17 @@ export class BoqService {
   }
 
   /**
-   * Draft to Confirmed (and back). Shortcut 4 in docs/shortcuts.md: a direct status change until the approval engine exists.
-   * Confirming a parent confirms its sub-items.
+   * Submits every draft item of the BOQ for confirmation through the approval engine (ADR 0011). The items wait as
+   * Requested until the decision; see BoqApproval.
    */
-  async setStatus(ctx: RequestContext, projectId: string, itemIds: string[], status: "draft" | "confirmed") {
+  async submitForApproval(ctx: RequestContext, projectId: string, note?: string) {
     await this.access.get(ctx, projectId);
-    const items = await this.db.select().from(boqItems).where(and(eq(boqItems.projectId, projectId), eq(boqItems.tenantId, ctx.tenantId), inArray(boqItems.id, itemIds)));
-    if (items.length !== itemIds.length) throw new NotFoundException("Some items were not found");
-    let changed = 0;
-    await this.db.transaction(async (tx) => {
-      for (const it of items) {
-        const res = await tx.execute(sql`update boq_items set status = ${status} where project_id = ${projectId} and path <@ ${it.path}::ltree and status <> ${status}`);
-        changed += res.rowCount ?? 0;
-      }
-      await this.audit.record(ctx, { action: `status_${status}`, entityType: "boq_item", after: { itemIds, changed } }, tx);
+    const contract = await this.db.query.contracts.findFirst({
+      where: and(eq(contracts.projectId, projectId), eq(contracts.tenantId, ctx.tenantId), eq(contracts.direction, "upstream")),
+      orderBy: asc(contracts.createdAt),
     });
-    return { changed };
+    if (!contract) throw new ConflictException("Nothing to submit: this project has no BOQ yet.");
+    return this.approvals.submit(ctx, { recordType: BOQ_RECORD, projectId, recordId: contract.id, note });
   }
 
   async getItem(ctx: RequestContext, projectId: string, itemId: string) {

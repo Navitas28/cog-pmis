@@ -7,7 +7,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Reset the demo database the morning of the demo, so seeded history ends today: `npm run db:reset` (for Supabase, set `CONFIRM_RESET` as the command asks).
 - Start the app with `npm run dev` and open http://localhost:5180.
-- Keep three browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`) and site engineer (`site@navkar.demo`), password `demo1234`.
+- Keep four browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`), quantity surveyor (`qs@navkar.demo`, a second project manager on Whitefield Residences) and site engineer (`site@navkar.demo`), password `demo1234`.
 - The seed leaves last month's period open and the month before closed and reviewed, so the period close can be shown live.
 
 ## 1. Director home (3 minutes) - `admin@navkar.demo`
@@ -20,7 +20,12 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 2. Building setup (4 minutes) - `pm@navkar.demo`, Whitefield Residences
 
 - Locations: Site > Building > Towers > Floors; show "Duplicate" to copy a floor N times.
-- BOQ: the item tree with roll-up totals, Draft to Confirmed, and quantities assigned to towers and floors.
+- BOQ: the item tree with roll-up totals and quantities assigned to towers and floors.
+- BOQ approval: as `qs@navkar.demo`, the "External development" section is still Draft; click "Submit for approval" and add a note.
+  The items wait for approval and are locked.
+  As `pm@navkar.demo`, the approval is in "My tasks" on the home screen; open it with "Review" and approve: the items become Confirmed.
+  The submitter cannot approve their own submission, and a rejection needs a comment, which stays in the approval history on the BOQ screen.
+  Optional, as the director: Company settings > Approvals adds a director step from an amount, for example 1 crore.
 - Mention the Excel import with column matching and a validation preview (sample file in `docs/samples`).
 
 ## 3. Schedule and progress (4 minutes)
@@ -64,7 +69,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 7. Close (1 minute)
 
 - Everything shown comes from one set of records, so the dashboard, the period review and the reports always agree.
-- Next on the roadmap: measurement book and running bills, then variations and the approval engine.
+- Next on the roadmap: variations and measurement book and running bills, both approved through the same approval engine.
 
 ## Known limits to mention if asked
 

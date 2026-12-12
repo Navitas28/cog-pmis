@@ -1,19 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AllCommunityModule, type CellValueChangedEvent, type ColDef, type ICellRendererParams, ModuleRegistry, themeQuartz } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { CheckCheck, ChevronDown, ChevronRight, FileSpreadsheet, ListTree, Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, FileSpreadsheet, ListTree, Plus, Search, Send } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, StatTile } from "@/components/ui";
+import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { useMe } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { BoqRow } from "@/lib/types";
+import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { AddItemModal } from "./AddItemModal";
 import { AllocationDrawer } from "./AllocationDrawer";
+import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
 import { ImportWizard } from "./ImportWizard";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -46,7 +48,7 @@ const STATUS_TONE: Record<string, "neutral" | "ok" | "warn" | "bad" | "brand"> =
 };
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
-  requested: "Requested",
+  requested: "Waiting for approval",
   confirmed: "Confirmed",
   change_requested: "Change requested",
   cancellation_requested: "Cancellation requested",
@@ -85,14 +87,8 @@ export function BoqPage() {
       await refresh();
     },
   });
-  const setStatus = useMutation({
-    mutationFn: (status: "confirmed" | "draft") => api.post<{ changed: number }>(`/projects/${projectId}/boq/status`, { itemIds: selected.map((s) => s.id), status }),
-    onSuccess: async (r) => {
-      toast("ok", `${r.changed} item(s) confirmed`);
-      await refresh();
-    },
-    onError: (e) => toast("error", e.message),
-  });
+  const approvals = useQuery({ queryKey: ["approvals", projectId, "boq"], queryFn: () => api.get<ApprovalRequestRow[]>(`/projects/${projectId}/approvals?recordType=boq`) });
+  const [submitOpen, setSubmitOpen] = useState(false);
 
   const rows = useMemo(() => boq.data ?? [], [boq.data]);
   const visible = useMemo(() => {
@@ -106,7 +102,10 @@ export function BoqPage() {
   }, [rows, collapsed, search]);
 
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
-    const leafEditable = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf;
+    // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
+    const locked = (p: { data?: BoqRow }) => p.data?.status === "requested";
+    const budgetEditable = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf;
+    const leafEditable = (p: { data?: BoqRow }) => budgetEditable(p) && !locked(p);
     const cols: ColDef<BoqRow>[] = [
       {
         headerName: "Code",
@@ -147,7 +146,7 @@ export function BoqPage() {
         field: "name",
         flex: 1,
         minWidth: 320,
-        editable: canEdit,
+        editable: (p) => canEdit && !locked(p),
         tooltipValueGetter: (p) => [p.data?.name, p.data?.description].filter(Boolean).join(" "),
         cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold"),
       },
@@ -171,7 +170,7 @@ export function BoqPage() {
           field: "budgetRate",
           width: 120,
           type: "rightAligned",
-          editable: leafEditable,
+          editable: budgetEditable,
           valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatMoney(p.value) : ""),
           valueParser: (p) => numOrNull(p.newValue),
           cellClassRules: { "text-bad": (p) => !!p.data && p.data.isLeaf && p.data.rate !== null && p.data.budgetRate !== null && Number(p.data.budgetRate) > Number(p.data.rate) },
@@ -228,6 +227,9 @@ export function BoqPage() {
   const total = rows.filter((r) => !r.parentId).reduce((a, r) => a + Number(r.amount), 0);
   const confirmedValue = leaves.filter((r) => r.status === "confirmed").reduce((a, r) => a + Number(r.amount), 0);
   const allocatedValue = leaves.reduce((a, r) => a + Number(r.allocatedQuantity) * Number(r.rate ?? 0), 0);
+  const drafts = leaves.filter((r) => r.status === "draft");
+  const history = approvals.data ?? [];
+  const pending = history.find((a) => a.status === "pending") ?? null;
   const unassigned = leaves.filter((r) => Number(r.quantity) > 0 && Number(r.allocatedQuantity) < Number(r.quantity) - 1e-6).length;
 
   return (
@@ -237,6 +239,11 @@ export function BoqPage() {
       actions={
         canEdit && (
           <>
+            {drafts.length > 0 && !pending && (
+              <Button onClick={() => setSubmitOpen(true)}>
+                <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+              </Button>
+            )}
             <Button onClick={() => setAddOpen({ parent: null })}>
               <Plus className="size-4" /> Add item
             </Button>
@@ -254,6 +261,8 @@ export function BoqPage() {
         <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={total > 0 ? `${((allocatedValue / total) * 100).toFixed(0)}%` : "-"} sub="Share of value placed" />
         <StatTile tone="peach" label="Items still to assign" value={unassigned} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
       </div>
+
+      <BoqApprovalBanner latest={history[0] ?? null} draftCount={drafts.length} />
 
       <Card>
         <CardHeader
@@ -274,9 +283,6 @@ export function BoqPage() {
                       <Plus className="size-4" /> Add sub-item
                     </Button>
                   )}
-                  <Button size="sm" variant="primary" loading={setStatus.isPending} onClick={() => setStatus.mutate("confirmed")}>
-                    <CheckCheck className="size-4" /> Confirm {selected.length}
-                  </Button>
                 </>
               )}
             </>
@@ -308,6 +314,8 @@ export function BoqPage() {
                 onSelectionChanged={(e) => setSelected(e.api.getSelectedRows())}
                 onCellValueChanged={onCellValueChanged}
                 stopEditingWhenCellsLoseFocus
+                // About ten columns: render them all, so the status of a row is always in the page.
+                suppressColumnVirtualisation
                 singleClickEdit={false}
                 tooltipShowDelay={400}
                 getRowClass={(p) => (p.data && !p.data.isLeaf ? "bg-slate-50/60" : "")}
@@ -317,6 +325,9 @@ export function BoqPage() {
         </CardBody>
       </Card>
 
+      {rows.length > 0 && <ApprovalHistory requests={history} canSeeAmount={canSeeCost} />}
+
+      {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={canSeeCost} onClose={() => setSubmitOpen(false)} />}
       {importOpen && <ImportWizard projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} onClose={() => setAddOpen(null)} onDone={refresh} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}

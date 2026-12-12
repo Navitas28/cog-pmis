@@ -1,5 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import type { TaskStatus } from "@pmis/shared";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { APPROVAL_TASK_ENTITY, type TaskStatus } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -82,9 +82,10 @@ export class TasksService {
   async setStatus(ctx: RequestContext, taskId: string, status: TaskStatus) {
     if (!isUuid(taskId)) throw new NotFoundException("Task not found");
     return this.db.transaction(async (tx) => {
-      const res = await tx.execute(sql`select t.id, t.status, t.assignee_id from tasks t where t.id = ${taskId} and t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)} for update`);
+      const res = await tx.execute(sql`select t.id, t.status, t.assignee_id, t.entity_type from tasks t where t.id = ${taskId} and t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)} for update`);
       const t = res.rows[0] as Record<string, unknown> | undefined;
       if (!t) throw new NotFoundException("Task not found");
+      if (t.entity_type === APPROVAL_TASK_ENTITY) throw new ConflictException("An approval task closes when the step is decided. Open the approval to decide it.");
       if (ctx.role === "site_engineer" && t.assignee_id !== ctx.identityId) throw new ForbiddenException("Only the owner or a project manager can change this task");
       await tx.execute(sql`update tasks set status = ${status}, done_at = ${status === "done" ? sql`now()` : null} where id = ${taskId} and tenant_id = ${ctx.tenantId}`);
       await this.audit.record(ctx, { action: "set_task_status", entityType: "task", entityId: taskId, before: { status: t.status }, after: { status } }, tx);

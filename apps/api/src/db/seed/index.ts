@@ -43,6 +43,8 @@ async function main() {
       { email: "admin@navkar.demo", name: "Anita Rao", role: "admin" },
       { email: "pm@navkar.demo", name: "Vikram Shetty", role: "project_manager" },
       { email: "site@navkar.demo", name: "Ravi Kumar", role: "site_engineer" },
+      // Quantity surveyor with the project manager role on the building project: submits the BOQ for approval.
+      { email: "qs@navkar.demo", name: "Meera Iyer", role: "project_manager", key: "qs" },
     ];
     const membershipIds: Record<string, string> = {};
     const identityIds: Record<string, string> = {};
@@ -51,8 +53,8 @@ async function main() {
       const membershipId = newId();
       await tx.insert(s.identities).values({ id: identityId, homeTenantId: tenantId, email: u.email, name: u.name, passwordHash });
       await tx.insert(s.memberships).values({ id: membershipId, tenantId, identityId, partyId: own, role: u.role });
-      membershipIds[u.role] = membershipId;
-      identityIds[u.role] = identityId;
+      membershipIds[u.key ?? u.role] = membershipId;
+      identityIds[u.key ?? u.role] = identityId;
     }
 
     // Portfolio groups: Karnataka > Bangalore > Whitefield, Karnataka > Mysuru.
@@ -70,7 +72,7 @@ async function main() {
     await addGroup("Mysuru", ka);
 
     const members = [membershipIds.project_manager!, membershipIds.site_engineer!];
-    await seedBuilding(tx, { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, actorId: identityIds.site_engineer! });
+    await seedBuilding(tx, { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, extraMembers: [membershipIds.qs!], actorId: identityIds.site_engineer! });
     await seedRoad(tx, { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, actorId: identityIds.site_engineer! });
 
     // Second tenant, to prove tenant isolation. Same email as the main admin on purpose (ADR 0002).
@@ -83,7 +85,7 @@ async function main() {
   });
 
   await pool.end();
-  console.log(`Seeded. Log in as admin@navkar.demo, pm@navkar.demo or site@navkar.demo with password ${DEMO_PASSWORD}`);
+  console.log(`Seeded. Log in as admin@navkar.demo, pm@navkar.demo, qs@navkar.demo or site@navkar.demo with password ${DEMO_PASSWORD}`);
 }
 
 main().catch((e) => {

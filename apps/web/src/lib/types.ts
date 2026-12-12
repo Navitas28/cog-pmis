@@ -1,4 +1,4 @@
-import type { AttentionKind, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -472,4 +472,46 @@ export interface ApiKeyRow {
   createdAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
+}
+
+// ---------- Approvals (ADR 0011) ----------
+
+export type ApproverView = { kind: "role"; role: RoleKey } | { kind: "person"; identityId: string; name?: string };
+
+export interface ApprovalStepRow {
+  position: number;
+  name: string;
+  approver: ApproverView;
+  minAmount: string | null;
+  status: ApprovalStepStatus;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  comment: string | null;
+}
+
+export interface ApprovalRequestRow {
+  id: string;
+  projectId: string;
+  projectName: string;
+  recordType: string;
+  labelKey: string;
+  recordId: string;
+  title: string;
+  amount: string | null;
+  status: ApprovalRequestStatus;
+  note: string | null;
+  submittedBy: { id: string; name: string };
+  submittedAt: string;
+  decidedAt: string | null;
+  steps: ApprovalStepRow[];
+  canDecide: boolean;
+  cannotDecideReason: string | null;
+}
+
+export interface ApprovalWorkflowRow {
+  recordType: string;
+  labelKey: string;
+  steps: (Omit<ApprovalStepDef, "approver"> & { approver: ApproverView })[];
+  isDefault: boolean;
+  defaultSteps: ApprovalStepDef[];
 }

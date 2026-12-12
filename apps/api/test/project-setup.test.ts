@@ -1,4 +1,5 @@
 import { type INestApplication } from "@nestjs/common";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq, buildSampleTowerBoq } from "../src/boq/sample-boq";
 import { createTestApp, loginAs } from "./helpers";
@@ -115,7 +116,11 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
       const parent = (await pm.post(`${base}/items`).send({ name: "Delete check" }).expect(201)).body as { id: string };
       const child = (await pm.post(`${base}/items`).send({ parentId: parent.id, name: "Confirmed child", unit: "m3", quantity: 10, rate: 100 }).expect(201)).body as { id: string };
       const draft = (await pm.post(`${base}/items`).send({ parentId: parent.id, name: "Draft child", unit: "m3", quantity: 5, rate: 100 }).expect(201)).body as { id: string };
-      await pm.post(`${base}/status`).send({ itemIds: [child.id], status: "confirmed" }).expect(200);
+      // Confirmation goes through the approval engine (test/approvals.test.ts); here only its outcome matters.
+      const db = new Client({ connectionString: process.env.DATABASE_URL });
+      await db.connect();
+      await db.query(`update boq_items set status = 'confirmed' where id = $1`, [child.id]);
+      await db.end();
 
       const own = await pm.delete(`${base}/items/${child.id}`).expect(409);
       expect(own.body.message).toBe("Confirmed items cannot be deleted. They stay on the contract and are changed through a variation.");

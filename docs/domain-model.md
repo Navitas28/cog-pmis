@@ -137,6 +137,10 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
 | Adapter | An integration component that translates between an external system and the public API. |
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
+| Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
+| Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
+| Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
+| Approver | Who may decide a step: the named person, or anyone with the named role on the project. Never the person who submitted the request. |
 
 ## 4. Tenancy and identity
 
@@ -599,7 +603,7 @@ Quality is continuous, not only a final snag stage.
 - **Comment:** on any entity, with mentions and attachments, including pinned comments on a point in a photo or drawing.
 - **Task:** assignee, due date, status, link back to the exact entity and location.
   Any comment can become a task.
-- **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection).
+- **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection); see ADR 0011.
   - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
   - Actions: approve, reject, hold, request changes, delegate.
   - Every decision is recorded with person, time and comment.

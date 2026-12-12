@@ -1,0 +1,404 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  APPROVAL_TASK_ENTITY,
+  type ApprovalDecisionInput,
+  type ApprovalRequestStatus,
+  type ApprovalStepDef,
+  type ApprovalStepStatus,
+  type ApprovalWorkflowInput,
+  type ApproverRule,
+  type LabelOverrides,
+  type RoleKey,
+  resolveLabel,
+  type VerticalKey,
+} from "@pmis/shared";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { AuditService } from "../common/audit.service";
+import { InjectDb, type Db } from "../common/db.module";
+import { isUuid } from "../common/ids";
+import type { RequestContext } from "../common/request-context";
+import { approvalRequests, approvalSteps, approvalWorkflows, tasks } from "../db/schema";
+import { ProjectAccessService } from "../projects/project-access.service";
+import { type ApprovalRequestRef, ApprovalRegistry, type Tx } from "./approval-registry";
+import { decisionRefusal, stepsForAmount, type StepApprover } from "./approval-rules";
+
+export interface ApprovalStepView {
+  position: number;
+  name: string;
+  approver: ApproverRule & { name?: string };
+  minAmount: string | null;
+  status: ApprovalStepStatus;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  comment: string | null;
+}
+
+export interface ApprovalRequestView {
+  id: string;
+  projectId: string;
+  projectName: string;
+  recordType: string;
+  labelKey: string;
+  recordId: string;
+  title: string;
+  amount: string | null;
+  status: ApprovalRequestStatus;
+  note: string | null;
+  submittedBy: { id: string; name: string };
+  submittedAt: string;
+  decidedAt: string | null;
+  steps: ApprovalStepView[];
+  /** Whether the caller may decide the pending step, and if not, why. */
+  canDecide: boolean;
+  cannotDecideReason: string | null;
+}
+
+export interface WorkflowView {
+  recordType: string;
+  labelKey: string;
+  steps: (ApprovalStepDef & { approver: ApproverRule & { name?: string } })[];
+  /** True when the tenant has no workflow of its own and the record type's default applies. */
+  isDefault: boolean;
+  defaultSteps: ApprovalStepDef[];
+}
+
+const OUTCOME: Record<ApprovalDecisionInput["action"], ApprovalStepStatus & ApprovalRequestStatus> = {
+  approve: "approved",
+  reject: "rejected",
+  request_changes: "changes_requested",
+};
+
+const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v === null || v === undefined ? null : String(v));
+
+/** Postgres unique violation, unwrapped from drizzle's query error. */
+const isUniqueViolation = (e: unknown) => {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === "23505" || err?.cause?.code === "23505";
+};
+
+/**
+ * The approval engine (domain model 17, ADR 0011). One engine for every approvable record: it picks the steps from
+ * the tenant's workflow, creates tasks for each step's approvers, records every decision, and tells the record's
+ * module (through ApprovalRegistry) when the request is approved, rejected or sent back for changes.
+ */
+@Injectable()
+export class ApprovalsService {
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly registry: ApprovalRegistry,
+    private readonly access: ProjectAccessService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ---------- Workflows ----------
+
+  private async tenantSteps(tenantId: string, recordType: string, tx: Tx | Db = this.db): Promise<ApprovalStepDef[] | null> {
+    const [row] = await tx
+      .select({ steps: approvalWorkflows.steps })
+      .from(approvalWorkflows)
+      .where(and(eq(approvalWorkflows.tenantId, tenantId), eq(approvalWorkflows.recordType, recordType)));
+    return row?.steps ?? null;
+  }
+
+  async listWorkflows(ctx: RequestContext): Promise<WorkflowView[]> {
+    return Promise.all(this.registry.all().map((t) => this.workflowView(ctx, t.recordType)));
+  }
+
+  private async workflowView(ctx: RequestContext, recordType: string): Promise<WorkflowView> {
+    const type = this.registry.get(recordType);
+    const own = await this.tenantSteps(ctx.tenantId, recordType);
+    const steps = own ?? type.defaultSteps;
+    const ids = steps.flatMap((s) => (s.approver.kind === "person" ? [s.approver.identityId] : []));
+    const names = await this.identityNames(ctx.tenantId, ids);
+    return {
+      recordType,
+      labelKey: type.labelKey,
+      steps: steps.map((s) => ({ ...s, approver: s.approver.kind === "person" ? { ...s.approver, name: names.get(s.approver.identityId) ?? "Former member" } : s.approver })),
+      isDefault: !own,
+      defaultSteps: type.defaultSteps,
+    };
+  }
+
+  /** Replaces the tenant's workflow for a record type. Takes effect for the next submission; pending requests keep their steps. */
+  async saveWorkflow(ctx: RequestContext, recordType: string, input: ApprovalWorkflowInput): Promise<WorkflowView> {
+    this.registry.get(recordType);
+    const ids = [...new Set(input.steps.flatMap((s) => (s.approver.kind === "person" ? [s.approver.identityId] : [])))];
+    const names = await this.identityNames(ctx.tenantId, ids);
+    if (ids.some((id) => !names.has(id))) throw new BadRequestException("An approver is not an active member of this company");
+    await this.db.transaction(async (tx) => {
+      const before = await this.tenantSteps(ctx.tenantId, recordType, tx);
+      await tx
+        .insert(approvalWorkflows)
+        .values({ tenantId: ctx.tenantId, recordType, steps: input.steps, updatedBy: ctx.identityId })
+        .onConflictDoUpdate({ target: [approvalWorkflows.tenantId, approvalWorkflows.recordType], set: { steps: input.steps, updatedBy: ctx.identityId, updatedAt: new Date() } });
+      await this.audit.record(ctx, { action: "update_workflow", entityType: "approval_workflow", before: { recordType, steps: before }, after: { recordType, steps: input.steps } }, tx);
+    });
+    return this.workflowView(ctx, recordType);
+  }
+
+  /** Removes the tenant's own workflow, so the record type's default applies again. */
+  async resetWorkflow(ctx: RequestContext, recordType: string): Promise<WorkflowView> {
+    this.registry.get(recordType);
+    await this.db.transaction(async (tx) => {
+      const before = await this.tenantSteps(ctx.tenantId, recordType, tx);
+      await tx.delete(approvalWorkflows).where(and(eq(approvalWorkflows.tenantId, ctx.tenantId), eq(approvalWorkflows.recordType, recordType)));
+      if (before) await this.audit.record(ctx, { action: "reset_workflow", entityType: "approval_workflow", before: { recordType, steps: before }, after: { recordType, steps: null } }, tx);
+    });
+    return this.workflowView(ctx, recordType);
+  }
+
+  /** Active members of the tenant, who can be named as approvers. */
+  async people(ctx: RequestContext) {
+    const res = await this.db.execute(sql`
+      select i.id, i.name, m.role from memberships m join identities i on i.id = m.identity_id
+      where m.tenant_id = ${ctx.tenantId} and m.active order by i.name
+    `);
+    return (res.rows as { id: string; name: string; role: RoleKey }[]).map((r) => ({ id: r.id, name: r.name, role: r.role }));
+  }
+
+  private async identityNames(tenantId: string, ids: string[], tx: Tx | Db = this.db) {
+    if (!ids.length) return new Map<string, string>();
+    const res = await tx.execute(sql`
+      select i.id, i.name from identities i join memberships m on m.identity_id = i.id
+      where m.tenant_id = ${tenantId} and m.active and i.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+    `);
+    return new Map((res.rows as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  }
+
+  // ---------- Submission and decisions ----------
+
+  /**
+   * Submits a record. The record type's hook checks and locks the record; the steps come from the tenant's workflow
+   * (or the default) filtered by amount. Every step must have an approver other than the submitter.
+   * A workflow where no step applies to the amount approves the request at once.
+   */
+  async submit(ctx: RequestContext, input: { recordType: string; projectId: string; recordId: string; note?: string }): Promise<ApprovalRequestView> {
+    const project = await this.access.get(ctx, input.projectId);
+    if (!ctx.identityId) throw new ForbiddenException("Only a person can submit for approval");
+    const type = this.registry.get(input.recordType);
+    let requestId: string;
+    try {
+      requestId = await this.db.transaction(async (tx) => {
+        const pending = await tx
+          .select({ id: approvalRequests.id })
+          .from(approvalRequests)
+          .where(and(eq(approvalRequests.tenantId, ctx.tenantId), eq(approvalRequests.recordType, input.recordType), eq(approvalRequests.recordId, input.recordId), eq(approvalRequests.status, "pending")));
+        if (pending.length) throw new ConflictException("This is already waiting for approval");
+
+        const described = await type.prepareSubmission(ctx, tx, { projectId: project.id, recordId: input.recordId });
+        const steps = stepsForAmount((await this.tenantSteps(ctx.tenantId, input.recordType, tx)) ?? type.defaultSteps, described.amount);
+        for (const step of steps) {
+          const approvers = await this.approvers(tx, ctx.tenantId, project.id, toStepApprover(step), ctx.identityId!);
+          if (!approvers.length) {
+            throw new ConflictException(`No one other than you can approve the step "${step.name}" on this project. Add an approver to the project or change the approval workflow.`);
+          }
+        }
+        const status: ApprovalRequestStatus = steps.length ? "pending" : "approved";
+        const [req] = await tx
+          .insert(approvalRequests)
+          .values({
+            tenantId: ctx.tenantId,
+            projectId: project.id,
+            recordType: input.recordType,
+            recordId: input.recordId,
+            title: described.title,
+            amount: described.amount,
+            status,
+            note: input.note || null,
+            submittedBy: ctx.identityId!,
+            decidedAt: steps.length ? null : new Date(),
+          })
+          .returning();
+        if (steps.length) {
+          await tx.insert(approvalSteps).values(
+            steps.map((s, i) => ({ tenantId: ctx.tenantId, requestId: req!.id, position: i + 1, name: s.name, ...toStepApprover(s), minAmount: s.minAmount, status: i === 0 ? "pending" : "waiting" })),
+          );
+          await this.openTasks(tx, ctx, req!, 1, steps.length);
+        } else {
+          await type.onApproved(ctx, tx, toRef(req!));
+        }
+        await this.audit.record(ctx, { action: "submit", entityType: "approval_request", entityId: req!.id, after: { recordType: req!.recordType, recordId: req!.recordId, amount: req!.amount, steps: steps.length, status } }, tx);
+        return req!.id;
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException("This is already waiting for approval");
+      throw e;
+    }
+    return this.get(ctx, requestId);
+  }
+
+  /** Approves, rejects or asks for changes on the pending step. Only an approver of that step, never the submitter. */
+  async decide(ctx: RequestContext, requestId: string, input: ApprovalDecisionInput): Promise<ApprovalRequestView> {
+    if (!isUuid(requestId)) throw new NotFoundException("Approval not found");
+    await this.db.transaction(async (tx) => {
+      const [req] = await tx
+        .select()
+        .from(approvalRequests)
+        .where(and(eq(approvalRequests.id, requestId), eq(approvalRequests.tenantId, ctx.tenantId)))
+        .for("update");
+      if (!req) throw new NotFoundException("Approval not found");
+      await this.access.get(ctx, req.projectId);
+      if (req.status !== "pending") throw new ConflictException("This approval has already been decided");
+      const steps = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.tenantId, ctx.tenantId))).orderBy(asc(approvalSteps.position));
+      const step = steps.find((s) => s.status === "pending");
+      if (!step) throw new ConflictException("This approval has no step waiting for a decision");
+      const refusal = decisionRefusal(step, { identityId: ctx.identityId, role: ctx.role, projectMember: await this.isMember(tx, ctx, req.projectId) }, req.submittedBy);
+      if (refusal) throw new ForbiddenException(refusal);
+
+      const outcome = OUTCOME[input.action];
+      const comment = input.comment || null;
+      await tx.update(approvalSteps).set({ status: outcome, decidedBy: ctx.identityId, decidedAt: new Date(), comment }).where(eq(approvalSteps.id, step.id));
+      // The step's tasks close with the decision, for every approver who had one.
+      await tx.execute(sql`
+        update tasks set status = 'done', done_at = now()
+        where tenant_id = ${ctx.tenantId} and entity_type = ${APPROVAL_TASK_ENTITY} and entity_id = ${req.id} and status = 'open'
+      `);
+      const type = this.registry.get(req.recordType);
+      const next = steps.find((s) => s.position === step.position + 1);
+      if (outcome === "approved" && next) {
+        await tx.update(approvalSteps).set({ status: "pending" }).where(eq(approvalSteps.id, next.id));
+        await this.openTasks(tx, ctx, req, next.position, steps.length);
+      } else {
+        await tx.update(approvalRequests).set({ status: outcome, decidedAt: new Date() }).where(eq(approvalRequests.id, req.id));
+        if (outcome === "approved") await type.onApproved(ctx, tx, toRef(req));
+        else if (outcome === "rejected") await type.onRejected(ctx, tx, toRef(req), comment ?? "");
+        else await type.onChangesRequested(ctx, tx, toRef(req), comment ?? "");
+      }
+      await this.audit.record(ctx, { action: input.action, entityType: "approval_request", entityId: req.id, after: { step: step.position, name: step.name, comment } }, tx);
+    });
+    return this.get(ctx, requestId);
+  }
+
+  /** Creates one task per approver of a step that has become pending. The submitter never gets one. */
+  private async openTasks(tx: Tx, ctx: RequestContext, req: typeof approvalRequests.$inferSelect, position: number, stepCount: number) {
+    const [step] = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.position, position)));
+    const people = await this.approvers(tx, ctx.tenantId, req.projectId, step!, req.submittedBy);
+    if (!people.length) return;
+    const title = stepCount > 1 ? `Approve: ${req.title} - step ${position} of ${stepCount}, ${step!.name}` : `Approve: ${req.title}`;
+    await tx.insert(tasks).values(
+      people.map((p) => ({ tenantId: ctx.tenantId, projectId: req.projectId, title, assigneeId: p, entityType: APPROVAL_TASK_ENTITY, entityId: req.id, createdBy: req.submittedBy })),
+    );
+  }
+
+  /** Identity ids of the people who may decide a step, without the submitter. */
+  private async approvers(tx: Tx, tenantId: string, projectId: string, step: StepApprover, submittedBy: string): Promise<string[]> {
+    const who = step.approverId
+      ? sql`i.id = ${step.approverId}`
+      : sql`m.role = ${step.approverRole} and (m.role = 'admin' or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
+    const res = await tx.execute(sql`
+      select i.id from memberships m join identities i on i.id = m.identity_id
+      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ${who}
+    `);
+    return (res.rows as { id: string }[]).map((r) => r.id);
+  }
+
+  private async isMember(tx: Tx | Db, ctx: RequestContext, projectId: string) {
+    const res = await tx.execute(sql`select 1 from project_members where project_id = ${projectId} and membership_id = ${ctx.membershipId} and tenant_id = ${ctx.tenantId}`);
+    return res.rows.length > 0;
+  }
+
+  // ---------- Reading ----------
+
+  async get(ctx: RequestContext, requestId: string): Promise<ApprovalRequestView> {
+    if (!isUuid(requestId)) throw new NotFoundException("Approval not found");
+    const [req] = await this.db.select({ projectId: approvalRequests.projectId }).from(approvalRequests).where(and(eq(approvalRequests.id, requestId), eq(approvalRequests.tenantId, ctx.tenantId)));
+    if (!req) throw new NotFoundException("Approval not found");
+    await this.access.get(ctx, req.projectId);
+    const [view] = await this.views(ctx, sql`r.id = ${requestId}`);
+    return view!;
+  }
+
+  /** Requests on a project, newest first: the approval history of its records. */
+  async list(ctx: RequestContext, projectId: string, f: { recordType?: string; recordId?: string; status?: ApprovalRequestStatus }): Promise<ApprovalRequestView[]> {
+    await this.access.get(ctx, projectId);
+    return this.views(
+      ctx,
+      sql`r.project_id = ${projectId}
+        ${f.recordType ? sql`and r.record_type = ${f.recordType}` : sql``}
+        ${f.recordId && isUuid(f.recordId) ? sql`and r.record_id = ${f.recordId}` : sql``}
+        ${f.status ? sql`and r.status = ${f.status}` : sql``}`,
+    );
+  }
+
+  private async views(ctx: RequestContext, where: ReturnType<typeof sql>): Promise<ApprovalRequestView[]> {
+    const reqs = (
+      await this.db.execute(sql`
+        select r.id, r.project_id, p.name as project_name, r.record_type, r.record_id, r.title, r.amount::text as amount, r.status, r.note,
+               r.submitted_by, s.name as submitter_name, r.submitted_at, r.decided_at
+        from approval_requests r join projects p on p.id = r.project_id join identities s on s.id = r.submitted_by
+        where r.tenant_id = ${ctx.tenantId} and ${where}
+        order by r.submitted_at desc
+        limit 200
+      `)
+    ).rows as Record<string, unknown>[];
+    if (!reqs.length) return [];
+    const steps = (
+      await this.db.execute(sql`
+        select st.request_id, st.position, st.name, st.approver_role, st.approver_id, a.name as approver_name, st.min_amount::text as min_amount,
+               st.status, st.decided_by, d.name as decider_name, st.decided_at, st.comment
+        from approval_steps st left join identities a on a.id = st.approver_id left join identities d on d.id = st.decided_by
+        where st.tenant_id = ${ctx.tenantId} and st.request_id in (${sql.join(reqs.map((r) => sql`${r.id}`), sql`, `)})
+        order by st.position
+      `)
+    ).rows as Record<string, unknown>[];
+    const memberOf = new Set(
+      ctx.membershipId
+        ? ((await this.db.execute(sql`select project_id from project_members where membership_id = ${ctx.membershipId} and tenant_id = ${ctx.tenantId}`)).rows as { project_id: string }[]).map((r) => r.project_id)
+        : [],
+    );
+    return reqs.map((r) => {
+      const own = steps.filter((s) => s.request_id === r.id);
+      const pending = own.find((s) => s.status === "pending");
+      const reason =
+        r.status !== "pending" || !pending
+          ? "This approval has already been decided."
+          : decisionRefusal({ approverRole: (pending.approver_role as string) ?? null, approverId: (pending.approver_id as string) ?? null }, { identityId: ctx.identityId, role: ctx.role, projectMember: memberOf.has(String(r.project_id)) }, String(r.submitted_by));
+      const type = this.registry.get(String(r.record_type));
+      return {
+        id: String(r.id),
+        projectId: String(r.project_id),
+        projectName: String(r.project_name),
+        recordType: String(r.record_type),
+        labelKey: type.labelKey,
+        recordId: String(r.record_id),
+        title: String(r.title),
+        amount: (r.amount as string) ?? null,
+        status: r.status as ApprovalRequestStatus,
+        note: (r.note as string) ?? null,
+        submittedBy: { id: String(r.submitted_by), name: String(r.submitter_name) },
+        submittedAt: iso(r.submitted_at)!,
+        decidedAt: iso(r.decided_at),
+        steps: own.map((s) => ({
+          position: Number(s.position),
+          name: String(s.name),
+          approver: s.approver_id ? { kind: "person" as const, identityId: String(s.approver_id), name: (s.approver_name as string) ?? undefined } : { kind: "role" as const, role: s.approver_role as RoleKey },
+          minAmount: (s.min_amount as string) ?? null,
+          status: s.status as ApprovalStepStatus,
+          decidedBy: s.decided_by ? { id: String(s.decided_by), name: String(s.decider_name) } : null,
+          decidedAt: iso(s.decided_at),
+          comment: (s.comment as string) ?? null,
+        })),
+        canDecide: reason === null,
+        cannotDecideReason: reason,
+      };
+    });
+  }
+}
+
+const toStepApprover = (s: ApprovalStepDef): StepApprover =>
+  s.approver.kind === "person" ? { approverRole: null, approverId: s.approver.identityId } : { approverRole: s.approver.role, approverId: null };
+
+const toRef = (r: typeof approvalRequests.$inferSelect): ApprovalRequestRef => ({
+  id: r.id,
+  projectId: r.projectId,
+  recordType: r.recordType,
+  recordId: r.recordId,
+  title: r.title,
+  amount: r.amount,
+  submittedBy: r.submittedBy,
+});
+
+/** Resolves a record type's label for titles written by the API, with the project's and tenant's label overrides. */
+export function recordLabel(key: string, project: { vertical: string; labelOverrides: LabelOverrides }, tenantOverrides: LabelOverrides) {
+  return resolveLabel(key, { vertical: project.vertical as VerticalKey, tenant: tenantOverrides, project: project.labelOverrides });
+}

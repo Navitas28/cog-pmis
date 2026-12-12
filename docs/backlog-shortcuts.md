@@ -119,7 +119,8 @@ New terms (variation, running bill, measurement book entry, approval) go into th
 
 ### C1. Approval engine
 
-Pays back 4.
+Done (ADR 0011).
+Pays back 4; adds shortcut 40 for hold, delegate, parallel steps, escalation timers and withdrawing.
 
 - One generic engine for every approvable record (domain model 17): workflow definitions per tenant and record type, sequential steps, approver by role or person, amount thresholds.
 - Actions: approve, reject, request changes.

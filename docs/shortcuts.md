@@ -8,7 +8,6 @@ Remove an entry when it is paid back.
 |---|---|---|---|
 | 1 | Login is email and password with a signed cookie session; no OTP, no SSO. | Phone OTP via SMS provider; optional Google/Microsoft SSO. | `apps/api/src/auth` |
 | 2 | Three fixed roles (admin, project manager, site engineer) checked in code. | Configurable roles with module actions and field visibility (domain model section 5). | `apps/api/src/auth` |
-| 4 | BOQ Draft to Confirmed is a direct status change. | Generic approval engine (domain model section 17). | `apps/api/src/boq` |
 | 5 | Excel import exists for BOQ and schedule only, with hand-written column definitions. | Metadata-driven import and export for every entity (domain model section 20). | `apps/api/src/imports` |
 | 6 | BOQ hierarchy in the grid is shown by indentation (AG Grid Community has no tree data). | AG Grid Enterprise tree data, or a custom tree grid. | `apps/web/src/features/boq` |
 | 8 | Re-importing a BOQ with different item codes adds a second set of items (the preview warns about it). | Explicit "replace BOQ" import mode with a revision record. | `apps/api/src/boq/boq.service.ts` |
@@ -28,3 +27,4 @@ Remove an entry when it is paid back.
 | 30 | The demo data has no photos, so photo pins on the demo maps stay empty until someone records progress with a geotagged photo. | Seed a few geotagged site photos into object storage with the demo projects. | `apps/api/src/db/seed` |
 | 31 | AI observations on the road map are placed by chainage only; observations without a chainage range are not drawn, and there is no observation layer on the building site map. | Observation positions from Photon (GPS of the frame) on every map (domain model 18, observation overlay). | `apps/web/src/features/project/RoadMap.tsx` |
 | 32 | Variance thresholds are settings now, but crossing one only flags it on screens and in the home attention list; no task or alert is created. | Thresholds generate tasks or alerts for the responsible person (domain model 12.4, with F3). | `apps/api/src/home/home.service.ts` (`aiFlags`) |
+| 40 | The approval engine has sequential steps and approve, reject and request changes only: no hold, delegate, parallel steps, escalation timers or withdrawing a submission. Approvers get a task when their step starts, with no notification; someone added to a project later gets no task for a step already pending. | Hold, delegate, parallel steps and escalation timers on workflow definitions, a withdraw action for the submitter, and notifications (domain model 17, with F3). | `apps/api/src/approvals` |

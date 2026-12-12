@@ -11,6 +11,8 @@ export interface BoqSeedItem {
   rate?: number;
   /** Budget rate as a share of the customer rate; default 0.85. */
   budgetFactor?: number;
+  /** Default confirmed. Draft items are still to be submitted for approval (ADR 0011). */
+  status?: "draft" | "confirmed";
 }
 
 /** Inserts a BOQ tree. Parents are found from dotted codes (1 > 1.1 > 1.1.1). Returns ids by code. */
@@ -44,7 +46,7 @@ export async function seedBoq(tx: Tx, ctx: SeedCtx, projectId: string, contractI
       budgetQuantity: isLeaf && it.quantity !== undefined ? String(it.quantity) : null,
       budgetRate: isLeaf && it.rate !== undefined ? (it.rate * (it.budgetFactor ?? 0.85)).toFixed(2) : null,
       isLeaf,
-      status: "confirmed",
+      status: it.status ?? "confirmed",
     });
   }
   await tx.insert(s.boqItems).values(rows);

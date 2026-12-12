@@ -39,7 +39,7 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     startDate: iso(start),
     endDate: iso(addDays(start, 560)),
   });
-  await tx.insert(s.projectMembers).values(ctx.members.map((m) => ({ projectId, membershipId: m, tenantId: ctx.tenantId })));
+  await tx.insert(s.projectMembers).values([...ctx.members, ...(ctx.extraMembers ?? [])].map((m) => ({ projectId, membershipId: m, tenantId: ctx.tenantId })));
 
   // Locations: Site > Building 1 > Tower 1..2 > Floor 1..12
   const loc: (typeof s.locationNodes.$inferInsert)[] = [];
@@ -92,6 +92,10 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     { code: "5", name: "Finishes" },
     { code: "5.1", name: "Internal plaster 12 mm", unit: "m2", category: "finishes", quantity: per.plaster * n, rate: 380 },
     { code: "5.2", name: "Internal emulsion painting", unit: "m2", category: "finishes", quantity: per.paint * n, rate: 165 },
+    // Agreed late with the customer and not yet confirmed: the BOQ submission in the demo (ADR 0011).
+    { code: "6", name: "External development", status: "draft" },
+    { code: "6.1", name: "80 mm interlocking paver blocks", unit: "m2", category: "finishes", quantity: 4200, rate: 1150, status: "draft" },
+    { code: "6.2", name: "RCC storm water drain", unit: "m", category: "structure", quantity: 640, rate: 4800, status: "draft" },
   ]);
   const rate = (code: string) => ({ "1.1.1": 285, "1.1.2": 1150, "1.2": 190, "2.1": 5600, "2.2": 7900, "2.3": 8600, "2.4": 7700, "3": 72000, "4.1": 6100, "5.1": 380, "5.2": 165 })[code]!;
   const category = (code: string) => (code.startsWith("4") ? "masonry" : code.startsWith("5") ? "finishes" : code.startsWith("1") ? "earthwork" : "structure");

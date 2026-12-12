@@ -8,6 +8,8 @@ export interface SeedCtx {
   groupId: string;
   /** Membership ids added to the project. */
   members: string[];
+  /** More membership ids added to this project only. */
+  extraMembers?: string[];
   /** Identity that records site progress. */
   actorId: string;
 }

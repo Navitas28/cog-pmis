@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ATTENTION_KINDS, type ProjectHealth } from "@pmis/shared";
+import { APPROVAL_TASK_ENTITY, ATTENTION_KINDS, type ProjectHealth } from "@pmis/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, CalendarClock, Check, ChevronRight, ClipboardList, FolderKanban, Lock, MapPin, Plus, ScanEye, TrendingDown } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, ChevronRight, ClipboardList, FolderKanban, Lock, MapPin, Plus, ScanEye, Stamp, TrendingDown } from "lucide-react";
 import { lazy, type ReactNode, Suspense } from "react";
 import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
@@ -101,7 +101,8 @@ function HomeBody({ home, director }: { home: Home; director: boolean }) {
         </div>
         <div className="space-y-6">
           <Attention home={home} />
-          {director ? <MoneyPosition money={m} /> : <MyTasks />}
+          {director && <MoneyPosition money={m} />}
+          <MyTasks />
         </div>
       </div>
     </>
@@ -280,7 +281,7 @@ function MyTasks() {
   });
   return (
     <Card>
-      <CardHeader title={`My ${inSentence(L("task", "many"))}`} subtitle={`Open ${inSentence(L("recovery_action", "many"))} and other work assigned to you`} />
+      <CardHeader title={`My ${inSentence(L("task", "many"))}`} subtitle={`${L("approval", "many")} waiting for you, open ${inSentence(L("recovery_action", "many"))} and other work assigned to you`} />
       <CardBody className="pt-1">
         {tasks.isLoading ? (
           <PageLoading />
@@ -292,20 +293,40 @@ function MyTasks() {
           </p>
         ) : (
           <ul className="divide-y divide-line">
-            {tasks.data!.map((t) => (
-              <li key={t.id} className="flex items-start gap-3 py-3" aria-label={t.title}>
-                <CalendarClock className={cn("mt-0.5 size-4 shrink-0", t.overdue ? "text-bad" : "text-muted")} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{t.title}</p>
-                  <p className="text-[0.8125rem] text-muted">
-                    {t.projectName} · due {formatDate(t.dueDate)} {t.overdue && <Badge tone="bad">Overdue</Badge>}
-                  </p>
-                </div>
-                <Button size="sm" variant="ghost" title="Mark done" aria-label={`Mark done: ${t.title}`} onClick={() => done.mutate(t.id)}>
-                  <Check className="size-4" />
-                </Button>
-              </li>
-            ))}
+            {tasks.data!.map((t) =>
+              t.entityType === APPROVAL_TASK_ENTITY && t.projectId && t.entityId ? (
+                <li key={t.id} className="flex items-start gap-3 py-3" aria-label={t.title}>
+                  <Stamp className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{t.title}</p>
+                    <p className="text-[0.8125rem] text-muted">
+                      {t.projectName} · waiting for your decision
+                    </p>
+                  </div>
+                  <Link
+                    to="/projects/$projectId/approvals/$requestId"
+                    params={{ projectId: t.projectId, requestId: t.entityId }}
+                    aria-label={`Review: ${t.title}`}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line bg-white px-3 text-[0.8125rem] font-medium text-brand-600 hover:border-brand-200 hover:bg-brand-50"
+                  >
+                    Review <ChevronRight className="size-4" />
+                  </Link>
+                </li>
+              ) : (
+                <li key={t.id} className="flex items-start gap-3 py-3" aria-label={t.title}>
+                  <CalendarClock className={cn("mt-0.5 size-4 shrink-0", t.overdue ? "text-bad" : "text-muted")} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{t.title}</p>
+                    <p className="text-[0.8125rem] text-muted">
+                      {t.projectName} · due {formatDate(t.dueDate)} {t.overdue && <Badge tone="bad">Overdue</Badge>}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="ghost" title="Mark done" aria-label={`Mark done: ${t.title}`} onClick={() => done.mutate(t.id)}>
+                    <Check className="size-4" />
+                  </Button>
+                </li>
+              ),
+            )}
           </ul>
         )}
       </CardBody>
