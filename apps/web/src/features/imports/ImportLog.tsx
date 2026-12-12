@@ -1,6 +1,6 @@
 import { ENTITY_DEFINITIONS, type EntityKey, type ImportBatchView } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, FileSpreadsheet, History, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Page } from "@/components/Page";
@@ -134,18 +134,27 @@ export function ImportLog({ projectId }: { projectId: string | null }) {
   );
 }
 
-/** A project's import log. */
+const BACK = "inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline";
+
+/** A project's import log, with a way back to the screen it was opened from (the locations, or the BOQ). */
 export function ProjectImportLogPage() {
   const projectId = useProjectId();
   const L = useLabels();
+  const router = useRouter();
   return (
     <Page
       title="Import log"
       subtitle={`Excel imports into this ${inSentence(L("project"))}`}
       actions={
-        <Link to="/projects/$projectId/locations" params={{ projectId }} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
-          <ArrowLeft className="size-4" /> {L("location", "many")}
-        </Link>
+        router.history.canGoBack() ? (
+          <button type="button" onClick={() => router.history.back()} className={BACK}>
+            <ArrowLeft className="size-4" /> Back
+          </button>
+        ) : (
+          <Link to="/projects/$projectId/locations" params={{ projectId }} className={BACK}>
+            <ArrowLeft className="size-4" /> {L("location", "many")}
+          </Link>
+        )
       }
     >
       <ImportLog projectId={projectId} />

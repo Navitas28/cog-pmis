@@ -3,11 +3,12 @@ import { getPack } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { allocations, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { pendingQuantities } from "../variations/variation-store";
-import { decimal } from "../variations/variation-values";
+import { assignable, doneRefusal, itemRefusal, rangeRefusal } from "./allocation-rules";
 import { BoqService } from "./boq.service";
 
 export interface AllocationInput {
@@ -21,9 +22,11 @@ export interface AllocationInput {
 }
 
 const EPS = 1e-6;
-const CANCELLED = "This item is cancelled, so it cannot be assigned to locations";
 
-/** Allocation: a leaf BOQ item placed at a location, optionally over a chainage range and layer (domain model 10.4). */
+/**
+ * Allocation: a leaf BOQ item placed at a location, optionally over a chainage range and layer (domain model 10.4).
+ * The rules are shared with the allocation import (allocation-rules.ts).
+ */
 @Injectable()
 export class AllocationsService {
   constructor(
@@ -98,7 +101,8 @@ export class AllocationsService {
   async distribute(ctx: RequestContext, projectId: string, input: { boqItemId: string; parentNodeId: string; nodeType: string; layer?: string }) {
     const project = await this.access.get(ctx, projectId);
     const item = await this.boq.getItem(ctx, projectId, input.boqItemId);
-    if (!item.isLeaf) throw new BadRequestException("Only items without sub-items can be assigned to locations");
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    if (!item.isLeaf) throw new BadRequestException(itemRefusal(item, label));
     const parent = await this.db.query.locationNodes.findFirst({ where: and(eq(locationNodes.id, input.parentNodeId), eq(locationNodes.projectId, projectId)) });
     if (!parent) throw new NotFoundException("Location not found");
     const targets = await this.db
@@ -110,7 +114,7 @@ export class AllocationsService {
     if (input.layer && !getPack(project.vertical).layers.some((l) => l.key === input.layer)) throw new BadRequestException("Unknown layer");
 
     const allocated = await this.allocatedQuantity(ctx.tenantId, item.id);
-    if (item.status === "cancelled") throw new ConflictException(CANCELLED);
+    if (item.status === "cancelled") throw new ConflictException(itemRefusal(item, label));
     const remaining = (await this.limit(ctx, projectId, item)) - allocated;
     if (remaining <= EPS) throw new ConflictException("The full quantity of this item is already assigned");
     const weights = targets.map((t) => (t.fromChainage != null && t.toChainage != null && Number(t.toChainage) > Number(t.fromChainage) ? Number(t.toChainage) - Number(t.fromChainage) : 1));
@@ -145,8 +149,9 @@ export class AllocationsService {
     const a = await this.get(ctx, projectId, allocationId);
     const item = await this.boq.getItem(ctx, projectId, a.boqItemId);
     await this.ensureRemaining(ctx.tenantId, a.boqItemId, await this.limit(ctx, projectId, item), input.quantity - Number(a.quantity));
-    const done = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from progress_entries where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
-    if (input.quantity + EPS < Number(done.rows[0]?.q ?? 0)) throw new ConflictException(`Quantity cannot be less than the ${Number(done.rows[0]?.q)} already reported as done`);
+    const done = await this.db.execute(sql`select coalesce(sum(quantity), 0)::text as q from progress_entries where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
+    const belowDone = doneRefusal(String(input.quantity), String(done.rows[0]?.q ?? "0"));
+    if (belowDone) throw new ConflictException(belowDone);
     const [row] = await this.db.update(allocations).set({ quantity: String(input.quantity) }).where(eq(allocations.id, allocationId)).returning();
     await this.audit.record(ctx, { action: "update", entityType: "allocation", entityId: allocationId, before: a, after: row });
     return row;
@@ -175,30 +180,23 @@ export class AllocationsService {
 
   private async validate(ctx: RequestContext, vertical: string, projectId: string, input: AllocationInput) {
     const item = await this.boq.getItem(ctx, projectId, input.boqItemId);
-    if (!item.isLeaf) throw new BadRequestException("Only items without sub-items can be assigned to locations");
-    if (item.status === "cancelled") throw new ConflictException(CANCELLED);
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    const refusal = itemRefusal(item, label);
+    if (refusal) throw item.isLeaf ? new ConflictException(refusal) : new BadRequestException(refusal);
     if (!(input.quantity > 0)) throw new BadRequestException("Quantity must be more than zero");
     const node = await this.db.query.locationNodes.findFirst({ where: and(eq(locationNodes.id, input.locationNodeId), eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)) });
     if (!node) throw new NotFoundException("Location not found");
     const pack = getPack(vertical);
     if (input.layer && !pack.layers.some((l) => l.key === input.layer)) throw new BadRequestException("Unknown layer");
-    if (input.fromChainage !== undefined || input.toChainage !== undefined) {
-      if (input.fromChainage === undefined || input.toChainage === undefined) throw new BadRequestException("Give both start and end chainage");
-      if (input.toChainage < input.fromChainage) throw new BadRequestException("End chainage must not be before start chainage");
-      if (node.fromChainage != null && node.toChainage != null && (input.fromChainage < Number(node.fromChainage) - EPS || input.toChainage > Number(node.toChainage) + EPS)) {
-        throw new BadRequestException("Chainage range must lie inside the location's range");
-      }
-    }
+    const range = rangeRefusal({ from: input.fromChainage === undefined ? null : String(input.fromChainage), to: input.toChainage === undefined ? null : String(input.toChainage) }, node, label);
+    if (range) throw new BadRequestException(range.message);
     return { item, node };
   }
 
-  /**
-   * How much of an item may be placed: its current quantity plus increases waiting on submitted variations. Work may
-   * run ahead of a variation's approval (product owner decision, backlog C2); the item position view flags it.
-   */
+  /** How much of an item may be placed (allocation-rules.ts assignable). */
   private async limit(ctx: RequestContext, projectId: string, item: { id: string; quantity: string | null }) {
     const pending = (await pendingQuantities(this.db, ctx.tenantId, projectId)).get(item.id);
-    return Number(decimal.add(item.quantity ?? "0", pending?.increase ?? "0"));
+    return Number(assignable(item.quantity, pending?.increase));
   }
 
   private async allocatedQuantity(tenantId: string, itemId: string) {

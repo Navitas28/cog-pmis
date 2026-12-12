@@ -1,4 +1,4 @@
-import { BOQ_ITEM_DEFINITION, getPack, LOCATION_NODE_DEFINITION, PARTY_DEFINITION, resolveLabel } from "@pmis/shared";
+import { ALLOCATION_DEFINITION, BOQ_ITEM_DEFINITION, getPack, LOCATION_NODE_DEFINITION, PARTY_DEFINITION, resolveLabel } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 import { detectLayout, ignoredColumns, isGuidanceRow, planRows, suggestMapping } from "./engine";
 import type { ImportCell, ImportTable } from "./readers/reader";
@@ -82,6 +82,33 @@ describe("import engine", () => {
     });
     expect(rows.map((r) => r.action)).toEqual(["update", "error", "error"]);
     expect(rows[1]!.issues).toEqual([{ field: "nodeType", column: null, message: "Type is required for a new record; map a column to it." }]);
+  });
+
+  it("fills blank values a new record takes from elsewhere before matching, so a blank range matches the record it made", () => {
+    const t = table([
+      ["Item code", "Location code", "Quantity", "Side"],
+      ["R.1", "ST1", 100, null],
+      ["R.1", "ST2", 50, "LHS"],
+    ]);
+    const ranges: Record<string, { fromChainage: string; toChainage: string; side: string }> = { st1: { fromChainage: "0", toChainage: "2500", side: "both" }, st2: { fromChainage: "2500", toChainage: "5000", side: "both" } };
+    const rows = planRows({
+      definition: ALLOCATION_DEFINITION,
+      context: { label, pack: getPack("road") },
+      visible: [],
+      table: t,
+      headerRow: 0,
+      mapping: { itemCode: 0, locationCode: 1, quantity: 2, side: 3 },
+      existing: [{ id: "a1", values: { itemCode: "R.1", locationCode: "ST1", quantity: "100", fromChainage: "0", toChainage: "2500", side: "both", layer: null } }],
+      fill: (v) => {
+        const node = ranges[String(v.locationCode).toLowerCase()]!;
+        return { ...v, fromChainage: node.fromChainage, toChainage: node.toChainage, side: v.side ?? node.side };
+      },
+    });
+    expect(rows.map((r) => [r.action, r.recordId])).toEqual([
+      ["skip", "a1"],
+      ["create", null],
+    ]);
+    expect(rows[1]!.values).toMatchObject({ fromChainage: "2500", toChainage: "5000", side: "lhs" });
   });
 
   it("recognises the template's guidance row", () => {

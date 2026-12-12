@@ -126,6 +126,8 @@ Every method gets an `ImportScope`: the importing person's `ctx` (filter every q
 - `definition?(scope)`: the definition to read the file with, for example with custom fields added; it must keep the shared definition's key, scope, module and business key.
 - `load(scope, db)`: every record in scope as `{ id, values }`, values keyed by field key in the form `validateRow` produces (decimal strings, enum keys, arrays for enum lists, references by business key such as `parentCode`).
   The engine matches by `businessKeyOf`, compares values to decide update or skip, keeps before-values from them, and checks them before a revert.
+- `fill?(scope, db)`: a function that fills a row's blank values a new record takes from elsewhere (an allocation's chainage range and side come from its location), applied to every validated row before matching.
+  A key field that a create fills in must be filled the same way in the file, or a re-import of the same file would not match the record it created.
 - `check?(scope, rows, existing, db)`: rules across rows and records; push `{ field, column: null, message }` onto `row.issues` (the engine fills the column from the mapping and turns the row into an error).
   Rows that fail are not imported, so repeat the checks until no new row fails when one row depends on another.
   `row.row` has every mapped value, `row.values` what the row writes, `row.existing` the record's values.
@@ -138,7 +140,7 @@ Every method gets an `ImportScope`: the importing person's `ctx` (filter every q
 For the packages that follow:
 
 - **BOQ items**: business key `code`; `check` derives the parent from the code (or a parent code), refuses quantity and rate on parents and changes to a confirmed BOQ (or turns them into a draft variation, as the old importer does); `apply` keeps the BOQ revision record; `usage` refuses items with allocations, progress, measurements or variation lines.
-- **Allocations**: composite business key (item code, location code, layer, chainage range, side); `check` resolves `itemCode` and `locationCode` to leaf items and nodes of the project; `usage` refuses allocations with progress entries, activity links or measurements.
+- **Allocations** (done, `apps/api/src/boq/allocation-import.adapter.ts`): composite business key (item code, location code, layer, chainage range, side); `fill` takes a blank range and side from the location, as assigning on screen does; `check` applies the rules shared with the screen (`allocation-rules.ts`): leaf items that are not cancelled, a range inside the location's, no quantity below the work done, and never more placed than the item's quantity (decreases count first, then additions in sheet order); `usage` refuses allocations with progress, measurements, bill lines, a baseline, period targets or review, activity links, observations, comments or tasks, and a restored quantity below the work done or above what is left of the item.
 - **Activities**: business key `wbs`; an MS Project XML reader plus aliases cover the schedule file; `apply` writes dependencies after every activity exists and recalculates the schedule; `usage` refuses activities in a baseline or with progress.
 
 ### Consequences

@@ -67,6 +67,9 @@ export interface PlannedRow {
   issues: ImportIssue[];
 }
 
+/** Fills a row's blank values that a new record takes from elsewhere (ImportAdapter.fill). */
+export type RowFill = (values: Record<string, unknown>) => Record<string, unknown>;
+
 /** Records of a committed batch, for its revert. */
 export interface BatchRecords {
   /** Records the batch created that still exist. */
@@ -95,6 +98,14 @@ export interface ImportAdapter {
    * before-values from them, and checks before a revert that updated records are as the batch left them.
    */
   load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]>;
+
+  /**
+   * Values a new record takes from elsewhere when the file leaves them blank (an allocation's chainage range and side
+   * come from its location). Returns a function from a row's validated values to the values with those blanks filled;
+   * the engine applies it before matching by business key, so a file that leaves them blank matches the records it
+   * created, and a create writes the filled values. Must not change a value the file gives.
+   */
+  fill?(scope: ImportScope, db: DbOrTx): Promise<RowFill> | RowFill;
 
   /**
    * Rules across rows and existing records that one cell cannot show (a parent code must exist in the file or the

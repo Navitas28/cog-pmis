@@ -331,6 +331,7 @@ export class ImportsService implements OnModuleInit {
       headerRow: batch.headerRow,
       mapping: batch.mapping ?? {},
       existing,
+      fill: adapter.fill ? await adapter.fill(scope, db) : undefined,
     });
     if (!can(scope.ctx.access, scope.definition.module, "edit")) {
       const what = withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase();
