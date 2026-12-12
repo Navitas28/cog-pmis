@@ -31,6 +31,8 @@ import { CashForecastPage } from "@/features/cashflow/CashForecastPage";
 import { MeasurementPage } from "@/features/billing/MeasurementPage";
 import { MeasurementsPage } from "@/features/billing/MeasurementsPage";
 import { ProjectImportLogPage, TenantImportLogPage } from "@/features/imports/ImportLog";
+import { NotificationPreferencesPage, NotificationsPage, OpenNotificationPage } from "@/features/collaboration/NotificationsPage";
+import { TasksPage, validateTasksSearch } from "@/features/collaboration/TasksPage";
 
 function RequireAuth() {
   const { data: me, isLoading } = useMe();
@@ -46,6 +48,11 @@ const portfolioRoute = createRoute({ getParentRoute: () => appRoute, path: "/", 
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: TenantSettingsPage });
 const integrationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/integrations", component: IntegrationsPage });
 const partiesRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/parties", component: PartiesPage });
+const tasksRoute = createRoute({ getParentRoute: () => appRoute, path: "/tasks", component: TasksPage, validateSearch: validateTasksSearch });
+const notificationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications", component: NotificationsPage });
+const notificationPreferencesRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications/preferences", component: NotificationPreferencesPage });
+// The link in notification emails (ADR 0022): marks the notification read and opens what it is about.
+const openNotificationRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications/$notificationId", component: OpenNotificationPage });
 const newProjectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/new", component: NewProjectPage });
 const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: () => <Outlet /> });
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: "/", component: ProjectOverviewPage });
@@ -74,7 +81,7 @@ const roleRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings
 const tenantImportsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/parties/imports", component: TenantImportLogPage });
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

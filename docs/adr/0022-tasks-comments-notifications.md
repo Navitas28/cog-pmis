@@ -34,14 +34,15 @@ The product owner chose in-app and email as the v1 channels; WhatsApp stays a re
 - **Email from a job, queued in the transaction.** A notification to be emailed queues a `notifications.email` job holding only the tenant and notification ids.
   The job is inserted through the transaction's own connection (`inTransaction(tx)`, pg-boss's `db` send option), so an email exists only for what was committed, and no worker can run before the notification is visible.
   The job reads the address and text when it runs, skips a notification already sent or a person no longer active, and marks it sent; a retry after a crash between sending and marking can send twice, which we accept.
-  When `APP_URL` is set, the email links to `APP_URL/notifications/<id>`. That route is part of the contract with the web app: it marks the notification read and goes to what it is about (built with the notification screens in backlog F3b; until then the link lands on the app's not-found page).
+  When `APP_URL` is set, the email links to `APP_URL/notifications/<id>`. That route is part of the contract with the web app: it marks the notification read and goes to what it is about (backlog F3b): a task notification opens the task on the task screen, a mention opens the record with its comment thread.
 - **Reminders.** A `tasks.reminders` job is scheduled every hour on the hour (UTC).
   It reminds the assignee of every open task past its due date at most once per day, both judged in the project's timezone, until the task closes.
   Each reminder first claims the task's day by setting `last_reminded_at` in the same transaction as the notification, so concurrent or repeated runs never remind twice.
   An assignee who can no longer open the record (left the project, or their role changed) is not reminded.
   The run goes tenant by tenant, and every query filters by tenant.
-- **API** under `/api/v1`: comments at `projects/:projectId/comments` (list, create, mentionable people, turn into a task), tasks at `tasks` (list with filters mine, overdue, project and record, get, create, change), and the caller's notifications at `notifications` (page, unread count, mark read, mark all read, preferences).
+- **API** under `/api/v1`: comments at `projects/:projectId/comments` (list, create, mentionable people, the record a thread is about by name, turn into a task), tasks at `tasks` (list with filters mine, overdue, project and record, get, create, change), and the caller's notifications at `notifications` (page, unread count, mark read, mark all read, preferences).
   `GET /tasks` keeps every field it had and only adds fields.
+- **Web app** (backlog F3b): one comment panel for every record type, on the record's screen or drawer, or in a drawer over the record's list screen when a link carries `?thread=<type>:<id>`; a task screen at `/tasks`; a bell in the page header that polls the unread count every 30 seconds; the inbox at `/notifications` and personal email settings at `/notifications/preferences`.
 
 ## Configuration
 

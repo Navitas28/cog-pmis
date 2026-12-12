@@ -36,6 +36,14 @@ export class CommentsController {
     return this.comments.people(ctx, projectId, parseInput(peopleQuery, query).entityType);
   }
 
+  /** The record a thread is about, by name, for the heading of a thread shown away from the record's own screen. */
+  @Get("record")
+  @SignedIn()
+  record(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() query: unknown) {
+    const q = parseInput(entityQuery, query);
+    return this.comments.record(ctx, projectId, q.entityType, q.entityId);
+  }
+
   /** Turns the comment into a task about the same record. */
   @Post(":commentId/task")
   @SignedIn()

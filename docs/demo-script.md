@@ -90,6 +90,10 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   It becomes a task.
 - Open the next period: the recovery actions from the last review appear at the top, with their status.
 - On the home screen of the task owner, the task is in "My tasks"; mark it done.
+- Comments and tasks: as `site@navkar.demo`, the bell at the top right shows a mention from the project manager on BOQ item 2.4; open it to see the thread.
+  Write a comment there, type @ and pick a person: they get it on their bell and by email.
+  "Make task" on a comment turns it into a task with a title, assignee and due date filled in.
+  "Tasks" in the menu lists your tasks and everyone's, open or done, overdue only and by project; the seeded cube results task is overdue, and its assignee is reminded once a day until it is done.
 - Optional: Settings in the project menu.
   Each threshold, the period and its close day (for example the 25th), and the reason list follow the company settings unless the project sets its own.
   A new close day applies from the next period; closed periods never change.
@@ -139,4 +143,4 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## Known limits to mention if asked
 
 See `shortcuts.md`.
-The ones most likely to come up: tasks have no notifications (28), the home screens have no NCR or snag risks yet (82), and milestones are inferred from one-day activities without linked work (83).
+The ones most likely to come up: notifications go in the app and by email but not yet by WhatsApp (79), the home screens have no NCR or snag risks yet (82), and milestones are inferred from one-day activities without linked work (83).

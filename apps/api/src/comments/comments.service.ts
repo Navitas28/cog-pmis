@@ -57,6 +57,13 @@ export class CommentsService {
     return this.views(ctx, sql`c.project_id = ${projectId} and c.entity_type = ${entityType} and c.entity_id = ${entityId}`);
   }
 
+  /** The record a thread is about: its project, name and the label key of its type. */
+  async record(ctx: RequestContext, projectId: string, entityType: EntityType, entityId: string) {
+    await this.check(ctx, projectId, entityType);
+    const ref = await this.refs.get(ctx.tenantId, entityType, entityId, projectId);
+    return { entityType, entityId: ref.id, projectId: ref.projectId, name: ref.name, labelKey: ENTITY_TYPES[entityType].labelKey };
+  }
+
   /** People who can be mentioned on records of `entityType` in the project: members who can open them. */
   async people(ctx: RequestContext, projectId: string, entityType: EntityType) {
     await this.check(ctx, projectId, entityType);

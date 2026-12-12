@@ -32,6 +32,8 @@ const apiEnv = {
   EMAIL_PROVIDER: "smtp",
   SMTP_URL: "smtp://localhost:1035",
   EMAIL_FROM: "PMIS <no-reply@pmis.e2e>",
+  // Notification emails link to the web app of this stack (ADR 0022).
+  APP_URL: `http://localhost:${WEB_PORT}`,
   JOBS_WORKERS: "true",
   JOBS_POLL_SECONDS: "1",
   // A fixed test key for secrets sealed in job payloads (ADR 0020).

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useMe } from "@/features/auth/session";
+import { NotificationBell } from "@/features/collaboration/notifications-ui";
 import { cn } from "@/lib/cn";
 
 /** Page frame: white title bar with a bottom border and the user avatar, then padded content. */
@@ -13,6 +14,7 @@ export function Page({ title, subtitle, actions, children, wide }: { title: Reac
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {actions}
+          <NotificationBell />
           <UserAvatar />
         </div>
       </header>
