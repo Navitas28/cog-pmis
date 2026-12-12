@@ -113,8 +113,19 @@ export class OtpService {
       });
     });
 
-    // In the background: the answer does not wait for the provider, and a failed send is logged and retried there.
-    if (send) this.delivery.deliver({ phone, code, stillWanted: () => this.isCurrent(id, phone) });
+    // Sent by a background job: the answer does not wait for the provider, and a failed send is retried there.
+    // Queued for a number nobody has too (the job finds nothing to send), so every answer that does not show the
+    // code does the same work and takes the same time.
+    const queueSend = send || !showCode;
+    if (queueSend) {
+      try {
+        await this.delivery.deliver(id, code);
+      } catch (e) {
+        // Without its job the challenge would only hold the phone back for the resend wait: remove it, so asking again works.
+        await this.db.delete(otpChallenges).where(eq(otpChallenges.id, id)).catch(() => undefined);
+        throw e;
+      }
+    }
     return {
       phone,
       expiresInSeconds: OTP_RULES.codeSeconds,
@@ -186,17 +197,6 @@ export class OtpService {
         return { ctx: { tenantId: m.tenantId, identityId: m.identityId, membershipId: m.membershipId, role: m.role } };
       }
     }
-  }
-
-  /** Whether a challenge is still the phone's latest, unused and unexpired: a retried SMS is only sent then. */
-  private async isCurrent(id: string, phone: string) {
-    const [latest] = await this.db
-      .select({ id: otpChallenges.id, open: sql<boolean>`${otpChallenges.consumedAt} is null and ${otpChallenges.expiresAt} > now()` })
-      .from(otpChallenges)
-      .where(eq(otpChallenges.phone, phone))
-      .orderBy(sql`${otpChallenges.createdAt} desc`)
-      .limit(1);
-    return latest?.id === id && latest.open;
   }
 
   /** Active members with this phone, across tenants (v1: one membership per identity, ADR 0002). */

@@ -14,6 +14,8 @@ const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   EMAIL_PROVIDER: "smtp",
   SMTP_URL: "smtp://localhost:1035",
   EMAIL_FROM: "PMIS <no-reply@pmis.local>",
+  // Seals one-time codes in job payloads (ADR 0020); a fixed development key, never used anywhere else.
+  JOBS_ENCRYPTION_KEY: "cG1pcy1kZXYtam9icy1rZXktbm90LWZvci1wcm9kISE=",
 };
 
 /**

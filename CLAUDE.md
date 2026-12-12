@@ -17,7 +17,7 @@ Team: the product owner (human) and Claude (architect and developer).
 ## Stack
 
 - TypeScript everywhere, npm workspaces.
-- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`. Background jobs on pg-boss, worked inside the API process (`JobsService`, ADR 0020); one-time code SMS still uses an in-memory queue (shortcut 71). Email through the `EmailSender` port (SMTP or a logging development adapter).
+- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`. Background jobs on pg-boss, worked inside the API process (`JobsService`, ADR 0020), one-time code SMS included, with the code sealed in the payload (`JOBS_ENCRYPTION_KEY`). Email through the `EmailSender` port (SMTP or a logging development adapter).
 - `apps/web` - React, Vite, TanStack Query and Router, Tailwind, shadcn/ui style components, AG Grid Community, MapLibre, ECharts.
 - `packages/shared` - types, zod schemas and terminology keys shared by API and web.
 - Tests: Vitest (unit and API), Playwright (end to end).

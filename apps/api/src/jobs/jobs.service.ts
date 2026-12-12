@@ -17,10 +17,18 @@ export interface JobInfo {
 export type JobHandler<T> = (payload: T, job: JobInfo) => Promise<void>;
 
 /**
- * Retry policy every queue starts with: three retries after 30 s, 60 s and 120 s (with jitter), then failed.
- * `work(queue, handler, options)` can set a queue's own.
+ * Policy every queue starts with: three retries, waiting 30 to 60 s, 60 to 120 s and 120 to 240 s (backoff with
+ * jitter), then failed. A job active for 15 minutes is taken as cut off and retried. Completed and failed jobs are
+ * deleted 7 days after they finished. Set here rather than left to pg-boss's defaults, so an upgrade cannot change
+ * them. `work(queue, handler, options)` can set a queue's own.
  */
-export const DEFAULT_QUEUE_OPTIONS: QueueOptions = { retryLimit: 3, retryDelay: 30, retryBackoff: true };
+export const DEFAULT_QUEUE_OPTIONS: QueueOptions = {
+  retryLimit: 3,
+  retryDelay: 30,
+  retryBackoff: true,
+  expireInSeconds: 15 * 60,
+  deleteAfterSeconds: 7 * 24 * 3600,
+};
 
 /**
  * Key names a payload must not use, because payloads are stored in plain text in the jobs tables and their history:
@@ -52,6 +60,8 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   private readonly log = new Logger("Jobs");
   private readonly boss: PgBoss;
   private started: Promise<PgBoss> | null = null;
+  /** Set once shutdown begins: a stopped pg-boss has closed its pool and is not started again. */
+  private stopped = false;
   /** Queues created (or brought to their options) by this process. */
   private readonly queues = new Map<string, Promise<void>>();
 
@@ -70,11 +80,13 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async beforeApplicationShutdown() {
+    this.stopped = true;
     if (!this.started) return;
+    // A start that failed left nothing running.
+    if (!(await this.started.then(() => true, () => false))) return;
     // Jobs in progress get some seconds to finish; one cut off is retried by the next process (it is still active
     // in the database until its expiry).
     await this.boss.stop({ graceful: true, timeout: 10_000 });
-    this.started = null;
   }
 
   /** Queues `payload` on `queue` and returns the job id. The payload must not hold secrets (`assertNoSecrets`). */
@@ -89,11 +101,12 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
 
   /**
    * Runs `handler` for every job on `queue`, one at a time, in this process. `options` set the queue's retry policy
-   * (DEFAULT_QUEUE_OPTIONS otherwise). With JOBS_WORKERS=false only the queue is created.
+   * on top of DEFAULT_QUEUE_OPTIONS; the queue is brought to that policy every time, so an option removed from the
+   * code goes back to the default. With JOBS_WORKERS=false only the queue is created and its policy set.
    */
   async work<T extends object>(queue: string, handler: JobHandler<T>, options?: QueueOptions): Promise<void> {
     const boss = await this.ready();
-    await this.queue(queue, options);
+    await this.queue(queue, options ?? {});
     if (!this.config.workers) return;
     await boss.work<T>(queue, { batchSize: 1, pollingIntervalSeconds: this.config.pollingIntervalSeconds }, async (jobs) => {
       for (const job of jobs) await handler(job.data, { id: job.id, queue, retryCount: job.retryCount });
@@ -112,13 +125,17 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   /**
-   * Runs every job that is ready, including jobs those jobs send, until none is left, and says how many ran and
-   * failed. Retries waiting out a delay are not ready. For tests (`drainJobs` in test/helpers.ts).
+   * Runs every job that is ready on the queues this process works (`work`), including jobs those jobs send, until
+   * none is left, and says how many ran and failed. Retries waiting out a delay are not ready, and with
+   * JOBS_WORKERS=false nothing runs. Throws if jobs are still ready after a minute. For tests (`drainJobs` in
+   * test/helpers.ts).
    */
   async drain(queue?: string): Promise<DrainResult> {
     const boss = await this.ready();
     const options = { timeoutSeconds: 60 };
-    return queue ? boss.drain(queue, options) : boss.drain(options);
+    const result = await (queue ? boss.drain(queue, options) : boss.drain(options));
+    if (result.timedOut) throw new Error(`Jobs were still ready after ${options.timeoutSeconds} s of draining (${result.processed} ran)`);
+    return result;
   }
 
   /** The job as stored, for tests and diagnostics. */
@@ -129,6 +146,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   private ready(): Promise<PgBoss> {
+    if (this.stopped) return Promise.reject(new Error("Background jobs have stopped: the API is shutting down"));
     this.started ??= this.boss.start().then(
       (b) => b,
       (e: Error) => {
@@ -140,6 +158,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     return this.started;
   }
 
+  /** Creates the queue if it is new; with `options`, also brings it to DEFAULT_QUEUE_OPTIONS plus those. */
   private queue(name: string, options?: QueueOptions): Promise<void> {
     const known = this.queues.get(name);
     if (known && !options) return known;

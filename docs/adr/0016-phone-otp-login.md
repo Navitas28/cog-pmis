@@ -53,11 +53,13 @@ The product owner decided (backlog E1): MSG91 as the SMS provider, with DLT regi
   - `none` or unset: phone login answers 503 "not set up" for every number, and codes are never shown.
   The API refuses to start on an unknown provider, `msg91` without its variables, some but not all MSG91 variables, MSG91 variables without `SMS_PROVIDER`, or `development` in production.
   Nothing falls back to the development provider: a deployment that forgets the setting gets no phone login, never an open one.
-- **Background sending.** The code is sent after the answer, by an in-process delivery queue (`OtpDelivery`).
-  A failed send is logged (the number masked, never the code) and tried twice more, after 5 and 30 seconds, while the code is still the phone's latest, unused and unexpired.
+- **Background sending.** The code is sent after the answer, by a pg-boss job on the `otp-sms` queue (`OtpDelivery`, ADR 0020), so a send survives a restart of the API and failed sends are kept in one place, `pgboss.job`.
+  The job carries the challenge id and the code sealed with AES-256-GCM under `JOBS_ENCRYPTION_KEY`, bound to the challenge id; neither the plain code nor the phone is stored in the jobs tables, and the phone is read from the challenge when the job runs.
+  Every attempt first checks that the challenge is still the phone's latest, unused and unexpired, and stops without sending otherwise, so retries end once the code is used, has expired or was replaced.
+  A failed send is logged (the number masked, never the code) and retried three times, waiting 5 to 10, 10 to 20 and 20 to 40 seconds, all inside the five minutes a code works; a send active for a minute is taken as cut off and retried.
+  A number without an account queues a job too, which finds nothing to send, so every answer that does not show the code does the same work.
   If every attempt fails the person gets no SMS and asks again after the 30-second wait, as they would for a lost SMS; the 503 that used to tell them at once is gone, because it also told everyone which numbers have an account.
-  The queue is in memory, not a pg-boss job: pg-boss is not set up in the API yet, a durable job would keep the plain code at rest in the database, and a code lives only five minutes, so surviving a restart gains little.
-  A send in flight when the API restarts is lost, and the person asks again.
+  Finished jobs, which hold only a sealed code that no longer works, are deleted after a day.
 - **Session secret.** `SESSION_SECRET` (at least 32 characters) signs sessions and keys the code hashes; the API refuses to start without it.
   A fixed development secret stands in only with `SMS_PROVIDER=development` outside production, where every code is shown on screen anyway.
 - **Demo tenants never get a real SMS.** Their phone numbers are placeholders that may belong to strangers.
@@ -69,8 +71,9 @@ The product owner decided (backlog E1): MSG91 as the SMS provider, with DLT regi
   - `SMS_PROVIDER` (`msg91`, `development`, `none`; default `none`), `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`, `MSG91_SENDER_ID`, `MSG91_OTP_VARIABLE`;
   - `DEMO_LOGIN_CODES` (`true` or `false`; default `false`);
   - `SESSION_SECRET` (required outside explicit development mode);
-  - `TRUST_PROXY` (a whole number of proxies; default none).
-  The API dev script sets `PMIS_LOCAL_DEV=true`, which defaults `SMS_PROVIDER=development` and `DEMO_LOGIN_CODES=true` after the repo-root `.env` is read, so `.env` can still choose otherwise; nothing else sets it.
+  - `TRUST_PROXY` (a whole number of proxies; default none);
+  - `JOBS_ENCRYPTION_KEY` (required; seals codes in job payloads, ADR 0020).
+  The API dev script sets `PMIS_LOCAL_DEV=true`, which defaults `SMS_PROVIDER=development`, `DEMO_LOGIN_CODES=true` and a development `JOBS_ENCRYPTION_KEY` after the repo-root `.env` is read, so `.env` can still choose otherwise; nothing else sets it.
 
 ## Consequences
 

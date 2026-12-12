@@ -30,8 +30,8 @@ const DEFAULT_FROM = "PMIS <no-reply@localhost>";
 
 /**
  * EMAIL_PROVIDER: `smtp` (SMTP_URL, for example smtps://user:password@smtp.example.com:465, and EMAIL_FROM),
- * `development` (logs only) or unset (no email: sending fails). Throws on a combination that cannot work, so the
- * API refuses to start.
+ * `development` (logs only) or unset (no email: sending fails). Throws on a combination that cannot work, or SMTP_URL
+ * without EMAIL_PROVIDER, so the API refuses to start.
  */
 export function emailConfigFromEnv(env: NodeJS.ProcessEnv): EmailConfig {
   const provider = (env.EMAIL_PROVIDER ?? "").trim();
@@ -48,6 +48,8 @@ export function emailConfigFromEnv(env: NodeJS.ProcessEnv): EmailConfig {
       if (env.NODE_ENV === "production") throw new Error("EMAIL_PROVIDER=development is not allowed in production");
       return { provider, from };
     case "":
+      if (env.SMTP_URL?.trim()) throw new Error("SMTP_URL is set but EMAIL_PROVIDER is not: set EMAIL_PROVIDER=smtp to send email, or none");
+      return { provider: "none" };
     case "none":
       return { provider: "none" };
     default:

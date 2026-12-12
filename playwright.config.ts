@@ -34,6 +34,8 @@ const apiEnv = {
   EMAIL_FROM: "PMIS <no-reply@pmis.e2e>",
   JOBS_WORKERS: "true",
   JOBS_POLL_SECONDS: "1",
+  // A fixed test key for secrets sealed in job payloads (ADR 0020).
+  JOBS_ENCRYPTION_KEY: "cG1pcy1kZXYtam9icy1rZXktbm90LWZvci1wcm9kISE=",
 };
 
 const external = process.env.E2E_BASE_URL;
