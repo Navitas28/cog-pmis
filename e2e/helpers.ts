@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 export async function login(page: Page, email = "pm@navkar.demo") {
@@ -114,4 +115,13 @@ export async function roadStretches(page: Page) {
   await page.getByLabel(/Length of each/).fill("2.5");
   await page.getByRole("button", { name: "Split", exact: true }).click();
   await expect(page.getByText("7+500 to 10+000", { exact: true }).first()).toBeVisible();
+}
+
+/** Clicks a period report button and returns the text of the PDF it downloads. */
+export async function reportText(page: Page, button: string): Promise<string> {
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: button }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  const bytes = await readFile(await download.path());
+  const { extractText, getDocumentProxy } = await import("unpdf");
+  return (await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true })).text;
 }

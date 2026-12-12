@@ -132,7 +132,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Period | A weekly or monthly review cycle with a fixed close day. |
 | Close day | The day a period ends: a weekday for weekly periods; a day of the month, the last day, or the last given weekday (for example the last Friday) for monthly periods. |
 | Target | The realistic goal for one period, set from the plan and adjusted by the project manager. |
-| Period snapshot | Frozen plan, target, achieved and variance values at period close. Never edited. |
+| Period snapshot | Frozen plan, target, achieved, measured and variance values per allocation at period close. Never edited. |
+| Activity snapshot | Frozen per activity at period close: planned, actual and projected dates, delay, and the share planned, done and measured by the period's last day. Never edited. |
+| Period report | A PDF of one closed period, generated from its snapshots, so it gives the same figures every time. The internal version shows rates, amounts, budget cost and margin; the customer version has quantities, dates and percentages only. |
 | Variance reason | Why an item fell behind its target in a period, from a configured list (hindrance, material, labour, design, customer). A reason that is no longer offered is retired, not removed, once a review uses it. |
 | Recovery action | What the project manager will do to recover a shortfall. Each one becomes a task with an owner and due date. |
 | Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. |
@@ -511,12 +513,14 @@ Progress is reviewed every period, not only at completion.
   - Target is proposed from the plan at period start and adjusted by the project manager to what is realistic.
   - Achieved is the sum of progress entries in the period (including accepted AI observations).
 - **Period close:** the system freezes a snapshot per allocation and activity: plan, target, achieved, AI estimate, measured, and variances.
+  Measured is the approved measurement book quantity dated up to the period's last day; activity dates and shares are as at that day.
   Snapshots are append-only, so periods compare honestly and reports can be regenerated exactly.
 - **Variance review:** items behind target by more than a configured threshold are listed.
   A closed period keeps the threshold it closed with.
   The project manager records a reason (from a configured list: hindrance, material, labour, design, customer) and a recovery action.
   Each recovery action becomes a task with an owner and due date, and is checked at the next review.
-- **Period report:** generated from the snapshot, in an internal version and a customer version without cost data.
+- **Period report:** a PDF generated from the snapshot of a closed period, in an internal version and a customer version without cost data (no rates, amounts, costs or margins).
+  It is regenerated on every download, never stored; entries recorded after the close never change it (ADR 0017).
 
 ## 13. Measurement and billing
 

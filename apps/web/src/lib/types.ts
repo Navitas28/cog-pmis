@@ -499,6 +499,8 @@ export interface PeriodReviewRow {
   achieved: number;
   cumulative: number;
   aiPercent: number | null;
+  /** Approved measurement book quantity by period end; null on periods closed before it was frozen. */
+  measured: number | null;
   variance: number | null;
   behind: boolean;
   reason: string | null;

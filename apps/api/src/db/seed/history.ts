@@ -7,7 +7,7 @@ import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
 import type { DependencyKind } from "../../schedule/schedule-file";
 import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import { DEFAULT_SETTINGS, getPack, type StageDef, stagesFor } from "@pmis/shared";
+import { DEFAULT_SETTINGS, getPack, scheduleCalendarOf, type StageDef, stagesFor } from "@pmis/shared";
 import { isBehind, periodContaining } from "../../periods/period-math";
 import { closePeriod, openPeriod, snapshotFigures } from "../../periods/periods";
 import { sampleObservations } from "../../observations/sample";
@@ -233,7 +233,7 @@ export async function seedPeriods(tx: Tx, ctx: SeedCtx, projectId: string, revie
   const before = periodContaining(rule, addIsoDays(lastMonth.start, -1));
 
   const first = await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: rule.kind, range: before });
-  await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId: first.period.id, range: before, actorId: ctx.actorId, behindThresholdPct: periodBehindThresholdPct });
+  await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId: first.period.id, range: before, actorId: ctx.actorId, behindThresholdPct: periodBehindThresholdPct, calendar: scheduleCalendarOf(DEFAULT_SETTINGS), today });
   const behind = (await snapshotFigures(tx, ctx.tenantId, first.period.id))
     .filter((f) => isBehind(f, periodBehindThresholdPct))
     .sort((a, b) => ((b.target ?? 0) - b.achieved) * (b.rate ?? 0) - ((a.target ?? 0) - a.achieved) * (a.rate ?? 0));

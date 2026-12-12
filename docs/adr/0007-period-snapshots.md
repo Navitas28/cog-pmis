@@ -30,4 +30,10 @@ How a period is stored is expensive to change once customers have months of hist
 - Late entries dated in a closed period move cumulative progress but never the closed period's figures; the next period's "done before" includes them.
 - Value-weighted totals use the rate frozen at close, so a later rate change does not rewrite history.
 - An entry dated inside the period that commits while the close runs may miss the snapshot; it still counts in cumulative progress.
-- Activity-level snapshots and measured quantities are not stored yet (shortcut 27); adding them is an additive column change.
+- Activity-level snapshots and measured quantities were added later as an additive change (see the addendum).
+
+## Addendum 2026-12-12 - activity snapshots, measured quantity and the period report
+
+Closing a period now also freezes the measured quantity and budget rate per allocation, and one snapshot row per activity (dates, status, delay and shares as at the period's last day).
+The period report is generated from these snapshots, in an internal and a customer version.
+Details in ADR 0017.

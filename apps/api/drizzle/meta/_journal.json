@@ -134,6 +134,20 @@
       "when": 1797051102054,
       "tag": "0018_contracts_drop_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797053896955,
+      "tag": "0019_period_activity_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797053904137,
+      "tag": "0020_period_snapshots_frozen",
+      "breakpoints": true
     }
   ]
 }

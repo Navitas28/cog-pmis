@@ -812,12 +812,53 @@ export const periodSnapshots = pgTable(
     /** Sum of progress entries dated up to period end. */
     cumulativeQuantity: qty("cumulative_quantity").notNull(),
     aiPercent: numeric("ai_percent", { precision: 6, scale: 2 }),
+    /** Approved measurement book quantity dated up to period end. Null on periods closed before measured was frozen. */
+    measuredQuantity: qty("measured_quantity"),
+    /** Budget rate at close, for the internal period report's cost and margin. */
+    budgetRate: money("budget_rate"),
     /** Variance reason key (VARIANCE_REASONS) and recovery action, recorded at review. */
     reason: text("reason"),
     recoveryAction: text("recovery_action"),
     taskId: uuid("task_id"),
   },
   (t) => [primaryKey({ columns: [t.periodId, t.allocationId] })],
+);
+
+/** Frozen per activity at period close, as at the period's last day. Never edited (ADR 0007, ADR 0017). */
+export const periodActivitySnapshots = pgTable(
+  "period_activity_snapshots",
+  {
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    /** No cascade, like allocation snapshots: an activity with period history cannot be deleted. */
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id),
+    tenantId: tenantId(),
+    /** WBS code, name and place at close, so the report regenerates exactly after a schedule re-import. */
+    wbs: text("wbs").notNull(),
+    name: text("name").notNull(),
+    isSummary: boolean("is_summary").notNull(),
+    sort: integer("sort").notNull(),
+    /** not_started, in_progress or done, as at period end. */
+    status: text("status").notNull(),
+    /** From the baseline the period opened with; the activity's planned dates without one. */
+    plannedStart: date("planned_start"),
+    plannedFinish: date("planned_finish"),
+    actualStart: date("actual_start"),
+    actualFinish: date("actual_finish"),
+    projectedStart: date("projected_start"),
+    projectedFinish: date("projected_finish"),
+    delayDays: integer("delay_days"),
+    critical: boolean("critical").notNull(),
+    /** Shares of the activity's linked work in percent, weighted by value: planned by, done in, done by and measured by period end. */
+    plannedPercent: numeric("planned_percent", { precision: 6, scale: 2 }),
+    achievedPercent: numeric("achieved_percent", { precision: 6, scale: 2 }),
+    donePercent: numeric("done_percent", { precision: 6, scale: 2 }),
+    measuredPercent: numeric("measured_percent", { precision: 6, scale: 2 }),
+  },
+  (t) => [primaryKey({ columns: [t.periodId, t.activityId] })],
 );
 
 // ---------- Collaboration and audit ----------
