@@ -131,7 +131,16 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
-  "BoqController.export": "any",
+  "ExportsController.boq": "any",
+  "ExportsController.allocations": "any",
+  "ExportsController.activities": "any",
+  "ExportsController.locations": "any",
+  "ExportsController.parties": "any",
+  "ExportsController.boqTemplate": ["project_manager"],
+  "ExportsController.allocationsTemplate": ["project_manager"],
+  "ExportsController.activitiesTemplate": ["project_manager"],
+  "ExportsController.locationsTemplate": ["project_manager"],
+  "ExportsController.partiesTemplate": ["project_manager"],
   "RolesController.list": "any",
   "RolesController.get": "any",
   "RolesController.create": ["admin"],

@@ -1,0 +1,87 @@
+import {
+  ACTIVITY_DEFINITION,
+  ALLOCATION_DEFINITION,
+  BOQ_ITEM_DEFINITION,
+  businessKeyOf,
+  computeRow,
+  ENTITY_DEFINITIONS,
+  exportFields,
+  getPack,
+  importFields,
+  LOCATION_NODE_DEFINITION,
+  matchColumns,
+  PARTY_DEFINITION,
+  resolveLabel,
+  SENSITIVE_FIELDS,
+  SENSITIVITY_TAGS,
+  validateRow,
+  withCustomFields,
+} from "@pmis/shared";
+import { describe, expect, it } from "vitest";
+
+const label = (key: string, form: "one" | "many" = "one") => resolveLabel(key, { vertical: "road" }, form);
+
+describe("entity definitions (domain model 20.1, ADR 0021)", () => {
+  it("are the source of the sensitivity tags of their response records", () => {
+    expect(SENSITIVE_FIELDS.boq_item).toEqual({ rate: "contract_money", amount: "contract_money", budgetRate: "cost", budgetAmount: "cost", originalRate: "contract_money", doneAmount: "contract_money" });
+    expect(SENSITIVE_FIELDS.allocation).toEqual({ rate: "contract_money", amount: "contract_money" });
+    expect(SENSITIVE_FIELDS.activity).toEqual({ value: "contract_money", linkedValue: "contract_money" });
+  });
+
+  it("leave budget columns out of exports and templates for a role without cost", () => {
+    const cols = (visible: ("contract_money" | "cost" | "margin")[]) => exportFields(BOQ_ITEM_DEFINITION, visible).map((f) => f.key);
+    expect(cols(["contract_money", "cost", "margin"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "budgetRate", "budgetAmount", "allocatedQuantity", "doneQuantity", "status"]);
+    expect(cols(["contract_money"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
+    expect(cols([])).toEqual(["code", "name", "description", "unit", "quantity", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
+    expect(importFields(BOQ_ITEM_DEFINITION, ["contract_money"]).map((f) => f.key)).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "budgetQuantity"]);
+  });
+
+  it("validates an import row, turning Excel cells into stored values", () => {
+    const all = { visible: SENSITIVITY_TAGS };
+    const ok = validateRow(BOQ_ITEM_DEFINITION, { code: " 1.1 ", name: "Excavation", unit: "cum", quantity: 120.30000000000001, rate: "1,250.5", budgetRate: null, amount: 999 }, all);
+    expect(ok).toEqual({ ok: true, value: { code: "1.1", name: "Excavation", description: null, category: null, unit: "cum", quantity: "120.3", rate: "1250.5", budgetQuantity: null, budgetRate: null } });
+    const bad = validateRow(BOQ_ITEM_DEFINITION, { code: "", name: "X", quantity: "ten", rate: "10.123" }, all);
+    expect(bad).toEqual({
+      ok: false,
+      issues: [
+        { field: "code", message: "Code is required" },
+        { field: "quantity", message: "Quantity is not a number" },
+        { field: "rate", message: "Rate has more than 2 decimals" },
+      ],
+    });
+  });
+
+  it("reads no tagged field unless the role's tags are given, and takes allowed values by their label", () => {
+    const res = validateRow(BOQ_ITEM_DEFINITION, { code: "1", name: "X", rate: "5", budgetRate: "4" });
+    expect(res.ok && Object.keys(res.value)).toEqual(["code", "name", "description", "category", "unit", "quantity", "budgetQuantity"]);
+    expect(validateRow(ACTIVITY_DEFINITION, { wbs: "1", name: "Dig", costCurve: "S-shaped" })).toMatchObject({ ok: true, value: { costCurve: "s_curve" } });
+  });
+
+  it("resolves allowed values from the vertical pack and accepts their labels", () => {
+    const ctx = { pack: getPack("road"), label };
+    expect(validateRow(LOCATION_NODE_DEFINITION, { code: "P1", name: "Package 1", nodeType: "Package" }, ctx)).toMatchObject({ ok: true, value: { nodeType: "package" } });
+    expect(validateRow(LOCATION_NODE_DEFINITION, { code: "F1", name: "Floor 1", nodeType: "floor" }, ctx)).toEqual({
+      ok: false,
+      issues: [{ field: "nodeType", message: "Type must be one of Package, Stretch, Segment, Structure" }],
+    });
+    expect(validateRow(PARTY_DEFINITION, { name: "Kaveri", roles: "vendor; Subcontractor" }, { label })).toMatchObject({ ok: true, value: { roles: ["vendor", "subcontractor"] } });
+  });
+
+  it("computes fields from their formula and keys rows by their business key", () => {
+    expect(computeRow(BOQ_ITEM_DEFINITION, { quantity: "12.5", rate: "100.10", budgetQuantity: null, budgetRate: "90" })).toMatchObject({ amount: "1251.25", budgetAmount: "1125" });
+    expect(computeRow(ALLOCATION_DEFINITION, { quantity: "3", rate: null })).toMatchObject({ amount: null });
+    const a = businessKeyOf(ALLOCATION_DEFINITION, { itemCode: "2.1", locationCode: "ST1", layer: "gsb", fromChainage: "0", toChainage: "500", side: null });
+    expect(a).toBe(businessKeyOf(ALLOCATION_DEFINITION, { itemCode: "2.1 ", locationCode: "st1", layer: "GSB", fromChainage: "0", toChainage: "500" }));
+  });
+
+  it("matches the columns of a file by label and alias", () => {
+    expect(matchColumns(BOQ_ITEM_DEFINITION, ["Sl No", "Description of item", "UOM", "Qty", "Rate (Rs)", "Amount", "Budget rate"], label, ["contract_money"])).toEqual({ code: 0, name: 1, unit: 2, quantity: 3, rate: 4 });
+  });
+
+  it("take custom fields only where the entity stores them", () => {
+    const withAttrs = withCustomFields(LOCATION_NODE_DEFINITION, [{ key: "flat_count", label: "Flats", type: "integer" }]);
+    expect(withAttrs.fields.at(-1)).toMatchObject({ key: "custom.flat_count", source: "input", custom: true });
+    expect(() => withCustomFields(PARTY_DEFINITION, [{ key: "x", label: "X", type: "text" }])).toThrow(/no storage/);
+    expect(Object.keys(ENTITY_DEFINITIONS)).toEqual(["boq_item", "allocation", "activity", "location_node", "party"]);
+  });
+});

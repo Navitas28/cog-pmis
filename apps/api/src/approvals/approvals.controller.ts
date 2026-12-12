@@ -16,8 +16,10 @@ const listQuery = z.object({ recordType: z.string().max(60).optional(), recordId
 export class ApprovalsController {
   constructor(private readonly approvals: ApprovalsService) {}
 
+  /** Step thresholds (from which amount a step applies) are contract money (ADR 0019). */
   @Get("approval-workflows")
   @Permission("settings", "view")
+  @Redact({ "[].steps[]": "approval_step", "[].defaultSteps[]": "approval_step" })
   workflows(@Ctx() ctx: RequestContext) {
     return this.approvals.listWorkflows(ctx);
   }
@@ -31,26 +33,28 @@ export class ApprovalsController {
 
   @Put("approval-workflows/:recordType")
   @Permission("settings", "edit")
+  @Redact({ "steps[]": "approval_step", "defaultSteps[]": "approval_step" })
   saveWorkflow(@Ctx() ctx: RequestContext, @Param("recordType") recordType: string, @Body() body: unknown) {
     return this.approvals.saveWorkflow(ctx, recordType, parseInput(approvalWorkflowInput, body));
   }
 
   @Delete("approval-workflows/:recordType")
   @Permission("settings", "edit")
+  @Redact({ "steps[]": "approval_step", "defaultSteps[]": "approval_step" })
   resetWorkflow(@Ctx() ctx: RequestContext, @Param("recordType") recordType: string) {
     return this.approvals.resetWorkflow(ctx, recordType);
   }
 
   @Get("projects/:projectId/approvals")
   @SignedIn()
-  @Redact({ "[]": "approval_request" })
+  @Redact({ "[]": "approval_request", "[].steps[]": "approval_step" })
   list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() query: unknown) {
     return this.approvals.list(ctx, projectId, parseInput(listQuery, query));
   }
 
   @Get("approvals/:requestId")
   @SignedIn()
-  @Redact({ "": "approval_request" })
+  @Redact({ "": "approval_request", "steps[]": "approval_step" })
   get(@Ctx() ctx: RequestContext, @Param("requestId") requestId: string) {
     return this.approvals.get(ctx, requestId);
   }
@@ -58,7 +62,7 @@ export class ApprovalsController {
   @Post("approvals/:requestId/decision")
   @HttpCode(200)
   @SignedIn()
-  @Redact({ "": "approval_request" })
+  @Redact({ "": "approval_request", "steps[]": "approval_step" })
   decide(@Ctx() ctx: RequestContext, @Param("requestId") requestId: string, @Body() body: unknown) {
     return this.approvals.decide(ctx, requestId, parseInput(approvalDecisionInput, body));
   }

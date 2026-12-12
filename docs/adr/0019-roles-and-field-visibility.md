@@ -10,7 +10,8 @@ Contractors need their own roles (a planning engineer, a quantity surveyor, a di
 How roles are stored, how endpoints declare what they need, and how hidden fields leave responses is expensive to change once tenants have configured roles.
 
 Domain model 5 asks for field visibility from the sensitivity tags of metadata entity definitions (backlog F1).
-F1 is not built yet, so this decision brings a small sensitivity registry of its own, shaped to fold into F1's entity definitions.
+F1 was not built yet, so this decision brought a small sensitivity registry of its own, shaped to fold into F1's entity definitions.
+It now has (ADR 0021): the entities with a definition carry the tags on their fields.
 
 ## Decision
 
@@ -54,12 +55,14 @@ F1 is not built yet, so this decision brings a small sensitivity registry of its
 - **Sensitivity tags**: `contract_money` (what the customer pays: BOQ rates and amounts, contract and variation values, bills, receipts, planned and earned value, cash in), `cost` (budget rates and amounts, budget cost, payments, cash out) and `margin` (contract minus cost, net cash).
   Margin needs both other tags.
 - **Registry**: `packages/shared/src/sensitivity.ts` lists the sensitive fields of every record the API returns, by entity and field name (`SENSITIVE_FIELDS`). A field's tag can depend on the row (a cash forecast line is contract money coming in and cost going out).
+  The records of entities with a metadata definition (BOQ items, allocations, activities) take their tags from the definition's fields (ADR 0021); other records are listed by hand.
 - **Responses**: each endpoint that returns sensitive records declares where they are with `@Redact({ path: entity })`; a global interceptor sets every field whose tag the role lacks to null.
   Paths are dot-separated, with `[]` for arrays, so one declaration covers nested records (a bill's lines and receipts).
 - **Coverage is checked**: `test/redaction-coverage.test.ts` finds every route through Nest's metadata and reads each handler's return type with the TypeScript checker.
   Any property named like a tagged field must sit under a tagged field of the entity its `@Redact` declares at that path, or be listed in the test as reviewed (a column index named `rate`, a count named `received`, an untyped GeoJSON geometry); a `@Redact` path that is not in the response fails too.
   The check goes by field names, so it cannot see money in untyped cells or in files: the BOQ import analysis blanks the sample cells of the columns mapped to rate, amount and budget rate for a role without their tag, and Excel and PDF follow the registry where they are built.
-- **Excel exports**: the new BOQ export builds its columns from a list checked against the same registry, so a hidden field has no column at all rather than an empty one.
+- **Excel exports** are built from the entity definitions (ADR 0021): the columns are the fields the role sees, so a hidden field has no column at all rather than an empty one.
+  Import templates follow the same rule.
 - **Reports**: the internal period report needs `contract_money`; its budget cost and margin columns and figures appear only with `cost` and `margin`. The customer version never has money.
 - **Text**: approval titles carry no amounts any more (a running bill was titled "claim of ..."), since task lists show them to everyone; the migration strips existing ones.
 - **Screens** read the access and leave out columns, tiles and cards the role does not see, or show one "your role does not show these amounts" note on a screen that is all money (running bills, cash forecast); counts and percentages take the place of values where they make sense.
@@ -78,7 +81,8 @@ F1 is not built yet, so this decision brings a small sensitivity registry of its
 - Adding a module or action is a code change in `MODULES`; existing roles do not get it until an admin grants it (admins always do). A data migration can grant it to system roles where the old behaviour needs it.
 - Adding an endpoint means choosing its permission, and if it returns money, adding the fields to `SENSITIVE_FIELDS` and a `@Redact` declaration. The redaction coverage test fails until it does, and the roles test scans the money screens of a role without money for any non-null tagged field.
 - Module help texts on the role screen and the sensitivity tag help live in shared config with `{label key}` placeholders, filled through the label helper (`withLabels`), so terminology renames them like every other screen.
-- F1 replaces `SENSITIVE_FIELDS` with field tags on its entity definitions and builds every Excel export from them; the BOQ export column list is the first of those.
+- Entity definitions (ADR 0021) carry the field tags of BOQ items, allocations and activities, and every Excel export is built from them; the BOQ export keeps its columns.
 - The site engineer now sees no money anywhere. Before, the web app hid it on the BOQ, variations, item position and measurements, but showed it on running bills, the cash forecast, the cash flow card and the home screens; the API never hid it.
 - Party scoping and location scoping (domain model 5) are not built (shortcut 69).
-- Approval workflow thresholds (minimum amounts) are policy, not project money, and stay visible to every role that can read workflows (shortcut 70).
+- Approval workflow thresholds (the amount from which a step applies) are contract money (`approval_step`), on workflows and on the steps of approval requests.
+  A role without it sees them empty, and may not set them, nor save or reset a workflow that has them, which would drop thresholds it cannot see.

@@ -13,6 +13,7 @@ export function SettingsTabs() {
     { to: "/settings", label: "General" },
     { to: "/settings/users", label: L("user", "many"), module: "users" },
     { to: "/settings/roles", label: L("role", "many"), module: "users", fuzzy: true },
+    { to: "/settings/parties", label: L("party", "many"), module: "projects" },
     { to: "/settings/integrations", label: "Integrations" },
     { to: "/settings/approvals", label: "Approvals" },
   ];

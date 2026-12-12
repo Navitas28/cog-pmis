@@ -1,10 +1,12 @@
 /**
- * Field sensitivity (domain model 5 and 20.1, ADR 0019): which fields of the records the API returns hold sensitive
- * money, tagged so a role sees them only with the tag.
+ * Field sensitivity (domain model 5 and 20.1, ADR 0019 and 0021): which fields of the records the API returns hold
+ * sensitive money, tagged so a role sees them only with the tag.
  *
- * This registry stands in for the field sensitivity tags of the metadata-driven entity definitions (backlog F1): when
- * F1 defines entities, their field definitions carry these tags and this file folds into them.
+ * Entities with a metadata definition (packages/shared/src/entities) carry the tags on their fields, and their records
+ * here take the tags from there, so responses, exports and templates follow one source. Response records that are not
+ * entities (summaries, curves, bills until they get a definition) are listed by hand.
  */
+import { ACTIVITY_DEFINITION, ALLOCATION_DEFINITION, BOQ_ITEM_DEFINITION, sensitivityOf } from "./entities/index.js";
 
 /** Sensitivity tags. A role's field visibility is the list of tags it sees. */
 export const SENSITIVITY_TAGS = ["contract_money", "cost", "margin"] as const;
@@ -33,15 +35,17 @@ const byDirection: FieldTag = (row) => (row.direction === "out" ? K : C);
  * whole. Fields not listed are not sensitive.
  */
 export const SENSITIVE_FIELDS = {
-  boq_item: { rate: C, originalRate: C, amount: C, doneAmount: C, budgetRate: K, budgetAmount: K },
+  boq_item: sensitivityOf(BOQ_ITEM_DEFINITION),
   boq_import_preview: { totalAmount: C },
   boq_import_row: { rate: C, amount: C, budgetRate: K },
-  allocation: { rate: C },
+  allocation: sensitivityOf(ALLOCATION_DEFINITION),
   contract_values: { original: C, approved: C, pending: C, rejected: C, revised: C },
   variation: { value: C, approvedValue: C },
   variation_line: { proposedRate: C, approvedRate: C, beforeRate: C, afterRate: C, value: C, approvedValue: C },
   measurement: { rate: C },
   approval_request: { amount: C },
+  /** A step of an approval workflow or request: the amount from which it applies is contract money (ADR 0019). */
+  approval_step: { minAmount: C },
   payment_terms: { advanceAmount: C },
   bill: {
     claimedAmount: C,
@@ -63,7 +67,7 @@ export const SENSITIVE_FIELDS = {
   ai_progress: { value: C },
   progress_curve: { totalPlanned: C, totalAllocated: C, unplannedValue: C },
   progress_month: { planned: C, plannedCum: C, achieved: C, achievedCum: C },
-  activity: { value: C, linkedValue: C },
+  activity: sensitivityOf(ACTIVITY_DEFINITION),
   baseline: { plannedValue: C },
   cash_flow_period: { inflow: C, outflow: K, net: M, inflowForecastByBasis: C },
   cash_totals: { inflow: C, outflow: K },

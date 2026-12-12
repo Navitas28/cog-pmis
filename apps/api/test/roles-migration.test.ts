@@ -8,7 +8,8 @@ import { testDatabaseName } from "./test-database.mts";
 /**
  * The roles migration (backlog E2, ADR 0019) on data from before it: every existing tenant gets the three system roles
  * exactly as the code defines them, memberships and approval steps then refer to roles, and running bill approval
- * titles lose their amounts. Runs the real migration files on a scratch database.
+ * titles lose their amounts. Runs the real migration files on a scratch database; the system roles are compared after
+ * the later migrations that grant them new actions.
  */
 const DRIZZLE = path.join(__dirname, "../drizzle");
 const journal = JSON.parse(readFileSync(path.join(DRIZZLE, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
@@ -61,7 +62,8 @@ describe("roles migration", () => {
       ids.person,
       ids.request,
     ]);
-    await run(db, [journal.entries[rolesAt]!.tag]);
+    // The roles migration and every one after it, so later grants to system roles (0029 export actions) count too.
+    await run(db, journal.entries.slice(rolesAt).map((e) => e.tag));
   });
 
   afterAll(async () => {

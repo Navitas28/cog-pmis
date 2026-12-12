@@ -92,6 +92,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Module action | One of view, create, edit, delete, approve, reject and export on one module. A role either has it or not; the API checks it on every request. |
 | Sensitivity tag | A tag on fields that hold sensitive money: contract rates and amounts, budget and cost, or margin. A role sees a tagged field only when it has the tag (field visibility). |
 | Field visibility | The sensitivity tags a role has. Fields with any other tag are left out (null) in every API response, Excel export and report for its members, so screens follow automatically. |
+| Entity definition | The metadata of one bulk-editable entity (BOQ item, allocation, activity, location node, party): its fields with label, type, unit, allowed values, validation, source, formula and sensitivity tag, and its business key. Drives Excel export, import templates, row validation and field visibility (ADR 0021). |
+| Business key | The fields that identify a row of an entity within its project or tenant, such as an item code or a WBS code, so a re-import updates the row instead of adding a copy. |
+| Import template | An empty Excel sheet generated from an entity definition: the columns a role may fill, with a guidance row and drop-downs of allowed values. |
 | One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it, and ten wrong codes for one phone in a day lock the phone (ADR 0016). |
 | Login failure | One wrong one-time code or wrong password, kept for a day with the phone or email and the client address. Lockouts count login failures in rolling windows; a successful sign-in clears none (ADR 0016). |
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
@@ -713,17 +716,21 @@ One entity definition drives three features.
 
 ### 20.1 Entity definition
 
-For each bulk-editable entity (BOQ items, allocations, activities, measurements, location nodes, parties, users, and so on):
+For each bulk-editable entity (BOQ items, allocations, activities, measurements, location nodes, parties, users, and so on), in `packages/shared/src/entities` (ADR 0021):
 
-- Fields: name, label, type, unit, required, allowed values, validation rules.
-- Business key used for matching existing rows (for example item code, WBS code, node path).
-- Computed fields with their formula, defined in metadata (for example quantity = L x B x H x N).
-- Field sensitivity tags for permission checks (until then, the registry in `packages/shared/src/sensitivity.ts`, ADR 0019).
-- Vertical packs and tenants can add custom fields.
+- Fields: key, label (with label keys), type, unit, required, allowed values (fixed, or from the vertical pack), validation rules.
+- Each field's source: entered by people, computed from other fields, or maintained by the system. Only entered fields are imported.
+- References to other entities by their business key (an allocation names its item and location by code), so a sheet needs no ids.
+- Business key used for matching existing rows (for example item code, WBS code, node code); several fields can form one key.
+- Computed fields with their formula, defined in metadata (for example amount = quantity x rate, or quantity = L x B x H x N).
+- Field sensitivity tags for permission checks (ADR 0019): the response records of an entity take their tags from its definition.
+- Vertical packs and tenants can add custom fields, stored where the entity keeps extra attributes (location nodes: their attributes).
+
+Defined so far: BOQ item, allocation, activity, location node and party.
 
 ### 20.2 Excel import
 
-1. Download a generated template, or upload any file.
+1. Download a generated template (the columns the role may fill, a guidance row, drop-downs of allowed values), or upload any file.
 2. Match columns, with saved mappings per user.
 3. Validation preview with per-row and per-cell errors.
 4. Dry-run summary: rows to create, update, skip.
@@ -734,9 +741,10 @@ Matching by business key makes re-uploads update rather than duplicate.
 
 ### 20.3 Excel export
 
-- Exports any list view with current filters.
-- Respects field visibility; hidden fields never appear in a file.
-- Exports are recorded in the audit trail.
+- Exports any list view with current filters: the screen's search and its own filters.
+- Respects field visibility; hidden fields never appear in a file, not even as empty columns.
+- Exports are recorded in the audit trail, with the filters, the number of rows and the columns.
+- Exporting needs the export action on the entity's module; downloading a template needs create, as importing does.
 
 ### 20.4 Grid editor
 

@@ -10,6 +10,10 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   tenant: { one: "Company", many: "Companies" },
   customer: { one: "Customer", many: "Customers" },
   vendor: { one: "Vendor", many: "Vendors" },
+  party: { one: "Party", many: "Parties" },
+  own: { one: "Own company", many: "Own companies" },
+  subcontractor: { one: "Subcontractor", many: "Subcontractors" },
+  consultant: { one: "Consultant", many: "Consultants" },
   project: { one: "Project", many: "Projects" },
   portfolio_group: { one: "Region", many: "Regions" },
   location: { one: "Location", many: "Locations" },
@@ -42,6 +46,10 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   retention: { one: "Retention", many: "Retention" },
   chainage: { one: "Chainage", many: "Chainages", short: "Ch." },
   layer: { one: "Layer", many: "Layers" },
+  // Sides of linear work
+  lhs: { one: "LHS", many: "LHS" },
+  rhs: { one: "RHS", many: "RHS" },
+  both: { one: "Both sides", many: "Both sides" },
   stage: { one: "Stage", many: "Stages" },
 
   // Node types (building)

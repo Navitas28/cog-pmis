@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { approvalSubmitInput, SIDES } from "@pmis/shared";
 import { z } from "zod";
@@ -74,14 +74,6 @@ export class BoqController {
     return this.boq.list(ctx, projectId);
   }
 
-  /** The BOQ as an Excel file. Money columns follow the caller's field visibility (ADR 0019). */
-  @Get("boq/export")
-  @Permission("boq", "export")
-  async export(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
-    const { file, fileName } = await this.boq.exportWorkbook(ctx, projectId);
-    return new StreamableFile(file, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", disposition: `attachment; filename="${fileName}"`, length: file.length });
-  }
-
   @Post("boq/import/analyse")
   @HttpCode(200)
   @UseInterceptors(upload)
@@ -138,7 +130,7 @@ export class BoqController {
   /** Submits the draft items for confirmation through the approval engine (ADR 0011). */
   @Post("boq/submit")
   @Permission("boq", "edit")
-  @Redact({ "": "approval_request" })
+  @Redact({ "": "approval_request", "steps[]": "approval_step" })
   submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.boq.submitForApproval(ctx, projectId, parseInput(approvalSubmitInput, body ?? {}).note);
   }

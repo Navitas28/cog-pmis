@@ -51,7 +51,7 @@ export class MeasurementsController {
 
   @Post(":id/submit")
   @Permission("measurements", "create")
-  @Redact({ "": "approval_request" })
+  @Redact({ "": "approval_request", "steps[]": "approval_step" })
   submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
     return this.measurements.submit(ctx, projectId, id, parseInput(approvalSubmitInput, body ?? {}).note);
   }
@@ -121,7 +121,7 @@ export class BillsController {
 
   @Post("bills/:id/submit")
   @Permission("bills", "edit")
-  @Redact({ "": "approval_request" })
+  @Redact({ "": "approval_request", "steps[]": "approval_step" })
   submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
     return this.bills.submit(ctx, projectId, id, parseInput(approvalSubmitInput, body ?? {}).note);
   }

@@ -138,6 +138,7 @@ export class ApprovalsService {
     if (input.steps.some((s) => s.approver.kind === "role" && !roles.has(s.approver.role))) throw new BadRequestException("An approver role does not exist in this company");
     await this.db.transaction(async (tx) => {
       const before = await this.tenantSteps(ctx.tenantId, recordType, tx);
+      this.ensureSeesThresholds(ctx, [...(before ?? []), ...input.steps]);
       await tx
         .insert(approvalWorkflows)
         .values({ tenantId: ctx.tenantId, recordType, steps: input.steps, updatedBy: ctx.identityId })
@@ -152,10 +153,20 @@ export class ApprovalsService {
     this.registry.get(recordType);
     await this.db.transaction(async (tx) => {
       const before = await this.tenantSteps(ctx.tenantId, recordType, tx);
+      this.ensureSeesThresholds(ctx, before ?? []);
       await tx.delete(approvalWorkflows).where(and(eq(approvalWorkflows.tenantId, ctx.tenantId), eq(approvalWorkflows.recordType, recordType)));
       if (before) await this.audit.record(ctx, { action: "reset_workflow", entityType: "approval_workflow", before: { recordType, steps: before }, after: { recordType, steps: null } }, tx);
     });
     return this.workflowView(ctx, recordType);
+  }
+
+  /**
+   * Step thresholds are contract money (ADR 0019): a role without it sees them as empty, so it may not set them, nor
+   * save or reset a workflow that has them, which would drop thresholds it cannot see.
+   */
+  private ensureSeesThresholds(ctx: RequestContext, steps: Pick<ApprovalStepDef, "minAmount">[]) {
+    if (ctx.access.fields.includes("contract_money") || steps.every((s) => s.minAmount === null)) return;
+    throw new ForbiddenException("This workflow has steps that apply from an amount, and your role does not show contract amounts. Ask someone who sees them to change it.");
   }
 
   /** Active members of the tenant, who can be named as approvers. */

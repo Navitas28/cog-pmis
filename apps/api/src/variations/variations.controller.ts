@@ -69,7 +69,7 @@ export class VariationsController {
 
   @Post(":id/submit")
   @Permission("variations", "edit")
-  @Redact({ "": "approval_request" })
+  @Redact({ "": "approval_request", "steps[]": "approval_step" })
   submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
     return this.variations.submit(ctx, projectId, id, parseInput(approvalSubmitInput, body ?? {}).note);
   }
