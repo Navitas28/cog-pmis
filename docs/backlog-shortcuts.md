@@ -297,6 +297,18 @@ Done (ADR 0019).
 
 ## Phase F - Breadth
 
+### F0. Background jobs and email
+
+Pays back 71.
+
+- pg-boss jobs inside the API process, with the `pgboss` schema installed by `db:migrate` and locked down for Supabase.
+- An email port with SMTP (nodemailer) and development adapters; Mailpit for development and tests.
+- One-time code SMS sent as a job, with the code sealed by AES-256-GCM under `JOBS_ENCRYPTION_KEY`; sends survive restarts and retries stop once the code is used, expired or replaced.
+
+Shared foundation for F1 (background imports) and F3 (email and reminders).
+
+Done (ADR 0020, ADR 0016 revised). Shortcut 72 added (no admin view or alerts for failed jobs).
+
 ### F1. Metadata-driven Excel import and export
 
 Pays back 5.
@@ -315,10 +327,12 @@ Pays back 6.
 
 - Real tree rows with expand and collapse, roll-up totals and virtualised rendering for 10,000 rows.
 
-Decision: AG Grid Enterprise licence (recommended: tree data, Excel export and grouping also serve F1 and the grid editor) or a custom tree grid.
+Decided: custom tree grid on AG Grid Community, no Enterprise licence (ADR 0001 addendum).
 
 Acceptance:
 - A 10,000-row BOQ expands, collapses and scrolls smoothly; parent totals equal the sum of children.
+
+Done (ADR 0001 addendum). Shortcut 78 added (every edit refetches the whole BOQ).
 
 ### F3. Tasks, comments and notifications
 
@@ -327,11 +341,13 @@ Pays back 28.
 - Tasks and comments on any entity, with mentions; reminders until a task closes; in-app and email notifications.
 - Task screen with filters (mine, overdue, by project).
 
-Decision: notification channels for v1 (WhatsApp, open question 4) and email provider.
+Decided: v1 channels are in-app and email; email goes through a provider-agnostic port with an SMTP adapter (ADR 0020). WhatsApp is shortcut 79.
 
 Acceptance:
 - Comment on a BOQ item mentioning a user; they get an in-app and email notification and can turn the comment into a task.
 - An overdue task sends a reminder.
+
+Done (ADR 0022). Shortcuts 79 (no WhatsApp), 80 (plain-text comments) and 81 (fixed daily reminders) added.
 
 ### F4. Full home screens
 
@@ -347,6 +363,8 @@ Depends on C1, C3, C5 and F3.
 Acceptance:
 - Each home screen figure matches the corresponding report for the same date.
 
+Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from one-day activities) and 84 (no hindrance register) added.
+
 ## Decisions needed from the product owner
 
 | Item | Decision |
@@ -359,6 +377,5 @@ Acceptance:
 | C4 | Default working calendar. |
 | D2 | New optional observation fields agreed with Photon. |
 | E1 | Decided: MSG91 (DLT registration in India); no SSO; password login for tenant admins only. Still needed for production: MSG91 account, DLT entity, sender id and OTP template. |
-| F2 | AG Grid Enterprise licence or custom tree grid. |
-| F3 | Notification channels and email provider (open question 4). |
+| F3 | Production email provider and SMTP account (the SMTP adapter works with any provider). |
 | All | Deployment target and region (API, database and S3 in one region). |
