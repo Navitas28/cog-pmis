@@ -8,6 +8,7 @@
  * Quantities have at most 4 decimals and rates 2, so every product is exact at 6 decimals; all arithmetic is on
  * decimal strings through BigInt, never floating point.
  */
+import type { VariationLineKind } from "@pmis/shared";
 
 const SCALE = 6;
 const ONE = 10n ** BigInt(SCALE);
@@ -51,8 +52,6 @@ export const decimal = {
   sum: (values: string[]) => fromScaled(values.reduce((t, v) => t + toScaled(v), 0n)),
 };
 
-export const VARIATION_LINE_KINDS = ["quantity", "rate", "new_item", "cancel"] as const;
-export type VariationLineKind = (typeof VARIATION_LINE_KINDS)[number];
 
 /** A BOQ item's current state as far as variations are concerned. */
 export interface ItemState {
@@ -140,8 +139,9 @@ export function contractValues(input: { original: string; lines: ValuedLine[] })
   return {
     original: decimal.norm(input.original),
     approved,
-    pending: pick((l) => l.variationStatus === "submitted"),
-    rejected: pick((l) => l.lineStatus === "rejected"),
+    pending: pick((l) => l.variationStatus === "submitted" && l.lineStatus === "proposed"),
+    // A line the approver marked rejected counts once the variation is decided.
+    rejected: pick((l) => l.lineStatus === "rejected" && l.variationStatus !== "submitted"),
     revised: decimal.add(input.original, approved),
   };
 }

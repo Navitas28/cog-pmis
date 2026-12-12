@@ -12,6 +12,10 @@ export interface PositionItemInput {
   /** Leaf quantity and rate; null on parent items. */
   quantity: number | null;
   rate: number | null;
+  /** What the item was confirmed at; defaults to the quantity (draft items). Zero for non-tendered items. */
+  originalQuantity?: number | null;
+  /** Net quantity change waiting on submitted variations. */
+  pendingQuantity?: number;
 }
 
 export interface PositionAllocationInput {
@@ -40,6 +44,13 @@ export interface ItemPositionRow extends WorkFigures {
   originalQuantity: number | null;
   /** Original plus approved variations; equal to original until variations exist. */
   currentQuantity: number | null;
+  /** Current minus original: the approved variation quantity. */
+  approvedVariationQuantity: number | null;
+  /** Net quantity waiting on submitted variations. */
+  pendingQuantity: number | null;
+  /** Placed or reported beyond the current quantity, on lines of a variation not approved yet. */
+  aheadQuantity: number | null;
+  aheadOfApproval: boolean;
   allocatedQuantity: number | null;
   unallocatedQuantity: number | null;
   plannedQuantity: number | null;
@@ -136,6 +147,10 @@ export function itemPosition(items: PositionItemInput[], allocations: PositionAl
         id: i.id,
         originalQuantity: null,
         currentQuantity: null,
+        approvedVariationQuantity: null,
+        pendingQuantity: null,
+        aheadQuantity: null,
+        aheadOfApproval: false,
         allocatedQuantity: null,
         unallocatedQuantity: null,
         plannedQuantity: null,
@@ -147,10 +162,16 @@ export function itemPosition(items: PositionItemInput[], allocations: PositionAl
       };
     }
     const q = qty.get(i.id)!;
+    const original = i.originalQuantity === undefined ? i.quantity : i.originalQuantity;
+    const ahead = r4(Math.max(0, q.allocated - i.quantity, q.reported - i.quantity));
     return {
       id: i.id,
-      originalQuantity: i.quantity,
+      originalQuantity: original,
       currentQuantity: i.quantity,
+      approvedVariationQuantity: original === null ? null : r4(i.quantity - original),
+      pendingQuantity: r4(i.pendingQuantity ?? 0),
+      aheadQuantity: ahead,
+      aheadOfApproval: ahead > 1e-6,
       allocatedQuantity: r4(q.allocated),
       unallocatedQuantity: r4(i.quantity - q.allocated),
       plannedQuantity: r4(q.planned),

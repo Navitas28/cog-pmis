@@ -6,7 +6,7 @@ import { parseInput } from "../common/errors";
 import { Ctx, type RequestContext, Roles } from "../common/request-context";
 import { AllocationsService } from "./allocations.service";
 import { BOQ_FIELDS } from "./boq-excel";
-import { BoqService } from "./boq.service";
+import { BoqService, IMPORT_MODES } from "./boq.service";
 
 const MAX_UPLOAD = 15 * 1024 * 1024;
 const upload = FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD } });
@@ -18,6 +18,7 @@ const importOptions = z.object({
     (v) => (typeof v === "string" ? JSON.parse(v) : v),
     z.partialRecord(z.enum(BOQ_FIELDS), z.number().int().min(0)),
   ),
+  mode: z.enum(IMPORT_MODES).optional(),
   locationColumns: z.preprocess(
     (v) => (typeof v === "string" ? (v ? JSON.parse(v) : undefined) : v),
     z.record(z.string().regex(/^\d+$/), z.string().uuid()).optional(),
@@ -91,6 +92,12 @@ export class BoqController {
   @UseInterceptors(upload)
   commit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body() body: unknown) {
     return this.boq.commit(ctx, projectId, requireFile(file), { ...parseInput(importOptions, body), fileName: file?.originalname });
+  }
+
+  /** Every BOQ import, newest first (ADR 0012). */
+  @Get("boq/revisions")
+  revisions(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.boq.revisions(ctx, projectId);
   }
 
   @Post("boq/items")

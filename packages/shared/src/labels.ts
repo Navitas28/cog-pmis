@@ -31,6 +31,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   recovery_action: { one: "Recovery action", many: "Recovery actions" },
   task: { one: "Task", many: "Tasks" },
   approval: { one: "Approval", many: "Approvals" },
+  variation: { one: "Variation", many: "Variations" },
   running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },
   chainage: { one: "Chainage", many: "Chainages", short: "Ch." },
   layer: { one: "Layer", many: "Layers" },

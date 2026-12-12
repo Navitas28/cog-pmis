@@ -52,4 +52,28 @@ describe("item position", () => {
     // AI over a1 (40,000) and a3 (100,000): sees 30,000 + 50,000 = 80,000 of 140,000; site reports 90,000.
     expect(item("2")).toMatchObject({ aiPercent: 57.14, aiVariance: 7.14 });
   });
+
+  describe("with variations", () => {
+    // 3.1 Plaster: original 100, approved variations +20 (current 120), and +30 more waiting on a submitted variation.
+    // 3.2 Coping: a new item on that variation, not approved yet (current 0, pending 10).
+    const v = itemPosition(
+      [
+        { id: "3.1", parentId: null, quantity: 120, rate: 10, originalQuantity: 100, pendingQuantity: 30 },
+        { id: "3.2", parentId: null, quantity: 0, rate: null, originalQuantity: 0, pendingQuantity: 10 },
+      ],
+      [
+        { id: "p1", boqItemId: "3.1", quantity: 120, planned: 0, reported: 60, aiPercent: null },
+        { id: "c1", boqItemId: "3.2", quantity: 10, planned: 0, reported: 4, aiPercent: null },
+      ],
+    );
+    const row = (id: string) => v.items.find((i) => i.id === id)!;
+
+    it("shows original, approved variation, current and pending quantities side by side", () => {
+      expect(row("3.1")).toMatchObject({ originalQuantity: 100, approvedVariationQuantity: 20, currentQuantity: 120, pendingQuantity: 30, aheadOfApproval: false });
+    });
+
+    it("flags work placed or reported beyond the current quantity as ahead of approval", () => {
+      expect(row("3.2")).toMatchObject({ currentQuantity: 0, pendingQuantity: 10, allocatedQuantity: 10, aheadOfApproval: true, aheadQuantity: 10 });
+    });
+  });
 });

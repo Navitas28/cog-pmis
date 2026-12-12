@@ -47,6 +47,9 @@ export async function seedBoq(tx: Tx, ctx: SeedCtx, projectId: string, contractI
       budgetRate: isLeaf && it.rate !== undefined ? (it.rate * (it.budgetFactor ?? 0.85)).toFixed(2) : null,
       isLeaf,
       status: it.status ?? "confirmed",
+      // Confirmed items carry the values they were confirmed at (ADR 0012).
+      originalQuantity: isLeaf && (it.status ?? "confirmed") === "confirmed" && it.quantity !== undefined ? String(it.quantity) : null,
+      originalRate: isLeaf && (it.status ?? "confirmed") === "confirmed" && it.rate !== undefined ? it.rate.toFixed(2) : null,
     });
   }
   await tx.insert(s.boqItems).values(rows);

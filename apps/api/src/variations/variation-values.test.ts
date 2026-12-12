@@ -57,6 +57,8 @@ describe("contract values", () => {
           { variationStatus: "partly_approved", lineStatus: "approved", value: "-5000.5" },
           { variationStatus: "partly_approved", lineStatus: "rejected", value: "7000" },
           { variationStatus: "submitted", lineStatus: "proposed", value: "300" },
+          // Marked rejected by the approver, but not decided yet: neither pending nor rejected.
+          { variationStatus: "submitted", lineStatus: "rejected", value: "600" },
           { variationStatus: "rejected", lineStatus: "rejected", value: "40000" },
           { variationStatus: "draft", lineStatus: "proposed", value: "99999" },
         ],

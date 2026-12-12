@@ -61,10 +61,23 @@ describe("approvals", () => {
   const submit = (agent: Agent = qs, note?: string) => agent.post(`/api/v1/projects/${building}/boq/submit`).send(note ? { note } : {});
   const decide = (agent: Agent, id: string, action: string, comment?: string) => agent.post(`/api/v1/approvals/${id}/decision`).send({ action, comment });
   const myOpenTasks = async (agent: Agent) => (await agent.get("/api/v1/tasks?scope=mine&status=open").expect(200)).body as TaskRow[];
-  const addItem = async (name: string, quantity: number, rate: number) => {
-    const res = await pm.post(`/api/v1/projects/${building}/boq/items`).send({ name, unit: "m2", quantity, rate }).expect(201);
-    added.push(res.body.id);
-    return res.body as { id: string; code: string };
+  /**
+   * A draft item in a BOQ that is already confirmed. The screens add items to a confirmed BOQ only through a
+   * variation (ADR 0012); draft items left from before confirmation, like the seed's external development section,
+   * still go through BOQ submission. Inserted directly, so these tests stay about the engine.
+   */
+  let drafts = 0;
+  const addItem = async (name: string, quantity: number, rate: number | null, projectId = building) => {
+    const code = `T${++drafts}`;
+    const res = await db.query(
+      `insert into boq_items (tenant_id, project_id, contract_id, path, code, name, unit, quantity, rate, status, sort)
+       select c.tenant_id, c.project_id, c.id, replace(gen_random_uuid()::text, '-', '')::ltree, $2, $3, 'm2', $4, $5, 'draft', 1000 + $6
+       from contracts c where c.project_id = $1 and c.direction = 'upstream' order by c.created_at limit 1
+       returning id, code`,
+      [projectId, code, name, quantity, rate, drafts],
+    );
+    added.push(res.rows[0].id);
+    return res.rows[0] as { id: string; code: string };
   };
 
   beforeAll(async () => {
@@ -135,7 +148,7 @@ describe("approvals", () => {
     await submit().expect(409);
     await pm.patch(`/api/v1/projects/${building}/boq/items/${item.id}`).send({ quantity: 2000 }).expect(409);
     await pm.delete(`/api/v1/projects/${building}/boq/items/${item.id}`).expect(409);
-    await pm.post(`/api/v1/projects/${building}/boq/items`).send({ parentId: item.id, name: "Turf" }).expect(409);
+    expect((await pm.post(`/api/v1/projects/${building}/boq/items`).send({ parentId: item.id, name: "Turf" }).expect(409)).body.message).toMatch(/variation/);
 
     // Rejecting needs a comment.
     await decide(pm, req.id, "reject").expect(400);
@@ -164,11 +177,10 @@ describe("approvals", () => {
     expect(none.body.message).toMatch(/nothing to submit/i);
     await db.query(`update boq_items set status = 'draft' where id = any($1)`, [draft.map((d) => d.id)]);
 
-    const noRate = await pm.post(`/api/v1/projects/${building}/boq/items`).send({ name: "Signage", unit: "nos", quantity: 12 }).expect(201);
-    added.push(noRate.body.id);
+    const noRate = await addItem("Signage", 12, null);
     const res = await submit().expect(409);
-    expect(res.body.message).toContain(noRate.body.code);
-    await pm.patch(`/api/v1/projects/${building}/boq/items/${noRate.body.id}`).send({ rate: 2500 }).expect(200);
+    expect(res.body.message).toContain(noRate.code);
+    await pm.patch(`/api/v1/projects/${building}/boq/items/${noRate.id}`).send({ rate: 2500 }).expect(200);
   });
 
   it("a tenant workflow adds a director step above an amount; each step's approvers get a task in turn", async () => {
@@ -232,10 +244,10 @@ describe("approvals", () => {
 
     // A named person must be able to open the project: qs is not on the road project.
     const road = (await db.query(`select id from projects where code = 'SH17-W'`)).rows[0].id;
-    const onRoad = await pm.post(`/api/v1/projects/${road}/boq/items`).send({ name: "Kerb stones", unit: "m", quantity: 100, rate: 400 }).expect(201);
+    const onRoad = await addItem("Kerb stones", 100, 400, road);
     const notMember = await pm.post(`/api/v1/projects/${road}/boq/submit`).send({}).expect(409);
     expect(notMember.body.message).toMatch(/No one other than you/);
-    await pm.delete(`/api/v1/projects/${road}/boq/items/${onRoad.body.id}`).expect(204);
+    await pm.delete(`/api/v1/projects/${road}/boq/items/${onRoad.id}`).expect(204);
 
     // Every workflow keeps a step for every amount, so nothing is approved without a second person.
     const thresholdOnly = await admin

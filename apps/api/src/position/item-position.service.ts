@@ -7,6 +7,7 @@ import type { RequestContext } from "../common/request-context";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { plannedFractionAt } from "../schedule/cost-loading";
+import { pendingQuantities } from "../variations/variation-store";
 import { itemPosition } from "./item-position";
 
 
@@ -22,7 +23,7 @@ export class ItemPositionService {
     await this.access.get(ctx, projectId);
     const [items, allocs, plan, ai] = await Promise.all([
       this.db.execute(sql`
-        select id, parent_id, code, name, unit, category, depth, sort, is_leaf, quantity, rate, status
+        select id, parent_id, code, name, unit, category, depth, sort, is_leaf, quantity, rate, status, original_quantity, non_tendered
         from boq_items where project_id = ${projectId} and tenant_id = ${ctx.tenantId}
       `),
       this.db.execute(sql`
@@ -43,6 +44,7 @@ export class ItemPositionService {
       `),
       latestAiEstimates(this.db, ctx.tenantId, projectId),
     ]);
+    const pending = await pendingQuantities(this.db, ctx.tenantId, projectId);
     const planned = new Map<string, number>();
     for (const r of plan.rows as Record<string, unknown>[]) {
       const k = String(r.allocation_id);
@@ -51,7 +53,15 @@ export class ItemPositionService {
     const itemRows = orderTree(items.rows as Record<string, unknown>[]);
     const allocRows = allocs.rows as Record<string, unknown>[];
     const pos = itemPosition(
-      itemRows.map((i) => ({ id: String(i.id), parentId: (i.parent_id as string) ?? null, quantity: i.is_leaf && i.quantity !== null ? Number(i.quantity) : null, rate: i.rate === null ? null : Number(i.rate) })),
+      itemRows.map((i) => ({
+        id: String(i.id),
+        parentId: (i.parent_id as string) ?? null,
+        quantity: i.is_leaf && i.quantity !== null ? Number(i.quantity) : null,
+        rate: i.rate === null ? null : Number(i.rate),
+        // Draft items have no original yet: their quantity is the original. Non-tendered items start from zero.
+        originalQuantity: i.original_quantity !== null ? Number(i.original_quantity) : i.status === "draft" || i.status === "requested" ? undefined : 0,
+        pendingQuantity: Number(pending.get(String(i.id))?.net ?? 0),
+      })),
       allocRows.map((a) => ({
         id: String(a.id),
         boqItemId: String(a.boq_item_id),
@@ -75,6 +85,7 @@ export class ItemPositionService {
         depth: Number(i.depth),
         isLeaf: Boolean(i.is_leaf),
         status: String(i.status),
+        nonTendered: Boolean(i.non_tendered),
         rate: i.rate === null ? null : Number(i.rate),
       })),
       allocations: allocRows.map((a) => {

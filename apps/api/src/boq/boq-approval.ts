@@ -80,8 +80,11 @@ export class BoqApproval implements ApprovableRecordType, OnModuleInit {
 
   /** Moves the items waiting for this request to their outcome status. */
   private async settleRequested(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef, status: "confirmed" | "draft") {
+    // Confirmed values become the original values, which never change afterwards (ADR 0012).
     const res = await tx.execute(sql`
-      update boq_items set status = ${status}
+      update boq_items set status = ${status},
+        original_quantity = case when ${status} = 'confirmed' and is_leaf then quantity end,
+        original_rate = case when ${status} = 'confirmed' and is_leaf then rate end
       where contract_id = ${request.recordId} and tenant_id = ${ctx.tenantId} and status = 'requested'
     `);
     await this.audit.record(ctx, { action: `status_${status}`, entityType: "boq", entityId: request.projectId, after: { approvalRequestId: request.id, changed: res.rowCount ?? 0 } }, tx);

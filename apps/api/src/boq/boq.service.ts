@@ -1,14 +1,20 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import type { Tx } from "../approvals/approval-registry";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
-import { allocations, boqItems, contracts, locationNodes } from "../db/schema";
+import { today } from "../common/dates";
+import { allocations, boqItems, boqRevisions, contracts, identities, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { isContractConfirmed, pendingQuantities } from "../variations/variation-store";
+import { decimal } from "../variations/variation-values";
+import { VariationsService } from "../variations/variations.service";
 import { BOQ_RECORD } from "./boq-approval";
-import { type ColumnMapping, detectHeader, interpretRows, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
+import { type ColumnMapping, detectHeader, interpretRows, type ParsedItem, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
+import type { VariationLineInput } from "@pmis/shared";
 
 export interface BoqRow {
   id: string;
@@ -21,8 +27,15 @@ export interface BoqRow {
   depth: number;
   isLeaf: boolean;
   status: string;
+  /** Current quantity and rate: original plus approved variation lines (ADR 0012). */
   quantity: string | null;
   rate: string | null;
+  /** What the item was confirmed at. Null on draft and non-tendered items. */
+  originalQuantity: string | null;
+  originalRate: string | null;
+  nonTendered: boolean;
+  /** Net quantity change waiting on submitted variations. */
+  pendingQuantity: string;
   amount: string;
   budgetQuantity: string | null;
   budgetRate: string | null;
@@ -39,12 +52,28 @@ export interface ImportOptions {
   mapping: ColumnMapping;
   /** Column index (as text) to location node id, for quantity-per-location columns. */
   locationColumns?: Record<string, string>;
+  /**
+   * merge (default): rows update items with the same code and add new ones. replace: items not in the file are
+   * removed too; only for a BOQ that is not confirmed. A confirmed BOQ never changes on import: the differences
+   * become a draft variation (ADR 0012).
+   */
+  mode?: "merge" | "replace";
 }
+
+export const IMPORT_MODES = ["merge", "replace"] as const;
+
+/** Statuses of items on the confirmed contract. They change only through variations (ADR 0012). */
+const ON_CONTRACT = new Set(["confirmed", "cancelled", "proposed"]);
+const VARIATION_ONLY = "is on the confirmed contract, so its description, unit, quantity and rate change only through a variation. Raise a variation instead.";
 
 /** Items submitted for confirmation are locked until the approval is decided (ADR 0011). */
 const WAITING = "This BOQ is waiting for approval, so its submitted items cannot change until it is decided.";
 
 const num = (v: number | null | undefined) => (v === null || v === undefined ? null : String(v));
+/** A number read from Excel as an exact decimal string with the column's scale. */
+const fixed = (v: number, scale: number) => decimal.norm(v.toFixed(scale));
+/** Whether a value read from the file differs from the stored one at the column's scale. Empty cells never differ. */
+const differs = (file: number | null, stored: string | null, scale: number) => file !== null && decimal.cmp(fixed(file, scale), stored ?? "0") !== 0;
 
 @Injectable()
 export class BoqService {
@@ -53,6 +82,7 @@ export class BoqService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly approvals: ApprovalsService,
+    private readonly variations: VariationsService,
   ) {}
 
   /** Items in tree order with roll-ups. Parent amounts are always the sum of their leaves (domain model 10.2). */
@@ -68,7 +98,7 @@ export class BoqService {
         from boq_items l where l.project_id = ${projectId} and l.tenant_id = ${ctx.tenantId} and l.is_leaf
       )
       select i.id, i.parent_id, i.code, i.name, i.description, i.category, i.unit, i.depth, i.is_leaf, i.status,
-             i.quantity, i.rate, i.budget_quantity, i.budget_rate,
+             i.quantity, i.rate, i.original_quantity, i.original_rate, i.non_tendered, i.budget_quantity, i.budget_rate,
              coalesce((select sum(amount) from leaf where leaf.path <@ i.path), 0)::text as amount,
              coalesce((select sum(budget_amount) from leaf where leaf.path <@ i.path), 0)::text as budget_amount,
              coalesce((select sum(allocated) from leaf where leaf.id = i.id), 0)::text as allocated,
@@ -81,6 +111,7 @@ export class BoqService {
     `);
     // ltree ordering is by id within a level; re-sort siblings by sort index to keep file order.
     const rows = res.rows as Record<string, unknown>[];
+    const pending = await pendingQuantities(this.db, ctx.tenantId, projectId);
     const items = await this.db.select({ id: boqItems.id, sort: boqItems.sort }).from(boqItems).where(eq(boqItems.projectId, projectId));
     const sortOf = new Map(items.map((i) => [i.id, i.sort]));
     const children = new Map<string | null, Record<string, unknown>[]>();
@@ -105,6 +136,10 @@ export class BoqService {
           status: String(r.status),
           quantity: (r.quantity as string) ?? null,
           rate: (r.rate as string) ?? null,
+          originalQuantity: (r.original_quantity as string) ?? null,
+          originalRate: (r.original_rate as string) ?? null,
+          nonTendered: Boolean(r.non_tendered),
+          pendingQuantity: pending.get(String(r.id))?.net ?? "0",
           amount: String(r.amount),
           budgetQuantity: (r.budget_quantity as string) ?? null,
           budgetRate: (r.budget_rate as string) ?? null,
@@ -158,11 +193,25 @@ export class BoqService {
     await this.checkLocationColumns(ctx, projectId, opts.locationColumns);
     const wb = await this.readOrBadRequest(file, opts.sheet);
     const result = this.interpretOrBadRequest(wb, opts);
-    const existing = await this.db.select({ code: boqItems.code }).from(boqItems).where(and(eq(boqItems.projectId, projectId), eq(boqItems.tenantId, ctx.tenantId)));
+    const existing = await this.db
+      .select({ code: boqItems.code, status: boqItems.status, isLeaf: boqItems.isLeaf, quantity: boqItems.quantity, rate: boqItems.rate })
+      .from(boqItems)
+      .where(and(eq(boqItems.projectId, projectId), eq(boqItems.tenantId, ctx.tenantId)));
     const existingCodes = new Set(existing.map((e) => e.code));
     const fileCodes = new Set(result.items.map((i) => i.code));
+    const confirmed = existing.some((e) => ON_CONTRACT.has(e.status));
+    const byCode = new Map(existing.map((e) => [e.code, e]));
     return {
       ...result,
+      /** The BOQ is confirmed: the import creates a draft variation instead of changing items (ADR 0012). */
+      confirmed,
+      /** Confirmed items whose quantity or rate differs in the file: each difference becomes a variation line. */
+      changedCount: confirmed
+        ? result.items.filter((i) => {
+            const e = byCode.get(i.code);
+            return !!e && e.status === "confirmed" && e.isLeaf && i.isLeaf && (differs(i.quantity, e.quantity, 4) || differs(i.rate, e.rate, 2));
+          }).length
+        : 0,
       newCount: result.items.filter((i) => !existingCodes.has(i.code)).length,
       updateCount: result.items.filter((i) => existingCodes.has(i.code)).length,
       /** Items already in the project that this file does not mention. They are kept, so a re-coded file adds a second BOQ. */
@@ -174,9 +223,11 @@ export class BoqService {
 
   /**
    * Step 3: save. Rows are matched by item code, so uploading the same file again updates instead of duplicating.
-   * Refuses to save while any row has an error.
+   * Refuses to save while any row has an error. Every import is kept as a BOQ revision.
+   * On a confirmed BOQ nothing on the contract changes: the differences become a draft variation (ADR 0012).
    */
   async commit(ctx: RequestContext, projectId: string, file: Buffer, opts: ImportOptions & { fileName?: string }) {
+    const mode = opts.mode ?? "merge";
     await this.access.get(ctx, projectId);
     await this.checkLocationColumns(ctx, projectId, opts.locationColumns);
     const wb = await this.readOrBadRequest(file, opts.sheet);
@@ -188,6 +239,10 @@ export class BoqService {
     return this.db.transaction(async (tx) => {
       const existing = await tx.select().from(boqItems).where(and(eq(boqItems.contractId, contract.id), eq(boqItems.tenantId, ctx.tenantId)));
       if (existing.some((e) => e.status === "requested")) throw new ConflictException(`${WAITING} Import again after the decision.`);
+      if (await isContractConfirmed(tx, ctx.tenantId, contract.id)) {
+        if (mode === "replace") throw new ConflictException("The BOQ is confirmed, so it cannot be replaced. Import without replacing: changes to confirmed items become a draft variation.");
+        return this.importAsVariation(ctx, tx, projectId, contract.id, existing, result.items, { fileName: opts.fileName, sheet: wb.sheet, totalAmount: result.totalAmount, locationColumns: opts.locationColumns });
+      }
       const byCode = new Map(existing.map((e) => [e.code, e]));
       const allocated = await tx.execute(sql`select distinct boq_item_id from allocations where project_id = ${projectId}`);
       const hasAllocations = new Set(allocated.rows.map((r: Record<string, unknown>) => String(r.boq_item_id)));
@@ -301,9 +356,170 @@ export class BoqService {
         for (let i = 0; i < allocRows.length; i += 500) await tx.insert(allocations).values(allocRows.slice(i, i + 500));
         allocationsCreated = allocRows.length;
       }
-      await this.audit.record(ctx, { action: "import", entityType: "boq", entityId: projectId, after: { fileName: opts.fileName, sheet: wb.sheet, created, updated, allocationsCreated, items: result.items.length }, source: "import" }, tx);
-      return { created, updated, allocationsCreated, allocationsSkipped, totalAmount: result.totalAmount };
+      // Replace: items of the old file that the new one no longer has are removed, unless work depends on them.
+      let removed = 0;
+      if (mode === "replace") {
+        const fileCodes = new Set(result.items.map((i) => i.code));
+        const gone = existing.filter((e) => !fileCodes.has(e.code));
+        if (gone.length) {
+          const ids = gone.map((g) => g.id);
+          const used = await tx.execute(sql`
+            select distinct b.code from boq_items b join allocations a on a.boq_item_id = b.id and a.tenant_id = b.tenant_id
+            where b.tenant_id = ${ctx.tenantId} and b.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+              and (exists (select 1 from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id)
+                or exists (select 1 from baseline_allocations bal where bal.allocation_id = a.id and bal.tenant_id = a.tenant_id)
+                or exists (select 1 from period_snapshots ps where ps.allocation_id = a.id and ps.tenant_id = a.tenant_id))
+            order by b.code
+          `);
+          if (used.rows.length) {
+            const codes = (used.rows as { code: string }[]).map((r) => r.code);
+            throw new ConflictException(`Items ${codes.slice(0, 5).join(", ")}${codes.length > 5 ? " and more" : ""} are not in the file but have reported progress, a frozen baseline or period history, so the BOQ cannot be replaced. Import without replacing, or add them to the file.`);
+          }
+          await tx.delete(boqItems).where(and(eq(boqItems.tenantId, ctx.tenantId), inArray(boqItems.id, ids)));
+          removed = gone.length;
+        }
+      }
+      const summary = { created, updated, removed, allocationsCreated, items: result.items.length };
+      const revision = await this.recordRevision(ctx, tx, projectId, contract.id, { mode, fileName: opts.fileName, sheet: wb.sheet, summary, variationId: null });
+      await this.audit.record(ctx, { action: "import", entityType: "boq", entityId: projectId, after: { fileName: opts.fileName, sheet: wb.sheet, mode, revision: revision.number, ...summary }, source: "import" }, tx);
+      return { mode, created, updated, removed, allocationsCreated, allocationsSkipped, skipped: [] as string[], variation: null, revision, totalAmount: result.totalAmount };
     });
+  }
+
+  /**
+   * Re-import of a confirmed BOQ (ADR 0012): items on the contract never change. Quantity and rate differences on
+   * confirmed items and items new in the file become lines of one draft variation; draft items left over from before
+   * confirmation are updated as usual. Budget rates (internal, not on the contract) are updated.
+   */
+  private async importAsVariation(
+    ctx: RequestContext,
+    tx: Tx,
+    projectId: string,
+    contractId: string,
+    existing: (typeof boqItems.$inferSelect)[],
+    items: ParsedItem[],
+    opts: { fileName?: string; sheet: string; totalAmount: number; locationColumns?: Record<string, string> },
+  ) {
+    const byCode = new Map(existing.map((e) => [e.code, e]));
+    const fileByCode = new Map(items.map((i) => [i.code, i]));
+    const lines: VariationLineInput[] = [];
+    const skipped: string[] = [];
+    let updated = 0;
+    const effectiveDate = today();
+    for (const it of items) {
+      const prev = byCode.get(it.code);
+      if (prev) {
+        if (prev.status === "draft") {
+          await tx
+            .update(boqItems)
+            .set({
+              name: it.name,
+              description: it.description,
+              ...(prev.isLeaf && it.isLeaf ? { unit: it.unit, quantity: num(it.quantity), rate: num(it.rate), budgetRate: num(it.budgetRate) ?? prev.budgetRate } : {}),
+            })
+            .where(and(eq(boqItems.id, prev.id), eq(boqItems.tenantId, ctx.tenantId)));
+          updated++;
+          continue;
+        }
+        if (!prev.isLeaf || !it.isLeaf) continue;
+        if (prev.status !== "confirmed") {
+          if (differs(it.quantity, prev.quantity, 4) || differs(it.rate, prev.rate, 2)) skipped.push(`${it.code}: ${prev.status === "cancelled" ? "cancelled" : "waiting on a variation"}, so it was not changed`);
+          continue;
+        }
+        if (differs(it.quantity, prev.quantity, 4)) lines.push({ kind: "quantity", boqItemId: prev.id, quantityChange: decimal.sub(fixed(it.quantity!, 4), prev.quantity ?? "0") });
+        if (differs(it.rate, prev.rate, 2)) lines.push({ kind: "rate", boqItemId: prev.id, rate: fixed(it.rate!, 2), effectiveDate });
+        if (it.budgetRate !== null && differs(it.budgetRate, prev.budgetRate, 2)) {
+          await tx.update(boqItems).set({ budgetRate: fixed(it.budgetRate, 2) }).where(and(eq(boqItems.id, prev.id), eq(boqItems.tenantId, ctx.tenantId)));
+        }
+        continue;
+      }
+      if (!it.isLeaf) continue;
+      // A new item goes under its nearest group that is already in the BOQ.
+      let parentCode = it.parentCode;
+      while (parentCode && !byCode.has(parentCode)) parentCode = fileByCode.get(parentCode)?.parentCode ?? null;
+      const parent = parentCode ? byCode.get(parentCode)! : null;
+      if (parent?.isLeaf) {
+        skipped.push(`${it.code}: ${parent.code} has its own quantity, so a new item cannot go under it`);
+        continue;
+      }
+      if (it.quantity === null || it.quantity <= 0 || it.rate === null || !it.unit) {
+        skipped.push(`${it.code}: a new item needs a unit, a quantity and a rate`);
+        continue;
+      }
+      lines.push({ kind: "new_item", parentItemId: parent?.id ?? null, code: it.code, name: it.name, unit: it.unit, quantity: fixed(it.quantity, 4), rate: fixed(it.rate, 2) });
+    }
+    if (Object.keys(opts.locationColumns ?? {}).length) skipped.push("Location quantity columns were not used: assign confirmed items to locations in the BOQ screen");
+    let variation: { id: string; number: number; code: string; lineCount: number } | null = null;
+    if (lines.length) {
+      const id = await this.variations.createTx(
+        ctx,
+        tx,
+        projectId,
+        {
+          title: `Changes from ${opts.fileName ?? "a BOQ import"}`,
+          reason: "other",
+          description: `Created by importing ${opts.fileName ?? "a BOQ file"}${opts.sheet ? ` (sheet ${opts.sheet})` : ""}: the differences from the confirmed BOQ. Check them, then submit for approval.`,
+          lines,
+        },
+        "import",
+      );
+      const [v] = await tx.execute(sql`select number from variations where id = ${id} and tenant_id = ${ctx.tenantId}`).then((r) => r.rows as { number: number }[]);
+      variation = { id, number: v!.number, code: `V-${String(v!.number).padStart(3, "0")}`, lineCount: lines.length };
+    }
+    const summary = { created: 0, updated, removed: 0, variationLines: lines.length, items: items.length };
+    const mode = variation ? "variation" : "merge";
+    const revision = await this.recordRevision(ctx, tx, projectId, contractId, { mode, fileName: opts.fileName, sheet: opts.sheet, summary, variationId: variation?.id ?? null });
+    await this.audit.record(ctx, { action: "import", entityType: "boq", entityId: projectId, after: { fileName: opts.fileName, sheet: opts.sheet, mode, revision: revision.number, ...summary }, source: "import" }, tx);
+    return { mode, created: 0, updated, removed: 0, allocationsCreated: 0, allocationsSkipped: [] as string[], skipped, variation, revision, totalAmount: opts.totalAmount };
+  }
+
+  private async recordRevision(
+    ctx: RequestContext,
+    tx: Tx,
+    projectId: string,
+    contractId: string,
+    r: { mode: string; fileName?: string; sheet: string; summary: Record<string, number>; variationId: string | null },
+  ) {
+    await tx.execute(sql`select id from contracts where id = ${contractId} and tenant_id = ${ctx.tenantId} for update`);
+    const next = await tx.execute(sql`select coalesce(max(number), 0) + 1 as n from boq_revisions where contract_id = ${contractId} and tenant_id = ${ctx.tenantId}`);
+    const [row] = await tx
+      .insert(boqRevisions)
+      .values({
+        tenantId: ctx.tenantId,
+        projectId,
+        contractId,
+        number: Number((next.rows[0] as { n: number }).n),
+        mode: r.mode,
+        fileName: r.fileName ?? null,
+        sheet: r.sheet,
+        summary: r.summary,
+        variationId: r.variationId,
+        createdBy: ctx.identityId,
+      })
+      .returning({ id: boqRevisions.id, number: boqRevisions.number });
+    return row!;
+  }
+
+  /** Every BOQ import of the project, newest first. */
+  async revisions(ctx: RequestContext, projectId: string) {
+    await this.access.get(ctx, projectId);
+    const rows = await this.db
+      .select({
+        id: boqRevisions.id,
+        number: boqRevisions.number,
+        mode: boqRevisions.mode,
+        fileName: boqRevisions.fileName,
+        sheet: boqRevisions.sheet,
+        summary: boqRevisions.summary,
+        variationId: boqRevisions.variationId,
+        createdAt: boqRevisions.createdAt,
+        createdBy: identities.name,
+      })
+      .from(boqRevisions)
+      .leftJoin(identities, eq(identities.id, boqRevisions.createdBy))
+      .where(and(eq(boqRevisions.projectId, projectId), eq(boqRevisions.tenantId, ctx.tenantId)))
+      .orderBy(desc(boqRevisions.number));
+    return rows;
   }
 
   async update(
@@ -316,6 +532,7 @@ export class BoqService {
     const item = await this.getItem(ctx, projectId, itemId);
     const contractFields = ["name", "description", "unit", "quantity", "rate"] as const;
     if (item.status === "requested" && contractFields.some((f) => input[f] !== undefined)) throw new ConflictException(WAITING);
+    if (ON_CONTRACT.has(item.status) && contractFields.some((f) => input[f] !== undefined)) throw new ConflictException(`${item.code} ${VARIATION_ONLY}`);
     const numericFields = ["unit", "quantity", "rate", "budgetQuantity", "budgetRate"] as const;
     if (!item.isLeaf && numericFields.some((f) => input[f] !== undefined)) {
       throw new BadRequestException("This item has sub-items; edit the sub-items instead. Its totals are calculated.");
@@ -334,7 +551,6 @@ export class BoqService {
     if (input.rate !== undefined) set.rate = num(input.rate);
     if (input.budgetQuantity !== undefined) set.budgetQuantity = num(input.budgetQuantity);
     if (input.budgetRate !== undefined) set.budgetRate = num(input.budgetRate);
-    if (item.status === "confirmed" && (set.quantity !== undefined || set.rate !== undefined)) set.status = "change_requested";
     const [row] = await this.db.update(boqItems).set(set).where(eq(boqItems.id, itemId)).returning();
     await this.audit.record(ctx, { action: "update", entityType: "boq_item", entityId: itemId, before: item, after: row });
     return row;
@@ -344,6 +560,9 @@ export class BoqService {
   async create(ctx: RequestContext, projectId: string, input: { parentId?: string | null; code?: string; name: string; unit?: string | null; quantity?: number | null; rate?: number | null }) {
     await this.access.get(ctx, projectId);
     const contract = await this.upstreamContract(ctx, projectId);
+    if (await isContractConfirmed(this.db, ctx.tenantId, contract.id)) {
+      throw new ConflictException("The BOQ is confirmed, so new items are added through a variation, as non-tendered items. Raise a variation instead.");
+    }
     const parent = input.parentId ? await this.getItem(ctx, projectId, input.parentId) : null;
     if (parent?.status === "requested") throw new ConflictException(WAITING);
     if (parent?.isLeaf) {
