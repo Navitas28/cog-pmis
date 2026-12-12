@@ -141,6 +141,16 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "ExportsController.activitiesTemplate": ["project_manager"],
   "ExportsController.locationsTemplate": ["project_manager"],
   "ExportsController.partiesTemplate": ["project_manager"],
+  "CommentsController.list": "any",
+  "CommentsController.create": "any",
+  "CommentsController.people": "any",
+  "CommentsController.toTask": "any",
+  "NotificationsController.list": "any",
+  "NotificationsController.unreadCount": "any",
+  "NotificationsController.readAll": "any",
+  "NotificationsController.preferences": "any",
+  "NotificationsController.setPreferences": "any",
+  "NotificationsController.read": "any",
   "RolesController.list": "any",
   "RolesController.get": "any",
   "RolesController.create": ["admin"],
@@ -150,6 +160,8 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "RolesController.setRole": ["admin"],
   "SettingsController.patchTenant": ["admin"],
   "SettingsController.patchProject": ["project_manager"],
+  "TasksController.create": "any",
+  "TasksController.get": "any",
 };
 
 /**

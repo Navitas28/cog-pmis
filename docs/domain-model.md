@@ -151,7 +151,11 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Period report | A PDF of one closed period, generated from its snapshots, so it gives the same figures every time. The internal version shows rates, amounts, budget cost and margin; the customer version has quantities, dates and percentages only. |
 | Variance reason | Why an item fell behind its target in a period, from a configured list (hindrance, material, labour, design, customer). A reason that is no longer offered is retired, not removed, once a review uses it. |
 | Recovery action | What the project manager will do to recover a shortfall. Each one becomes a task with an owner and due date. |
-| Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. |
+| Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
+| Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
+| Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
+| Reminder | A notification that an open task is past its due date, sent once a day in the project's timezone until the task closes. |
 | Project status | On track, delayed or critical, from how far achieved progress trails planned progress to date. |
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
 | Media | A stored file, usually a photo, with when and where it was taken (from its EXIF data) and a thumbnail and preview. Evidence, so the original is never altered. |
@@ -660,14 +664,19 @@ Quality is continuous, not only a final snag stage.
 ## 17. Collaboration and workflow
 
 - **Comment:** on any entity, with mentions and attachments, including pinned comments on a point in a photo or drawing.
-- **Task:** assignee, due date, status, link back to the exact entity and location.
-  Any comment can become a task.
+  v1 (ADR 0022): plain-text comments on the records in `ENTITY_TYPES`, with mentions; reading, writing and being mentioned need view on the record's module. No attachments, pins or editing yet (shortcut 80).
+- **Task:** assignee, due date, status, description, link back to the exact entity and location.
+  Any comment can become a task (one per comment); the task keeps the comment it came from.
+  Every task is created through one service that notifies the assignee, whether a person, the approval engine or the period review creates it.
 - **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection); see ADR 0011.
   - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
   - Actions: approve, reject, hold, request changes, delegate.
   - Every decision is recorded with person, time and comment.
 - **Notifications:** in-app, email and WhatsApp, with reminders until a task closes.
   Channels and frequency are user and tenant settings.
+  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder) by the `notificationEmail` setting, which each person can override for themselves.
+  Emails are sent by background jobs. Reminders go once a day per overdue task, in the project's timezone, until it closes.
+  WhatsApp (shortcut 79) and configurable frequency or digests (shortcut 81) come later.
 - **Automations:** simple rules ("no progress on an activity for 5 days, escalate to project manager").
   Rules are data, evaluated by the core, not code per tenant.
 

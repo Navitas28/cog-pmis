@@ -36,6 +36,8 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   variance_reason: { one: "Variance reason", many: "Variance reasons" },
   recovery_action: { one: "Recovery action", many: "Recovery actions" },
   task: { one: "Task", many: "Tasks" },
+  comment: { one: "Comment", many: "Comments" },
+  notification: { one: "Notification", many: "Notifications" },
   approval: { one: "Approval", many: "Approvals" },
   variation: { one: "Variation", many: "Variations" },
   running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },

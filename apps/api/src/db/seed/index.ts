@@ -11,6 +11,7 @@ import { systemRoleRows } from "../../roles/access";
 import { BUILDING_REVIEWS, seedBuilding } from "./building";
 import { seedPeriods } from "./history";
 import { seedBilling } from "./billing";
+import { seedCollaboration } from "./collaboration";
 import { ROAD_REVIEWS, seedRoad } from "./road";
 import { DEMO_PASSWORD, DEMO_USERS } from "./users";
 import { seedVariations } from "./variations";
@@ -111,6 +112,7 @@ async function main() {
     // Period history last, so the closed period's snapshot freezes measured quantities from the measurement book (C7).
     await seedPeriods(tx, buildingCtx, buildingId, BUILDING_REVIEWS);
     await seedPeriods(tx, roadCtx, roadId, ROAD_REVIEWS);
+    await seedCollaboration(tx, { tenantId, projectCode: "WFR-01", pm: identityIds.project_manager!, site: identityIds.site_engineer! });
 
     // Second tenant, to prove tenant isolation.
     const otherTenant = newId();

@@ -124,6 +124,9 @@ describe("approvals", () => {
     const task = (await myOpenTasks(pm)).find((t) => t.entityId === req.id);
     expect(task).toMatchObject({ entityType: "approval_request", status: "open" });
     expect(task!.title).toMatch(/^Approve/);
+    // The approver is told through the task (ADR 0022).
+    const inbox = (await pm.get("/api/v1/notifications?limit=100").expect(200)).body as { items: { kind: string; taskId: string | null; title: string }[] };
+    expect(inbox.items.find((n) => n.taskId === task!.id)).toMatchObject({ kind: "task_assigned", title: `Meera Iyer gave you a task: ${task!.title}` });
     // An approval task closes with the decision, not by hand.
     await pm.patch(`/api/v1/tasks/${task!.id}`).send({ status: "done" }).expect(409);
 

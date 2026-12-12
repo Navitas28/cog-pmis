@@ -166,9 +166,7 @@ export const varianceReviewInput = z.object({
 });
 export type VarianceReviewInput = z.infer<typeof varianceReviewInput>;
 
-export const TASK_STATUSES = ["open", "done"] as const;
-export type TaskStatus = (typeof TASK_STATUSES)[number];
-export const taskUpdateInput = z.object({ status: z.enum(TASK_STATUSES) });
+// Task statuses and inputs: collaboration.ts.
 
 // ---------- Project status (domain model 19) ----------
 
