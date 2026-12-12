@@ -32,6 +32,8 @@ export default defineConfig({
       MAILPIT_URL: "http://localhost:8035",
       JOBS_WORKERS: "true",
       JOBS_POLL_SECONDS: "2",
+      // A fixed test key for secrets sealed in job payloads (ADR 0020).
+      JOBS_ENCRYPTION_KEY: "cG1pcy1kZXYtam9icy1rZXktbm90LWZvci1wcm9kISE=",
     },
     testTimeout: 30_000,
     hookTimeout: 120_000,

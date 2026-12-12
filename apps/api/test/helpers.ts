@@ -3,6 +3,8 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { AUTH_CONFIG, type AuthConfig, authConfigFromEnv } from "../src/auth/auth-config";
+import type { QueueOptions } from "pg-boss";
+import { OTP_QUEUE_OPTIONS } from "../src/auth/sms/otp-delivery";
 import { SMS_SENDER, type SmsSender } from "../src/auth/sms/sms-sender";
 import { DEMO_PASSWORD, demoUser } from "../src/db/seed/users";
 import { JobsService } from "../src/jobs/jobs.service";
@@ -11,10 +13,12 @@ import { systemRoleRows } from "../src/roles/access";
 
 /**
  * The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise
- * (vitest.config.mts); `auth` overrides sign-in settings, such as DEMO_LOGIN_CODES, which is on otherwise.
+ * (vitest.config.mts); `auth` overrides sign-in settings, such as DEMO_LOGIN_CODES, which is on otherwise;
+ * `otpQueue` replaces the retry policy of the one-time code job queue.
  */
-export async function createTestApp(options: { sms?: SmsSender; auth?: Partial<AuthConfig> } = {}): Promise<INestApplication> {
+export async function createTestApp(options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions } = {}): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] });
+  if (options.otpQueue) builder.overrideProvider(OTP_QUEUE_OPTIONS).useValue(options.otpQueue);
   if (options.sms) builder.overrideProvider(SMS_SENDER).useValue(options.sms);
   if (options.auth) builder.overrideProvider(AUTH_CONFIG).useValue({ ...authConfigFromEnv(process.env), ...options.auth });
   const moduleRef = await builder.compile();

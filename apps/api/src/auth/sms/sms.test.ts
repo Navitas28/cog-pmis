@@ -1,6 +1,7 @@
 import { formatPhone, normalizePhone } from "@pmis/shared";
 import { describe, expect, it, vi } from "vitest";
 import { Msg91SmsSender, msg91Config } from "./msg91";
+import { maskPhone } from "./otp-delivery";
 
 const MSG91 = { MSG91_AUTH_KEY: "key-123", MSG91_TEMPLATE_ID: "tpl-456", MSG91_SENDER_ID: "COGNTO" };
 
@@ -22,6 +23,14 @@ describe("phone numbers", () => {
   it("formats Indian numbers in two groups of five", () => {
     expect(formatPhone("+919845012345")).toBe("+91 98450 12345");
     expect(formatPhone("+447700900123")).toBe("+447700900123");
+  });
+});
+
+describe("phone numbers in logs", () => {
+  it("hide all but the country code and the last four digits", () => {
+    expect(maskPhone("+919845012345")).toBe("+91******2345");
+    expect(maskPhone("+447700900123")).toBe("+44******0123");
+    expect(maskPhone("1234")).toBe("1234");
   });
 });
 
