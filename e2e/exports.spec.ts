@@ -45,6 +45,8 @@ test("project manager exports the BOQ, an item's allocations, the schedule and t
   await assigned.click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("Current assignments")).toBeVisible();
+  // The assignments load after the drawer opens; count them once they are there.
+  await expect(drawer.getByRole("button", { name: "Remove assignment" }).first()).toBeVisible();
   const places = await drawer.getByRole("button", { name: "Remove assignment" }).count();
   await page.screenshot({ path: "test-results/exports-allocation-drawer.png" });
   const allocations = await download(page, () => drawer.getByRole("button", { name: "Export Excel" }).click());

@@ -16,6 +16,7 @@ export class HomeController {
     "projects[].period": "period_summary",
     money: "money_position",
     "approvals[]": "approval_request",
+    "approvals[].steps[]": "approval_step",
     "cashFlow.months[]": "portfolio_cash_month",
     "cashFlow.toDate": "portfolio_cash_month",
     "costRisk[]": "cost_risk",
