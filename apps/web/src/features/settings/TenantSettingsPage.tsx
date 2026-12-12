@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_SETTINGS, type SettingsUpdateInput, VERTICAL_PACKS } from "@pmis/shared";
+import { DEFAULT_SETTINGS, type SettingsPatchInput, VERTICAL_PACKS } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { ErrorNote, PageLoading } from "@/components/ui";
@@ -21,7 +21,7 @@ export function TenantSettingsPage() {
   const { can } = useAccess();
   const settings = useQuery({ queryKey: ["tenant-settings"], queryFn: () => api.get<TenantSettings>("/settings") });
   const save = useMutation({
-    mutationFn: (input: SettingsUpdateInput) => api.put<TenantSettings>("/settings", input),
+    mutationFn: (patch: SettingsPatchInput) => api.patch<TenantSettings>("/settings", patch),
     onSuccess: async () => {
       toast("ok", `${L("tenant")} settings saved`);
       // Thresholds and periods show on most screens.

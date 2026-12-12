@@ -17,7 +17,12 @@ How settings are stored and inherited is expensive to change once tenants have c
   A tenant change is refused when it would make any project's effective settings inconsistent.
   Every write locks the tenant row first, so a tenant change and a project change cannot pass their checks side by side.
   Should stored settings still be inconsistent on read (a built-in default changed under a tenant's overrides), the project override, then the tenant override, is ignored with a warning in the log rather than failing every request.
-- A settings screen sends the full set of overrides for its scope; a setting left out follows the level above.
+- Two ways to write a scope's overrides:
+  - `PUT /settings` and `PUT /projects/:id/settings` replace the full set of overrides; a setting left out follows the level above. For API clients that own the whole set.
+  - `PATCH` on the same paths takes `{ set, reset }`: `set` overrides the settings it names, `reset` lists settings that follow the level above again, and every other override stays as stored. A setting cannot be in both.
+  - Both read the stored overrides under the tenant lock (and the project row lock), apply the change, and check the result whole, for the tenant and every project, inside one transaction.
+- The settings screens send a patch with only what the user changed (a setting set to a new value, or a setting put back to the level above), so two people saving different settings at the same time keep both changes.
+  Two people changing the same setting still end with the last one saved; a list setting (variance reasons, calendars) is one setting.
   Admins change tenant settings, project managers change project settings, and every change is audited with the overrides before and after.
 - Variance reasons have a fixed key stored on reviews and an editable label.
   New reasons get a key from their label on the server.

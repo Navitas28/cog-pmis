@@ -52,6 +52,25 @@ async function excelHeader(body: Buffer) {
   return { header: (ws.getRow(1).values as unknown[]).filter((v) => typeof v === "string") as string[], rows: ws.rowCount };
 }
 
+/** A small BOQ file with rate, amount and budget rate columns, for the import analysis. */
+async function boqFile() {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("BOQ");
+  ws.addRow(["Item No", "Description", "Unit", "Quantity", "Rate", "Amount", "Budget rate"]);
+  ws.addRow(["1", "Slabs", "m3", 100, 1000, 100000, 800]);
+  ws.addRow(["2", "Columns", "m3", 50, 2000, 100000, 1700]);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** The sample cells of the import analysis per mapped field. */
+async function analysedSample(agent: Agent, projectId: string) {
+  const a = (await agent.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", await boqFile(), "boq.xlsx").expect(200)).body as {
+    mapping: Record<string, number>;
+    sampleRows: unknown[][];
+  };
+  return Object.fromEntries(Object.entries(a.mapping).map(([field, col]) => [field, a.sampleRows.map((r) => r[col])]));
+}
+
 /**
  * Configurable roles and field visibility (backlog E2, ADR 0019), with the two acceptance checks:
  * a role without cost access sees no rates or amounts in screens, Excel exports or reports; and removing approve from
@@ -163,6 +182,13 @@ describe("configurable roles", () => {
       expect(mine.rows).toBe(pms.rows);
     });
 
+    it("sees no rates or amounts in the sample rows of a BOQ import analysis", async () => {
+      const mine = await analysedSample(blind, building);
+      expect(mine).toMatchObject({ quantity: [100, 50], rate: [null, null], amount: [null, null], budgetRate: [null, null] });
+      expect(mine.name).toEqual(["Slabs", "Columns"]);
+      expect(await analysedSample(pm, building)).toMatchObject({ rate: [1000, 2000], amount: [100000, 100000], budgetRate: [800, 1700] });
+    });
+
     it("gets only the customer version of the period report, which has no money", async () => {
       const closed = (await pm.get(`/api/v1/projects/${building}/periods`).expect(200)).body.periods.find((p: { status: string }) => p.status === "closed");
       const report = (version: string, agent: Agent) => binary(agent.get(`/api/v1/projects/${building}/periods/${closed.id}/report?version=${version}`));
@@ -181,6 +207,7 @@ describe("configurable roles", () => {
       const header = (await excelHeader((await binary(blind.get(`/api/v1/projects/${building}/boq/export`)).expect(200)).body)).header;
       expect(header).toEqual(expect.arrayContaining(["Rate", "Amount"]));
       expect(header).not.toContain("Budget rate");
+      expect(await analysedSample(blind, building)).toMatchObject({ rate: [1000, 2000], amount: [100000, 100000], budgetRate: [null, null] });
       const flow = (await blind.get(`/api/v1/projects/${building}/cash-flow`).expect(200)).body;
       expect(flow.periods.some((p: { inflow: unknown }) => p.inflow !== null)).toBe(true);
       expect(flow.periods.every((p: { outflow: unknown; net: unknown }) => p.outflow === null && p.net === null)).toBe(true);
@@ -291,6 +318,89 @@ describe("configurable roles", () => {
     });
   });
 
+  /**
+   * Someone who manages users without being an admin (users edit, little else) must not be able to raise themselves
+   * or anyone else above their own access: not by editing a role, creating one, or assigning one (ADR 0019).
+   */
+  describe("a user manager who is not an admin", () => {
+    const managerPermissions = { users: ["view", "create", "edit", "delete"], boq: ["view"], projects: ["view"] };
+    const within = { allProjects: false, permissions: { boq: ["view"] }, fields: [] as string[] };
+    let manager: Agent;
+    let managerMembership: string;
+    let junior: string;
+    let viewer: string;
+    let adminMembership: string;
+    const member = async (email: string, phone: string, name: string, role: string) => {
+      const tenant = (await db.query(`select id from tenants where code = 'navkar'`)).rows[0].id;
+      const identity = (await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, $2, $3, $4) returning id`, [tenant, email, phone, name])).rows[0].id;
+      return (await db.query(`insert into memberships (tenant_id, identity_id, role) values ($1, $2, $3) returning id`, [tenant, identity, role])).rows[0].id as string;
+    };
+
+    beforeAll(async () => {
+      const role = (await admin.post("/api/v1/roles").send({ name: "User manager", allProjects: false, permissions: managerPermissions, fields: [] }).expect(201)).body.key;
+      viewer = (await admin.post("/api/v1/roles").send({ name: "BOQ viewer", ...within }).expect(201)).body.key;
+      managerMembership = await member("manager@navkar.demo", "+919000000098", "Mira Shah", role);
+      junior = await member("junior@navkar.demo", "+919000000097", "Jai Rao", viewer);
+      adminMembership = (await db.query(`select m.id from memberships m join identities i on i.id = m.identity_id where i.email = 'admin@navkar.demo'`)).rows[0].id;
+      manager = await loginByPhone(app, "+919000000098");
+    });
+
+    it("cannot widen a role beyond their own access, their own role included", async () => {
+      const pmBefore = (await admin.get("/api/v1/roles/project_manager").expect(200)).body;
+      const everything = { name: "User manager", allProjects: true, permissions: SYSTEM_ROLES.admin.permissions, fields: ["contract_money", "cost", "margin"] };
+      const own = await manager.put("/api/v1/roles/user_manager").send(everything).expect(403);
+      expect(own.body.message).toMatch(/Your own role does not have/);
+      await manager.put("/api/v1/roles/user_manager").send({ name: "User manager", allProjects: false, permissions: { ...managerPermissions, boq: ["view", "edit"] }, fields: [] }).expect(403);
+      await manager.put("/api/v1/roles/user_manager").send({ name: "User manager", allProjects: true, permissions: managerPermissions, fields: [] }).expect(403);
+      await manager.put("/api/v1/roles/user_manager").send({ name: "User manager", allProjects: false, permissions: managerPermissions, fields: ["contract_money"] }).expect(403);
+      // A role above them cannot be touched at all, not even narrowed.
+      await manager.put("/api/v1/roles/project_manager").send({ ...everything, name: "Project manager" }).expect(403);
+      await manager.put("/api/v1/roles/project_manager").send({ name: "Project manager", ...within }).expect(403);
+      await manager.put("/api/v1/roles/admin").send({ ...everything, name: "Admin" }).expect(409);
+      const after = (await admin.get("/api/v1/roles/user_manager").expect(200)).body;
+      expect(after).toMatchObject({ allProjects: false, fields: [], permissions: managerPermissions });
+      expect((await admin.get("/api/v1/roles/project_manager").expect(200)).body).toEqual(pmBefore);
+    });
+
+    it("creates and edits roles only within their own access", async () => {
+      await manager.post("/api/v1/roles").send({ name: "Back door", allProjects: false, permissions: SYSTEM_ROLES.admin.permissions, fields: [] }).expect(403);
+      await manager.post("/api/v1/roles").send({ name: "Back door", allProjects: true, permissions: {}, fields: [] }).expect(403);
+      await manager.post("/api/v1/roles").send({ name: "Back door", allProjects: false, permissions: {}, fields: ["cost"] }).expect(403);
+      const made = (await manager.post("/api/v1/roles").send({ name: "Junior viewer", ...within }).expect(201)).body.key;
+      await manager.put(`/api/v1/roles/${made}`).send({ name: "Junior viewer", ...within, permissions: { boq: ["view", "export"] } }).expect(403);
+      await manager.delete(`/api/v1/roles/${made}`).expect(204);
+      // Deleting is within their access only too.
+      const above = (await admin.post("/api/v1/roles").send({ name: "Unused cost role", allProjects: false, permissions: {}, fields: ["cost"] }).expect(201)).body.key;
+      await manager.delete(`/api/v1/roles/${above}`).expect(403);
+      await admin.delete(`/api/v1/roles/${above}`).expect(204);
+    });
+
+    it("cannot change their own role, or make anyone an admin, or assign a role above their own", async () => {
+      const self = await manager.put(`/api/v1/members/${managerMembership}/role`).send({ role: "admin" }).expect(403);
+      expect(self.body.message).toMatch(/own role/);
+      await manager.put(`/api/v1/members/${managerMembership}/role`).send({ role: viewer }).expect(403);
+      const toAdmin = await manager.put(`/api/v1/members/${junior}/role`).send({ role: "admin" }).expect(403);
+      expect(toAdmin.body.message).toMatch(/Only an admin/);
+      await manager.put(`/api/v1/members/${adminMembership}/role`).send({ role: viewer }).expect(403);
+      await manager.put(`/api/v1/members/${junior}/role`).send({ role: "project_manager" }).expect(403);
+      // A member whose role is above theirs stays out of reach too.
+      await manager.put(`/api/v1/members/${blindMembership}/role`).send({ role: viewer }).expect(403);
+      const members = (await admin.get("/api/v1/members").expect(200)).body as { id: string; role: string }[];
+      expect(members.find((m) => m.id === managerMembership)?.role).toBe("user_manager");
+      expect(members.find((m) => m.id === junior)?.role).toBe(viewer);
+      expect(members.find((m) => m.id === adminMembership)?.role).toBe("admin");
+    });
+
+    it("assigns roles within their own access, and an admin still assigns any role", async () => {
+      const made = (await manager.post("/api/v1/roles").send({ name: "Narrow viewer", ...within, permissions: { projects: ["view"] } }).expect(201)).body.key;
+      expect((await manager.put(`/api/v1/members/${junior}/role`).send({ role: made }).expect(200)).body.role).toBe(made);
+      expect((await admin.put(`/api/v1/members/${junior}/role`).send({ role: "admin" }).expect(200)).body.role).toBe("admin");
+      // Now an admin, out of the manager's reach; another admin takes it back.
+      await manager.put(`/api/v1/members/${junior}/role`).send({ role: made }).expect(403);
+      expect((await admin.put(`/api/v1/members/${junior}/role`).send({ role: viewer }).expect(200)).body.role).toBe(viewer);
+    });
+  });
+
   describe("managing roles", () => {
     it("is for roles with the users module only", async () => {
       await site.get("/api/v1/members").expect(403);
@@ -300,13 +410,14 @@ describe("configurable roles", () => {
       expect((await site.get("/api/v1/roles").expect(200)).body.length).toBeGreaterThanOrEqual(3);
     });
 
-    it("keeps the admin role whole, system roles in place, and one admin at least", async () => {
+    it("keeps the admin role whole, system roles in place, and nobody changes their own role", async () => {
       const refused = await admin.put("/api/v1/roles/admin").send({ name: "Admin", allProjects: true, permissions: {}, fields: [] }).expect(409);
       expect(refused.body.message).toMatch(/always has every permission/);
       await admin.delete("/api/v1/roles/site_engineer").expect(409);
+      // The only admin cannot step down: nobody changes their own role, and only another admin could change it.
       const adminMembership = (await db.query(`select m.id from memberships m join identities i on i.id = m.identity_id where i.email = 'admin@navkar.demo'`)).rows[0].id;
-      const last = await admin.put(`/api/v1/members/${adminMembership}/role`).send({ role: "project_manager" }).expect(409);
-      expect(last.body.message).toMatch(/only admin/);
+      const own = await admin.put(`/api/v1/members/${adminMembership}/role`).send({ role: "project_manager" }).expect(403);
+      expect(own.body.message).toMatch(/own role/);
     });
 
     it("deletes a custom role only when nobody has it", async () => {

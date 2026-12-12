@@ -139,6 +139,8 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "RolesController.remove": ["admin"],
   "RolesController.members": ["admin"],
   "RolesController.setRole": ["admin"],
+  "SettingsController.patchTenant": ["admin"],
+  "SettingsController.patchProject": ["project_manager"],
 };
 
 /**

@@ -281,7 +281,7 @@ export function BoqPage() {
   return (
     <Page
       title={L("boq")}
-      subtitle={`Bill of quantities with sub-items. ${canEdit ? "Click a cell to edit; totals" : "Totals"} of parent items are calculated.`}
+      subtitle={`${L("boq_item", "many")} with ${inSentence(L("sub_item", "many"))}. ${canEdit ? "Click a cell to edit; totals" : "Totals"} of parent items are calculated.`}
       actions={
         <>
           {canEdit && drafts.length > 0 && !pending && (
@@ -315,7 +315,7 @@ export function BoqPage() {
       wide
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label={seesContract ? "BOQ value" : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : leaves.length} sub={`${leaves.length} items, ${rows.length - leaves.length} groups`} />
+        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : leaves.length} sub={`${leaves.length} items, ${rows.length - leaves.length} groups`} />
         <StatTile tone="mint" label="Confirmed" value={confirmedShare} sub={seesContract ? "Share of value approved" : "Share of items approved"} />
         <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={assignedShare} sub={seesContract ? "Share of value placed" : "Share of items fully placed"} />
         <StatTile tone="peach" label="Items still to assign" value={unassigned} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
@@ -339,7 +339,7 @@ export function BoqPage() {
                 <>
                   {one && !contractConfirmed && canCreate && (
                     <Button size="sm" onClick={() => setAddOpen({ parent: one })}>
-                      <Plus className="size-4" /> Add sub-item
+                      <Plus className="size-4" /> Add {inSentence(L("sub_item"))}
                     </Button>
                   )}
                   {one && contractConfirmed && !one.isLeaf && canRaise && (
@@ -366,8 +366,8 @@ export function BoqPage() {
           {rows.length === 0 ? (
             <EmptyState
               icon={FileSpreadsheet}
-              title="No BOQ yet"
-              body="Import your BOQ from Excel. Any layout works: you match the columns once and see every problem before anything is saved."
+              title={`No ${inSentence(L("boq"))} yet`}
+              body={`Import your ${inSentence(L("boq"))} from Excel. Any layout works: you match the columns once and see every problem before anything is saved.`}
               action={
                 canCreate && (
                   <Button variant="primary" onClick={() => setImportOpen(true)}>

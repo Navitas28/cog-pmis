@@ -13,6 +13,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   project: { one: "Project", many: "Projects" },
   portfolio_group: { one: "Region", many: "Regions" },
   location: { one: "Location", many: "Locations" },
+  contract: { one: "Contract", many: "Contracts" },
   boq: { one: "BOQ", many: "BOQs" },
   boq_item: { one: "BOQ item", many: "BOQ items" },
   sub_item: { one: "Sub-item", many: "Sub-items" },
@@ -97,6 +98,8 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   role: { one: "Role", many: "Roles" },
   user: { one: "User", many: "Users" },
   schedule: { one: "Schedule", many: "Schedules" },
+  progress: { one: "Progress", many: "Progress" },
+  settings: { one: "Settings", many: "Settings" },
   company_settings: { one: "Company settings", many: "Company settings" },
   integration: { one: "Integration", many: "Integrations" },
   contract_money: { one: "Contract rates and amounts", many: "Contract rates and amounts" },
@@ -128,4 +131,20 @@ export function resolveLabel(key: string, ctx: LabelContext = {}, form: "one" | 
     if (form === "short" && l.one) return l.one;
   }
   return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** A label for use inside a sentence: "Location" becomes "location", but "AI estimate" and "BOQ item" keep their acronym. */
+export function inSentence(label: string): string {
+  const first = label.split(" ")[0] ?? "";
+  return first.length > 1 && first === first.toUpperCase() ? label : label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+/**
+ * Fills the {key} and {key:many} placeholders of a fixed text with labels, as they read inside a sentence, and starts
+ * the text with a capital. For help texts kept in shared config: "{variation:many} and their lines" reads
+ * "Variations and their lines", or "Change orders and their lines" where variations are called change orders.
+ */
+export function withLabels(text: string, label: (key: string, form: "one" | "many") => string): string {
+  const out = text.replace(/\{(\w+)(?::(one|many))?\}/g, (_, key: string, form?: "one" | "many") => inSentence(label(key, form ?? "one")));
+  return out.charAt(0).toUpperCase() + out.slice(1);
 }

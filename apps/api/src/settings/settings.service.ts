@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import {
+  applySettingsPatch,
   DEFAULT_SETTINGS,
   keyFromLabel,
   resolveSettings,
   type Settings,
   settingsOverrides,
   type SettingsOverrides,
+  type SettingsPatchInput,
   type SettingsUpdateInput,
 } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -59,10 +61,23 @@ export class SettingsService {
 
   /** Replaces the tenant's overrides. Every project of the tenant must still resolve to consistent settings. */
   async updateTenant(ctx: RequestContext, input: SettingsUpdateInput) {
+    return this.writeTenant(ctx, () => input);
+  }
+
+  /** Sets and resets some of the tenant's overrides, keeping the others as they are now (ADR 0010). */
+  async patchTenant(ctx: RequestContext, patch: SettingsPatchInput) {
+    return this.writeTenant(ctx, (before) => applySettingsPatch(before, patch));
+  }
+
+  /**
+   * Writes the tenant's overrides made from the stored ones, read under the tenant lock, so a patch never loses a
+   * change saved since the caller loaded the screen. The result is checked whole, for every project.
+   */
+  private async writeTenant(ctx: RequestContext, next: (before: SettingsOverrides) => SettingsUpdateInput) {
     return this.db.transaction(async (tx) => {
       const before = await lockTenant(tx, ctx.tenantId);
       const current = this.resolve(before, {});
-      const after = withReasonKeys(input, current);
+      const after = withReasonKeys(next(before), current);
       const effective = check(() => resolveSettings(after));
       const list = await tx.select({ id: projects.id, code: projects.code, settings: projects.settings }).from(projects).where(eq(projects.tenantId, ctx.tenantId));
       const used = await usedReasons(tx, ctx.tenantId);
@@ -85,9 +100,19 @@ export class SettingsService {
 
   /** Replaces the project's overrides. A field left out follows the tenant setting. */
   async updateProject(ctx: RequestContext, projectId: string, input: SettingsUpdateInput) {
+    return this.writeProject(ctx, projectId, input, () => input);
+  }
+
+  /** Sets and resets some of the project's overrides, keeping the others as they are now (ADR 0010). */
+  async patchProject(ctx: RequestContext, projectId: string, patch: SettingsPatchInput) {
+    return this.writeProject(ctx, projectId, patch.set, (before) => applySettingsPatch(before, patch));
+  }
+
+  /** Writes the project's overrides made from the stored ones, read under the tenant and project locks. */
+  private async writeProject(ctx: RequestContext, projectId: string, changed: SettingsUpdateInput, next: (before: SettingsOverrides) => SettingsUpdateInput) {
     await this.access.get(ctx, projectId);
     // Working calendars are kept by the company; a project only picks one (ADR 0014).
-    if (input.calendars) throw new BadRequestException("Calendars are a company setting; choose one of the company calendars for the project instead");
+    if (changed.calendars) throw new BadRequestException("Calendars are a company setting; choose one of the company calendars for the project instead");
     return this.db.transaction(async (tx) => {
       const tenant = await lockTenant(tx, ctx.tenantId);
       const [row] = await tx
@@ -96,7 +121,7 @@ export class SettingsService {
         .where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)))
         .for("update");
       const before = row!.settings;
-      const after = withReasonKeys(input, this.resolve(tenant, before, projectId));
+      const after = withReasonKeys(next(before), this.resolve(tenant, before, projectId));
       const effective = check(() => resolveSettings(tenant, after));
       keepUsedReasons(effective, (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId), "This project");
       await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));

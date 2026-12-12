@@ -26,7 +26,7 @@ export function accessOf(role: RoleRow): Access {
 }
 
 /** The role of an active membership, or null when the membership is gone or inactive. One query per request. */
-export async function loadAccess(db: Db, tenantId: string, membershipId: string | null): Promise<Access | null> {
+export async function loadAccess(db: Pick<Db, "execute">, tenantId: string, membershipId: string | null): Promise<Access | null> {
   if (!membershipId) return null;
   const res = await db.execute(sql`
     select r.key, r.name, r.system, r.all_projects, r.permissions, r.fields

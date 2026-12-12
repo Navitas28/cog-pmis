@@ -1,12 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { ADMIN_ROLE, type Access, normalizePermissions, type Permissions, type RoleInput, roleKeyFrom, SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { type Access, accessBeyond, ADMIN_ROLE, isWithin, MODULES, normalizePermissions, type Permissions, type RoleInput, roleKeyFrom, SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import type { Tx } from "../approvals/approval-registry";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
-import { accessOf } from "./access";
+import { accessOf, loadAccess } from "./access";
 
 export interface RoleView {
   key: string;
@@ -89,6 +89,8 @@ export class RolesService {
     const key = await this.db.transaction(async (tx) => {
       await this.lockTenant(tx, ctx.tenantId);
       await this.refuseDuplicateName(tx, ctx.tenantId, input.name, null);
+      const caller = await this.callerAccess(tx, ctx);
+      this.refuseBeyond(caller, this.values(input), "create a role with it");
       const taken = new Set(((await tx.execute(sql`select key from roles where tenant_id = ${ctx.tenantId}`)).rows as { key: string }[]).map((r) => r.key));
       const base = roleKeyFrom(input.name);
       let key = base;
@@ -110,8 +112,11 @@ export class RolesService {
       await this.lockTenant(tx, ctx.tenantId);
       const before = await this.get(ctx, key, tx);
       if (before.locked) throw new ConflictException("The admin role always has every permission, so it cannot change. Create a role for narrower access.");
+      const caller = await this.callerAccess(tx, ctx);
+      this.refuseBeyond(caller, before, "change this role");
       if (!before.system) await this.refuseDuplicateName(tx, ctx.tenantId, input.name, key);
       const values = this.values(input);
+      this.refuseBeyond(caller, values, "give it to this role");
       await tx.execute(sql`
         update roles set name = ${before.system ? null : input.name}, description = ${input.description || null}, all_projects = ${values.allProjects},
           permissions = ${JSON.stringify(values.permissions)}::jsonb, fields = ${JSON.stringify(values.fields)}::jsonb, updated_by = ${ctx.identityId}, updated_at = now()
@@ -128,6 +133,7 @@ export class RolesService {
       await this.lockTenant(tx, ctx.tenantId);
       const role = await this.get(ctx, key, tx);
       if (role.system) throw new ConflictException("System roles cannot be deleted.");
+      this.refuseBeyond(await this.callerAccess(tx, ctx), role, "delete this role");
       const members = await tx.execute(sql`select 1 from memberships where tenant_id = ${ctx.tenantId} and role = ${key} limit 1`);
       if (members.rows.length) throw new ConflictException("People have this role. Give them another role first.");
       const workflows = await tx.execute(sql`
@@ -171,8 +177,15 @@ export class RolesService {
       const res = await tx.execute(sql`select id, role, active from memberships where id = ${membershipId} and tenant_id = ${ctx.tenantId}`);
       const m = res.rows[0] as { id: string; role: string; active: boolean } | undefined;
       if (!m) throw new NotFoundException("Member not found");
+      if (m.id === ctx.membershipId) throw new ForbiddenException("Nobody changes their own role. Ask another person who manages users.");
       const exists = await tx.execute(sql`select 1 from roles where tenant_id = ${ctx.tenantId} and key = ${role}`);
       if (!exists.rows.length) throw new BadRequestException("That role does not exist");
+      const caller = await this.callerAccess(tx, ctx);
+      if ((role === ADMIN_ROLE || m.role === ADMIN_ROLE) && caller.role.key !== ADMIN_ROLE) {
+        throw new ForbiddenException(role === ADMIN_ROLE ? "Only an admin can make someone an admin." : "Only an admin can change the role of an admin.");
+      }
+      this.refuseBeyond(caller, await this.get(ctx, m.role, tx), "change the role of this person");
+      this.refuseBeyond(caller, await this.get(ctx, role, tx), "give this role");
       if (m.role === role) return;
       if (m.role === ADMIN_ROLE && m.active) {
         const admins = await tx.execute(sql`select count(*)::int as n from memberships where tenant_id = ${ctx.tenantId} and role = ${ADMIN_ROLE} and active`);
@@ -192,6 +205,34 @@ export class RolesService {
       permissions: normalizePermissions(input.permissions),
       fields: SENSITIVITY_TAGS.filter((t) => input.fields.includes(t)),
     };
+  }
+
+  /**
+   * The caller's access as it is now, read inside the locked transaction: role changes are serialised per tenant, so
+   * a concurrent change to the caller's own role cannot slip past the checks below.
+   */
+  private async callerAccess(tx: Tx, ctx: RequestContext): Promise<Access> {
+    const access = await loadAccess(tx, ctx.tenantId, ctx.membershipId);
+    if (!access) throw new ForbiddenException("Your membership is no longer active");
+    return access;
+  }
+
+  /**
+   * Refuses a role that grants more than the caller has (ADR 0019): someone who manages roles may only create, edit,
+   * delete or assign roles within their own access, so nobody can raise themselves or anyone else above their own role.
+   */
+  private refuseBeyond(caller: Access, role: Pick<Access, "allProjects" | "permissions" | "fields">, what: string) {
+    const excess = accessBeyond(caller, role);
+    if (isWithin(excess)) return;
+    const parts = [
+      ...MODULES.flatMap((m) => {
+        const actions = excess.actions.filter((x) => x.module === m.key).map((x) => x.action);
+        return actions.length ? [`${actions.join(", ")} on ${m.key}`] : [];
+      }),
+      ...(excess.allProjects ? ["every project"] : []),
+      ...excess.fields.map((t) => `the ${t} amounts`),
+    ];
+    throw new ForbiddenException(`Your own role does not have ${parts.join("; ")}, so you cannot ${what}.`);
   }
 
   /** Role changes and member role changes are serialised per tenant, so the last-admin check cannot race. */

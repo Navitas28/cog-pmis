@@ -153,6 +153,30 @@ export const settingsUpdateInput = settingsFields
   .strict();
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateInput>;
 
+/**
+ * A change to some settings of one tenant or project (ADR 0010): `set` overrides the fields it names, `reset` makes
+ * the fields it names follow the level above again, and every other override stays as it is. Settings screens send
+ * this, so two people changing different settings at the same time keep both changes.
+ */
+export const settingsPatchInput = z
+  .object({
+    set: settingsUpdateInput.default({}),
+    reset: z.array(z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]])).default([]),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    const both = p.reset.filter((k) => k in p.set);
+    if (both.length) ctx.addIssue({ code: "custom", path: ["reset"], message: `Set or reset a setting, not both: ${both.join(", ")}` });
+  });
+export type SettingsPatchInput = z.infer<typeof settingsPatchInput>;
+
+/** The overrides after a patch, before validation: reset fields removed, set fields replaced. */
+export function applySettingsPatch(overrides: SettingsOverrides, patch: SettingsPatchInput): SettingsUpdateInput {
+  const out: SettingsUpdateInput = { ...overrides };
+  for (const k of patch.reset) delete out[k];
+  return { ...out, ...patch.set };
+}
+
 /** Built-in defaults, used where neither the tenant nor the project sets a value. */
 export const DEFAULT_SETTINGS: Settings = {
   aiVarianceThresholdPts: 10,

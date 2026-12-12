@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getPack, type SettingsUpdateInput } from "@pmis/shared";
+import { getPack, type SettingsPatchInput } from "@pmis/shared";
 import { useMemo } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -31,7 +31,7 @@ export function ProjectSettingsPage() {
     return [...new Map([...used, ...pack].map((c) => [c.toLowerCase(), c])).values()];
   }, [boq.data, vertical]);
   const save = useMutation({
-    mutationFn: (input: SettingsUpdateInput) => api.put<ProjectSettings>(`/projects/${projectId}/settings`, input),
+    mutationFn: (patch: SettingsPatchInput) => api.patch<ProjectSettings>(`/projects/${projectId}/settings`, patch),
     onSuccess: async () => {
       toast("ok", `${L("project")} settings saved`);
       await qc.invalidateQueries();

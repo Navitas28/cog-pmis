@@ -1,3 +1,4 @@
+import { accessBeyond, ADMIN_ROLE, isWithin } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
@@ -19,7 +20,7 @@ export function UsersPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const { data: me } = useMe();
-  const { can } = useAccess();
+  const { can, access } = useAccess();
   const canView = can("users", "view");
   const canEdit = can("users", "edit");
   const members = useQuery({ queryKey: MEMBERS_QUERY, queryFn: () => api.get<MemberView[]>("/members"), enabled: canView });
@@ -34,6 +35,16 @@ export function UsersPage() {
     onError: (e) => toast("error", e.message),
   });
   const nameOf = (key: string) => roleLabel(key, roles.data?.find((r) => r.key === key)?.name);
+  /**
+   * Roles the API lets this person hand out or take away (ADR 0019): within their own access, and the admin role
+   * only for an admin.
+   */
+  const assignable = (key: string) => {
+    const r = roles.data?.find((x) => x.key === key);
+    if (!r || !access) return false;
+    if (key === ADMIN_ROLE && access.role.key !== ADMIN_ROLE) return false;
+    return isWithin(accessBeyond(access, r));
+  };
 
   return (
     <Page title={`${L("tenant")} settings`} subtitle={`Everyone in the ${inSentence(L("tenant"))} and the ${inSentence(L("role"))} that decides what they can do and see.`}>
@@ -43,7 +54,8 @@ export function UsersPage() {
           title={L("user", "many")}
           subtitle={
             <>
-              A change applies at once, on the next screen they open. What each {inSentence(L("role"))} allows is under{" "}
+              A change applies at once, on the next screen they open. You can give only {inSentence(L("role", "many"))} within your own access, and not change your own. What each{" "}
+              {inSentence(L("role"))} allows is under{" "}
               <Link to="/settings/roles" className="text-brand-700 hover:underline">
                 {L("role", "many")}
               </Link>
@@ -74,6 +86,7 @@ export function UsersPage() {
                 <tbody>
                   {members.data!.map((m) => {
                     const self = m.identityId === me?.identity?.id;
+                    const why = self ? `Nobody changes their own ${inSentence(L("role"))}` : !assignable(m.role) ? `This ${inSentence(L("role"))} has more access than yours` : null;
                     return (
                       <tr key={m.id} aria-label={m.name} className={cn("border-b border-line last:border-b-0", !m.active && "text-muted")}>
                         <td className="px-7 py-3 font-medium">
@@ -84,9 +97,15 @@ export function UsersPage() {
                         <td className="px-4 py-3 text-muted">{m.email}</td>
                         <td className="px-4 py-2">
                           {canEdit ? (
-                            <Select aria-label={`${L("role")} of ${m.name}`} value={m.role} disabled={setRole.isPending} onChange={(e) => setRole.mutate({ member: m, role: e.target.value })}>
+                            <Select
+                              aria-label={`${L("role")} of ${m.name}`}
+                              title={why ?? undefined}
+                              value={m.role}
+                              disabled={setRole.isPending || !!why}
+                              onChange={(e) => setRole.mutate({ member: m, role: e.target.value })}
+                            >
                               {roles.data!.map((r) => (
-                                <option key={r.key} value={r.key}>
+                                <option key={r.key} value={r.key} disabled={r.key !== m.role && !assignable(r.key)}>
                                   {roleLabel(r.key, r.name)}
                                 </option>
                               ))}

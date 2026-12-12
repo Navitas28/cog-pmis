@@ -164,7 +164,7 @@ function ProjectNav({ projectId }: { projectId: string }) {
           active={!!matchRoute({ to: item.to, params: { projectId }, fuzzy: item.fuzzy })}
           icon={item.icon}
         >
-          {item.labelKey ? L(item.labelKey, "many") : item.label}
+          {item.labelKey ? L(item.labelKey, item.labelForm ?? "many") : item.label}
         </NavItem>
       ))}
     </div>

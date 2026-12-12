@@ -13,6 +13,7 @@ import {
   type Settings,
   type SettingsOverrides,
   settingsSchema,
+  type SettingsPatchInput,
   type SettingsUpdateInput,
   WEEKDAYS,
   type Weekday,
@@ -134,7 +135,9 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
 
 /**
  * Settings form for one scope (ADR 0010). Each setting either follows the level above (the built-in default for
- * the company, the company setting for a project) or is set here. Saving sends the full set of overrides.
+ * the company, the company setting for a project) or is set here. Saving sends only what changed: the settings set
+ * here with a new value, and the ones that follow the level above again. So two people saving different settings at
+ * the same time keep both changes.
  */
 export function SettingsForm({
   scope,
@@ -152,7 +155,7 @@ export function SettingsForm({
   overrides: SettingsOverrides;
   canEdit: boolean;
   saving: boolean;
-  onSave: (input: SettingsUpdateInput) => void;
+  onSave: (patch: SettingsPatchInput) => void;
   /** Extra line under the period settings, such as the next period's dates. */
   periodNote?: ReactNode;
   /** Item categories to suggest for cost loading curves. */
@@ -193,11 +196,19 @@ export function SettingsForm({
     }
     return out;
   }, [input, inherited, own, draft.costCurvesByCategory]);
+  /** The saved overrides as the form would send them, to tell what the user changed. */
   const saved = useMemo(() => {
     const d = toDraft({ ...inherited, ...overrides });
-    return JSON.stringify(Object.fromEntries((Object.keys(overrides) as SettingKey[]).map((k) => [k, valueOf(d, k)])));
+    return new Map((Object.keys(overrides) as SettingKey[]).map((k) => [k, JSON.stringify(valueOf(d, k))]));
   }, [inherited, overrides]);
-  const dirty = JSON.stringify(input) !== saved;
+  const patch: SettingsPatchInput = useMemo(
+    () => ({
+      set: Object.fromEntries(Object.entries(input).filter(([k, v]) => saved.get(k as SettingKey) !== JSON.stringify(v))),
+      reset: [...saved.keys()].filter((k) => !own.has(k)),
+    }),
+    [input, saved, own],
+  );
+  const dirty = Object.keys(patch.set).length > 0 || patch.reset.length > 0;
   const valid = Object.keys(errors).length === 0;
 
   const row = (key: SettingKey, label: string, description: string, control: ReactNode, inheritedText: string) => (
@@ -392,7 +403,7 @@ export function SettingsForm({
           >
             <RotateCcw className="size-4" /> Discard changes
           </Button>
-          <Button variant="primary" disabled={!dirty || !valid} loading={saving} onClick={() => onSave(input)}>
+          <Button variant="primary" disabled={!dirty || !valid} loading={saving} onClick={() => onSave(patch)}>
             <Save className="size-4" /> Save settings
           </Button>
         </div>
