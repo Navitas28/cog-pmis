@@ -230,6 +230,20 @@ describe("approvals", () => {
     const refused = await submit(qs).expect(409);
     expect(refused.body.message).toMatch(/No one other than you/);
 
+    // A named person must be able to open the project: qs is not on the road project.
+    const road = (await db.query(`select id from projects where code = 'SH17-W'`)).rows[0].id;
+    const onRoad = await pm.post(`/api/v1/projects/${road}/boq/items`).send({ name: "Kerb stones", unit: "m", quantity: 100, rate: 400 }).expect(201);
+    const notMember = await pm.post(`/api/v1/projects/${road}/boq/submit`).send({}).expect(409);
+    expect(notMember.body.message).toMatch(/No one other than you/);
+    await pm.delete(`/api/v1/projects/${road}/boq/items/${onRoad.body.id}`).expect(204);
+
+    // Every workflow keeps a step for every amount, so nothing is approved without a second person.
+    const thresholdOnly = await admin
+      .put("/api/v1/approval-workflows/boq")
+      .send({ steps: [{ name: "Director", approver: { kind: "role", role: "admin" }, minAmount: "1000000" }] })
+      .expect(400);
+    expect(JSON.stringify(thresholdOnly.body)).toContain("At least one step must apply to every amount");
+
     // Back to the default: one step by a project manager.
     const reset = await admin.delete("/api/v1/approval-workflows/boq").expect(200);
     expect(reset.body).toMatchObject({ isDefault: true, steps: [{ approver: { kind: "role", role: "project_manager" } }] });

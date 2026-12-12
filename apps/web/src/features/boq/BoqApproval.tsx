@@ -1,3 +1,4 @@
+import { stepsForAmount } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Clock, MessageSquareWarning, Send } from "lucide-react";
@@ -74,8 +75,8 @@ export function SubmitBoqModal({ projectId, drafts, canSeeAmount, onClose }: { p
   const [note, setNote] = useState("");
   const workflows = useQuery({ queryKey: ["approval-workflows"], queryFn: () => api.get<ApprovalWorkflowRow[]>("/approval-workflows") });
   const amount = drafts.reduce((a, r) => a + Number(r.amount), 0);
-  // Display only: the API picks the steps from the exact amount.
-  const steps = (workflows.data?.find((w) => w.recordType === "boq")?.steps ?? []).filter((s) => s.minAmount === null || amount >= Number(s.minAmount));
+  // A preview with the API's rule; the API picks the steps again from the exact amount.
+  const steps = stepsForAmount(workflows.data?.find((w) => w.recordType === "boq")?.steps ?? [], amount.toFixed(2));
   const submit = useMutation({
     mutationFn: () => api.post<ApprovalRequestRow>(`/projects/${projectId}/boq/submit`, { note: note.trim() || undefined }),
     onSuccess: async (r) => {
@@ -92,7 +93,7 @@ export function SubmitBoqModal({ projectId, drafts, canSeeAmount, onClose }: { p
       open
       onClose={onClose}
       title={`Submit ${L("boq")} for ${inSentence(L("approval"))}`}
-      subtitle={`${drafts.length} draft ${drafts.length === 1 ? "item" : "items"}${canSeeAmount ? ` worth ${formatMoneyShort(amount)}` : ""} will wait for a decision, and cannot change until then.`}
+      subtitle={`${drafts.length} draft ${inSentence(L("boq_item", drafts.length === 1 ? "one" : "many"))}${canSeeAmount ? ` worth ${formatMoneyShort(amount)}` : ""} will wait for a decision, and cannot change until then.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

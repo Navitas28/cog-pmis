@@ -7,10 +7,7 @@ import {
   type ApprovalStepStatus,
   type ApprovalWorkflowInput,
   type ApproverRule,
-  type LabelOverrides,
   type RoleKey,
-  resolveLabel,
-  type VerticalKey,
 } from "@pmis/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
@@ -170,7 +167,6 @@ export class ApprovalsService {
   /**
    * Submits a record. The record type's hook checks and locks the record; the steps come from the tenant's workflow
    * (or the default) filtered by amount. Every step must have an approver other than the submitter.
-   * A workflow where no step applies to the amount approves the request at once.
    */
   async submit(ctx: RequestContext, input: { recordType: string; projectId: string; recordId: string; note?: string }): Promise<ApprovalRequestView> {
     const project = await this.access.get(ctx, input.projectId);
@@ -193,7 +189,8 @@ export class ApprovalsService {
             throw new ConflictException(`No one other than you can approve the step "${step.name}" on this project. Add an approver to the project or change the approval workflow.`);
           }
         }
-        const status: ApprovalRequestStatus = steps.length ? "pending" : "approved";
+        // approvalWorkflowInput keeps a step for every amount; a default without one is a programming error.
+        if (!steps.length) throw new Error(`Approval workflow for ${input.recordType} has no step for this amount`);
         const [req] = await tx
           .insert(approvalRequests)
           .values({
@@ -203,21 +200,16 @@ export class ApprovalsService {
             recordId: input.recordId,
             title: described.title,
             amount: described.amount,
-            status,
+            status: "pending",
             note: input.note || null,
             submittedBy: ctx.identityId!,
-            decidedAt: steps.length ? null : new Date(),
           })
           .returning();
-        if (steps.length) {
-          await tx.insert(approvalSteps).values(
-            steps.map((s, i) => ({ tenantId: ctx.tenantId, requestId: req!.id, position: i + 1, name: s.name, ...toStepApprover(s), minAmount: s.minAmount, status: i === 0 ? "pending" : "waiting" })),
-          );
-          await this.openTasks(tx, ctx, req!, 1, steps.length);
-        } else {
-          await type.onApproved(ctx, tx, toRef(req!));
-        }
-        await this.audit.record(ctx, { action: "submit", entityType: "approval_request", entityId: req!.id, after: { recordType: req!.recordType, recordId: req!.recordId, amount: req!.amount, steps: steps.length, status } }, tx);
+        await tx.insert(approvalSteps).values(
+          steps.map((s, i) => ({ tenantId: ctx.tenantId, requestId: req!.id, position: i + 1, name: s.name, ...toStepApprover(s), minAmount: s.minAmount, status: i === 0 ? "pending" : "waiting" })),
+        );
+        await this.openTasks(tx, ctx, req!, 1, steps.length);
+        await this.audit.record(ctx, { action: "submit", entityType: "approval_request", entityId: req!.id, after: { recordType: req!.recordType, recordId: req!.recordId, amount: req!.amount, steps: steps.length } }, tx);
         return req!.id;
       });
     } catch (e) {
@@ -247,7 +239,7 @@ export class ApprovalsService {
 
       const outcome = OUTCOME[input.action];
       const comment = input.comment || null;
-      await tx.update(approvalSteps).set({ status: outcome, decidedBy: ctx.identityId, decidedAt: new Date(), comment }).where(eq(approvalSteps.id, step.id));
+      await tx.update(approvalSteps).set({ status: outcome, decidedBy: ctx.identityId, decidedAt: new Date(), comment }).where(and(eq(approvalSteps.id, step.id), eq(approvalSteps.tenantId, ctx.tenantId)));
       // The step's tasks close with the decision, for every approver who had one.
       await tx.execute(sql`
         update tasks set status = 'done', done_at = now()
@@ -256,10 +248,10 @@ export class ApprovalsService {
       const type = this.registry.get(req.recordType);
       const next = steps.find((s) => s.position === step.position + 1);
       if (outcome === "approved" && next) {
-        await tx.update(approvalSteps).set({ status: "pending" }).where(eq(approvalSteps.id, next.id));
+        await tx.update(approvalSteps).set({ status: "pending" }).where(and(eq(approvalSteps.id, next.id), eq(approvalSteps.tenantId, ctx.tenantId)));
         await this.openTasks(tx, ctx, req, next.position, steps.length);
       } else {
-        await tx.update(approvalRequests).set({ status: outcome, decidedAt: new Date() }).where(eq(approvalRequests.id, req.id));
+        await tx.update(approvalRequests).set({ status: outcome, decidedAt: new Date() }).where(and(eq(approvalRequests.id, req.id), eq(approvalRequests.tenantId, ctx.tenantId)));
         if (outcome === "approved") await type.onApproved(ctx, tx, toRef(req));
         else if (outcome === "rejected") await type.onRejected(ctx, tx, toRef(req), comment ?? "");
         else await type.onChangesRequested(ctx, tx, toRef(req), comment ?? "");
@@ -271,9 +263,10 @@ export class ApprovalsService {
 
   /** Creates one task per approver of a step that has become pending. The submitter never gets one. */
   private async openTasks(tx: Tx, ctx: RequestContext, req: typeof approvalRequests.$inferSelect, position: number, stepCount: number) {
-    const [step] = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.position, position)));
+    const [step] = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.position, position), eq(approvalSteps.tenantId, ctx.tenantId)));
     const people = await this.approvers(tx, ctx.tenantId, req.projectId, step!, req.submittedBy);
-    if (!people.length) return;
+    // Checked at submission too, but people can leave the project while earlier steps decide.
+    if (!people.length) throw new ConflictException(`No one can approve the next step, "${step!.name}", on this project. Add an approver to the project, then decide again.`);
     const title = stepCount > 1 ? `Approve: ${req.title} - step ${position} of ${stepCount}, ${step!.name}` : `Approve: ${req.title}`;
     await tx.insert(tasks).values(
       people.map((p) => ({ tenantId: ctx.tenantId, projectId: req.projectId, title, assigneeId: p, entityType: APPROVAL_TASK_ENTITY, entityId: req.id, createdBy: req.submittedBy })),
@@ -282,12 +275,12 @@ export class ApprovalsService {
 
   /** Identity ids of the people who may decide a step, without the submitter. */
   private async approvers(tx: Tx, tenantId: string, projectId: string, step: StepApprover, submittedBy: string): Promise<string[]> {
-    const who = step.approverId
-      ? sql`i.id = ${step.approverId}`
-      : sql`m.role = ${step.approverRole} and (m.role = 'admin' or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
+    // Same rule as isApprover: the named person or the role, and only people who can open the project.
+    const who = step.approverId ? sql`i.id = ${step.approverId}` : sql`m.role = ${step.approverRole}`;
+    const onProject = sql`(m.role = 'admin' or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
     const res = await tx.execute(sql`
       select i.id from memberships m join identities i on i.id = m.identity_id
-      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ${who}
+      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ${who} and ${onProject}
     `);
     return (res.rows as { id: string }[]).map((r) => r.id);
   }
@@ -397,8 +390,3 @@ const toRef = (r: typeof approvalRequests.$inferSelect): ApprovalRequestRef => (
   amount: r.amount,
   submittedBy: r.submittedBy,
 });
-
-/** Resolves a record type's label for titles written by the API, with the project's and tenant's label overrides. */
-export function recordLabel(key: string, project: { vertical: string; labelOverrides: LabelOverrides }, tenantOverrides: LabelOverrides) {
-  return resolveLabel(key, { vertical: project.vertical as VerticalKey, tenant: tenantOverrides, project: project.labelOverrides });
-}

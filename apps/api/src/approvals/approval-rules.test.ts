@@ -49,9 +49,11 @@ describe("decisionRefusal", () => {
     expect(decisionRefusal({ approverRole: "admin", approverId: null }, { identityId: "b", role: "admin", projectMember: false }, "a")).toBeNull();
   });
 
-  it("lets only the named person decide a person step", () => {
+  it("lets only the named person decide a person step, and only on a project they can open", () => {
     const personStep = { approverRole: null, approverId: "c" };
     expect(decisionRefusal(personStep, { ...actor, identityId: "c" }, "a")).toBeNull();
     expect(decisionRefusal(personStep, actor, "a")).toMatch(/named approver/);
+    expect(decisionRefusal(personStep, { ...actor, identityId: "c", projectMember: false }, "a")).toMatch(/not a member of this project/);
+    expect(decisionRefusal(personStep, { identityId: "c", role: "admin", projectMember: false }, "a")).toBeNull();
   });
 });

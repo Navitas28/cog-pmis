@@ -38,9 +38,13 @@ export const approvalStepDef = z.object({
 });
 export type ApprovalStepDef = z.infer<typeof approvalStepDef>;
 
-/** A tenant's workflow for one record type. Steps run in order. */
+/** A tenant's workflow for one record type. Steps run in order. At least one step applies to every amount, so nothing is approved without a second person. */
 export const approvalWorkflowInput = z.object({
-  steps: z.array(approvalStepDef).min(1, "A workflow needs at least one step").max(10, "A workflow can have at most 10 steps"),
+  steps: z
+    .array(approvalStepDef)
+    .min(1, "A workflow needs at least one step")
+    .max(10, "A workflow can have at most 10 steps")
+    .refine((steps) => steps.some((s) => s.minAmount === null), "At least one step must apply to every amount"),
 });
 export type ApprovalWorkflowInput = z.infer<typeof approvalWorkflowInput>;
 
@@ -52,3 +56,38 @@ export type ApprovalDecisionInput = z.infer<typeof approvalDecisionInput>;
 
 /** Optional note from the submitter. */
 export const approvalSubmitInput = z.object({ note: z.string().trim().max(2000).optional() });
+
+/** Splits a decimal string into sign, integer digits and fraction digits, without leading or trailing zeros. */
+function decimalParts(v: string) {
+  const t = v.trim();
+  const negative = t.startsWith("-");
+  const [int = "", frac = ""] = t.replace(/^[-+]/, "").split(".");
+  return { negative, int: int.replace(/^0+/, ""), frac: frac.replace(/0+$/, "") };
+}
+
+/** Compares two decimal amounts exactly (numeric values from Postgres can exceed floating point precision). */
+export function compareAmounts(a: string, b: string): -1 | 0 | 1 {
+  const x = decimalParts(a);
+  const y = decimalParts(b);
+  const xNeg = x.negative && !!(x.int || x.frac);
+  const yNeg = y.negative && !!(y.int || y.frac);
+  if (xNeg !== yNeg) return xNeg ? -1 : 1;
+  let r: -1 | 0 | 1 = 0;
+  if (x.int.length !== y.int.length) r = x.int.length < y.int.length ? -1 : 1;
+  else if (x.int !== y.int) r = x.int < y.int ? -1 : 1;
+  else {
+    const len = Math.max(x.frac.length, y.frac.length);
+    const xf = x.frac.padEnd(len, "0");
+    const yf = y.frac.padEnd(len, "0");
+    if (xf !== yf) r = xf < yf ? -1 : 1;
+  }
+  return xNeg ? ((-r || 0) as -1 | 0 | 1) : r;
+}
+
+/**
+ * The steps a submission goes through, in workflow order. A step with a minimum amount applies only when the
+ * submitted amount reaches it; a record without an amount skips such steps.
+ */
+export function stepsForAmount<S extends Pick<ApprovalStepDef, "minAmount">>(steps: S[], amount: string | null): S[] {
+  return steps.filter((s) => s.minAmount === null || (amount !== null && compareAmounts(amount, s.minAmount) >= 0));
+}

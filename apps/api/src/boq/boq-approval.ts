@@ -2,10 +2,10 @@ import { ConflictException, Injectable, NotFoundException, type OnModuleInit } f
 import type { ApprovalStepDef } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { type ApprovableRecordType, type ApprovalRequestRef, ApprovalRegistry, type Tx } from "../approvals/approval-registry";
-import { recordLabel } from "../approvals/approvals.service";
+import { projectLabels } from "../common/labels";
 import { AuditService } from "../common/audit.service";
 import type { RequestContext } from "../common/request-context";
-import { contracts, projects, tenants } from "../db/schema";
+import { contracts } from "../db/schema";
 
 /** Record type key of a BOQ submitted for confirmation. The record id is the contract the BOQ belongs to. */
 export const BOQ_RECORD = "boq";
@@ -62,26 +62,24 @@ export class BoqApproval implements ApprovableRecordType, OnModuleInit {
     `);
     const leaves = rows.filter((r) => r.is_leaf).length;
 
-    const [project] = await tx.select({ name: projects.name, vertical: projects.vertical, labelOverrides: projects.labelOverrides }).from(projects).where(and(eq(projects.id, ref.projectId), eq(projects.tenantId, ctx.tenantId)));
-    const [tenant] = await tx.select({ labelOverrides: tenants.labelOverrides }).from(tenants).where(eq(tenants.id, ctx.tenantId));
-    const label = recordLabel("boq", project!, tenant!.labelOverrides);
-    return { title: `${label} of ${project!.name}, ${leaves} ${leaves === 1 ? "item" : "items"}`, amount: String((amount.rows[0] as { amount: string }).amount) };
+    const L = await projectLabels(tx, ctx.tenantId, ref.projectId);
+    return { title: `${L.label("boq")} of ${L.projectName}, ${leaves} ${leaves === 1 ? "item" : "items"}`, amount: String((amount.rows[0] as { amount: string }).amount) };
   }
 
   async onApproved(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef) {
-    await this.setRequested(ctx, tx, request, "confirmed");
+    await this.settleRequested(ctx, tx, request, "confirmed");
   }
 
   async onRejected(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef) {
-    await this.setRequested(ctx, tx, request, "draft");
+    await this.settleRequested(ctx, tx, request, "draft");
   }
 
   async onChangesRequested(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef) {
-    await this.setRequested(ctx, tx, request, "draft");
+    await this.settleRequested(ctx, tx, request, "draft");
   }
 
   /** Moves the items waiting for this request to their outcome status. */
-  private async setRequested(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef, status: "confirmed" | "draft") {
+  private async settleRequested(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef, status: "confirmed" | "draft") {
     const res = await tx.execute(sql`
       update boq_items set status = ${status}
       where contract_id = ${request.recordId} and tenant_id = ${ctx.tenantId} and status = 'requested'

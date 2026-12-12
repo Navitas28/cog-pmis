@@ -17,19 +17,20 @@ How approvals are stored and how modules plug into the engine is expensive to ch
   A tenant without its own workflow uses the record type's built-in default, the same pattern as settings (ADR 0010).
   Admins edit them in Company settings > Approvals; "Use the default" removes the tenant's row.
 - A **step** has a name, an approver and an optional minimum amount.
-  The approver is a role (anyone with that role who is a member of the project; for the admin role any admin of the tenant) or a named person.
+  The approver is a role or a named person, and in both cases someone who can open the project: a project member, or an admin of the tenant.
   A step with a minimum amount applies only when the submitted amount is at least that; a record without an amount skips such steps.
   Steps run in order (sequential only).
+  At least one step of a workflow applies to every amount, so nothing is approved without a second person.
 - **Submission** (`approval_requests`, `approval_steps`):
   - The record type's hook checks the record, marks it as under approval and returns a title and an amount.
   - The applicable steps are **copied** onto the request, so a later workflow change never moves a pending request.
   - Every step must have at least one approver other than the submitter, or the submission is refused.
   - At most one pending request per record (partial unique index).
-  - A workflow where no step applies to the amount approves the request at once.
 - **Decisions**: approve, reject, request changes. Rejecting and requesting changes need a comment.
   Only an approver of the pending step may decide, and never the submitter.
   Each decision keeps who, when and the comment on its step, and is in the audit log.
   Approve moves to the next step, or approves the request after the last; reject and request changes end the request.
+  If nobody can approve the next step any more (its approvers left the project), the approval is refused with a message until an approver is added.
 - **Tasks**: when a step becomes pending, every approver of it (without the submitter) gets a task with entity type `approval_request` and the request id, so approvals show in "My tasks".
   The tasks close when the step is decided; they cannot be marked done by hand.
 - Amounts are compared as exact decimals (`approval-rules.ts`), never as floating point.

@@ -104,7 +104,7 @@ function WorkflowCard({ workflow, people, canEdit }: { workflow: ApprovalWorkflo
                     <th className="w-12 py-2.5 pr-3 font-semibold">Step</th>
                     <th className="py-2.5 pr-3 font-semibold">Name</th>
                     <th className="py-2.5 pr-3 font-semibold">Approver</th>
-                    <th className="w-48 py-2.5 pr-3 font-semibold">From amount (₹)</th>
+                    <th className="w-48 py-2.5 pr-3 font-semibold">From amount</th>
                     <th className="w-12 py-2.5">
                       <span className="sr-only">Remove</span>
                     </th>
