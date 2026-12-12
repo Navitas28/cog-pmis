@@ -1,4 +1,4 @@
-import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -275,14 +275,16 @@ export interface ObservationRow {
   reviewedAt: string | null;
 }
 
+/** Cash flow amounts are exact decimal strings (ADR 0015). */
 export interface CashFlowValues {
-  baseline: number;
-  baselineCum: number;
-  actual: number | null;
-  actualCum: number | null;
-  forecast: number;
-  forecastCum: number;
+  baseline: string;
+  baselineCum: string;
+  actual: string | null;
+  actualCum: string | null;
+  forecast: string;
+  forecastCum: string;
 }
+
 
 export interface CashFlowPeriod {
   key: string;
@@ -292,6 +294,15 @@ export interface CashFlowPeriod {
   inflow: CashFlowValues;
   outflow: CashFlowValues;
   net: CashFlowValues;
+  /** Inflow forecast of the period: received so far, and the rest by forecast basis. */
+  inflowForecastByBasis: Record<"actual" | ForecastBasis, string>;
+}
+
+export interface CashForecastSummary {
+  dataDate: string;
+  completion: string;
+  completionSource: "projected" | "planned" | "today";
+  totals: { inflow: Record<ForecastBasis, string>; outflow: string };
 }
 
 export interface CashFlow {
@@ -302,8 +313,40 @@ export interface CashFlow {
   asOf: string;
   currentMonth: string;
   baseline: { id: string; name: string } | null;
-  forecastBasis: string;
+  forecast: CashForecastSummary;
   periods: CashFlowPeriod[];
+}
+
+export type ForecastSource = { kind: "measured" } | { kind: "reported" } | { kind: "activity"; activityId: string } | { kind: "unscheduled" };
+
+/** One cash forecast line (ADR 0015). */
+export interface ForecastLine {
+  direction: "in" | "out";
+  basis: ForecastBasis;
+  kind: "bill" | "future_bill" | "retention_release" | "work_cost";
+  source: ForecastSource | null;
+  billId: string | null;
+  billNumber: number | null;
+  workMonth: string | null;
+  billDate: string | null;
+  certificationDate: string | null;
+  releaseEvent: "completion" | "defect_liability_end" | null;
+  date: string;
+  overdue: boolean;
+  terms: "bill" | "contract" | null;
+  certificationDays: number | null;
+  creditDays: number | null;
+  gross: string;
+  retention: string;
+  advanceRecovery: string;
+  received: string;
+  amount: string;
+}
+
+export interface CashForecast extends CashForecastSummary {
+  currentTerms: PaymentTerms | null;
+  activities: Record<string, { wbs: string; name: string }>;
+  lines: ForecastLine[];
 }
 
 /** Measured (measurement book), claimed and certified (running bills), ADR 0013. */
@@ -671,6 +714,7 @@ export interface Measurement {
 }
 
 export interface PaymentTerms {
+  certificationDays: number;
   creditDays: number;
   retentionPercent: string;
   retentionRelease: { percent: string; event: "completion" | "defect_liability_end" }[];

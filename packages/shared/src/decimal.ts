@@ -60,6 +60,15 @@ export const decimal = {
   round: (a: string, places: number) => fromScaled(rescale(toScaled(a), SCALE, places) * 10n ** BigInt(SCALE - places)),
   /** `percent` percent of an amount, rounded to `places` decimals (paise by default). */
   percentOf: (amount: string, percent: string, places = 2) => fromScaled(rescale(toScaled(amount) * toScaled(percent), 2 * SCALE + 2, places) * 10n ** BigInt(SCALE - places)),
+  /**
+   * `numerator / denominator` of an amount (whole numbers, denominator > 0), rounded once to `places` decimals (paise
+   * by default). Used to spread money over months by a share of days without floating point.
+   */
+  fraction: (amount: string, numerator: number, denominator: number, places = 2) => {
+    if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator <= 0) throw new Error(`Not a fraction: ${numerator}/${denominator}`);
+    const n = toScaled(amount) * BigInt(numerator) * 10n ** BigInt(places);
+    return fromScaled(divRound(n, BigInt(denominator) * ONE) * 10n ** BigInt(SCALE - places));
+  },
   /** Exact product of several factors (measurement dimensions), rounded to `places` decimals. */
   product: (factors: string[], places: number) => {
     const n = factors.reduce((p, f) => p * toScaled(f), 1n);

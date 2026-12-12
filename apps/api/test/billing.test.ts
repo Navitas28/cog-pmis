@@ -63,7 +63,7 @@ const day = (n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const TERMS = { creditDays: 30, retentionPercent: "5", retentionRelease: [{ percent: "50", event: "completion" }, { percent: "50", event: "defect_liability_end" }], defectLiabilityMonths: 12, advanceAmount: "0", advanceRecoveryPercent: "0" };
+const TERMS = { certificationDays: 14, creditDays: 30, retentionPercent: "5", retentionRelease: [{ percent: "50", event: "completion" }, { percent: "50", event: "defect_liability_end" }], defectLiabilityMonths: 12, advanceAmount: "0", advanceRecoveryPercent: "0" };
 
 /**
  * Measurement book and running bills (backlog C3, ADR 0013) on a fresh project. The site engineer measures, the

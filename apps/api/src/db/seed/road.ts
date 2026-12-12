@@ -96,6 +96,8 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
     name: "Widening to 4 lanes with paved shoulders",
     // Mobilisation advance of 5 crore, recovered at 10% of each bill (seeded receipt in billing.ts).
     paymentTerms: {
+      // The customer certifies about ten days after a claim (seeded bills in billing.ts).
+      certificationDays: 10,
       creditDays: 45,
       retentionPercent: "5",
       retentionRelease: [

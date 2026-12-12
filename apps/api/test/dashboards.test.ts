@@ -1,16 +1,18 @@
 import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
+import { decimal } from "@pmis/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
+/** Amounts are exact decimal strings (ADR 0015). */
 interface Flow {
-  baseline: number;
-  baselineCum: number;
-  actual: number | null;
-  actualCum: number | null;
-  forecast: number;
-  forecastCum: number;
+  baseline: string;
+  baselineCum: string;
+  actual: string | null;
+  actualCum: string | null;
+  forecast: string;
+  forecastCum: string;
 }
 interface Period {
   key: string;
@@ -52,9 +54,9 @@ describe("project dashboards", () => {
       expect(cf.baseline.name).toBe("Contract baseline");
       for (const m of curve.months) {
         const p = cf.periods.find((x) => x.key === m.month)!;
-        expect(p.inflow.baseline).toBeCloseTo(Number(m.planned), 0);
+        expect(Number(p.inflow.baseline)).toBeCloseTo(Number(m.planned), 0);
       }
-      expect(cf.periods.at(-1)!.inflow.baselineCum).toBeCloseTo(Number(curve.totalPlanned), 0);
+      expect(Number(cf.periods.at(-1)!.inflow.baselineCum)).toBeCloseTo(Number(curve.totalPlanned), 0);
     });
 
     it("takes the baseline outflow from planned quantity at budget rates", async () => {
@@ -64,7 +66,7 @@ describe("project dashboards", () => {
          join allocations a on a.id = bal.allocation_id join boq_items b on b.id = a.boq_item_id where bl.project_id = $1`,
         [building],
       );
-      expect(cf.periods.at(-1)!.outflow.baselineCum).toBeCloseTo(Number(r.rows[0].cost), -1);
+      expect(Number(cf.periods.at(-1)!.outflow.baselineCum)).toBeCloseTo(Number(r.rows[0].cost), -1);
     });
 
     it("matches the recorded actuals on the chosen basis, month by month", async () => {
@@ -87,7 +89,7 @@ describe("project dashboards", () => {
         expect(rows.rows.length).toBeGreaterThan(2);
         for (const r of rows.rows) {
           const p = cf.periods.find((x) => x.key === r.m)!;
-          expect(param === "inflowBasis" ? p.inflow.actual : p.outflow.actual).toBeCloseTo(Number(r.v), 1);
+          expect(param === "inflowBasis" ? p.inflow.actual : p.outflow.actual).toBe(decimal.norm(r.v));
         }
       }
     });
@@ -101,13 +103,19 @@ describe("project dashboards", () => {
       const get = async (g: string) => ((await pm.get(`/api/v1/projects/${building}/cash-flow?granularity=${g}`).expect(200)).body as { periods: Period[] }).periods;
       const [m, q, y] = [await get("month"), await get("quarter"), await get("year")];
       for (const k of ["baseline", "forecast"] as const) {
-        expect(sum(q.map((p) => p.inflow[k]))).toBeCloseTo(sum(m.map((p) => p.inflow[k])), 0);
-        expect(sum(y.map((p) => p.inflow[k]))).toBeCloseTo(sum(m.map((p) => p.inflow[k])), 0);
+        expect(decimal.sum(q.map((p) => p.inflow[k]))).toBe(decimal.sum(m.map((p) => p.inflow[k])));
+        expect(decimal.sum(y.map((p) => p.inflow[k]))).toBe(decimal.sum(m.map((p) => p.inflow[k])));
       }
       expect(q[0]!.label).toMatch(/^Q[1-4] FY \d{4}-\d{2}$/);
       expect(y[0]!.label).toMatch(/^FY \d{4}-\d{2}$/);
-      // Forecast ends at the plan total: what is not yet in is still expected.
-      expect(m.at(-1)!.inflow.forecastCum).toBeCloseTo(m.at(-1)!.inflow.baselineCum, 0);
+    });
+
+    it("forecasts what was received, then every forecast line, on the seeded project", async () => {
+      const cf = (await pm.get(`/api/v1/projects/${building}/cash-flow`).expect(200)).body as { periods: Period[]; forecast: { totals: { inflow: Record<string, string> } } };
+      const received = (await db.query(`select coalesce(sum(amount), 0)::text as v from cash_transactions where project_id = $1 and direction = 'in' and basis = 'received'`, [building])).rows[0].v as string;
+      expect(cf.periods.at(-1)!.inflow.forecastCum).toBe(decimal.add(received, decimal.sum(Object.values(cf.forecast.totals.inflow))));
+      // The seeded project has a certified bill outstanding, a bill waiting for certification, and work still to do.
+      for (const basis of ["certified", "billed", "planned"]) expect(decimal.cmp(cf.forecast.totals.inflow[basis]!, "0"), basis).toBe(1);
     });
 
     it("rejects an unknown basis and keeps other tenants out", async () => {

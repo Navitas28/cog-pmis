@@ -84,6 +84,9 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   Submit it; `qs@navkar.demo` approves it before it goes to the customer.
 - Item position: measured, claimed and certified columns; slabs at Tower 1, Floor 1 were re-measured after certification and show "Above measured".
 - Director home: billed, certified, due from customers and retention held now come from the bills; the cash flow's actual inflow defaults to money received.
+- Overview, cash flow: "Still expected" splits the forecast into certified, billed, measured not billed and planned; the table shows the same split per month.
+- Cash forecast: every line with its expected date, basis, bill or activity, terms, retention and advance recovery.
+  Edit the payment terms on Running bills and raise the credit days: bills not made yet move by that many days, bills already made keep their dates.
 
 ## 6. Road (4 minutes) - SH-17 Widening
 

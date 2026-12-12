@@ -24,6 +24,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   ai_estimate: { one: "AI estimate", many: "AI estimates" },
   item_position: { one: "Item position", many: "Item position" },
   cash_flow: { one: "Cash flow", many: "Cash flows" },
+  cash_forecast: { one: "Cash forecast", many: "Cash forecast" },
   period: { one: "Period", many: "Periods" },
   target: { one: "Target", many: "Targets" },
   period_review: { one: "Period review", many: "Period reviews" },

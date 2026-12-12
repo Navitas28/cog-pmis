@@ -72,6 +72,8 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     code: "WFR-MAIN",
     name: "Main civil and finishing works",
     paymentTerms: {
+      // The customer certifies about ten days after a claim (seeded bills in billing.ts).
+      certificationDays: 10,
       creditDays: 30,
       retentionPercent: "5",
       retentionRelease: [

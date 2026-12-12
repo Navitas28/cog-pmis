@@ -108,7 +108,10 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Ahead of approval | Allocated or reported quantity beyond an item's current quantity, placed on lines of a variation that is not approved yet. Allowed, flagged in the item position view, and never billed until the variation is approved. |
 | Contract value | Original: confirmed items at their original values. Revised: original plus approved variations. Pending and rejected variations are reported beside them. |
 | BOQ revision | A record of one BOQ import: its number, mode (update, replace or variation), file and counts. A replace import removes draft items missing from the file. |
-| Payment terms | Contract terms that turn a certified or invoiced amount into a cash date: credit days, retention, retention release, advance recovery. |
+| Payment terms | Contract terms that turn a certified or invoiced amount into a cash date: certification days, credit days, retention, retention release, advance recovery. |
+| Certification days | Days a customer is expected to take from a claim to its certificate. A payment term, used by the cash forecast for bills not certified yet. |
+| Cash forecast | When money still to come in and go out is expected, line by line, from the payment terms of each bill and the projected dates of the work left (ADR 0015). |
+| Forecast basis | What a cash forecast line rests on: certified (a certified bill), billed (a bill sent to the customer), measured not billed (approved measurements not on a bill yet) or planned (work reported but not measured, or still to do). |
 | Cost code | A tenant-defined code for cost that belongs to no single BOQ item (site staff, overheads, equipment hire, materials consumed across items). |
 | Commitment | Cost the tenant has agreed to pay but not yet been invoiced for: open order value. |
 | Cost position | Per BOQ item or cost code: budget, committed, actual, estimate to complete and estimate at completion. |
@@ -543,8 +546,9 @@ Progress is reviewed every period, not only at completion.
   Kept for inflow (from the customer) and outflow (to vendors and own costs).
 - **Actual cash flow:** filled from records.
   The basis is selectable per report: billed, certified, received (inflow) or committed, invoiced, paid (outflow); received and paid are the defaults.
-- **Forecast:** actual to date plus remaining planned amounts re-spread over projected dates from the schedule, then shifted by payment terms:
-  - Inflow: work billed but not yet received is expected at certification date plus credit days; future work is expected at its projected billing date plus certification lag plus credit days.
+- **Forecast:** actual to date plus remaining planned amounts re-spread over projected dates from the schedule, then shifted by payment terms (ADR 0015):
+  - Inflow: work billed but not yet received is expected at certification date plus credit days; future work is expected at its projected billing date plus certification days plus credit days.
+    Bills already made use the terms copied to them; bills not made yet use the contract's current terms.
     Retention and advance recovery are deducted per bill and retention release is added on its release dates.
   - Outflow: vendor bills at invoice date plus credit days; open commitments at their expected delivery or work date plus credit days.
   - The forecast states its basis per line (certified, billed, measured not billed, planned), so finance can see how much of it rests on evidence.

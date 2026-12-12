@@ -196,7 +196,9 @@ Acceptance:
 
 ### C5. Cash forecast from terms and projected dates
 
-Pays back 20.
+Done (ADR 0015).
+Pays back 20; adds shortcuts 60 to 62 for outflow without vendor terms, the monthly billing cycle and retention releases without receipts.
+Payment terms gain certification days (default 14).
 
 - Forecast from projected dates (C4) and payment terms per bill (C3), with the basis per line (certified, billed, measured not billed, planned).
 - Retention deducted per bill and released on its release dates.

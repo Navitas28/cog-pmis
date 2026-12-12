@@ -1,21 +1,26 @@
+import { decimal, FORECAST_BASES, FORECAST_BASIS_LABELS, type ForecastBasis } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { BarChart, LineChart } from "echarts/charts";
 import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import ReactEChartsCore from "echarts-for-react/lib/core";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { Card, CardBody, CardHeader, ErrorNote, PageLoading, Segmented } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatMoneyShort } from "@/lib/format";
+import { formatDate, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
+import { BASIS_COLOR } from "@/features/cashflow/basis";
 import type { CashFlow, CashFlowPeriod, CashFlowValues } from "@/lib/types";
 
 echarts.use([BarChart, LineChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
 
 const C = { baseline: "#b9b3f6", baselineLine: "#8f87ee", actual: "#5b50e8", forecast: "#f0a35e", net: "#15803d", grid: "#eef0f4", text: "#616a7a" };
+
 const FONT = "Inter, ui-sans-serif, system-ui, sans-serif";
 const INFLOW = [
   { value: "billed", label: "Billed" },
@@ -56,7 +61,11 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
     <Card>
       <CardHeader
         title={L("cash_flow")}
-        subtitle={cf.data ? (cf.data.baseline ? `${L("baseline")}: ${cf.data.baseline.name}, cost-loaded. Forecast: ${cf.data.forecastBasis}` : `No ${inSentence(L("baseline"))} yet: actuals only`) : undefined}
+        subtitle={
+          cf.data
+            ? `${cf.data.baseline ? `${L("baseline")}: ${cf.data.baseline.name}, cost-loaded.` : `No ${inSentence(L("baseline"))} yet.`} Forecast: received to date, then each bill on its ${inSentence(L("payment_terms"))} and the work left on its projected dates.`
+            : undefined
+        }
         actions={
           <Segmented
             value={granularity}
@@ -81,6 +90,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
           </div>
           <span className="pb-2.5 text-[0.8125rem] text-muted">{granularity === "month" ? "Calendar months" : "Financial year April to March"}</span>
         </div>
+        {cf.data && <ForecastStrip data={cf.data} projectId={projectId} />}
         {cf.isLoading ? (
           <PageLoading />
         ) : cf.error ? (
@@ -109,6 +119,30 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
   );
 }
 
+/** Chart values are numbers; amounts arrive as exact decimal strings. */
+const num = (v: string | null) => (v === null ? null : Number(v));
+
+/** What the forecast still expects, by what it rests on, with a link to every line. */
+function ForecastStrip({ data, projectId }: { data: CashFlow; projectId: string }) {
+  const L = useLabels();
+  const t = data.forecast.totals.inflow;
+  return (
+    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-line bg-[#fafafc] px-4 py-3 text-[0.8125rem]" aria-label="Forecast by basis">
+      <span className="font-semibold text-ink">Still expected from {formatDate(data.forecast.dataDate)}</span>
+      {FORECAST_BASES.map((b) => (
+        <span key={b} className="inline-flex items-center gap-2 text-muted">
+          <span className="size-2.5 rounded-full" style={{ background: BASIS_COLOR[b] }} />
+          {FORECAST_BASIS_LABELS[b]}
+          <span className="tabular font-semibold text-ink">{formatMoneyShort(t[b])}</span>
+        </span>
+      ))}
+      <Link to="/projects/$projectId/cash-forecast" params={{ projectId }} className="ml-auto inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
+        {L("cash_forecast")} lines <ArrowRight className="size-3.5" />
+      </Link>
+    </div>
+  );
+}
+
 function CashFlowChart({ data, baselineLabel }: { data: CashFlow; baselineLabel: string }) {
   const option = useMemo(() => {
     const p = data.periods;
@@ -132,13 +166,13 @@ function CashFlowChart({ data, baselineLabel }: { data: CashFlow; baselineLabel:
         { type: "value", name: "Cumulative", nameTextStyle: { color: C.text, align: "right" }, axisLabel: { color: C.text, formatter: axisMoney }, splitLine: { show: false } },
       ],
       series: [
-        { name: `${baselineLabel} inflow`, type: "bar", data: p.map((x) => x.inflow.baseline), itemStyle: { color: C.baseline, borderRadius: [3, 3, 0, 0] }, barGap: "10%", barMaxWidth: 16 },
-        { name: "Actual inflow", type: "bar", data: p.map((x) => x.inflow.actual), itemStyle: { color: C.actual, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 16 },
+        { name: `${baselineLabel} inflow`, type: "bar", data: p.map((x) => num(x.inflow.baseline)), itemStyle: { color: C.baseline, borderRadius: [3, 3, 0, 0] }, barGap: "10%", barMaxWidth: 16 },
+        { name: "Actual inflow", type: "bar", data: p.map((x) => num(x.inflow.actual)), itemStyle: { color: C.actual, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 16 },
         {
           name: `${baselineLabel} cumulative`,
           type: "line",
           yAxisIndex: 1,
-          data: p.map((x) => x.inflow.baselineCum),
+          data: p.map((x) => num(x.inflow.baselineCum)),
           symbol: "none",
           lineStyle: { color: C.baselineLine, width: 2.5, type: "dashed" },
           itemStyle: { color: C.baselineLine },
@@ -146,9 +180,9 @@ function CashFlowChart({ data, baselineLabel }: { data: CashFlow; baselineLabel:
             ? { symbol: "none", silent: true, label: { formatter: "Today", color: C.text }, lineStyle: { color: "#94a3b8", type: "dotted" }, data: [{ xAxis: current }] }
             : undefined,
         },
-        { name: "Actual cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => x.inflow.actualCum), symbol: "circle", symbolSize: 5, lineStyle: { color: C.actual, width: 2.5 }, itemStyle: { color: C.actual } },
-        { name: "Forecast cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => x.inflow.forecastCum), symbol: "none", lineStyle: { color: C.forecast, width: 2, type: "dashed" }, itemStyle: { color: C.forecast } },
-        { name: "Net cash cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => x.net.actualCum), symbol: "none", lineStyle: { color: C.net, width: 2 }, itemStyle: { color: C.net } },
+        { name: "Actual cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.inflow.actualCum)), symbol: "circle", symbolSize: 5, lineStyle: { color: C.actual, width: 2.5 }, itemStyle: { color: C.actual } },
+        { name: "Forecast cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.inflow.forecastCum)), symbol: "none", lineStyle: { color: C.forecast, width: 2, type: "dashed" }, itemStyle: { color: C.forecast } },
+        { name: "Net cash cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.net.actualCum)), symbol: "none", lineStyle: { color: C.net, width: 2 }, itemStyle: { color: C.net } },
       ],
     };
   }, [data, baselineLabel]);
@@ -167,10 +201,13 @@ const TABLE_ROWS: { group: string; flow: "inflow" | "outflow" | "net"; key: "bas
   { group: "Net cash", flow: "net", key: "forecast", label: "Forecast" },
 ];
 
-function cell(p: CashFlowPeriod, flow: "inflow" | "outflow" | "net", key: "baseline" | "actual" | "forecast", cumulative: boolean): number | null {
+function cell(p: CashFlowPeriod, flow: "inflow" | "outflow" | "net", key: "baseline" | "actual" | "forecast", cumulative: boolean): string | null {
   const v: CashFlowValues = p[flow];
   return cumulative ? (key === "baseline" ? v.baselineCum : key === "actual" ? v.actualCum : v.forecastCum) : v[key];
 }
+
+/** Under the inflow forecast, per period: what was received and what each basis adds. */
+const BASIS_ROWS: { key: "actual" | ForecastBasis; label: string }[] = [{ key: "actual", label: "Received" }, ...FORECAST_BASES.map((b) => ({ key: b, label: FORECAST_BASIS_LABELS[b] }))];
 
 function CashFlowTable({ data, cumulative }: { data: CashFlow; cumulative: boolean }) {
   const L = useLabels();
@@ -190,19 +227,40 @@ function CashFlowTable({ data, cumulative }: { data: CashFlow; cumulative: boole
         </thead>
         <tbody>
           {TABLE_ROWS.map((r, i) => (
-            <tr key={`${r.flow}-${r.key}`} className={cn(r.key === "forecast" && i < TABLE_ROWS.length - 1 && "border-b-2 border-line", r.flow === "net" && "font-medium")}>
-              <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap border-b border-line bg-white px-4 py-2 text-left font-normal">
-                {r.key === "baseline" ? <span className="font-semibold">{r.group}</span> : <span className="pl-3 text-muted" />} <span className={r.key === "baseline" ? "text-muted" : ""}>{r.key === "baseline" ? L("baseline") : r.label}</span>
-              </th>
-              {data.periods.map((p) => {
-                const v = cell(p, r.flow, r.key, cumulative);
-                return (
-                  <td key={p.key} className={cn("tabular whitespace-nowrap border-b border-line px-3 py-2 text-right", isCurrent(p) && "bg-brand-50/50", v !== null && v < 0 && "text-bad")}>
-                    {v === null ? "" : formatMoneyShort(v)}
-                  </td>
-                );
-              })}
-            </tr>
+            <Fragment key={`${r.flow}-${r.key}`}>
+              <tr className={cn(r.key === "forecast" && i < TABLE_ROWS.length - 1 && !(r.flow === "inflow" && !cumulative) && "border-b-2 border-line", r.flow === "net" && "font-medium")}>
+                <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap border-b border-line bg-white px-4 py-2 text-left font-normal">
+                  {r.key === "baseline" ? <span className="font-semibold">{r.group}</span> : <span className="pl-3 text-muted" />} <span className={r.key === "baseline" ? "text-muted" : ""}>{r.key === "baseline" ? L("baseline") : r.label}</span>
+                </th>
+                {data.periods.map((p) => {
+                  const v = cell(p, r.flow, r.key, cumulative);
+                  return (
+                    <td key={p.key} className={cn("tabular whitespace-nowrap border-b border-line px-3 py-2 text-right", isCurrent(p) && "bg-brand-50/50", v !== null && decimal.cmp(v, "0") < 0 && "text-bad")}>
+                      {v === null ? "" : formatMoneyShort(v)}
+                    </td>
+                  );
+                })}
+              </tr>
+              {r.flow === "inflow" &&
+                r.key === "forecast" &&
+                !cumulative &&
+                BASIS_ROWS.map((b, j) => (
+                  <tr key={b.key} className={cn("text-muted", j === BASIS_ROWS.length - 1 && "border-b-2 border-line")} aria-label={`Inflow forecast ${b.label}`}>
+                    <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap border-b border-line bg-white py-1.5 pl-10 pr-4 text-left text-[0.75rem] font-normal">
+                      <span className="mr-2 inline-block size-2 rounded-full align-middle" style={{ background: b.key === "actual" ? C.actual : BASIS_COLOR[b.key] }} />
+                      {b.label}
+                    </th>
+                    {data.periods.map((p) => {
+                      const v = p.inflowForecastByBasis[b.key];
+                      return (
+                        <td key={p.key} className={cn("tabular whitespace-nowrap border-b border-line px-3 py-1.5 text-right text-[0.75rem]", isCurrent(p) && "bg-brand-50/50")}>
+                          {decimal.cmp(v, "0") === 0 ? "" : formatMoneyShort(v)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+            </Fragment>
           ))}
         </tbody>
       </table>

@@ -8,7 +8,8 @@
  * - Bills are received in full at their due date (certification plus credit days), except the bill before last,
  *   which is receivable. A mobilisation advance, if the terms have one, is received early on and recovered per bill.
  * - This month, a few measurements wait for approval, one is a draft with dimensions, and one approved correction
- *   leaves an allocation certified beyond what is now measured, so the item position view flags it.
+ *   leaves an allocation certified beyond what is now measured, so the item position view flags it. Two more are
+ *   approved already, so the cash forecast has work measured but not billed (ADR 0015).
  */
 import { decimal, measurementCode, measurementQuantity, type MeasurementRowInput, type PaymentTerms } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
@@ -213,13 +214,17 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
       approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${ctx.correctionItemCode}, ${m.quantity}`, decimal.round(decimal.abs(decimal.mul(m.quantity, alloc.get(done.allocationId)!.rate)), 2), ctx.site, today, today);
     }
   }
-  const current = allocs.filter((a) => (doneIn.get(`${a.id}|${currentMonth}`) ?? 0) > 0.001).slice(0, 4);
+  const current = allocs.filter((a) => (doneIn.get(`${a.id}|${currentMonth}`) ?? 0) > 0.001).slice(0, 6);
   const pending: { id: string; number: number; quantity: string; code: string }[] = [];
   for (const [i, a] of current.entries()) {
     const qty = doneIn.get(`${a.id}|${currentMonth}`)!;
     if (i < 3) {
       const m = addMeasurement(a.id, today, [{ description: "Measured with the site team", quantity: q4(qty) }], "submitted");
       pending.push({ ...m, code: a.code });
+    } else if (i > 3) {
+      // Checked already: measured, not billed yet.
+      const m = addMeasurement(a.id, today, [{ description: "Measured with the site team", quantity: q4(qty) }], "approved");
+      approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${a.code}, ${m.quantity}`, decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, today, today);
     } else {
       // A draft with dimensions: two bays, less one opening.
       const third = Math.max(0.1, Math.round((qty / 2) * 100) / 100);

@@ -81,12 +81,15 @@ export type RetentionReleaseEvent = (typeof RETENTION_RELEASE_EVENTS)[number];
 
 /**
  * Payment terms of a contract (domain model 10.1), copied to each bill when it is created, so a later change never
- * rewrites past bills. Credit days run from certification to receipt. Retention is held on each bill's amount and
+ * rewrites past bills. Certification days run from the claim to the customer's certificate (an expectation the cash
+ * forecast uses), credit days from certification to receipt. Retention is held on each bill's amount and
  * released in tranches (percent of the retention held) at completion and at the end of the defect liability period.
  * A mobilisation advance is recovered at a percentage of each bill until repaid.
  */
 export const paymentTerms = z
   .object({
+    /** Days the customer takes to certify a claim; the cash forecast dates certification of bills not yet certified with it (ADR 0015). */
+    certificationDays: z.number().int("Certification days are whole days").min(0, "Certification days cannot be negative").max(365, "At most 365 certification days").default(14),
     creditDays: z.number().int("Credit days are whole days").min(0, "Credit days cannot be negative").max(365, "At most 365 credit days"),
     retentionPercent: percentText,
     retentionRelease: z
@@ -103,6 +106,7 @@ export type PaymentTerms = z.infer<typeof paymentTerms>;
 
 /** Terms of a contract nobody has set terms on yet. */
 export const DEFAULT_PAYMENT_TERMS: PaymentTerms = {
+  certificationDays: 14,
   creditDays: 30,
   retentionPercent: "0",
   retentionRelease: [

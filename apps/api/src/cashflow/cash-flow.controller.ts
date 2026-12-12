@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { CashFlowService } from "./cash-flow.service";
+import { CashForecastService } from "./cash-forecast.service";
 
 const query = z.object({
   granularity: z.enum(CASH_GRANULARITIES).default("month"),
@@ -14,15 +15,24 @@ const query = z.object({
   asOf: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
-    .default(() => new Date().toISOString().slice(0, 10)),
+    .optional(),
 });
 
 @Controller("projects/:projectId/cash-flow")
 export class CashFlowController {
-  constructor(private readonly cash: CashFlowService) {}
+  constructor(
+    private readonly cash: CashFlowService,
+    private readonly forecasts: CashForecastService,
+  ) {}
 
   @Get()
   get(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() q: unknown) {
     return this.cash.get(ctx, projectId, parseInput(query, q));
+  }
+
+  /** Every forecast line with its basis, dates and terms (ADR 0015). */
+  @Get("forecast")
+  forecast(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.forecasts.forProject(ctx, projectId);
   }
 }

@@ -42,12 +42,12 @@ export const placeOf = (x: { locationName: string; locationParent: string | null
 /** Signed money for "this bill" columns: a customer correction shows as a minus. */
 export const money = (v: string | null | undefined) => (v === null || v === undefined ? "-" : formatMoney(v));
 
-/** Payment terms in one line: "30 credit days, 5% retention (50% at completion, 50% after 12 months), no advance". */
+/** Payment terms in one line: "Certified in 14 days, 30 credit days, 5% retention (50% at completion, 50% after 12 months), no advance". */
 export function termsText(t: PaymentTerms): string {
   const release = t.retentionRelease.map((r) => `${r.percent}% ${r.event === "completion" ? "at completion" : `after ${t.defectLiabilityMonths} months`}`).join(", ");
   const retention = decimal.cmp(t.retentionPercent, "0") === 0 ? "no retention" : `${t.retentionPercent}% retention (${release})`;
   const advance = decimal.cmp(t.advanceAmount, "0") === 0 ? "no advance" : `advance ${formatMoney(t.advanceAmount)} recovered at ${t.advanceRecoveryPercent}% a bill`;
-  return `${t.creditDays} credit days, ${retention}, ${advance}`;
+  return `Certified in ${t.certificationDays} days, ${t.creditDays} credit days, ${retention}, ${advance}`;
 }
 
 // ---------- Measurement ----------
@@ -290,6 +290,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
   const qc = useQueryClient();
   const toast = useToast();
   const [t, setT] = useState({
+    certificationDays: String(terms.certificationDays),
     creditDays: String(terms.creditDays),
     retentionPercent: terms.retentionPercent,
     atCompletion: terms.retentionRelease.find((r) => r.event === "completion")?.percent ?? "0",
@@ -301,6 +302,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
     const atCompletion = t.atCompletion.trim() || "0";
     const rest = decimal.sub("100", /^\d{1,3}(\.\d{1,2})?$/.test(atCompletion) ? atCompletion : "0");
     return {
+      certificationDays: Number(t.certificationDays),
       creditDays: Number(t.creditDays),
       retentionPercent: t.retentionPercent.trim(),
       retentionRelease: [
@@ -324,7 +326,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
     mutationFn: () => api.put(`/projects/${projectId}/payment-terms`, body()),
     onSuccess: async () => {
       toast("ok", "Payment terms saved. They apply to bills made from now on.");
-      await qc.invalidateQueries({ queryKey: ["payment-terms", projectId] });
+      await Promise.all(["payment-terms", "cash-flow", "cash-forecast"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       onClose();
     },
     onError: (e) => toast("error", e.message),
@@ -355,6 +357,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
       }
     >
       <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        {field("certificationDays", "Certification days", "days", "Expected from a claim to its certificate")}
         {field("creditDays", "Credit days", "days", "From certification to payment")}
         {field("retentionPercent", L("retention"), "% of each bill")}
         {field("atCompletion", "Released at completion", "% of retention", "The rest after the defect liability period")}

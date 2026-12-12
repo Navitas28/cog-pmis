@@ -57,6 +57,19 @@ export type CashGranularity = (typeof CASH_GRANULARITIES)[number];
 /** Basis of actual inflow and outflow in cash flow reports (domain model 13.1). */
 export const INFLOW_BASES = ["billed", "certified", "received"] as const;
 export const OUTFLOW_BASES = ["committed", "invoiced", "paid"] as const;
+/**
+ * What a cash forecast line rests on (domain model 13.1, ADR 0015), strongest evidence first: a certified bill, a bill
+ * sent to the customer, approved measurements not billed yet, or planned work (reported but not measured, or still to
+ * do on its projected dates).
+ */
+export const FORECAST_BASES = ["certified", "billed", "measured_not_billed", "planned"] as const;
+export type ForecastBasis = (typeof FORECAST_BASES)[number];
+export const FORECAST_BASIS_LABELS: Record<ForecastBasis, string> = {
+  certified: "Certified",
+  billed: "Billed",
+  measured_not_billed: "Measured, not billed",
+  planned: "Planned",
+};
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 

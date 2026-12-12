@@ -70,6 +70,7 @@ describe("defaultClaims", () => {
 
 describe("billTotals", () => {
   const terms = {
+    certificationDays: 14,
     creditDays: 30,
     retentionPercent: "5",
     retentionRelease: [{ percent: "100", event: "completion" as const }],
@@ -96,6 +97,7 @@ describe("billTotals", () => {
 
 describe("retentionReleases", () => {
   const terms = {
+    certificationDays: 14,
     creditDays: 30,
     retentionPercent: "5",
     retentionRelease: [
