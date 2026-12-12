@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, pick, spread, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, oneAtATime, pick, spread, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog C4: schedule calculation (ADR 0014). The sample programme starts in September 2026, so by now most of it
@@ -69,49 +69,52 @@ test("record progress late: the activity, its successors and the project finish 
 });
 
 test("a project picks a company calendar; the forecast follows it", async ({ page }) => {
-  const noErrors = watchConsole(page);
-  const setting = (name: string) => page.getByRole("group", { name, exact: true });
-  const save = async (toast: string) => {
-    await page.getByRole("button", { name: "Save settings" }).click();
-    await expect(page.getByText(toast)).toBeVisible();
-  };
+  // Company settings change here and in other specs; a save from another test would reload the form.
+  await oneAtATime("tenant-settings", async () => {
+    const noErrors = watchConsole(page);
+    const setting = (name: string) => page.getByRole("group", { name, exact: true });
+    const save = async (toast: string) => {
+      await page.getByRole("button", { name: "Save settings" }).click();
+      await expect(page.getByText(toast)).toBeVisible();
+    };
 
-  // The admin adds a seven-day calendar next to the default six-day week.
-  await login(page, "admin@navkar.demo");
-  await page.getByRole("link", { name: "Company settings" }).click();
-  const calendars = setting("Calendars");
-  await expect(calendars.getByLabel("Calendar name").first()).toHaveValue("Six-day week");
-  await expect(calendars.getByLabel("Holiday 1 name")).toHaveValue("Republic Day");
-  await calendars.getByLabel(/Use the built-in default/).uncheck();
-  await calendars.getByRole("button", { name: "Add a calendar" }).click();
-  const added = calendars.getByRole("group", { name: "Calendar 2" });
-  await added.getByLabel("Calendar name").fill("Seven-day week");
-  await added.getByRole("button", { name: "Sun" }).click();
-  await expect(added.getByRole("button", { name: "Sun" })).toHaveAttribute("aria-pressed", "true");
-  await calendars.screenshot({ path: "test-results/schedule-forecast-calendars.png" });
-  await save("Company settings saved");
+    // The admin adds a seven-day calendar next to the default six-day week.
+    await login(page, "admin@navkar.demo");
+    await page.getByRole("link", { name: "Company settings" }).click();
+    const calendars = setting("Calendars");
+    await expect(calendars.getByLabel("Calendar name").first()).toHaveValue("Six-day week");
+    await expect(calendars.getByLabel("Holiday 1 name")).toHaveValue("Republic Day");
+    await calendars.getByLabel(/Use the built-in default/).uncheck();
+    await calendars.getByRole("button", { name: "Add a calendar" }).click();
+    const added = calendars.getByRole("group", { name: "Calendar 2" });
+    await added.getByLabel("Calendar name").fill("Seven-day week");
+    await added.getByRole("button", { name: "Sun" }).click();
+    await expect(added.getByRole("button", { name: "Sun" })).toHaveAttribute("aria-pressed", "true");
+    await calendars.screenshot({ path: "test-results/schedule-forecast-calendars.png" });
+    await save("Company settings saved");
 
-  // The project manager moves the project onto it.
-  await login(page);
-  await pick(page, "Switch project", projectName);
-  await page.getByRole("link", { name: "Schedule", exact: true }).click();
-  const sixDay = await tileValue(page, "Projected finish").innerText();
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await setting("Calendar").getByLabel(/Use the company setting/).uncheck();
-  await setting("Calendar").getByLabel("Calendar", { exact: true }).selectOption({ label: "Seven-day week" });
-  await save("Project settings saved");
-  await page.getByRole("link", { name: "Schedule", exact: true }).click();
-  await expect(page.getByText(/Projected from progress on the Seven-day week calendar/)).toBeVisible();
-  // Working on Sundays too, the remaining work finishes sooner.
-  await expect(tileValue(page, "Projected finish")).not.toHaveText(sixDay);
+    // The project manager moves the project onto it.
+    await login(page);
+    await pick(page, "Switch project", projectName);
+    await page.getByRole("link", { name: "Schedule", exact: true }).click();
+    const sixDay = await tileValue(page, "Projected finish").innerText();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await setting("Calendar").getByLabel(/Use the company setting/).uncheck();
+    await setting("Calendar").getByLabel("Calendar", { exact: true }).selectOption({ label: "Seven-day week" });
+    await save("Project settings saved");
+    await page.getByRole("link", { name: "Schedule", exact: true }).click();
+    await expect(page.getByText(/Projected from progress on the Seven-day week calendar/)).toBeVisible();
+    // Working on Sundays too, the remaining work finishes sooner.
+    await expect(tileValue(page, "Projected finish")).not.toHaveText(sixDay);
 
-  // Put the company calendars back: the project first, then the company list.
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await setting("Calendar").getByLabel(/Use the company setting/).check();
-  await save("Project settings saved");
-  await login(page, "admin@navkar.demo");
-  await page.getByRole("link", { name: "Company settings" }).click();
-  await setting("Calendars").getByLabel(/Use the built-in default/).check();
-  await save("Company settings saved");
-  noErrors();
+    // Put the company calendars back: the project first, then the company list.
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await setting("Calendar").getByLabel(/Use the company setting/).check();
+    await save("Project settings saved");
+    await login(page, "admin@navkar.demo");
+    await page.getByRole("link", { name: "Company settings" }).click();
+    await setting("Calendars").getByLabel(/Use the built-in default/).check();
+    await save("Company settings saved");
+    noErrors();
+  });
 });
