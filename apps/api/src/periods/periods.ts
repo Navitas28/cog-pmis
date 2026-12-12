@@ -2,12 +2,16 @@
  * Period review records (domain model 12.6): open a period with proposed targets, compute its live figures,
  * and freeze them at close. Used by PeriodsService and by the demo seed, so both follow the same rules.
  */
-import type { CostCurve } from "@pmis/shared";
+import type { CalendarDef, CostCurve } from "@pmis/shared";
 import { sql } from "drizzle-orm";
+import { measuredQuantities } from "../billing/measured";
 import type { Db } from "../db/client";
-import { periodSnapshots, periods, periodTargets } from "../db/schema";
+import { periodActivitySnapshots, periodSnapshots, periods, periodTargets } from "../db/schema";
 import { latestAiEstimates } from "../observations/ai-estimate";
-import { isBehind, type PeriodRange, type PlanSlice, plannedBy, plannedInPeriod, proposedTarget } from "./period-math";
+import { projectForecast } from "../schedule/forecast.service";
+import type { ActivityStatus } from "../schedule/schedule-calc";
+import { activityShares, type ActivityLink, type ActivityShares } from "./activity-figures";
+import { addDays, isBehind, type PeriodRange, type PlanSlice, plannedBy, plannedInPeriod, proposedTarget } from "./period-math";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Conn = Db | Tx;
@@ -31,6 +35,28 @@ export interface PeriodFigures {
   /** Entries dated up to period end. */
   cumulative: number;
   aiPercent: number | null;
+  /** Approved measured quantity dated up to period end. Null on snapshots taken before it was frozen. */
+  measured: number | null;
+  /** Budget rate of the item, for the internal report's cost and margin. */
+  budgetRate: number | null;
+}
+
+/** Figures per activity for one period, as at its last day (or today while it is open). */
+export interface ActivityFigures extends ActivityShares {
+  activityId: string;
+  wbs: string;
+  name: string;
+  isSummary: boolean;
+  sort: number;
+  status: ActivityStatus;
+  plannedStart: string | null;
+  plannedFinish: string | null;
+  actualStart: string | null;
+  actualFinish: string | null;
+  projectedStart: string | null;
+  projectedFinish: string | null;
+  delayDays: number | null;
+  critical: boolean;
 }
 
 /** Value-weighted totals of a period: plan, target and achieved at each allocation's rate, and the count behind target by more than thresholdPct. */
@@ -57,14 +83,14 @@ export function periodTotals(figures: Pick<PeriodFigures, "rate" | "plan" | "tar
 export async function liveFigures(db: Conn, tenantId: string, projectId: string, periodId: string | null, range: PeriodRange): Promise<PeriodFigures[]> {
   // Sequential on purpose: inside a transaction all queries share one client.
   const allocs = await db.execute(sql`
-    select a.id, a.quantity, b.rate,
+    select a.id, a.quantity, b.rate, b.budget_rate,
            coalesce(sum(pe.quantity) filter (where pe.work_date < ${range.start}), 0) as done_before,
            coalesce(sum(pe.quantity) filter (where pe.work_date between ${range.start} and ${range.end}), 0) as achieved
     from allocations a
     join boq_items b on b.id = a.boq_item_id
     left join progress_entries pe on pe.allocation_id = a.id and pe.tenant_id = a.tenant_id
     where a.project_id = ${projectId} and a.tenant_id = ${tenantId}
-    group by a.id, a.quantity, b.rate
+    group by a.id, a.quantity, b.rate, b.budget_rate
   `);
   const plan = await db.execute(sql`
     select bal.allocation_id, bal.planned_quantity, bal.cost_curve, ba.planned_start, ba.planned_finish
@@ -77,6 +103,7 @@ export async function liveFigures(db: Conn, tenantId: string, projectId: string,
   `);
   const targets = periodId ? await db.execute(sql`select allocation_id, target_quantity from period_targets where period_id = ${periodId} and tenant_id = ${tenantId}`) : { rows: [] };
   const ai = await latestAiEstimates(db, tenantId, projectId);
+  const measured = await measuredQuantities(db, tenantId, projectId, range.end);
   const slices = new Map<string, PlanSlice[]>();
   for (const r of plan.rows as Record<string, unknown>[]) {
     const k = String(r.allocation_id);
@@ -99,6 +126,85 @@ export async function liveFigures(db: Conn, tenantId: string, projectId: string,
       achieved,
       cumulative: doneBefore + achieved,
       aiPercent: ai.get(id)?.percent ?? null,
+      measured: Number(measured.get(id) ?? 0),
+      budgetRate: a.budget_rate === null ? null : Number(a.budget_rate),
+    };
+  });
+}
+
+/**
+ * Live figures for every activity of a project over a period, as at `asOf` (the period's last day, or today while
+ * it is open): dates and status from the schedule forecast with progress dated up to that day, planned dates and
+ * planned share from the period's baseline, and the value-weighted shares of linked work from the allocation figures.
+ */
+export async function liveActivityFigures(
+  db: Conn,
+  a: { tenantId: string; projectId: string; periodId: string | null; range: PeriodRange; asOf: string; today: string; calendar: CalendarDef; allocations: PeriodFigures[] },
+): Promise<ActivityFigures[]> {
+  const { tenantId, projectId, periodId } = a;
+  const baseline = periodId ? sql`bl.id = (select baseline_id from periods where id = ${periodId} and tenant_id = ${tenantId})` : sql`bl.active`;
+  // Remaining work is scheduled from the day after asOf, or from today while the period is still running.
+  const dataDate = a.asOf < a.today ? addDays(a.asOf, 1) : a.today;
+  const forecast = await projectForecast(db, tenantId, projectId, { calendar: a.calendar, dataDate, progressThrough: a.asOf });
+  const acts = await db.execute(sql`
+    select act.id, act.wbs, act.name, act.is_summary, act.sort, act.planned_start::text as planned_start, act.planned_finish::text as planned_finish,
+           ba.planned_start::text as base_start, ba.planned_finish::text as base_finish, (ba.activity_id is not null) as in_baseline
+    from activities act
+    left join (baseline_activities ba join baselines bl on bl.id = ba.baseline_id and bl.project_id = ${projectId} and bl.tenant_id = ${tenantId} and ${baseline})
+      on ba.activity_id = act.id
+    where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
+    order by act.sort, act.wbs
+  `);
+  const links = await db.execute(sql`
+    select aa.activity_id, aa.allocation_id, aa.weight / sum(aa.weight) over (partition by aa.allocation_id) as split
+    from activity_allocations aa join activities act on act.id = aa.activity_id
+    where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
+  `);
+  const plan = await db.execute(sql`
+    select bal.activity_id, bal.planned_quantity, bal.cost_curve, ba.planned_start::text as planned_start, ba.planned_finish::text as planned_finish, b.rate
+    from baseline_allocations bal
+    join baselines bl on bl.id = bal.baseline_id
+    join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
+    join allocations al on al.id = bal.allocation_id
+    join boq_items b on b.id = al.boq_item_id
+    where bl.project_id = ${projectId} and bl.tenant_id = ${tenantId} and ${baseline}
+      and ba.planned_start is not null and ba.planned_finish is not null
+  `);
+  const figureOf = new Map(a.allocations.map((f) => [f.allocationId, f]));
+  const linksOf = new Map<string, ActivityLink[]>();
+  for (const r of links.rows as { activity_id: string; allocation_id: string; split: string }[]) {
+    const f = figureOf.get(r.allocation_id);
+    if (!f) continue;
+    const link: ActivityLink = { allocated: f.allocated, rate: f.rate, split: Number(r.split), doneBefore: f.doneBefore, cumulative: f.cumulative, measured: f.measured };
+    linksOf.set(r.activity_id, [...(linksOf.get(r.activity_id) ?? []), link]);
+  }
+  const planOf = new Map<string, (PlanSlice & { rate: number | null })[]>();
+  for (const r of plan.rows as Record<string, unknown>[]) {
+    const k = String(r.activity_id);
+    const slice = { start: String(r.planned_start), finish: String(r.planned_finish), quantity: Number(r.planned_quantity), curve: r.cost_curve as CostCurve, rate: r.rate === null ? null : Number(r.rate) };
+    planOf.set(k, [...(planOf.get(k) ?? []), slice]);
+  }
+  const forecastOf = new Map(forecast.activities.map((f) => [f.id, f]));
+  return (acts.rows as Record<string, unknown>[]).map((r) => {
+    const id = String(r.id);
+    const f = forecastOf.get(id);
+    const inBaseline = r.in_baseline === true;
+    return {
+      activityId: id,
+      wbs: String(r.wbs),
+      name: String(r.name),
+      isSummary: r.is_summary === true,
+      sort: Number(r.sort),
+      status: f?.status ?? "not_started",
+      plannedStart: ((inBaseline ? r.base_start : r.planned_start) as string | null) ?? null,
+      plannedFinish: ((inBaseline ? r.base_finish : r.planned_finish) as string | null) ?? null,
+      actualStart: f?.actualStart ?? null,
+      actualFinish: f?.actualFinish ?? null,
+      projectedStart: f?.projectedStart ?? null,
+      projectedFinish: f?.projectedFinish ?? null,
+      delayDays: f?.delayDays ?? null,
+      critical: f?.critical ?? false,
+      ...activityShares({ links: linksOf.get(id) ?? [], plan: planOf.get(id) ?? [] }, a.range),
     };
   });
 }
@@ -135,8 +241,12 @@ export async function openPeriod(tx: Tx, a: { tenantId: string; projectId: strin
  * Freezes plan, target, achieved, cumulative and AI estimate per allocation, and the behind-target threshold in
  * force, then marks the period closed.
  */
-export async function closePeriod(tx: Tx, a: { tenantId: string; projectId: string; periodId: string; range: PeriodRange; actorId: string | null; behindThresholdPct: number }) {
+export async function closePeriod(
+  tx: Tx,
+  a: { tenantId: string; projectId: string; periodId: string; range: PeriodRange; actorId: string | null; behindThresholdPct: number; calendar: CalendarDef; today: string },
+) {
   const figures = await liveFigures(tx, a.tenantId, a.projectId, a.periodId, a.range);
+  const activities = await liveActivityFigures(tx, { ...a, asOf: a.range.end, allocations: figures });
   for (let i = 0; i < figures.length; i += 500) {
     await tx.insert(periodSnapshots).values(
       figures.slice(i, i + 500).map((f) => ({
@@ -151,11 +261,40 @@ export async function closePeriod(tx: Tx, a: { tenantId: string; projectId: stri
         achievedQuantity: q4(f.achieved),
         cumulativeQuantity: q4(f.cumulative),
         aiPercent: f.aiPercent === null ? null : f.aiPercent.toFixed(2),
+        measuredQuantity: f.measured === null ? null : q4(f.measured),
+        budgetRate: f.budgetRate === null ? null : f.budgetRate.toFixed(2),
+      })),
+    );
+  }
+  const pct = (n: number | null) => (n === null ? null : n.toFixed(2));
+  for (let i = 0; i < activities.length; i += 500) {
+    await tx.insert(periodActivitySnapshots).values(
+      activities.slice(i, i + 500).map((f) => ({
+        periodId: a.periodId,
+        activityId: f.activityId,
+        tenantId: a.tenantId,
+        wbs: f.wbs,
+        name: f.name,
+        isSummary: f.isSummary,
+        sort: f.sort,
+        status: f.status,
+        plannedStart: f.plannedStart,
+        plannedFinish: f.plannedFinish,
+        actualStart: f.actualStart,
+        actualFinish: f.actualFinish,
+        projectedStart: f.projectedStart,
+        projectedFinish: f.projectedFinish,
+        delayDays: f.delayDays,
+        critical: f.critical,
+        plannedPercent: pct(f.plannedPercent),
+        achievedPercent: pct(f.achievedPercent),
+        donePercent: pct(f.donePercent),
+        measuredPercent: pct(f.measuredPercent),
       })),
     );
   }
   await tx.execute(sql`update periods set status = 'closed', closed_at = now(), closed_by = ${a.actorId}, behind_threshold_pct = ${a.behindThresholdPct.toFixed(2)} where id = ${a.periodId} and tenant_id = ${a.tenantId}`);
-  return { snapshots: figures.length };
+  return { snapshots: figures.length, activitySnapshots: activities.length };
 }
 
 /** Frozen figures of a closed period. */
@@ -177,9 +316,42 @@ export async function snapshotFigures(db: Conn, tenantId: string, periodId: stri
       achieved,
       cumulative,
       aiPercent: r.ai_percent === null ? null : Number(r.ai_percent),
+      measured: r.measured_quantity === null ? null : Number(r.measured_quantity),
+      budgetRate: r.budget_rate === null ? null : Number(r.budget_rate),
       reason: (r.reason as string) ?? null,
       recoveryAction: (r.recovery_action as string) ?? null,
       taskId: (r.task_id as string) ?? null,
     };
   });
+}
+
+/** Frozen activity figures of a closed period, in schedule order. Empty for periods closed before activities were frozen. */
+export async function snapshotActivityFigures(db: Conn, tenantId: string, periodId: string): Promise<ActivityFigures[]> {
+  const res = await db.execute(sql`
+    select * , planned_start::text as ps, planned_finish::text as pf, actual_start::text as as_, actual_finish::text as af,
+           projected_start::text as js, projected_finish::text as jf
+    from period_activity_snapshots where period_id = ${periodId} and tenant_id = ${tenantId} order by sort, wbs
+  `);
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
+  return (res.rows as Record<string, unknown>[]).map((r) => ({
+    activityId: String(r.activity_id),
+    wbs: String(r.wbs),
+    name: String(r.name),
+    isSummary: r.is_summary === true,
+    sort: Number(r.sort),
+    status: r.status as ActivityStatus,
+    plannedStart: str(r.ps),
+    plannedFinish: str(r.pf),
+    actualStart: str(r.as_),
+    actualFinish: str(r.af),
+    projectedStart: str(r.js),
+    projectedFinish: str(r.jf),
+    delayDays: num(r.delay_days),
+    critical: r.critical === true,
+    plannedPercent: num(r.planned_percent),
+    achievedPercent: num(r.achieved_percent),
+    donePercent: num(r.done_percent),
+    measuredPercent: num(r.measured_percent),
+  }));
 }

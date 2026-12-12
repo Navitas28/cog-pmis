@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatChainage, varianceReasonLabel, type VarianceReasonDef } from "@pmis/shared";
-import { CalendarCheck, CalendarPlus, Check, ListChecks, Lock, RotateCcw, Save } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Check, FileDown, FileText, ListChecks, Lock, RotateCcw, Save } from "lucide-react";
 import { useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
@@ -8,7 +8,7 @@ import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Segmented, Select, StatTile } from "@/components/ui";
 import { useMe } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
-import { api } from "@/lib/api";
+import { api, downloadFile } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -151,10 +151,13 @@ export function PeriodsPage() {
           }
         >
           <p className="text-[0.9375rem]">
-            Plan, {inSentence(L("target"))}, achieved and {inSentence(L("ai_estimate"))} are frozen per {inSentence(L("allocation"))}. They never change afterwards, even if
-            late updates are dated inside this period.
+            Plan, {inSentence(L("target"))}, achieved, measured and {inSentence(L("ai_estimate"))} are frozen per {inSentence(L("allocation"))}, with dates and progress per{" "}
+            {inSentence(L("activity"))}. They never change afterwards, even if late updates are dated inside this period.
           </p>
-          <p className="mt-3 text-sm text-muted">After closing, record a reason and a {inSentence(L("recovery_action"))} for each item behind target.</p>
+          <p className="mt-3 text-sm text-muted">
+            After closing, record a reason and a {inSentence(L("recovery_action"))} for each item behind target, and download the {inSentence(L("period"))} report for your
+            team or the {inSentence(L("customer"))}.
+          </p>
         </Modal>
       )}
     </Page>
@@ -210,6 +213,8 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
           sub={isOpen ? `Short by more than ${review.thresholdPct}%` : toReview ? `${toReview} without a reason yet` : "All reviewed"}
         />
       </div>
+
+      {!isOpen && <ReportDownloads projectId={projectId} periodId={period.id} canManage={canManage} />}
 
       {review.carriedActions.length > 0 && <CarriedActions actions={review.carriedActions} canManage={canManage} today={today} onChanged={onChanged} />}
 
@@ -291,6 +296,9 @@ function ReviewTable({
             <th className="px-4 py-2.5 text-right font-semibold">{L("target")}</th>
             <th className="px-4 py-2.5 text-right font-semibold">Achieved</th>
             <th className="px-4 py-2.5 text-right font-semibold">Variance</th>
+            <th className="px-4 py-2.5 text-right font-semibold" title={`Approved ${inSentence(L("measurement_book"))} quantity by period end`}>
+              Measured
+            </th>
             <th className="px-4 py-2.5 text-right font-semibold">{L("ai_estimate")}</th>
             <th className="px-7 py-2.5 font-semibold">{isOpen ? "Status" : "Reason and recovery"}</th>
           </tr>
@@ -339,6 +347,7 @@ function ReviewTable({
                 <td className={cn("tabular px-4 py-2.5 text-right", r.variance !== null && r.variance < 0 ? "text-bad" : "text-muted")}>
                   {r.variance === null ? "-" : `${r.variance > 0 ? "+" : ""}${formatQty(r.variance)}`}
                 </td>
+                <td className="tabular px-4 py-2.5 text-right">{r.measured === null ? "-" : formatQty(r.measured)}</td>
                 <td className="tabular px-4 py-2.5 text-right text-ai">{formatPercent(r.aiPercent)}</td>
                 <td className="px-7 py-2.5">
                   {isOpen ? (
@@ -536,5 +545,42 @@ function VarianceModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Downloads of a closed period's report (ADR 0017): the customer version for everyone, the internal one for project managers. */
+function ReportDownloads({ projectId, periodId, canManage }: { projectId: string; periodId: string; canManage: boolean }) {
+  const L = useLabels();
+  const toast = useToast();
+  const report = useMutation({
+    mutationFn: (version: "internal" | "customer") => downloadFile(`/projects/${projectId}/periods/${periodId}/report?version=${version}`, `period-report-${version}.pdf`),
+    onError: (e) => toast("error", e.message),
+  });
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-4 px-7 py-5">
+        <div className="flex items-center gap-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600">
+            <FileText className="size-5" />
+          </span>
+          <div>
+            <h2 className="font-semibold text-ink">{L("period")} report</h2>
+            <p className="text-sm text-muted">
+              PDF from the frozen snapshot, with progress by {inSentence(L("activity"))} and by item. The {inSentence(L("customer"))} version has no rates, amounts, costs or margins.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button loading={report.isPending && report.variables === "customer"} onClick={() => report.mutate("customer")}>
+            <FileDown className="size-4" /> {L("customer")} report
+          </Button>
+          {canManage && (
+            <Button loading={report.isPending && report.variables === "internal"} onClick={() => report.mutate("internal")}>
+              <FileDown className="size-4" /> Internal report
+            </Button>
+          )}
+        </div>
+      </div>
+    </Card>
   );
 }

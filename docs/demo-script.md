@@ -62,6 +62,9 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Adjust a target to show that the plan never changes.
 - Click "Close <month>": figures are frozen.
   Late updates dated in that month will not change them.
+- Download the "Customer report" and the "Internal report": a PDF of the closed month with progress by activity and by item, measured quantities and the items behind target.
+  The customer version has quantities, dates and percentages only; the internal version adds rates, amounts, budget cost and margin.
+  Download it again after recording a late update: the figures are the same.
 - Switch to "Behind": record a reason from the configured list (hindrance, material, labour, design, customer) and a recovery action with owner and due date for one item.
   It becomes a task.
 - Open the next period: the recovery actions from the last review appear at the top, with their status.

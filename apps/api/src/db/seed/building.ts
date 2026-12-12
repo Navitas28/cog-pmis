@@ -4,7 +4,7 @@ import { childPath, newId } from "../../common/tree";
 import * as s from "../schema";
 import { seedBoq } from "./boq";
 import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import { type ActivitySeed, type AllocSeed, seedObservations, seedPeriods, seedProgress, seedSchedule } from "./history";
+import { type ActivitySeed, type AllocSeed, seedObservations, seedProgress, seedSchedule } from "./history";
 
 const FLOORS = 12;
 const TOWERS = 2;
@@ -181,10 +181,12 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
   await tx.update(s.activities).set({ costCurve: "front_loaded" }).where(sql`${s.activities.id} = ${ids.get("1.1")!}`);
   await seedProgress(tx, ctx, projectId, acts, 42);
   await seedObservations(tx, ctx, projectId, "building", 11);
-  await seedPeriods(tx, ctx, projectId, [
-    { reason: "material", action: "Tie up a second supplier so material for this work is on site a week ahead" },
-    { reason: "labour", action: "Add a second gang on this work from Monday" },
-    { reason: "design", action: "Get the pending drawings for this work released by the architect" },
-  ]);
   return projectId;
 }
+
+/** Period history (seedPeriods), seeded after the measurement book so the closed period freezes measured quantities. */
+export const BUILDING_REVIEWS = [
+  { reason: "material", action: "Tie up a second supplier so material for this work is on site a week ahead" },
+  { reason: "labour", action: "Add a second gang on this work from Monday" },
+  { reason: "design", action: "Get the pending drawings for this work released by the architect" },
+];

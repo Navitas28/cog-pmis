@@ -25,6 +25,7 @@ interface ReviewRow {
   target: number | null;
   achieved: number;
   cumulative: number;
+  measured: number | null;
   behind: boolean;
   reason: string | null;
   recoveryAction: string | null;
@@ -33,6 +34,7 @@ interface ReviewRow {
 interface Review {
   period: PeriodItem;
   rows: ReviewRow[];
+  activities: { wbs: string; donePercent: number | null; measuredPercent: number | null }[];
   carriedActions: { id: string; title: string; status: string; allocationId: string }[];
 }
 
@@ -78,6 +80,9 @@ describe("period review", () => {
       expect(l.periods.map((p) => p.status)).toEqual(["open", "closed"]);
       const closed = await review(projectId, l.periods[1]!.id);
       expect(closed.rows.some((r) => r.behind && r.reason && r.task)).toBe(true);
+      // Its snapshot froze measured quantities from the measurement book and a row per activity (C7).
+      expect(closed.rows.some((r) => (r.measured ?? 0) > 0)).toBe(true);
+      expect(closed.activities.some((a) => (a.donePercent ?? 0) > 0 && (a.measuredPercent ?? 0) > 0)).toBe(true);
       // The open period ended before today, so the next one cannot open until it is closed.
       expect(l.periods[0]!.end < todayIso()).toBe(true);
       expect(l.next.canOpen).toBe(false);

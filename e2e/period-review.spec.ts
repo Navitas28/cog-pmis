@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, roadStretches, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
+import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, reportText, roadStretches, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
 
 /**
  * Day 5: period review on a building. Open the first period from the plan, adjust a target, record progress dated
@@ -58,6 +58,15 @@ test("building: target, close, variance review and recovery task", async ({ page
   await expect(page.getByText("Period closed. Its figures are frozen.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Variance review" })).toBeVisible();
   await expect(tileValue(page, "Behind target")).not.toHaveText("0");
+
+  // Both report versions download from the closed period; the customer's has no money in it (ADR 0017).
+  const internal = await reportText(page, "Internal report");
+  expect(internal).toContain("Internal version");
+  expect(internal).toMatch(/Margin/);
+  const customer = await reportText(page, "Customer report");
+  expect(customer).toContain("Customer version");
+  expect(customer).toContain("Floor 3");
+  expect(customer).not.toMatch(/rate|amount|cost|margin|value|budget|₹/i);
 
   // Variance review: reason and recovery action become a task.
   await slab3.getByRole("button", { name: "Record reason" }).click();

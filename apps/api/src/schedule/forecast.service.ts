@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { scheduleCalendarOf } from "@pmis/shared";
+import { type CalendarDef, scheduleCalendarOf } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
+import type { Tx } from "../approvals/approval-registry";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
@@ -59,100 +60,112 @@ export class ScheduleForecastService {
   async forProject(ctx: RequestContext, projectId: string): Promise<ProjectForecast> {
     const project = await this.access.get(ctx, projectId);
     const calendar = scheduleCalendarOf(await this.settings.forProject(ctx, project));
-    const dataDate = todayIn(project.timezone);
-
-    const [acts, deps, base, links, progress] = await Promise.all([
-      this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
-      this.db.execute(sql`
-        select d.predecessor_id, d.successor_id, d.kind, d.lag_days
-        from activity_dependencies d join activities s on s.id = d.successor_id
-        where s.project_id = ${projectId} and d.tenant_id = ${ctx.tenantId}
-      `),
-      this.db.execute(sql`
-        select ba.activity_id, ba.planned_finish
-        from baseline_activities ba join baselines b on b.id = ba.baseline_id
-        where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active
-      `),
-      this.db.execute(sql`
-        select aa.activity_id, a.id as allocation_id, a.quantity, coalesce(bi.rate, 0) as rate
-        from activity_allocations aa
-        join activities act on act.id = aa.activity_id
-        join allocations a on a.id = aa.allocation_id
-        join boq_items bi on bi.id = a.boq_item_id
-        where act.project_id = ${projectId} and act.tenant_id = ${ctx.tenantId}
-      `),
-      this.db.execute(sql`
-        select allocation_id, work_date::text as work_date, sum(quantity) as quantity
-        from progress_entries where project_id = ${projectId} and tenant_id = ${ctx.tenantId}
-        group by allocation_id, work_date
-      `),
-    ]);
-
-    const entriesOf = new Map<string, LinkedProgress["entries"]>();
-    for (const r of progress.rows as { allocation_id: string; work_date: string; quantity: string }[]) {
-      entriesOf.set(r.allocation_id, [...(entriesOf.get(r.allocation_id) ?? []), { workDate: r.work_date, quantity: Number(r.quantity) }]);
-    }
-    const linksOf = new Map<string, LinkedWork[]>();
-    for (const r of links.rows as { activity_id: string; allocation_id: string; quantity: string; rate: string }[]) {
-      const l: LinkedWork = { quantity: Number(r.quantity), rate: Number(r.rate), entries: entriesOf.get(r.allocation_id) ?? [] };
-      linksOf.set(r.activity_id, [...(linksOf.get(r.activity_id) ?? []), l]);
-    }
-    const baselineFinish = new Map((base.rows as { activity_id: string; planned_finish: string | null }[]).map((r) => [r.activity_id, r.planned_finish]));
-    const hasBaseline = base.rows.length > 0;
-
-    // Activities with linked work take their actual dates from progress; others keep the dates recorded on them.
-    const input = acts.map((a) => {
-      const linked = linksOf.get(a.id);
-      const actual = linked?.length && !a.isSummary ? actualDatesFromProgress(linked) : { actualStart: a.actualStart, actualFinish: a.actualFinish };
-      return {
-        id: a.id,
-        wbs: a.wbs,
-        parentId: a.parentId,
-        isSummary: a.isSummary,
-        plannedStart: a.plannedStart,
-        plannedFinish: a.plannedFinish,
-        ...actual,
-        percentDone: linked?.length ? percentDone(linked) : null,
-        baselineFinish: hasBaseline ? (baselineFinish.get(a.id) ?? null) : null,
-      };
-    });
-    const result = calculateSchedule({
-      activities: input,
-      dependencies: (deps.rows as { predecessor_id: string; successor_id: string; kind: string; lag_days: number }[]).map(
-        (d): CalcDependency => ({ predecessorId: d.predecessor_id, successorId: d.successor_id, kind: d.kind as DependencyKind, lagDays: Number(d.lag_days) }),
-      ),
-      calendar,
-      dataDate,
-    });
-
-    const rows = input.map((a): ActivityForecastRow => {
-      const f = result.activities.get(a.id)!;
-      return {
-        id: a.id,
-        wbs: a.wbs,
-        status: f.status,
-        actualStart: a.isSummary ? null : a.actualStart,
-        actualFinish: a.isSummary ? null : a.actualFinish,
-        projectedStart: f.projectedStart,
-        projectedFinish: f.projectedFinish,
-        slackDays: f.slackDays,
-        critical: f.critical,
-        delayDays: f.delayDays,
-      };
-    });
-    const leaves = input.filter((a) => !a.isSummary);
-    const reference = leaves.map((a) => a.baselineFinish ?? a.plannedFinish).filter((d): d is string => !!d).sort().at(-1) ?? null;
-    return {
-      dataDate,
-      calendar: { key: calendar.key, name: calendar.name },
-      projectedFinish: result.projectedFinish,
-      baselineFinish: reference,
-      delayDays: result.delayDays,
-      criticalCount: rows.filter((r, i) => r.critical && !input[i]!.isSummary).length,
-      loopActivityIds: result.loopActivityIds,
-      activities: rows,
-    };
+    return projectForecast(this.db, ctx.tenantId, projectId, { calendar, dataDate: todayIn(project.timezone) });
   }
+}
+
+/**
+ * The forecast calculation behind ScheduleForecastService, for callers that already hold the project's calendar.
+ * With `progressThrough`, only progress dated up to that day counts: the forecast as it stood at the end of that
+ * day (period close, backlog C7). Queries run one after another, so it also works inside a transaction.
+ */
+export async function projectForecast(
+  db: Db | Tx,
+  tenantId: string,
+  projectId: string,
+  opts: { calendar: CalendarDef; dataDate: string; progressThrough?: string },
+): Promise<ProjectForecast> {
+  const { calendar, dataDate, progressThrough } = opts;
+  const acts = await db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, tenantId)));
+  const deps = await db.execute(sql`
+    select d.predecessor_id, d.successor_id, d.kind, d.lag_days
+    from activity_dependencies d join activities s on s.id = d.successor_id
+    where s.project_id = ${projectId} and d.tenant_id = ${tenantId}
+  `);
+  const base = await db.execute(sql`
+    select ba.activity_id, ba.planned_finish
+    from baseline_activities ba join baselines b on b.id = ba.baseline_id
+    where b.project_id = ${projectId} and b.tenant_id = ${tenantId} and b.active
+  `);
+  const links = await db.execute(sql`
+    select aa.activity_id, a.id as allocation_id, a.quantity, coalesce(bi.rate, 0) as rate
+    from activity_allocations aa
+    join activities act on act.id = aa.activity_id
+    join allocations a on a.id = aa.allocation_id
+    join boq_items bi on bi.id = a.boq_item_id
+    where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
+  `);
+  const progress = await db.execute(sql`
+    select allocation_id, work_date::text as work_date, sum(quantity) as quantity
+    from progress_entries where project_id = ${projectId} and tenant_id = ${tenantId}
+      ${progressThrough ? sql`and work_date <= ${progressThrough}` : sql``}
+    group by allocation_id, work_date
+  `);
+
+  const entriesOf = new Map<string, LinkedProgress["entries"]>();
+  for (const r of progress.rows as { allocation_id: string; work_date: string; quantity: string }[]) {
+    entriesOf.set(r.allocation_id, [...(entriesOf.get(r.allocation_id) ?? []), { workDate: r.work_date, quantity: Number(r.quantity) }]);
+  }
+  const linksOf = new Map<string, LinkedWork[]>();
+  for (const r of links.rows as { activity_id: string; allocation_id: string; quantity: string; rate: string }[]) {
+    const l: LinkedWork = { quantity: Number(r.quantity), rate: Number(r.rate), entries: entriesOf.get(r.allocation_id) ?? [] };
+    linksOf.set(r.activity_id, [...(linksOf.get(r.activity_id) ?? []), l]);
+  }
+  const baselineFinish = new Map((base.rows as { activity_id: string; planned_finish: string | null }[]).map((r) => [r.activity_id, r.planned_finish]));
+  const hasBaseline = base.rows.length > 0;
+
+  // Activities with linked work take their actual dates from progress; others keep the dates recorded on them.
+  const input = acts.map((a) => {
+    const linked = linksOf.get(a.id);
+    const actual = linked?.length && !a.isSummary ? actualDatesFromProgress(linked) : { actualStart: a.actualStart, actualFinish: a.actualFinish };
+    return {
+      id: a.id,
+      wbs: a.wbs,
+      parentId: a.parentId,
+      isSummary: a.isSummary,
+      plannedStart: a.plannedStart,
+      plannedFinish: a.plannedFinish,
+      ...actual,
+      percentDone: linked?.length ? percentDone(linked) : null,
+      baselineFinish: hasBaseline ? (baselineFinish.get(a.id) ?? null) : null,
+    };
+  });
+  const result = calculateSchedule({
+    activities: input,
+    dependencies: (deps.rows as { predecessor_id: string; successor_id: string; kind: string; lag_days: number }[]).map(
+      (d): CalcDependency => ({ predecessorId: d.predecessor_id, successorId: d.successor_id, kind: d.kind as DependencyKind, lagDays: Number(d.lag_days) }),
+    ),
+    calendar,
+    dataDate,
+  });
+
+  const rows = input.map((a): ActivityForecastRow => {
+    const f = result.activities.get(a.id)!;
+    return {
+      id: a.id,
+      wbs: a.wbs,
+      status: f.status,
+      actualStart: a.isSummary ? null : a.actualStart,
+      actualFinish: a.isSummary ? null : a.actualFinish,
+      projectedStart: f.projectedStart,
+      projectedFinish: f.projectedFinish,
+      slackDays: f.slackDays,
+      critical: f.critical,
+      delayDays: f.delayDays,
+    };
+  });
+  const leaves = input.filter((a) => !a.isSummary);
+  const reference = leaves.map((a) => a.baselineFinish ?? a.plannedFinish).filter((d): d is string => !!d).sort().at(-1) ?? null;
+  return {
+    dataDate,
+    calendar: { key: calendar.key, name: calendar.name },
+    projectedFinish: result.projectedFinish,
+    baselineFinish: reference,
+    delayDays: result.delayDays,
+    criticalCount: rows.filter((r, i) => r.critical && !input[i]!.isSummary).length,
+    loopActivityIds: result.loopActivityIds,
+    activities: rows,
+  };
 }
 
 /** Share of linked work done, weighted by value; by quantity when the linked work has no value. Done is capped at each allocation's quantity. */

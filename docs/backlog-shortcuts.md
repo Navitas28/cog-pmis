@@ -221,6 +221,7 @@ Acceptance:
 
 ### C7. Period snapshots and report
 
+Done (ADR 0017).
 Pays back the rest of 27.
 
 - Activity snapshots next to allocation snapshots, with measured quantity from the measurement book.

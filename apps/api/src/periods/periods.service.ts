@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type PeriodOpenInput, type PeriodTargetsInput, type Settings, type VarianceReviewInput } from "@pmis/shared";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { formatChainage, type PeriodOpenInput, type PeriodTargetsInput, scheduleCalendarOf, type Settings, varianceReasonLabel, type VarianceReviewInput } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { projectLabels } from "../common/labels";
 import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
@@ -11,7 +12,8 @@ import { ProjectAccessService } from "../projects/project-access.service";
 import { ProjectsService } from "../projects/projects.service";
 import { SettingsService } from "../settings/settings.service";
 import { addDays, isBehind, nextPeriod, type PeriodRange, periodContaining } from "./period-math";
-import { closePeriod, liveFigures, openPeriod, type PeriodFigures, periodTotals, snapshotFigures } from "./periods";
+import { type PeriodReportModel, renderPeriodReport, type ReportItem, type ReportVersion, reportDate } from "./period-report";
+import { type ActivityFigures, closePeriod, liveActivityFigures, liveFigures, openPeriod, type PeriodFigures, periodTotals, snapshotActivityFigures, snapshotFigures } from "./periods";
 
 const EPS = 1e-6;
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
@@ -73,6 +75,7 @@ export class PeriodsService {
     const period = await this.period(ctx, projectId, periodId);
     const thresholdPct = thresholdOf(period, settings);
     const [figures, info] = await Promise.all([this.figures(ctx, projectId, period), this.allocationInfo(ctx, projectId)]);
+    const activities = await this.activityFigures(ctx, projectId, period, figures, settings, todayIn(project.timezone));
     const taskIds = figures.map((f) => f.taskId).filter((x): x is string => !!x);
     const taskById = new Map((await this.tasksByIds(ctx, taskIds)).map((t) => [t.id, t]));
     const rows = figures
@@ -100,6 +103,7 @@ export class PeriodsService {
           achieved: r4(f.achieved),
           cumulative: r4(f.cumulative),
           aiPercent: f.aiPercent,
+          measured: f.measured === null ? null : r4(f.measured),
           variance: f.target === null ? null : r4(f.achieved - f.target),
           behind: isBehind(f, thresholdPct),
           reason: f.reason ?? null,
@@ -118,6 +122,8 @@ export class PeriodsService {
       /** Every variance reason, retired ones included so past reviews keep their label. Only active ones can be chosen. */
       reasons: settings.varianceReasons,
       rows,
+      /** Per activity as at the period's last day: frozen once closed (empty for periods closed before C7). */
+      activities: activities.map(roundActivity),
       /** Recovery actions checked in this review: all of the previous period's, and any still open from earlier ones. */
       carriedActions: prevId ? await this.carriedTasks(ctx, projectId, prevId, period.start) : [],
       previousPeriodId: prevId,
@@ -184,9 +190,9 @@ export class PeriodsService {
       if (period.status !== "open") throw new ConflictException("This period is already closed");
       if (period.end >= today) throw new ConflictException(`This period ends on ${period.end}; it can be closed from ${addDays(period.end, 1)}`);
       const behindThresholdPct = settings.periodBehindThresholdPct;
-      const { snapshots } = await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId, range: period, actorId: ctx.identityId, behindThresholdPct });
-      await this.audit.record(ctx, { action: "close_period", entityType: "period", entityId: periodId, after: { snapshots, behindThresholdPct } }, tx);
-      return { id: periodId, status: "closed", snapshots };
+      const { snapshots, activitySnapshots } = await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId, range: period, actorId: ctx.identityId, behindThresholdPct, calendar: scheduleCalendarOf(settings), today });
+      await this.audit.record(ctx, { action: "close_period", entityType: "period", entityId: periodId, after: { snapshots, activitySnapshots, behindThresholdPct } }, tx);
+      return { id: periodId, status: "closed", snapshots, activitySnapshots };
     });
   }
 
@@ -236,7 +242,84 @@ export class PeriodsService {
     });
   }
 
+  /**
+   * The period report of a closed period as PDF (ADR 0017), generated from its snapshots on every request. The
+   * internal version carries rates, amounts, budget cost and margin, so it is for project managers only.
+   */
+  async report(ctx: RequestContext, projectId: string, periodId: string, version: ReportVersion) {
+    if (version === "internal" && !["admin", "project_manager", "adapter"].includes(ctx.role)) {
+      throw new ForbiddenException("The internal version of the period report is for project managers");
+    }
+    const project = await this.access.get(ctx, projectId);
+    const settings = await this.settings.forProject(ctx, project);
+    const period = await this.period(ctx, projectId, periodId);
+    if (period.status !== "closed" || !period.closedAt) throw new ConflictException("The report is generated from the snapshot taken at close; close the period first");
+    const thresholdPct = thresholdOf(period, settings);
+    const [figures, activities, info, L, customer] = await Promise.all([
+      snapshotFigures(this.db, ctx.tenantId, periodId),
+      snapshotActivityFigures(this.db, ctx.tenantId, periodId),
+      this.allocationInfo(ctx, projectId),
+      projectLabels(this.db, ctx.tenantId, projectId),
+      project.customerPartyId
+        ? this.db.execute(sql`select name from parties where id = ${project.customerPartyId} and tenant_id = ${ctx.tenantId}`).then((r) => (r.rows[0] as { name?: string } | undefined)?.name ?? null)
+        : Promise.resolve(null),
+    ]);
+    const items: ReportItem[] = figures
+      .map((f) => {
+        const a = info.get(f.allocationId);
+        const where = [
+          a?.locationTrail || null,
+          a?.locationName ?? "",
+          a?.layer ? L.label(a.layer) : null,
+          a?.fromChainage != null && a?.toChainage != null ? `${formatChainage(a.fromChainage)} to ${formatChainage(a.toChainage)}` : null,
+        ].filter((w): w is string => !!w);
+        return {
+          sortKey: [a?.fromChainage ?? 0, a?.locationOrder ?? 0, a?.itemCode ?? ""] as const,
+          itemCode: a?.itemCode ?? "",
+          itemName: a?.itemName ?? "",
+          unit: a?.unit ?? null,
+          location: where.join(" › "),
+          allocated: f.allocated,
+          rate: f.rate,
+          budgetRate: f.budgetRate,
+          plan: f.plan,
+          planCumulative: f.planCumulative,
+          target: f.target,
+          achieved: f.achieved,
+          cumulative: f.cumulative,
+          measured: f.measured,
+          behind: isBehind(f, thresholdPct),
+          reason: f.reason ? varianceReasonLabel(settings, f.reason) : null,
+          recoveryAction: f.recoveryAction ?? null,
+        };
+      })
+      .sort((x, y) => x.sortKey[0] - y.sortKey[0] || x.sortKey[1] - y.sortKey[1] || x.sortKey[2].localeCompare(y.sortKey[2], undefined, { numeric: true }))
+      .map(({ sortKey: _, ...item }) => item);
+    const model: PeriodReportModel = {
+      projectCode: project.code,
+      projectName: project.name,
+      customerName: customer,
+      periodTitle: periodTitle(period),
+      start: period.start,
+      end: period.end,
+      closedAt: period.closedAt,
+      thresholdPct,
+      label: L.label,
+      items,
+      activities,
+    };
+    const pdf = await renderPeriodReport(model, version);
+    return { pdf, fileName: `${project.code}-period-${period.start}-to-${period.end}-${version}.pdf`.replace(/[^\w.-]+/g, "_") };
+  }
+
   // ---------- helpers ----------
+
+  /** Activity figures: frozen for a closed period, live (as at today until the period ends) for an open one. */
+  private async activityFigures(ctx: RequestContext, projectId: string, p: PeriodRow, allocations: Figures[], settings: Settings, today: string): Promise<ActivityFigures[]> {
+    if (p.status === "closed") return snapshotActivityFigures(this.db, ctx.tenantId, p.id);
+    const asOf = p.end < today ? p.end : today;
+    return liveActivityFigures(this.db, { tenantId: ctx.tenantId, projectId, periodId: p.id, range: p, asOf, today, calendar: scheduleCalendarOf(settings), allocations });
+  }
 
   private toPeriod(p: { id: string; kind: string; startDate: string; endDate: string; status: string; closedAt: Date | null; behindThresholdPct: string | null }): PeriodRow {
     return {
@@ -362,6 +445,22 @@ function locationOrder(nodes: { id: string; parent_id: string | null; name: stri
   walk(null, []);
   return out;
 }
+
+/** "November 2026" for a calendar month, else its dates. */
+function periodTitle(p: { kind: string; start: string; end: string }): string {
+  const calendarMonth = p.start.endsWith("-01") && addDays(p.end, 1).endsWith("-01") && p.start.slice(0, 7) === p.end.slice(0, 7);
+  if (p.kind === "month" && calendarMonth) return new Date(`${p.start}T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  return `${reportDate(p.start)} to ${reportDate(p.end)}`;
+}
+
+const r2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
+const roundActivity = (a: ActivityFigures): ActivityFigures => ({
+  ...a,
+  plannedPercent: r2(a.plannedPercent),
+  achievedPercent: r2(a.achievedPercent),
+  donePercent: r2(a.donePercent),
+  measuredPercent: r2(a.measuredPercent),
+});
 
 function toPeriodRow(r: Record<string, unknown>): PeriodRow {
   return {
