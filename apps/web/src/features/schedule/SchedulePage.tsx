@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { COST_CURVE_LABELS } from "@pmis/shared";
-import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, MessageSquareText, Upload } from "lucide-react";
+import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
@@ -8,7 +8,8 @@ import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, ProgressBar, Segmented, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
-import { useThread } from "@/features/collaboration/hooks";
+import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
+import { useCommentCounts } from "@/features/collaboration/hooks";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -200,8 +201,9 @@ function ActivityTable({
   onLink: (a: ActivityRow) => void;
 }) {
   const L = useLabels();
-  const setThread = useThread();
-  const openThread = (a: ActivityRow) => setThread({ type: "activity", id: a.id });
+  const projectId = useProjectId();
+  // Every row's comment count from one request.
+  const commentCounts = useCommentCounts(projectId, "activity");
   // Summaries below the top level start collapsed so long floor-by-floor programmes stay readable.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.isSummary && r.depth >= 1).map((r) => r.id)));
   const visible = useMemo(() => {
@@ -335,9 +337,7 @@ function ActivityTable({
                       <Link2 className="size-4" /> {r.linkCount ? `${r.linkCount} linked` : "Link work"}
                     </Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => openThread(r)} aria-label={`${L("comment", "many")} on ${r.name}`} title={L("comment", "many")}>
-                    <MessageSquareText className="size-4" />
-                  </Button>
+                  <RowCommentsButton entityType="activity" entityId={r.id} name={r.name} count={commentCounts.data?.[r.id] ?? 0} />
                 </td>
               </tr>
             );

@@ -43,7 +43,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   As `pm@navkar.demo`, the approval is in "Approvals waiting" on the home screen; open it with "Review" and approve: the items become Confirmed.
   The submitter cannot approve their own submission, and a rejection needs a comment, which stays in the approval history on the BOQ screen.
   Optional, as the director: Company settings > Approvals adds a director step from an amount, for example 1 crore.
-- Mention the Excel import (BOQ page, "Import Excel"): columns matched by their headers and remembered per person, quantity columns per tower matched to the locations by name, a check of every row (new, update, no change, errors, and notes such as a total row left out) before anything is saved, and the import log, where an import can be reverted as a whole (sample files in `docs/samples`; `sample-tower-boq.xls` shows the messy layouts it reads).
+- Mention the Excel import (BOQ page, Excel menu, "Import BOQ items"): columns matched by their headers and remembered per person, quantity columns per tower matched to the locations by name, a check of every row (new, update, no change, errors, and notes such as a total row left out) before anything is saved, and the import log, where an import can be reverted as a whole (sample files in `docs/samples`; `sample-tower-boq.xls` shows the messy layouts it reads).
 - Variations: in the BOQ, edit the quantity of a confirmed item: instead of saving, the screen offers "Raise variation" with the new quantity.
   Add a new item line (it is non-tendered), submit, and approve it as `qs@navkar.demo`: the current quantity changes, the original stays.
   The Variations screen shows original, approved, pending, rejected and revised contract value; V-001 is approved and V-002 (plaster to lift lobbies) waits for `pm@navkar.demo`.
@@ -122,7 +122,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Company settings, Roles: the three system roles and a custom "Planning engineer".
   Open it: what it may do per area (view, create, edit, delete, approve, reject, export) and which amounts it sees; it sees none.
 - Company settings, Users: every member with a role picker; a change applies on their next screen.
-- Sign in as the planning engineer (`90000 00005`): the BOQ shows quantities without rate, amount or budget columns, "Export Excel" gives a file without them, running bills and the cash forecast are not in the menu, and the period report offers the customer version only.
+- Sign in as the planning engineer (`90000 00005`): the BOQ shows quantities without rate, amount or budget columns, "Export Excel" in the Excel menu gives a file without them, running bills and the cash forecast are not in the menu, and the period report offers the customer version only.
   The API leaves the amounts out, so no screen, export or report can show them (ADR 0019).
 - Back as the director, open the project manager role and untick "Approve" on BOQ: that role is no longer asked to approve BOQs, while variations still go to it.
   Tick it again before going on.

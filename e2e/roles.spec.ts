@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { readFile } from "node:fs/promises";
-import { login, pick, tileValue, watchConsole } from "./helpers";
+import { boqExcel, login, pick, tileValue, watchConsole } from "./helpers";
 
 /**
  * Backlog E2 (ADR 0019): roles managed in the company settings, and a role that sees no money.
@@ -83,11 +83,14 @@ test("a planning engineer sees quantities but no rates or amounts, in screens, t
   await expect(page.getByRole("columnheader", { name: "Quantity" })).toBeVisible();
   for (const col of ["Rate", "Amount", "Budget rate"]) await expect(page.getByRole("columnheader", { name: col, exact: true })).toHaveCount(0);
   await expect(page.getByText("BOQ value")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Import Excel" })).toHaveCount(0);
+  // The Excel menu offers the export only: no imports without create on the BOQ.
+  await page.getByRole("button", { name: "Excel", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Export Excel"]);
+  await page.keyboard.press("Escape");
   await page.screenshot({ path: "test-results/planner-boq.png", fullPage: true });
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export Excel" }).click();
+  await boqExcel(page, "Export Excel");
   const file = await (await download).path();
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load((await readFile(file)) as unknown as ArrayBuffer);

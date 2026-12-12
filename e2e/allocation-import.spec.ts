@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { importBoq, login, newProject, roadStretches, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { boqExcel, importBoq, login, newProject, roadStretches, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog F1c (domain model 10.4 and 20.2, ADR 0021): allocations imported from Excel on the BOQ page through the
@@ -20,7 +20,7 @@ async function xlsx(rows: Cell[][]): Promise<Buffer> {
 
 /** Opens the allocation import from the BOQ page, uploads the rows and checks them. */
 async function importRows(page: Page, rows: Cell[][], name: string) {
-  await page.getByRole("button", { name: "Import allocations" }).click();
+  await boqExcel(page, "Import allocations");
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[type="file"]').setInputFiles({ name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await xlsx([HEADER, ...rows]) });
   await expect(dialog.getByText("First rows of the file")).toBeVisible();
@@ -80,7 +80,7 @@ test("project manager imports allocations, re-imports them as updates, and a rev
   const st2 = allocations.find((a) => a.locationCode === "P1-ST2")!;
   expect((await page.request.post("/api/v1/projects/" + projectId + "/progress-entries", { data: { mode: "allocations", workDate: "2026-12-01", entries: [{ allocationId: st2.id, quantity: 100 }] } })).status()).toBe(201);
 
-  await page.getByRole("link", { name: "Import log" }).click();
+  await boqExcel(page, "Import log");
   const log = page.getByRole("table", { name: "Imports" });
   await log.getByRole("row", { name: "second.xlsx" }).getByRole("button", { name: "Revert" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();

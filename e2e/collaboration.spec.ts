@@ -249,8 +249,8 @@ test("variations and activities have their comment threads too", async ({ page }
   const nav = page.getByRole("complementary", { name: "Main navigation" });
 
   await nav.getByRole("link", { name: "Schedule", exact: true }).click();
-  const comments = page.getByRole("button", { name: /^Comments on / }).first();
-  const label = (await comments.getAttribute("aria-label"))!.replace(/^Comments on /, "");
+  const comments = page.getByRole("button", { name: /^(Comments|\d+ comments?) on / }).first();
+  const label = (await comments.getAttribute("aria-label"))!.replace(/^(Comments|\d+ comments?) on /, "");
   await comments.click();
   await expect(page).toHaveURL(/thread=activity/);
   const drawer = page.getByRole("dialog");
@@ -262,6 +262,11 @@ test("variations and activities have their comment threads too", async ({ page }
   await page.screenshot({ path: "test-results/collaboration-activity-thread.png" });
   await drawer.getByRole("button", { name: "Close" }).click();
   await expect(page).not.toHaveURL(/thread=/);
+  // The row shows its count now.
+  const counted = page.getByRole("button", { name: new RegExp(`^\\d+ comments? on ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).first();
+  await counted.scrollIntoViewIfNeeded();
+  await expect(counted).toBeVisible();
+  await page.screenshot({ path: "test-results/collaboration-activity-counts.png" });
 
   await nav.getByRole("link", { name: "Variations", exact: true }).click();
   await page.getByRole("row").nth(1).getByRole("link").first().click();
@@ -271,5 +276,58 @@ test("variations and activities have their comment threads too", async ({ page }
   await expect(section.getByText("Customer agreed the revised rate on site.").first()).toBeVisible();
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/collaboration-variation.png", fullPage: true });
+  noErrors();
+});
+
+test("every BOQ row, measurement and running bill opens its comment thread from its own screen", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page, "pm@navkar.demo");
+  await pick(page, "Switch project", "Whitefield Residences");
+  const nav = page.getByRole("complementary", { name: "Main navigation" });
+  const drawer = page.getByRole("dialog");
+  const post = async (note: string) => {
+    await drawer.getByLabel("Write a comment").fill(note);
+    await drawer.getByRole("button", { name: "Post comment" }).click();
+    await expect(drawer.getByRole("listitem", { name: "Comment by Vikram Shetty" }).filter({ hasText: note })).toBeVisible();
+  };
+
+  // A parent item: no quantity of its own, no assignment bar, still a thread. Rows show their comment counts.
+  await nav.getByRole("link", { name: "BOQ", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^\d+ comments on 2.4 RCC M25 slabs and beams$/ })).toBeVisible();
+  const masonry = page.getByRole("button", { name: /^(Comments|1 comment) on 4 Masonry$/ });
+  await expect(masonry).toHaveAccessibleName("Comments on 4 Masonry");
+  await page.screenshot({ path: "test-results/collaboration-boq-row-comments.png" });
+  await masonry.click();
+  await expect(page).toHaveURL(/thread=boq_item/);
+  await expect(drawer.getByRole("heading", { name: "4 Masonry" })).toBeVisible();
+  await post(`Block deliveries slip a week ${Date.now().toString(36)}`);
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(page).not.toHaveURL(/thread=/);
+  await expect(page.getByRole("button", { name: "1 comment on 4 Masonry" })).toBeVisible();
+  await page.screenshot({ path: "test-results/collaboration-boq-row-commented.png" });
+
+  // A running bill, from the bill screen.
+  await nav.getByRole("link", { name: "Running bills", exact: true }).click();
+  await page.getByRole("row", { name: /Certified/ }).first().getByRole("link").click();
+  const billComments = page.getByRole("button", { name: /^Comments( \d+)?$/ });
+  await expect(billComments).toHaveAccessibleName("Comments");
+  await page.screenshot({ path: "test-results/collaboration-bill-actions.png" });
+  await billComments.click();
+  await expect(page).toHaveURL(/thread=running_bill/);
+  await post("Customer asked for the steel test certificates with this bill.");
+  await page.screenshot({ path: "test-results/collaboration-bill-thread.png" });
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(billComments).toHaveAccessibleName("Comments 1");
+
+  // A measurement, from its own screen.
+  await nav.getByRole("link", { name: "Measurement book", exact: true }).click();
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  const measurementComments = page.getByRole("button", { name: /^Comments( \d+)?$/ });
+  await measurementComments.click();
+  await expect(page).toHaveURL(/thread=measurement/);
+  await post("Checked against the level sheet.");
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(measurementComments).toHaveAccessibleName(/^Comments \d+$/);
+  await page.screenshot({ path: "test-results/collaboration-measurement-actions.png" });
   noErrors();
 });

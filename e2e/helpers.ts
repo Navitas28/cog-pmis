@@ -90,6 +90,12 @@ export async function newProject(page: Page, kind: "Building" | "Road", code: st
   await expect(page.getByRole("heading", { name: "Locations", exact: true })).toBeVisible();
 }
 
+/** Picks an action from the BOQ page's Excel menu: its imports, the export and the import log. */
+export async function boqExcel(page: Page, item: "Import BOQ items" | "Import allocations" | "Export Excel" | "Import log") {
+  await page.getByRole("button", { name: "Excel", exact: true }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 export async function importBoq(page: Page, file: string) {
   await page.getByRole("link", { name: "BOQ" }).click();
   await page.getByRole("button", { name: "Import Excel" }).first().click();

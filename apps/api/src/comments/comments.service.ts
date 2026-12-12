@@ -64,6 +64,20 @@ export class CommentsService {
     return { entityType, entityId: ref.id, projectId: ref.projectId, name: ref.name, labelKey: ENTITY_TYPES[entityType].labelKey };
   }
 
+  /**
+   * How many comments each record of `entityType` in the project has, by record id, in one grouped query (the
+   * `comments_entity` index), so a list screen shows every row's count without a request per row.
+   */
+  async counts(ctx: RequestContext, projectId: string, entityType: EntityType): Promise<Record<string, number>> {
+    await this.check(ctx, projectId, entityType);
+    const res = await this.db.execute(sql`
+      select entity_id, count(*)::int as n from comments
+      where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and entity_type = ${entityType}
+      group by entity_id
+    `);
+    return Object.fromEntries((res.rows as { entity_id: string; n: number }[]).map((r) => [r.entity_id, r.n]));
+  }
+
   /** People who can be mentioned on records of `entityType` in the project: members who can open them. */
   async people(ctx: RequestContext, projectId: string, entityType: EntityType) {
     await this.check(ctx, projectId, entityType);

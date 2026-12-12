@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { login, pick, tileValue, watchConsole } from "./helpers";
+import { boqExcel, login, pick, tileValue, watchConsole } from "./helpers";
 
 /**
  * Backlog C2: variations (ADR 0012) on the seeded building project, which has V-001 approved and V-002 waiting.
@@ -146,7 +146,7 @@ test("re-importing the confirmed BOQ with changed quantities creates a draft var
 
   const pm = await as(browser, "pm@navkar.demo");
   await openBoq(pm.page);
-  await pm.page.getByRole("button", { name: "Import Excel" }).first().click();
+  await boqExcel(pm.page, "Import BOQ items");
   await pm.page.locator('input[type="file"]').setInputFiles({ name: "boq-rev-2.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: file });
   await pm.page.getByRole("button", { name: "Check rows" }).click();
   // Each changed row says its change goes to a draft variation; nothing on the contract is written.

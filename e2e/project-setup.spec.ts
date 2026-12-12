@@ -55,8 +55,8 @@ test("building: create project, build locations, import BOQ, assign quantities",
   await expect(page.getByText(/^Imported: 17 new, 0 updated, 1 unchanged\./)).toBeVisible();
 
   // Sub-item tree from letter codes, with parent roll-up.
-  await expect(page.getByRole("gridcell", { name: "1.1.a" })).toBeVisible();
-  await expect(page.getByRole("gridcell", { name: "Ordinary soil" })).toBeVisible();
+  await expect(page.getByRole("gridcell", { name: "1.1.a", exact: true })).toBeVisible();
+  await expect(page.getByRole("gridcell", { name: "Ordinary soil", exact: true })).toBeVisible();
 
   // Assign RCC (2.2) across the floors.
   const gridRow = page.locator(".ag-row", { has: page.getByRole("gridcell", { name: "2.2", exact: true }) }).first();
@@ -136,7 +136,7 @@ test("building: tower-wise .xls BOQ places quantities at towers automatically", 
   await page.screenshot({ path: test.info().outputPath("tower-boq-check.png"), fullPage: true });
   await page.getByRole("button", { name: /^Import \d+ rows$/ }).click();
   await expect(page.getByText(/^Imported: \d+ new, 0 updated/)).toBeVisible();
-  await expect(page.getByRole("gridcell", { name: "EXV-1.a" })).toBeVisible();
+  await expect(page.getByRole("gridcell", { name: "EXV-1.a", exact: true })).toBeVisible();
   // 22 quantities placed at the towers: the BOQ shows the items fully assigned.
   await expect(page.locator(".ag-row", { has: page.getByRole("gridcell", { name: "EXV-1.a", exact: true }) }).first()).toContainText("10,300");
   noErrors();

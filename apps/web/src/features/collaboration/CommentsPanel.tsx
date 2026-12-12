@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { ENTITY_TYPES, type EntityType } from "@pmis/shared";
 import { ListPlus, MessagesSquare, Send } from "lucide-react";
 import { useState } from "react";
@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatTimeAgo } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import { useCollaborationRefresh, usePeople } from "./hooks";
+import { useCollaborationRefresh, useCommentThread, usePeople } from "./hooks";
 import { Initials, MentionInput, MentionText, mentionedIds } from "./mentions";
 import { taskTarget } from "./records";
 import { MakeTaskModal, TargetLink } from "./tasks-ui";
@@ -42,11 +42,7 @@ export function CommentsPanel({
   const refresh = useCollaborationRefresh();
   const canView = can(ENTITY_TYPES[entityType].module, "view");
   const canMakeTask = allowTasks && can("tasks", "view");
-  const thread = useQuery({
-    queryKey: ["comments", projectId, entityType, entityId],
-    queryFn: () => api.get<CommentView[]>(`/projects/${projectId}/comments?entityType=${entityType}&entityId=${entityId}`),
-    enabled: canView,
-  });
+  const thread = useCommentThread(projectId, entityType, entityId, canView);
   const people = usePeople(projectId, entityType, canView);
   const [body, setBody] = useState("");
   const [picked, setPicked] = useState<Person[]>([]);
