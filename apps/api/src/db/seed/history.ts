@@ -121,7 +121,8 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
             tenantId: ctx.tenantId,
             projectId,
             allocationId: al.id,
-            quantity: q(delta),
+            // Rounded cumulative less rounded previous, so a finished allocation sums to exactly its quantity.
+            quantity: q(Number(q(noisy * al.quantity)) - Number(q(prev * al.quantity))),
             stage,
             ...range,
             workDate: iso(on),

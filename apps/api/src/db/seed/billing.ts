@@ -50,11 +50,11 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
   const allocs = billLineOrder(
     (
       await tx.execute(sql`
-        select a.id, a.boq_item_id, b.code, b.quantity::text as approved, b.rate::text as rate, b.status, a.from_chainage::text as "fromChainage", nd.name as "locationName"
+        select a.id, a.boq_item_id, b.code, b.quantity::text as approved, b.rate::text as rate, b.unit, b.status, a.from_chainage::text as "fromChainage", nd.name as "locationName"
         from allocations a join boq_items b on b.id = a.boq_item_id join location_nodes nd on nd.id = a.location_node_id
         where a.project_id = ${projectId} and a.tenant_id = ${tenantId}
       `)
-    ).rows as { id: string; boq_item_id: string; code: string; approved: string; rate: string; status: string; fromChainage: string | null; locationName: string }[],
+    ).rows as { id: string; boq_item_id: string; code: string; approved: string; rate: string; unit: string | null; status: string; fromChainage: string | null; locationName: string }[],
   );
   const progress = (
     await tx.execute(sql`
@@ -87,13 +87,25 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
     return { id, number, quantity };
   };
   const alloc = new Map(allocs.map((a) => [a.id, a]));
+  /** The title the engine gives a measurement submission (measurement-approval.ts). */
+  const measurementTitle = (number: number, allocationId: string, quantity: string) => {
+    const a = alloc.get(allocationId)!;
+    return `${L.label("measurement")} ${measurementCode(number)}: ${a.code} at ${a.locationName}, ${decimal.norm(quantity)}${a.unit ? ` ${a.unit}` : ""}`;
+  };
+  // Each month measures the rounded cumulative progress less what was measured before, so rounding never drifts
+  // (a finished allocation measures exactly its quantity, not 9,199.999).
+  const measuredSoFar = new Map<string, number>();
   for (const month of months) {
     const end = monthEnd(month);
     for (const a of allocs) {
-      const qty = doneIn.get(`${a.id}|${month}`) ?? 0;
+      const done = doneIn.get(`${a.id}|${month}`) ?? 0;
+      if (done < 0.0005) continue;
+      const cumulative = (measuredSoFar.get(a.id) ?? 0) + done;
+      const qty = Math.round(cumulative * 1000) / 1000 - Math.round((measuredSoFar.get(a.id) ?? 0) * 1000) / 1000;
+      measuredSoFar.set(a.id, cumulative);
       if (qty < 0.0005) continue;
       const m = addMeasurement(a.id, end, [{ description: "Measured jointly with the customer's engineer", quantity: q4(qty) }], "approved");
-      approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${a.code}, ${decimal.norm(m.quantity)}`, decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, end, end);
+      approved("measurement", m.id, measurementTitle(m.number, a.id, m.quantity), decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, end, end);
     }
   }
 
@@ -211,20 +223,20 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
     if (done) {
       const cut = decimal.round(decimal.percentOf(done.measuredQuantity, "3", 4), 2);
       const m = addMeasurement(done.allocationId, today, [{ description: "Re-measured jointly: deduction for openings missed earlier", quantity: decimal.neg(cut) }], "approved", "Joint re-measurement with the customer's engineer");
-      approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${ctx.correctionItemCode}, ${m.quantity}`, decimal.round(decimal.abs(decimal.mul(m.quantity, alloc.get(done.allocationId)!.rate)), 2), ctx.site, today, today);
+      approved("measurement", m.id, measurementTitle(m.number, done.allocationId, m.quantity), decimal.round(decimal.abs(decimal.mul(m.quantity, alloc.get(done.allocationId)!.rate)), 2), ctx.site, today, today);
     }
   }
   const current = allocs.filter((a) => (doneIn.get(`${a.id}|${currentMonth}`) ?? 0) > 0.001).slice(0, 6);
-  const pending: { id: string; number: number; quantity: string; code: string }[] = [];
+  const pending: { id: string; number: number; quantity: string; code: string; allocationId: string }[] = [];
   for (const [i, a] of current.entries()) {
     const qty = doneIn.get(`${a.id}|${currentMonth}`)!;
     if (i < 3) {
       const m = addMeasurement(a.id, today, [{ description: "Measured with the site team", quantity: q4(qty) }], "submitted");
-      pending.push({ ...m, code: a.code });
+      pending.push({ ...m, code: a.code, allocationId: a.id });
     } else if (i > 3) {
       // Checked already: measured, not billed yet.
       const m = addMeasurement(a.id, today, [{ description: "Measured with the site team", quantity: q4(qty) }], "approved");
-      approved("measurement", m.id, `${L.label("measurement")} ${measurementCode(m.number)}: ${a.code}, ${m.quantity}`, decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, today, today);
+      approved("measurement", m.id, measurementTitle(m.number, a.id, m.quantity), decimal.round(decimal.mul(m.quantity, a.rate), 2), ctx.site, today, today);
     } else {
       // A draft with dimensions: two bays, less one opening.
       const third = Math.max(0.1, Math.round((qty / 2) * 100) / 100);
@@ -239,8 +251,8 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
   const approvers = [ctx.pm, ctx.qs];
   for (const m of pending) {
     const requestId = newId();
-    const title = `${L.label("measurement")} ${measurementCode(m.number)}: ${m.code}, ${decimal.norm(m.quantity)}`;
-    const rate = allocs.find((a) => a.code === m.code)!.rate;
+    const title = measurementTitle(m.number, m.allocationId, m.quantity);
+    const rate = alloc.get(m.allocationId)!.rate;
     await tx.insert(s.approvalRequests).values({ id: requestId, tenantId, projectId, recordType: "measurement", recordId: m.id, title, amount: decimal.round(decimal.mul(m.quantity, rate), 2), status: "pending", submittedBy: ctx.site, submittedAt: at(today, 6) });
     await tx.insert(s.approvalSteps).values({ tenantId, requestId, position: 1, name: "Project manager", approverRole: "project_manager", status: "pending" });
     await tx.insert(s.tasks).values(approvers.map((assigneeId) => ({ tenantId, projectId, title: `Approve: ${title}`, assigneeId, entityType: "approval_request", entityId: requestId, createdBy: ctx.site })));

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
-import { getPack } from "@pmis/shared";
+import { APPROVAL_TASK_ENTITY, getPack } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, PillAction, ProgressBar, StatTile } from "@/components/ui";
@@ -10,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, TaskRow } from "@/lib/types";
+import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, ScheduleForecast, TaskRow, VariationSummaryRow } from "@/lib/types";
 import { CashFlowCard } from "./CashFlowCard";
 import { StackView } from "./StackView";
 import type { SpatialInfo } from "./SiteMap";
@@ -29,6 +29,11 @@ export function ProjectOverviewPage() {
   const p = projects.data?.find((x) => x.id === projectId);
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
   const planned = curve.data?.plannedPercentToDate ?? null;
+  // The same figures the variations and schedule screens show, so the overview never disagrees with them.
+  const variations = useQuery({ queryKey: ["variations", projectId], queryFn: () => api.get<{ summary: ContractValues; variations: VariationSummaryRow[] }>(`/projects/${projectId}/variations`) });
+  const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
+  const contract = variations.data?.summary ?? null;
+  const projectedFinish = forecast.data?.projectedFinish ?? null;
 
   return (
     <Page title={p?.name ?? "Project"} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
@@ -41,10 +46,20 @@ export function ProjectOverviewPage() {
           <CardHeader title="Project status" />
           <CardBody>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              <StatTile tone="lavender" label="Contract value" value={formatMoneyShort(p.boqValue)} />
+              <StatTile
+                tone="lavender"
+                label="Contract value"
+                value={formatMoneyShort(contract?.revised ?? p.boqValue)}
+                sub={contract && Number(contract.revised) !== Number(p.boqValue) ? `${L("boq")} ${formatMoneyShort(p.boqValue)} with items not confirmed` : "Original plus approved variations"}
+              />
               <StatTile tone="blue" label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
               <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
-              <StatTile tone="peach" label="Finish" value={formatDate(p.endDate)} sub={`Started ${formatDate(p.startDate)}`} />
+              <StatTile
+                tone="peach"
+                label={projectedFinish ? "Projected finish" : "Finish"}
+                value={formatDate(projectedFinish ?? p.endDate)}
+                sub={projectedFinish && p.endDate ? `Contract finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
+              />
             </div>
             <div className="mt-7">
               <div className="mb-2 flex justify-between text-sm">
@@ -202,11 +217,14 @@ function ThisPeriodCard({ projectId }: { projectId: string }) {
   );
 }
 
-/** Open recovery actions and other tasks on this project. */
+/**
+ * Open recovery actions on this project. Approval tasks are left out: each approver gets one, so they would repeat
+ * here, and they already show in "My tasks" and on the record waiting for approval.
+ */
 function OpenActionsCard({ projectId }: { projectId: string }) {
   const L = useLabels();
   const tasks = useQuery({ queryKey: ["tasks", "project", projectId], queryFn: () => api.get<TaskRow[]>(`/tasks?scope=all&status=open&projectId=${projectId}`) });
-  const rows = tasks.data ?? [];
+  const rows = (tasks.data ?? []).filter((t) => t.entityType !== APPROVAL_TASK_ENTITY);
   return (
     <Card>
       <CardHeader title={`Open ${inSentence(L("recovery_action", "many"))}`} subtitle={`${rows.filter((t) => t.overdue).length} overdue`} />

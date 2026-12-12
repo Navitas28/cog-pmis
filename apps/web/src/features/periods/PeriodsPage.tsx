@@ -334,8 +334,9 @@ function ReviewTable({
                       min={0}
                       max={left}
                       step="any"
-                      className="h-8 w-24 text-right"
-                      value={edits[r.allocationId] ?? (r.target === null ? "" : String(r.target))}
+                      className="h-8 w-28 text-right"
+                      // Shown to two places like the plan; the stored target changes only when someone edits it.
+                      value={edits[r.allocationId] ?? (r.target === null ? "" : String(Math.round(r.target * 100) / 100))}
                       placeholder="0"
                       onChange={(e) => setEdits((x) => ({ ...x, [r.allocationId]: e.target.value }))}
                     />

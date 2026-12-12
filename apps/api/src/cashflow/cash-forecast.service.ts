@@ -154,11 +154,12 @@ export class CashForecastService {
         }
       }
     }
-    const future: ForecastWork[] = [
+    const futureWork: ForecastWork[] = [
       { basis: "measured_not_billed", source: { kind: "measured" }, month: currentMonth, gross: measuredNotBilled },
       { basis: "planned", source: { kind: "reported" }, month: currentMonth, gross: reportedNotMeasured },
       ...work.values(),
     ];
+    const future = futureWork.filter((w) => decimal.cmp(decimal.round(w.gross, 0), "0") !== 0); // No line for less than a rupee of work.
 
     const forecastBills: ForecastBill[] = ledger.bills
       .filter((b) => b.status === "claimed" || b.status === "certified")
