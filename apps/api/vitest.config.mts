@@ -1,6 +1,6 @@
 import swc from "unplugin-swc";
 import { defineConfig } from "vitest/config";
-import { testDatabaseName } from "./test/test-database";
+import { testDatabaseName } from "./test/test-database.mts";
 
 export default defineConfig({
   plugins: [swc.vite({ module: { type: "es6" } })],

@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { Client } from "pg";
-import { testDatabaseName } from "./test-database";
+import { testDatabaseName } from "./test-database.mts";
 
 /**
  * Creates a fresh test database, migrates and seeds it once per test run.
