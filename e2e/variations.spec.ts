@@ -34,11 +34,11 @@ async function boqRow(page: Page, code: string) {
   return gridRow(page, code);
 }
 
-/** The approver opens the task from My tasks and approves. */
+/** The approver opens the request from Approvals waiting on the home screen and approves. */
 async function approveAs(browser: Browser, task: string) {
   const qs = await as(browser, "qs@navkar.demo");
   await qs.page.getByRole("link", { name: "Portfolio", exact: true }).click();
-  await qs.page.getByRole("listitem", { name: `Approve: ${task}` }).getByRole("link", { name: /^Review/ }).click();
+  await qs.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: task }).getByRole("link", { name: /^Review/ }).click();
   await qs.page.getByRole("button", { name: "Approve" }).click();
   await expect(qs.page.getByText("Approved by Meera Iyer", { exact: false })).toBeVisible();
   qs.noErrors();

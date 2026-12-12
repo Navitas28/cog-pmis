@@ -43,7 +43,7 @@ test("a rejection with a comment returns the BOQ to Draft and the comment is in 
   qs.noErrors();
 
   const pm = await as(browser, "pm@navkar.demo");
-  await pm.page.getByRole("listitem", { name: "Approve: BOQ of Whitefield Residences, 2 items" }).getByRole("link", { name: /^Review/ }).click();
+  await pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" }).getByRole("link", { name: /^Review/ }).click();
   const reject = pm.page.getByRole("button", { name: "Reject" });
   await expect(reject).toBeDisabled();
   await pm.page.getByLabel("Comment").fill("Paver area is wrong; check against drawing L-02");
@@ -63,7 +63,7 @@ test("a rejection with a comment returns the BOQ to Draft and the comment is in 
   await pm.page.close();
 });
 
-test("submit the building BOQ; the approver sees it in My tasks, approves it, and the items become Confirmed", async ({ browser }) => {
+test("submit the building BOQ; the approver sees it in Approvals waiting on the home screen, approves it, and the items become Confirmed", async ({ browser }) => {
   const qs = await as(browser, "qs@navkar.demo");
   await openBoq(qs.page);
   await statusCell(qs.page, "6.1").toHaveText("Draft");
@@ -83,7 +83,7 @@ test("submit the building BOQ; the approver sees it in My tasks, approves it, an
   qs.noErrors();
 
   const pm = await as(browser, "pm@navkar.demo");
-  const task = pm.page.getByRole("listitem", { name: "Approve: BOQ of Whitefield Residences, 2 items" });
+  const task = pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" });
   await expect(task).toBeVisible();
   await task.getByRole("link", { name: /^Review/ }).click();
   await expect(pm.page.getByRole("heading", { name: "Approval", exact: true })).toBeVisible();
@@ -95,7 +95,7 @@ test("submit the building BOQ; the approver sees it in My tasks, approves it, an
   await statusCell(pm.page, "6.1").toHaveText("Confirmed");
   await statusCell(pm.page, "6.2").toHaveText("Confirmed");
   await pm.page.getByRole("link", { name: "Portfolio", exact: true }).click();
-  await expect(pm.page.getByRole("listitem", { name: "Approve: BOQ of Whitefield Residences, 2 items" })).toHaveCount(0);
+  await expect(pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" })).toHaveCount(0);
   pm.noErrors();
   await qs.page.close();
   await pm.page.close();

@@ -40,7 +40,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - BOQ: the item tree with roll-up totals and quantities assigned to towers and floors.
 - BOQ approval: as `qs@navkar.demo`, the "External development" section is still Draft; click "Submit for approval" and add a note.
   The items wait for approval and are locked.
-  As `pm@navkar.demo`, the approval is in "My tasks" on the home screen; open it with "Review" and approve: the items become Confirmed.
+  As `pm@navkar.demo`, the approval is in "Approvals waiting" on the home screen; open it with "Review" and approve: the items become Confirmed.
   The submitter cannot approve their own submission, and a rejection needs a comment, which stays in the approval history on the BOQ screen.
   Optional, as the director: Company settings > Approvals adds a director step from an amount, for example 1 crore.
 - Mention the Excel import with column matching and a validation preview (sample file in `docs/samples`).
@@ -98,7 +98,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Measurement book, as `site@navkar.demo`: record a measurement on a floor with dimension rows (nos, length, breadth, height) and a deduction row with negative nos for an opening; the total is computed.
   Submit it for checking: it counts as measured only once someone else approves it.
-  As `pm@navkar.demo`, three measurements already wait in "My tasks"; approve one.
+  As `pm@navkar.demo`, three measurements already wait in "Approvals waiting"; approve one.
 - Running bills: every month's work was measured and billed; the tiles show claimed, certified, received, due from the customer and retention held.
   Payment terms (credit days, retention and its release, mobilisation advance on the road) are copied to each bill, so editing them changes only later bills.
 - Open the bill before last: one line was certified short ("Not jointly measured"), and the last bill claims that quantity again.
