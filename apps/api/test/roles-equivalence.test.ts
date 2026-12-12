@@ -27,6 +27,8 @@ const OLD_MATRIX: Record<string, OldRule> = {
   "ApiKeysController.create": ["admin"],
   "ApiKeysController.revoke": ["admin"],
   "AuthController.login": "public",
+  "AuthController.requestOtp": "public",
+  "AuthController.verifyOtp": "public",
   "AuthController.logout": "public",
   "AuthController.me": "any",
   "MeasurementsController.list": "any",

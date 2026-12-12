@@ -12,9 +12,8 @@ import { BUILDING_REVIEWS, seedBuilding } from "./building";
 import { seedPeriods } from "./history";
 import { seedBilling } from "./billing";
 import { ROAD_REVIEWS, seedRoad } from "./road";
+import { DEMO_PASSWORD, DEMO_USERS } from "./users";
 import { seedVariations } from "./variations";
-
-export const DEMO_PASSWORD = "demo1234";
 
 async function main() {
   const { db, pool } = await connectDb();
@@ -66,21 +65,20 @@ async function main() {
       { id: newId(), tenantId, name: "Kaveri Earthmovers", roles: ["subcontractor"] },
     ]);
 
-    const users = [
-      { email: "admin@navkar.demo", name: "Anita Rao", role: "admin" },
-      { email: "pm@navkar.demo", name: "Vikram Shetty", role: "project_manager" },
-      { email: "site@navkar.demo", name: "Ravi Kumar", role: "site_engineer" },
-      // Quantity surveyor with the project manager role on the building project: submits the BOQ for approval.
-      { email: "qs@navkar.demo", name: "Meera Iyer", role: "project_manager", key: "qs" },
-      // Planning engineer on both projects: the custom role without money (ADR 0019).
-      { email: "planner@navkar.demo", name: "Kavya Nair", role: "planning_engineer", key: "planner" },
-    ];
     const membershipIds: Record<string, string> = {};
     const identityIds: Record<string, string> = {};
-    for (const u of users) {
+    for (const u of DEMO_USERS.filter((x) => x.tenant === "navkar")) {
       const identityId = newId();
       const membershipId = newId();
-      await tx.insert(s.identities).values({ id: identityId, homeTenantId: tenantId, email: u.email, name: u.name, passwordHash });
+      // Only admins have a password (ADR 0016).
+      await tx.insert(s.identities).values({
+        id: identityId,
+        homeTenantId: tenantId,
+        email: u.email,
+        phone: u.phone,
+        name: u.name,
+        passwordHash: u.role === "admin" ? passwordHash : null,
+      });
       await tx.insert(s.memberships).values({ id: membershipId, tenantId, identityId, partyId: own, role: u.role });
       membershipIds[u.key ?? u.role] = membershipId;
       identityIds[u.key ?? u.role] = identityId;
@@ -114,18 +112,24 @@ async function main() {
     await seedPeriods(tx, buildingCtx, buildingId, BUILDING_REVIEWS);
     await seedPeriods(tx, roadCtx, roadId, ROAD_REVIEWS);
 
-    // Second tenant, to prove tenant isolation. Same email as the main admin on purpose (ADR 0002).
+    // Second tenant, to prove tenant isolation.
     const otherTenant = newId();
     await tx.insert(s.tenants).values({ id: otherTenant, code: "otherco", name: "Other Construction Co" });
     await tx.insert(s.roles).values(systemRoleRows(otherTenant));
-    const otherIdentity = newId();
-    await tx.insert(s.identities).values({ id: otherIdentity, homeTenantId: otherTenant, email: "owner@otherco.demo", name: "Other Owner", passwordHash });
-    await tx.insert(s.memberships).values({ tenantId: otherTenant, identityId: otherIdentity, role: "admin" });
+    for (const u of DEMO_USERS.filter((x) => x.tenant === "otherco")) {
+      const otherIdentity = newId();
+      await tx.insert(s.identities).values({ id: otherIdentity, homeTenantId: otherTenant, email: u.email, phone: u.phone, name: u.name, passwordHash });
+      await tx.insert(s.memberships).values({ tenantId: otherTenant, identityId: otherIdentity, role: u.role });
+    }
     await tx.insert(s.projects).values({ tenantId: otherTenant, code: "OC-01", name: "Other Co Warehouse", vertical: "building" });
   });
 
   await pool.end();
-  console.log(`Seeded. Log in as admin@navkar.demo, pm@navkar.demo, qs@navkar.demo or site@navkar.demo with password ${DEMO_PASSWORD}`);
+  console.log(
+    `Seeded. Sign in with a demo phone number (${DEMO_USERS.filter((u) => u.tenant === "navkar")
+      .map((u) => `${u.phone} ${u.email}`)
+      .join(", ")}); the code shows on the login screen. Admins can also use their email and password ${DEMO_PASSWORD}.`,
+  );
 }
 
 main().catch((e) => {

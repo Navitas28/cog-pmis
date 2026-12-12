@@ -83,8 +83,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Tenant | A client organisation that buys the product. The top-level data boundary. |
 | Setting | A configurable value such as a threshold, the review period or the variance reason list. Each has a built-in default that a tenant can override, and a project can override the tenant (ADR 0010). |
 | Date order | How a schedule import reads a date written as text with numbers only (03/04/2026): day first or month first. A setting. |
-| Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator; the flag is set by the seed or by hand in the database, never through the API. |
-| Identity | A person's login: phone or email plus credentials. |
+| Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator, and their sign-in codes are shown on the login screen instead of sent by SMS; the flag is set by the seed or by hand in the database, never through the API. |
+| Identity | A person's login: a phone that receives one-time codes, an email, and for tenant admins a password (ADR 0016). |
 | Membership | The link between an identity and one tenant, with roles. |
 | Role | Tenant data that says what its members may do: module actions and field visibility, plus whether they see every project without being added to it. Each membership has one role. Every tenant starts with three system roles (admin, project manager, site engineer); admins edit them and add their own (ADR 0019). |
 | System role | One of the three roles every tenant gets, with a fixed key. Its permissions can be edited (except the admin role's, which always has every permission), but it cannot be deleted. |
@@ -92,6 +92,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Module action | One of view, create, edit, delete, approve, reject and export on one module. A role either has it or not; the API checks it on every request. |
 | Sensitivity tag | A tag on fields that hold sensitive money: contract rates and amounts, budget and cost, or margin. A role sees a tagged field only when it has the tag (field visibility). |
 | Field visibility | The sensitivity tags a role has. Fields with any other tag are left out (null) in every API response, Excel export and report for its members, so screens follow automatically. |
+| One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it (ADR 0016). |
+| OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
+| SMS adapter | The component that delivers one-time codes through an SMS provider (MSG91 in India). Holds no rules; a development adapter shows the code instead of sending it. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
 | Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |
@@ -186,6 +189,11 @@ The names below are the default English labels; vertical packs, tenants and proj
   A vendor working for two tenants gets two identities.
   The split exists so that multi-tenant login can be enabled later without data migration.
 - Uniqueness of phone and email is enforced per tenant, not globally, while the v1 rule holds.
+- **Sign-in** (ADR 0016): everyone signs in with a one-time code sent by SMS to their phone.
+  Tenant admins may also use email and password, as a fallback; nobody else has a password.
+  There is no single sign-on.
+- A code is asked for a phone, not a tenant.
+  When the phone belongs to members of more than one tenant, the person chooses the company after the code is proven right.
 - Customer and vendor users are members of the tenant with restricted roles.
   They are not separate tenants.
 
@@ -199,9 +207,12 @@ Access is evaluated in three layers, the same three RDash describes:
 
 Rules:
 
-- **Actions** per module: view, create, edit, delete, approve, reject, export.
-- **Field visibility:** sensitive fields (budget rate, order rate, margins) are tagged in metadata.
-  A role either sees them or does not, consistently across screens, grid editor, Excel export, reports and AI answers.
+- **Roles** are tenant data (ADR 0019): every tenant has the system roles admin, project manager and site engineer, and admins add their own.
+  A role may see every project without being added to it (the admin role does).
+- **Actions** per module: view, create, edit, delete, approve, reject, export. Each module offers the ones that mean something on it.
+  Approve and reject on a module decide approval steps of its records; a role without approve is never asked.
+- **Field visibility:** sensitive fields are tagged contract money (rates and amounts the customer pays), cost (budget rates and amounts, payments) or margin.
+  A role either sees a tag or does not, consistently across screens, grid editor, Excel export, reports and AI answers: the API leaves hidden fields out of every response.
 - **Party scoping:** a vendor user sees only the items, orders, snags and progress tied to their own party.
   A customer user sees only what is shared with the customer.
 - **Location scoping (optional):** a site engineer can be limited to a subtree, for example Tower 2 only.
@@ -706,7 +717,7 @@ For each bulk-editable entity (BOQ items, allocations, activities, measurements,
 - Fields: name, label, type, unit, required, allowed values, validation rules.
 - Business key used for matching existing rows (for example item code, WBS code, node path).
 - Computed fields with their formula, defined in metadata (for example quantity = L x B x H x N).
-- Field sensitivity tags for permission checks.
+- Field sensitivity tags for permission checks (until then, the registry in `packages/shared/src/sensitivity.ts`, ADR 0019).
 - Vertical packs and tenants can add custom fields.
 
 ### 20.2 Excel import

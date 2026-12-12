@@ -4,10 +4,15 @@ import type { Caller } from "../common/request-context";
 export const SESSION_COOKIE = "pmis_session";
 const SESSION_HOURS = 12;
 
-function secret() {
+/** The server secret: signs sessions and keys the one-time code hashes (ADR 0016). */
+export function sessionSecret() {
   const s = process.env.SESSION_SECRET ?? (process.env.NODE_ENV === "production" ? "" : "dev-only-secret-change-me-0123456789");
   if (s.length < 32) throw new Error("SESSION_SECRET must be set to at least 32 characters");
-  return new TextEncoder().encode(s);
+  return s;
+}
+
+function secret() {
+  return new TextEncoder().encode(sessionSecret());
 }
 
 export async function signSession(ctx: Omit<Caller, "source">): Promise<string> {

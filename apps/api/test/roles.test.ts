@@ -1,8 +1,8 @@
 import { type INestApplication } from "@nestjs/common";
 import { SENSITIVE_FIELDS, SYSTEM_ROLES } from "@pmis/shared";
-import bcrypt from "bcryptjs";
 import ExcelJS from "exceljs";
 import { Client } from "pg";
+import request from "supertest";
 import { extractText, getDocumentProxy } from "unpdf";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, loginAs } from "./helpers";
@@ -32,6 +32,14 @@ const binary = (req: ReturnType<Agent["get"]>) =>
     res.on("data", (c: Buffer) => chunks.push(c));
     res.on("end", () => cb(null, Buffer.concat(chunks)));
   });
+
+/** Signs in with a phone code, as the person added by this test would (ADR 0016). */
+async function loginByPhone(app: INestApplication, phone: string) {
+  const agent = request.agent(app.getHttpServer());
+  const sent = await agent.post("/api/v1/auth/otp/request").send({ phone }).expect(200);
+  await agent.post("/api/v1/auth/otp/verify").send({ phone, code: sent.body.devCode }).expect(200);
+  return agent;
+}
 
 async function pdfText(body: Buffer) {
   return (await extractText(await getDocumentProxy(new Uint8Array(body)), { mergePages: true })).text;
@@ -75,11 +83,11 @@ describe("configurable roles", () => {
     // A new person on the building project, starting as a site engineer.
     const tenant = (await db.query(`select id from tenants where code = 'navkar'`)).rows[0].id;
     const identity = (
-      await db.query(`insert into identities (home_tenant_id, email, name, password_hash) values ($1, 'blind@navkar.demo', 'Bina Lal', $2) returning id`, [tenant, await bcrypt.hash("demo1234", 4)])
+      await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, 'blind@navkar.demo', '+919000000099', 'Bina Lal') returning id`, [tenant])
     ).rows[0].id;
     blindMembership = (await db.query(`insert into memberships (tenant_id, identity_id, role) values ($1, $2, 'site_engineer') returning id`, [tenant, identity])).rows[0].id;
     await db.query(`insert into project_members (project_id, membership_id, tenant_id) values ($1, $2, $3)`, [building, blindMembership, tenant]);
-    blind = await loginAs(app, "blind@navkar.demo");
+    blind = await loginByPhone(app, "+919000000099");
   });
 
   afterAll(async () => {

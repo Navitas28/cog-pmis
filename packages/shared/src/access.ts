@@ -62,6 +62,12 @@ export interface Access {
 export const can = (access: Pick<Access, "permissions"> | null | undefined, module: ModuleKey, action: Action) => !!access?.permissions[module]?.includes(action);
 export const sees = (access: Pick<Access, "fields"> | null | undefined, tag: SensitivityTag) => !!access?.fields.includes(tag);
 
+/**
+ * A tenant admin manages the tenant's people and roles (edit on the users module). Such members may sign in with a
+ * password as well as a phone code (ADR 0016).
+ */
+export const isTenantAdmin = (access: Pick<Access, "permissions"> | null | undefined) => can(access, "users", "edit");
+
 // ---------- System roles ----------
 
 export const SYSTEM_ROLE_KEYS = ["admin", "project_manager", "site_engineer"] as const;

@@ -69,7 +69,10 @@ export const tenants = pgTable("tenants", {
   createdAt: createdAt(),
 });
 
-/** A login. v1: scoped to one home tenant, so email is unique per tenant (ADR 0002). */
+/**
+ * A login. v1: scoped to one home tenant, so email and phone are unique per tenant (ADR 0002).
+ * People sign in with a one-time code sent to their phone; tenant admins may also use a password (ADR 0016).
+ */
 export const identities = pgTable(
   "identities",
   {
@@ -78,12 +81,18 @@ export const identities = pgTable(
       .notNull()
       .references(() => tenants.id),
     email: text("email").notNull(),
+    /** E.164, for example +919845012345 (normalizePhone in @pmis/shared). */
     phone: text("phone"),
     name: text("name").notNull(),
-    passwordHash: text("password_hash").notNull(),
+    /** Only tenant admins sign in with a password; null for everyone else (ADR 0016). */
+    passwordHash: text("password_hash"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("identities_tenant_email").on(t.homeTenantId, t.email)],
+  (t) => [
+    uniqueIndex("identities_tenant_email").on(t.homeTenantId, t.email),
+    uniqueIndex("identities_tenant_phone").on(t.homeTenantId, t.phone),
+    check("identities_phone_e164", sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+  ],
 );
 
 export const parties = pgTable("parties", {
@@ -1041,3 +1050,33 @@ export const apiKeys = pgTable("api_keys", {
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
 });
+
+/**
+ * One request for a one-time login code (ADR 0016). Not tenant data: it holds a phone number as typed at the login
+ * screen, before any tenant is known, and is kept for numbers that belong to no identity too, so rate limits count them.
+ * The code is stored only as an HMAC; rows older than a day are deleted.
+ */
+export const otpChallenges = pgTable(
+  "otp_challenges",
+  {
+    id: id(),
+    /** E.164. */
+    phone: text("phone").notNull(),
+    /** Client address the request came from, for the per-address rate limit. */
+    ip: text("ip").notNull(),
+    codeHash: text("code_hash").notNull(),
+    /** False when the phone belongs to no active identity: nothing was sent and no code can match. */
+    sent: boolean("sent").notNull(),
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set when the code was used to sign in; a used code never works again. */
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("otp_challenges_phone").on(t.phone, t.createdAt),
+    index("otp_challenges_ip").on(t.ip, t.createdAt),
+    index("otp_challenges_created").on(t.createdAt),
+    check("otp_challenges_failed_attempts", sql`${t.failedAttempts} >= 0`),
+  ],
+);

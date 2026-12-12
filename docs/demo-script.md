@@ -7,7 +7,12 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Reset the demo database the morning of the demo, so seeded history ends today: `npm run db:reset` (for Supabase, set `CONFIRM_RESET` as the command asks).
 - Start the app with `npm run dev` and open http://localhost:5180.
-- Keep four browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`), quantity surveyor (`qs@navkar.demo`, a second project manager on Whitefield Residences) and site engineer (`site@navkar.demo`), password `demo1234`.
+- Keep four browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`), quantity surveyor (`qs@navkar.demo`, a second project manager on Whitefield Residences) and site engineer (`site@navkar.demo`).
+- Sign in with the phone number, as site staff do (ADR 0016): director `90000 00001`, project manager `90000 00002`, site engineer `90000 00003`, quantity surveyor `90000 00004`, planning engineer `90000 00005`.
+  In development, the demo users above the form fill the number in.
+  Click "Send code": the Navkar tenant is a demo tenant, so no SMS is sent and the code shows on the screen; "Use code" fills it in.
+  Locally the API log also prints each code.
+- The director can also use "Company admin? Use email and password" with `admin@navkar.demo` and password `demo1234`; other users have no password.
 - The seed leaves last month's period open and the month before closed and reviewed, so the period close can be shown live.
 
 ## 1. Director home (3 minutes) - `admin@navkar.demo`
@@ -94,6 +99,16 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Overview, cash flow: "Still expected" splits the forecast into certified, billed, measured not billed and planned; the table shows the same split per month.
 - Cash forecast: every line with its expected date, basis, bill or activity, terms, retention and advance recovery.
   Edit the payment terms on Running bills and raise the credit days: bills not made yet move by that many days, bills already made keep their dates.
+
+## 5b. Roles and who sees money (2 minutes) - `admin@navkar.demo`, then `planner@navkar.demo`
+
+- Company settings, Roles: the three system roles and a custom "Planning engineer".
+  Open it: what it may do per area (view, create, edit, delete, approve, reject, export) and which amounts it sees; it sees none.
+- Company settings, Users: every member with a role picker; a change applies on their next screen.
+- Sign in as the planning engineer (`90000 00005`): the BOQ shows quantities without rate, amount or budget columns, "Export Excel" gives a file without them, running bills and the cash forecast are not in the menu, and the period report offers the customer version only.
+  The API leaves the amounts out, so no screen, export or report can show them (ADR 0019).
+- Back as the director, open the project manager role and untick "Approve" on BOQ: that role is no longer asked to approve BOQs, while variations still go to it.
+  Tick it again before going on.
 
 ## 6. Road (4 minutes) - SH-17 Widening
 

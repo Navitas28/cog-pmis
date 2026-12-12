@@ -9,3 +9,4 @@ export * from "./decimal.js";
 export * from "./billing.js";
 export * from "./sensitivity.js";
 export * from "./access.js";
+export * from "./phone.js";
