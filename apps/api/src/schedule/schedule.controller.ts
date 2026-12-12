@@ -17,7 +17,7 @@ const importOptions = z.object({
 
 const linksInput = z.object({
   allocationIds: z.array(z.string().uuid()).max(5000),
-  weights: z.record(z.string().uuid(), z.number().positive("A link weight must be more than 0").max(1_000_000)).optional(),
+  weights: z.record(z.string().uuid(), z.number().min(0.0001, "A link weight must be at least 0.0001").max(1_000_000)).optional(),
   costCurve: z.enum(COST_CURVES).nullable().optional(),
 });
 

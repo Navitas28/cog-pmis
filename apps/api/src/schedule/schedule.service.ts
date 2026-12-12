@@ -190,7 +190,7 @@ export class ScheduleService {
       this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
       this.db.execute(sql`
         select ba.activity_id, ba.planned_start, ba.planned_finish,
-               (select json_agg(json_build_object('curve', bal.cost_curve, 'value', bal.planned_value)) from baseline_allocations bal where bal.baseline_id = ba.baseline_id and bal.activity_id = ba.activity_id) as curves
+               (select json_agg(json_build_object('curve', bal.cost_curve, 'value', bal.planned_value)) from baseline_allocations bal where bal.baseline_id = ba.baseline_id and bal.activity_id = ba.activity_id and bal.tenant_id = ba.tenant_id) as curves
         from baseline_activities ba join baselines b on b.id = ba.baseline_id
         where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active
       `),
@@ -246,8 +246,9 @@ export class ScheduleService {
         const b = baseOf.get(a.id);
         const start = b?.start ?? a.plannedStart;
         const finish = b?.finish ?? a.plannedFinish;
-        // Along the curves frozen in the baseline; without one, along the activity's own curve.
-        const fraction = start && finish ? mixedFractionAt(b?.curves ?? [], start, finish, on, a.costCurve ?? "linear") : 0;
+        // Along the curves frozen in the baseline (linear for a baselined activity without value); without a baseline,
+        // along the activity's own curve.
+        const fraction = start && finish ? mixedFractionAt(b?.curves ?? [], start, finish, on, b ? "linear" : (a.costCurve ?? "linear")) : 0;
         const index = out.length;
         out.push({} as ActivityRow);
         const kids = walk(a.id, depth + 1);

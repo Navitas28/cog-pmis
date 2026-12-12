@@ -44,8 +44,8 @@ export async function freezeBaseline(
            a.quantity * l.share, round(a.quantity * coalesce(b.rate, 0) * l.share, 2), round(a.quantity * coalesce(b.budget_rate, 0) * l.share, 2),
            coalesce(l.cost_curve, ${byCategory}::jsonb ->> lower(trim(b.category)), 'linear')
     from links l
-    join allocations a on a.id = l.allocation_id
-    join boq_items b on b.id = a.boq_item_id
+    join allocations a on a.id = l.allocation_id and a.tenant_id = ${tenantId}
+    join boq_items b on b.id = a.boq_item_id and b.tenant_id = ${tenantId}
   `);
   await db.execute(sql`
     insert into baseline_activities (baseline_id, activity_id, tenant_id, planned_start, planned_finish, planned_value)

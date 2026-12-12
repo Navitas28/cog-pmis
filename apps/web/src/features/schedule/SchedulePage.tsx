@@ -108,7 +108,7 @@ export function SchedulePage() {
                     ariaLabel={`${L("baseline")} shown`}
                     value={comparing ? compareId : (active?.id ?? null)}
                     onChange={(id) => setCompareId(id === active?.id ? null : id)}
-                    options={baselines.data!.map((b) => ({ value: b.id, label: b.name, hint: `${b.active ? "Active, f" : "F"}rozen ${formatDate(b.frozenAt)}` }))}
+                    options={baselines.data!.map((b) => ({ value: b.id, label: b.name, hint: b.active ? `Active, frozen ${formatDate(b.frozenAt)}` : `Frozen ${formatDate(b.frozenAt)}` }))}
                   />
                 </div>
               )}

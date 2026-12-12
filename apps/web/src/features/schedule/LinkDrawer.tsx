@@ -13,7 +13,7 @@ import type { ActivityLinks, ActivityRow, AllocationRow } from "@/lib/types";
 /** A weight as typed: a positive number, or null while it is not one. */
 const parseWeight = (text: string) => {
   const n = Number(text);
-  return text.trim() !== "" && Number.isFinite(n) && n > 0 ? n : null;
+  return text.trim() !== "" && Number.isFinite(n) && n >= 0.0001 ? n : null;
 };
 
 /**
@@ -160,7 +160,7 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
                               onChange={(e) => setWeightEdits((w) => ({ ...w, [a.id]: e.target.value }))}
                               className="h-8 w-20 text-right tabular"
                             />
-                            <span className={cn("ml-1", bad ? "text-bad" : "font-medium text-ink")}>{bad ? "Enter a weight above 0" : `${Math.round(shareOf(a.id) * 100)}% planned here`}</span>
+                            <span className={cn("ml-1", bad ? "text-bad" : "font-medium text-ink")}>{bad ? "Enter a weight of at least 0.0001" : `${Math.round(shareOf(a.id) * 100)}% planned here`}</span>
                           </div>
                         </div>
                       )}

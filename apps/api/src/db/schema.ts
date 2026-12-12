@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import type { CostCurve, SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, type CostCurve, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -32,6 +32,8 @@ export const geometry = customType<{ data: string; driverData: string }>({
 
 const qty = (name: string) => numeric(name, { precision: 20, scale: 4 });
 const money = (name: string) => numeric(name, { precision: 20, scale: 2 });
+/** The cost loading curve keys as an SQL list, for check constraints. */
+const curveList = sql.raw(`(${COST_CURVES.map((c) => `'${c}'`).join(", ")})`);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const tenantId = () =>
@@ -301,7 +303,7 @@ export const activities = pgTable(
   (t) => [
     index("activities_project").on(t.projectId),
     uniqueIndex("activities_project_wbs").on(t.projectId, t.wbs),
-    check("activities_cost_curve", sql`${t.costCurve} in ('linear', 'front_loaded', 'back_loaded', 's_curve')`),
+    check("activities_cost_curve", sql`${t.costCurve} in ${curveList}`),
   ],
 );
 
@@ -398,7 +400,7 @@ export const baselineAllocations = pgTable(
   (t) => [
     primaryKey({ columns: [t.baselineId, t.activityId, t.allocationId] }),
     index("baseline_allocations_allocation").on(t.allocationId),
-    check("baseline_allocations_cost_curve", sql`${t.costCurve} in ('linear', 'front_loaded', 'back_loaded', 's_curve')`),
+    check("baseline_allocations_cost_curve", sql`${t.costCurve} in ${curveList}`),
   ],
 );
 

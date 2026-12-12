@@ -124,6 +124,7 @@ describe("cost loading curves", () => {
   it("refuses an unknown curve, a weight that is not positive and duplicate category curves", async () => {
     await pm.put(url(`/activities/${shuttering}/allocations`)).send({ allocationIds: [allocationId], costCurve: "steep" }).expect(400);
     await pm.put(url(`/activities/${shuttering}/allocations`)).send({ allocationIds: [allocationId], weights: { [allocationId]: 0 } }).expect(400);
+    await pm.put(url(`/activities/${shuttering}/allocations`)).send({ allocationIds: [allocationId], weights: { [allocationId]: 0.00001 } }).expect(400);
     await pm.put(url(`/activities/${shuttering}/allocations`)).send({ allocationIds: [allocationId], weights: { [casting]: 2 } }).expect(400);
     await pm.put(url("/settings")).send({ costCurvesByCategory: { Structure: "s_curve", structure: "linear" } }).expect(400);
   });
