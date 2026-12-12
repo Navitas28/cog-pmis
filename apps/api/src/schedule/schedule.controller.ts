@@ -5,6 +5,7 @@ import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Ctx, type RequestContext, Roles } from "../common/request-context";
 import { SCHEDULE_FIELDS } from "./schedule-file";
+import { ScheduleForecastService } from "./forecast.service";
 import { ScheduleService } from "./schedule.service";
 
 const upload = FileInterceptor("file", { limits: { fileSize: 15 * 1024 * 1024 } });
@@ -28,7 +29,10 @@ function requireFile(file?: Express.Multer.File): Buffer {
 
 @Controller("projects/:projectId")
 export class ScheduleController {
-  constructor(private readonly schedule: ScheduleService) {}
+  constructor(
+    private readonly schedule: ScheduleService,
+    private readonly forecasts: ScheduleForecastService,
+  ) {}
 
   @Post("schedule/import/preview")
   @HttpCode(200)
@@ -43,6 +47,12 @@ export class ScheduleController {
   @UseInterceptors(upload)
   commit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body() body: unknown) {
     return this.schedule.commit(ctx, projectId, requireFile(file), { ...parseInput(importOptions, body), fileName: file?.originalname });
+  }
+
+  /** Projected dates, slack, critical path and delay per activity and for the project (ADR 0014). */
+  @Get("schedule/forecast")
+  forecast(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.forecasts.forProject(ctx, projectId);
   }
 
   @Get("activities")

@@ -124,6 +124,7 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
       start: addDays(start, 35 + ti * 20),
       finish: addDays(start, 75 + ti * 20),
       allocs: foundation[ti],
+      after: [{ wbs: "1.1", kind: "ss" }],
       delayDays: 6 + ti * 4,
       owner: "Ravi Kumar",
     });
@@ -151,6 +152,8 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
           start: s0,
           finish: addDays(s0, ph.dur),
           allocs: ph.codes.map((c) => alloc(c, f.id, qtyFor(c))),
+          // Each floor's structure follows the floor below; each finishing trade follows the previous one on its floor.
+          after: [pi > 0 ? `${w}.${pi}.${fi + 1}` : fi > 0 ? `${pw}.${fi}` : `1.${ti + 2}`].map((wbs) => ({ wbs })),
           // Tower 2 slips more and blockwork runs slower, so the demo shows variance.
           delayDays: (ti === 0 ? 6 : 15) + fi * (ti === 0 ? 0.6 : 1.4) + (ph.key === "masonry" ? 5 : 0),
           paceFactor: ph.key === "masonry" ? 1.25 : 1,
@@ -166,7 +169,7 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
   // revised baseline in the demo shows excavation front-loaded and finishes back-loaded, while the contract stays.
   await tx.update(s.projects).set({ settings: { costCurvesByCategory: { finishes: "back_loaded" } } }).where(sql`${s.projects.id} = ${projectId}`);
   await tx.update(s.activities).set({ costCurve: "front_loaded" }).where(sql`${s.activities.id} = ${ids.get("1.1")!}`);
-  await seedProgress(tx, ctx, projectId, acts, ids, 42);
+  await seedProgress(tx, ctx, projectId, acts, 42);
   await seedObservations(tx, ctx, projectId, "building", 11);
   await seedPeriods(tx, ctx, projectId, [
     { reason: "material", action: "Tie up a second supplier so material for this work is on site a week ahead" },

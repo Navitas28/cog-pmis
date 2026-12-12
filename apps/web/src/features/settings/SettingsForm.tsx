@@ -3,10 +3,12 @@ import {
   COST_CURVE_LABELS,
   COST_CURVES,
   type CostCurve,
+  type CalendarDef,
   type DateOrder,
   MONTH_CLOSE_DAYS,
   type MonthCloseDay,
   type PeriodRule,
+  keyFromLabel,
   type SettingKey,
   type Settings,
   type SettingsOverrides,
@@ -15,7 +17,7 @@ import {
   WEEKDAYS,
   type Weekday,
 } from "@pmis/shared";
-import { Plus, RotateCcw, Save } from "lucide-react";
+import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Badge, Button, Card, CardBody, CardHeader, Input, Segmented, Select } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -36,6 +38,22 @@ interface CurveDraft {
   curve: CostCurve;
 }
 
+interface HolidayDraft {
+  id: string;
+  date: string;
+  name: string;
+  everyYear: boolean;
+}
+
+interface CalendarDraft {
+  /** Local id for React and for the calendar choice; the key once saved. */
+  id: string;
+  key?: string;
+  name: string;
+  workdays: Weekday[];
+  holidays: HolidayDraft[];
+}
+
 /** Form values. Numbers stay text while typed so a half-typed value is not lost. */
 interface Draft {
   aiVarianceThresholdPts: string;
@@ -47,11 +65,16 @@ interface Draft {
   varianceReasons: ReasonDraft[];
   scheduleDateOrder: DateOrder;
   costCurvesByCategory: CurveDraft[];
+  calendars: CalendarDraft[];
+  /** Local id of the chosen calendar. */
+  scheduleCalendar: string;
 }
 
 const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodBehindThresholdPct", "statusDelayedPts", "statusCriticalPts"] as const;
 
 let nextId = 0;
+const toCalendarDrafts = (list: CalendarDef[]): CalendarDraft[] =>
+  list.map((c) => ({ ...c, id: c.key, workdays: [...c.workdays], holidays: c.holidays.map((h) => ({ ...h, id: `h${nextId++}` })) }));
 const toDraft = (s: Settings): Draft => ({
   aiVarianceThresholdPts: String(s.aiVarianceThresholdPts),
   aiConfidenceThreshold: String(s.aiConfidenceThreshold),
@@ -65,7 +88,21 @@ const toDraft = (s: Settings): Draft => ({
   costCurvesByCategory: Object.entries(s.costCurvesByCategory)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([category, curve]) => ({ id: `c${nextId++}`, category, curve })),
+  calendars: toCalendarDrafts(s.calendars),
+  scheduleCalendar: s.scheduleCalendar,
 });
+
+/** Keys of the drafted calendars: saved ones keep theirs, new ones get one from their name. */
+function calendarKeys(calendars: CalendarDraft[]): Map<string, string> {
+  const taken = new Set(calendars.flatMap((c) => (c.key ? [c.key] : [])));
+  return new Map(
+    calendars.map((c) => {
+      const key = c.key ?? keyFromLabel(c.name || "calendar", taken);
+      taken.add(key);
+      return [c.id, key];
+    }),
+  );
+}
 
 /** One setting's value from the draft, as the API takes it. */
 function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInput[K] {
@@ -75,6 +112,16 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
   }
   if (key === "varianceReasons") return draft.varianceReasons.map(({ key: k, label, active }) => (k ? { key: k, label: label.trim(), active } : { label: label.trim(), active })) as SettingsUpdateInput[K];
   if (key === "costCurvesByCategory") return Object.fromEntries(draft.costCurvesByCategory.map((c) => [c.category.trim(), c.curve])) as SettingsUpdateInput[K];
+  if (key === "calendars") {
+    const keys = calendarKeys(draft.calendars);
+    return draft.calendars.map((c) => ({
+      key: keys.get(c.id)!,
+      name: c.name.trim(),
+      workdays: [...c.workdays].sort((a, b) => WEEKDAYS.indexOf(a) - WEEKDAYS.indexOf(b)),
+      holidays: c.holidays.map((h) => ({ date: h.date, name: h.name.trim(), everyYear: h.everyYear })),
+    })) as SettingsUpdateInput[K];
+  }
+  if (key === "scheduleCalendar") return (calendarKeys(draft.calendars).get(draft.scheduleCalendar) ?? draft.scheduleCalendar) as SettingsUpdateInput[K];
   return draft[key as "period" | "scheduleDateOrder"] as SettingsUpdateInput[K];
 }
 
@@ -277,6 +324,38 @@ export function SettingsForm({
         </CardBody>
       </Card>
 
+      <Card>
+        <CardHeader title="Working calendar" subtitle={`Schedule durations, lags and slack count working days. The forecast never puts work on a day off.`} />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "scheduleCalendar",
+            "Calendar",
+            scope === "tenant" ? `The calendar ${inSentence(L("project", "many"))} use unless they choose another.` : `The calendar this ${inSentence(L("project"))}'s schedule is calculated on.`,
+            <Select aria-label="Calendar" className="w-64" disabled={disabled("scheduleCalendar")} value={draft.scheduleCalendar} onChange={(e) => set("scheduleCalendar", e.target.value)}>
+              {draft.calendars.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name || "Unnamed calendar"}
+                </option>
+              ))}
+            </Select>,
+            inherited.calendars.find((c) => c.key === inherited.scheduleCalendar)?.name ?? inherited.scheduleCalendar,
+          )}
+          {scope === "tenant" &&
+            row(
+              "calendars",
+              "Calendars",
+              "Working weekdays and holidays. A yearly holiday falls on the same day every year; others only on their date.",
+              <CalendarsEditor
+                calendars={draft.calendars}
+                chosen={draft.scheduleCalendar}
+                disabled={disabled("calendars")}
+                onChange={(v) => set("calendars", v)}
+              />,
+              inherited.calendars.map((c) => c.name).join(", "),
+            )}
+        </CardBody>
+      </Card>
+
       {canEdit && (
         <div className="sticky bottom-0 -mx-8 flex items-center justify-end gap-3 border-t border-line bg-white/95 px-8 py-4 backdrop-blur">
           {!valid && <span className="mr-auto text-sm text-bad">Fix the settings marked in red.</span>}
@@ -450,6 +529,86 @@ function CurvesEditor({ rows, categories, disabled, onChange }: { rows: CurveDra
       {!disabled && (
         <Button size="sm" onClick={() => onChange([...rows, { id: `c${nextId++}`, category: unused[0] ?? "", curve: "front_loaded" }])}>
           <Plus className="size-4" /> Add a category curve
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CalendarsEditor({ calendars, chosen, disabled, onChange }: { calendars: CalendarDraft[]; chosen: string; disabled: boolean; onChange: (v: CalendarDraft[]) => void }) {
+  const update = (id: string, patch: Partial<CalendarDraft>) => onChange(calendars.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  return (
+    <div className={cn("space-y-3", disabled && "opacity-60")}>
+      {calendars.map((c, ci) => {
+        const setHoliday = (hid: string, patch: Partial<HolidayDraft>) => update(c.id, { holidays: c.holidays.map((h) => (h.id === hid ? { ...h, ...patch } : h)) });
+        return (
+          <div key={c.id} role="group" aria-label={`Calendar ${ci + 1}`} className="space-y-4 rounded-xl border border-line p-4">
+            <div className="flex items-center gap-2">
+              <Input aria-label="Calendar name" value={c.name} maxLength={60} disabled={disabled} onChange={(e) => update(c.id, { name: e.target.value })} className="max-w-72" />
+              {c.id === chosen && <Badge tone="brand">In use</Badge>}
+              {!disabled && calendars.length > 1 && c.id !== chosen && (
+                <Button size="sm" variant="ghost" className="ml-auto" onClick={() => onChange(calendars.filter((x) => x.id !== c.id))} aria-label={`Remove ${c.name || "calendar"}`}>
+                  <Trash2 className="size-4" /> Remove
+                </Button>
+              )}
+            </div>
+            <div>
+              <p className="mb-2 text-[0.8125rem] text-muted">Working days</p>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEKDAYS.map((d) => {
+                  const on = c.workdays.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={on}
+                      onClick={() => update(c.id, { workdays: on ? c.workdays.filter((x) => x !== d) : [...c.workdays, d] })}
+                      className={cn(
+                        "h-8 w-12 rounded-full border text-[0.8125rem] font-medium transition-colors",
+                        on ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white text-ink hover:bg-slate-50",
+                        disabled && "pointer-events-none",
+                      )}
+                    >
+                      {weekdayName(d).slice(0, 3)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-[0.8125rem] text-muted">Holidays</p>
+              {c.holidays.length > 0 && (
+                <ul className="mb-2 space-y-2">
+                  {c.holidays.map((h, hi) => (
+                    <li key={h.id} className="flex flex-wrap items-center gap-2">
+                      <Input aria-label={`Holiday ${hi + 1} date`} type="date" value={h.date} disabled={disabled} onChange={(e) => setHoliday(h.id, { date: e.target.value })} className="w-44" />
+                      <Input aria-label={`Holiday ${hi + 1} name`} value={h.name} maxLength={60} disabled={disabled} onChange={(e) => setHoliday(h.id, { name: e.target.value })} className="w-60" />
+                      <label className="flex cursor-pointer items-center gap-2 text-[0.8125rem] text-muted">
+                        <input type="checkbox" className="size-4 accent-brand-600" disabled={disabled} checked={h.everyYear} onChange={(e) => setHoliday(h.id, { everyYear: e.target.checked })} />
+                        Every year
+                      </label>
+                      {!disabled && (
+                        <Button size="sm" variant="ghost" onClick={() => update(c.id, { holidays: c.holidays.filter((x) => x.id !== h.id) })} aria-label={`Remove holiday ${hi + 1}`}>
+                          Remove
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!disabled && (
+                <Button size="sm" onClick={() => update(c.id, { holidays: [...c.holidays, { id: `h${nextId++}`, date: "", name: "", everyYear: false }] })}>
+                  <Plus className="size-4" /> Add a holiday
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {!disabled && (
+        <Button size="sm" onClick={() => onChange([...calendars, { id: `c${nextId++}`, name: "", workdays: ["mon", "tue", "wed", "thu", "fri", "sat"], holidays: [] }])}>
+          <Plus className="size-4" /> Add a calendar
         </Button>
       )}
     </div>

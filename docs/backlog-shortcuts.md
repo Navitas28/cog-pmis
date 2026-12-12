@@ -175,6 +175,7 @@ Acceptance:
 
 ### C4. Schedule calculation
 
+Done (ADR 0014).
 Pays back 15.
 Placed here because the cash forecast (C5) needs projected dates.
 

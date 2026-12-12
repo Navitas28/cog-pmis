@@ -10,6 +10,7 @@ import { activities, activityAllocations, activityDependencies, allocations, bas
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
+import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
 import { mixedFractionAt } from "./cost-loading";
 import { type ParsedSchedule, readScheduleFile, type ReadScheduleOptions, type ScheduleActivity, type ScheduleIssue } from "./schedule-file";
 
@@ -32,8 +33,15 @@ export interface ActivityRow {
   plannedFinish: string | null;
   baselineStart: string | null;
   baselineFinish: string | null;
+  /** From progress on linked work; recorded on the activity when it has none (ADR 0014). */
   actualStart: string | null;
   actualFinish: string | null;
+  status: ActivityForecastRow["status"];
+  projectedStart: string | null;
+  projectedFinish: string | null;
+  slackDays: number | null;
+  critical: boolean;
+  delayDays: number | null;
   owner: string | null;
   predecessors: string[];
   linkCount: number;
@@ -62,6 +70,7 @@ export class ScheduleService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly forecasts: ScheduleForecastService,
   ) {}
 
   /** Step 1 of import: read the file and show what would change, with row errors. Nothing is saved. */
@@ -183,10 +192,10 @@ export class ScheduleService {
     });
   }
 
-  /** Activities in outline order, with baseline dates, links and planned and done percent. */
+  /** Activities in outline order, with baseline dates, links, planned and done percent, and the forecast. */
   async list(ctx: RequestContext, projectId: string): Promise<ActivityRow[]> {
     await this.access.get(ctx, projectId);
-    const [acts, base, linkRows, depRows] = await Promise.all([
+    const [acts, base, linkRows, depRows, forecast] = await Promise.all([
       this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
       this.db.execute(sql`
         select ba.activity_id, ba.planned_start, ba.planned_finish,
@@ -211,7 +220,9 @@ export class ScheduleService {
         where p.project_id = ${projectId} and d.tenant_id = ${ctx.tenantId}
         order by p.sort
       `),
+      this.forecasts.forProject(ctx, projectId),
     ]);
+    const forecastOf = new Map(forecast.activities.map((f) => [f.id, f]));
     const baseOf = new Map(
       base.rows.map((r: Record<string, unknown>) => [
         String(r.activity_id),
@@ -249,6 +260,7 @@ export class ScheduleService {
         // Along the curves frozen in the baseline (linear for a baselined activity without value); without a baseline,
         // along the activity's own curve.
         const fraction = start && finish ? mixedFractionAt(b?.curves ?? [], start, finish, on, b ? "linear" : (a.costCurve ?? "linear")) : 0;
+        const f = forecastOf.get(a.id)!;
         const index = out.length;
         out.push({} as ActivityRow);
         const kids = walk(a.id, depth + 1);
@@ -270,8 +282,14 @@ export class ScheduleService {
           plannedFinish: a.plannedFinish,
           baselineStart: b?.start ?? null,
           baselineFinish: b?.finish ?? null,
-          actualStart: a.actualStart,
-          actualFinish: a.actualFinish,
+          actualStart: f.actualStart,
+          actualFinish: f.actualFinish,
+          status: f.status,
+          projectedStart: f.projectedStart,
+          projectedFinish: f.projectedFinish,
+          slackDays: f.slackDays,
+          critical: f.critical,
+          delayDays: f.delayDays,
           owner: a.ownerName,
           predecessors: preds.get(a.id) ?? [],
           linkCount: mine?.links ?? 0,

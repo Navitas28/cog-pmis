@@ -396,14 +396,17 @@ function finish(parsed: ParsedSchedule): ParsedSchedule {
     if (finishes.length) s.finish = finishes.sort().at(-1)!;
   }
   for (const a of activities) {
-    if (a.isSummary) continue;
-    if (!a.start || !a.finish) issues.push({ row: a.row, level: "error", message: `Activity ${a.wbs} needs a start and a finish date` });
-    else if (a.finish < a.start) issues.push({ row: a.row, level: "error", message: `Activity ${a.wbs} finishes before it starts` });
+    if (!a.isSummary && (!a.start || !a.finish)) issues.push({ row: a.row, level: "error", message: `Activity ${a.wbs} needs a start and a finish date` });
+    else if (!a.isSummary && a.finish! < a.start!) issues.push({ row: a.row, level: "error", message: `Activity ${a.wbs} finishes before it starts` });
+    // Summaries can have links too (MS Project); they apply to the activities under them.
     for (const p of a.predecessors) {
       if (!byWbs.has(p.wbs)) issues.push({ row: a.row, level: "warning", message: `Predecessor ${p.wbs} of ${a.wbs} is not in the file; the link is skipped` });
       else if (p.wbs === a.wbs) issues.push({ row: a.row, level: "warning", message: `Activity ${a.wbs} depends on itself; the link is skipped` });
     }
     a.predecessors = a.predecessors.filter((p) => byWbs.has(p.wbs) && p.wbs !== a.wbs);
+  }
+  for (const loop of dependencyLoops(activities)) {
+    issues.push({ row: loop[0]!.row, level: "error", message: `Activities ${loop.map((a) => a.wbs).join(", ")} depend on each other in a loop. Remove one of their links.` });
   }
   for (const a of activities) {
     if (a.isSummary && (a.location || a.itemCodes.length)) {
@@ -414,4 +417,37 @@ function finish(parsed: ParsedSchedule): ParsedSchedule {
   }
   issues.sort((x, y) => x.row - y.row);
   return parsed;
+}
+
+/** Groups of activities that depend on each other in a circle (Tarjan's strongly connected components), each in file order. */
+function dependencyLoops(activities: ScheduleActivity[]): ScheduleActivity[][] {
+  const byWbs = new Map(activities.map((a) => [a.wbs, a]));
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const loops: ScheduleActivity[][] = [];
+  let next = 0;
+  const visit = (wbs: string) => {
+    index.set(wbs, next);
+    low.set(wbs, next++);
+    stack.push(wbs);
+    onStack.add(wbs);
+    for (const p of byWbs.get(wbs)?.predecessors ?? []) {
+      if (!index.has(p.wbs)) {
+        visit(p.wbs);
+        low.set(wbs, Math.min(low.get(wbs)!, low.get(p.wbs)!));
+      } else if (onStack.has(p.wbs)) low.set(wbs, Math.min(low.get(wbs)!, index.get(p.wbs)!));
+    }
+    if (low.get(wbs) !== index.get(wbs)) return;
+    const group: string[] = [];
+    for (let w = stack.pop()!; ; w = stack.pop()!) {
+      onStack.delete(w);
+      group.push(w);
+      if (w === wbs) break;
+    }
+    if (group.length > 1) loops.push(group.map((w) => byWbs.get(w)!).sort((x, y) => x.row - y.row));
+  };
+  for (const a of activities) if (!index.has(a.wbs)) visit(a.wbs);
+  return loops.sort((x, y) => x[0]!.row - y[0]!.row);
 }

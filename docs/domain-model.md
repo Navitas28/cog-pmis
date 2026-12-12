@@ -115,6 +115,11 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Coverage | The done length of linear work for one allocation: reported chainage ranges merged per side, so a stretch reported twice counts once. |
 | Activity | A schedule task with dates, duration, dependencies and an owner. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
+| Working calendar | The working weekdays and holidays a schedule is calculated on. Durations, lags and slack count its working days. A tenant setting; each project picks one (ADR 0014). |
+| Projected dates | The start and finish an activity is expected to have, calculated from its dependencies, the progress recorded so far and today's date. Actual dates replace them once work starts and finishes. |
+| Slack | How many working days an activity can slip without moving the projected finish of the project. Also called total float. |
+| Critical path | The activities with no slack: any slip in them moves the projected finish of the project. |
+| Delay | Calendar days an activity's (or the project's) projected finish is after its baseline finish. |
 | Period | A weekly or monthly review cycle with a fixed close day. |
 | Close day | The day a period ends: a weekday for weekly periods; a day of the month, the last day, or the last given weekday (for example the last Friday) for monthly periods. |
 | Target | The realistic goal for one period, set from the plan and adjusted by the project manager. |
@@ -429,7 +434,8 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
   An allocation linked to several activities is split between them by link weight.
   Curves and weights are read when a baseline is frozen; frozen baselines keep theirs.
   The sum over all activities gives the planned value per period, which feeds the baseline cash flow (see 13.1).
-- The system computes slack, projected end dates and delay from dependencies and actuals.
+- The system computes projected dates, slack, the critical path and delay from dependencies and actuals, on the project's working calendar (see `adr/0014-schedule-calculation.md`).
+  Actual start and finish of an activity with linked work come from the progress recorded on that work.
 - **Hindrance register:** a record of events blocking work (site not available, drawing pending, customer decision pending), linked to activities and nodes, with start and end dates.
   It supports extension-of-time discussions.
 - Import and sync with MS Project and Primavera happen through adapters (see [section 21](#21-integration-layer)).

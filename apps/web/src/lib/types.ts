@@ -108,8 +108,17 @@ export interface ActivityRow {
   plannedFinish: string | null;
   baselineStart: string | null;
   baselineFinish: string | null;
+  /** From progress on linked work (ADR 0014). */
   actualStart: string | null;
   actualFinish: string | null;
+  status: ActivityStatus;
+  projectedStart: string | null;
+  projectedFinish: string | null;
+  /** Working days the activity can slip without moving the projected finish. Null once done. */
+  slackDays: number | null;
+  critical: boolean;
+  /** Calendar days the projected finish is after the baseline finish. */
+  delayDays: number | null;
   owner: string | null;
   predecessors: string[];
   linkCount: number;
@@ -126,6 +135,19 @@ export interface ActivityLinks {
   costCurve: CostCurve | null;
   links: { allocationId: string; weight: number }[];
   elsewhere: Record<string, { activities: number; weight: number }>;
+}
+
+export type ActivityStatus = "not_started" | "in_progress" | "done";
+
+/** Schedule forecast of a project (ADR 0014). */
+export interface ScheduleForecast {
+  dataDate: string;
+  calendar: { key: string; name: string };
+  projectedFinish: string | null;
+  baselineFinish: string | null;
+  delayDays: number | null;
+  criticalCount: number;
+  loopActivityIds: string[];
 }
 
 export interface Baseline {
