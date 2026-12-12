@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import {
   DEFAULT_SETTINGS,
-  reasonKeyFor,
+  keyFromLabel,
   resolveSettings,
   type Settings,
   settingsOverrides,
@@ -85,6 +85,8 @@ export class SettingsService {
   /** Replaces the project's overrides. A field left out follows the tenant setting. */
   async updateProject(ctx: RequestContext, projectId: string, input: SettingsUpdateInput) {
     await this.access.get(ctx, projectId);
+    // Working calendars are kept by the company; a project only picks one (ADR 0014).
+    if (input.calendars) throw new BadRequestException("Calendars are a company setting; choose one of the company calendars for the project instead");
     return this.db.transaction(async (tx) => {
       const tenant = await lockTenant(tx, ctx.tenantId);
       const [row] = await tx
@@ -154,7 +156,7 @@ function withReasonKeys(input: SettingsUpdateInput, currentKeys: string[]): Sett
   for (const r of varianceReasons) if (r.key) taken.add(r.key);
   const reasons = varianceReasons.map((r) => {
     if (r.key) return { ...r, key: r.key };
-    const key = reasonKeyFor(r.label, taken);
+    const key = keyFromLabel(r.label, taken);
     taken.add(key);
     return { ...r, key };
   });

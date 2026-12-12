@@ -151,6 +151,8 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
         start: s0,
         finish: addDays(s0, lp.dur),
         allocs: [allocSeed],
+        // Each layer starts once the layer below is under way on the stretch.
+        after: li > 0 ? [{ wbs: `${w}.${li}`, kind: "ss", lag: 10 }] : undefined,
         // Stretch 3 is held up by utility shifting, so the demo shows a clear gap on the map.
         delayDays: k === 2 ? 48 : 5 + k * 2 + li,
         paceFactor: k === 2 ? 1.2 : 1,
@@ -186,8 +188,8 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
   });
 
   await tx.insert(s.allocations).values(allocRows);
-  const ids = await seedSchedule(tx, ctx, projectId, acts);
-  await seedProgress(tx, ctx, projectId, acts, ids, 7);
+  await seedSchedule(tx, ctx, projectId, acts);
+  await seedProgress(tx, ctx, projectId, acts, 7);
   await seedObservations(tx, ctx, projectId, "road", 13);
   await seedPeriods(tx, ctx, projectId, [
     { reason: "hindrance", action: "Clear the utility shifting on this stretch with the electricity board" },

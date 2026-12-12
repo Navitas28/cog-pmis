@@ -175,6 +175,7 @@ Acceptance:
 
 ### C4. Schedule calculation
 
+Done (ADR 0014).
 Pays back 15.
 Placed here because the cash forecast (C5) needs projected dates.
 
@@ -205,6 +206,7 @@ Acceptance:
 
 ### C6. Cost loading curves
 
+Done (ADR 0005 addendum).
 Pays back 14.
 
 - Front-loaded, back-loaded and S-shaped curves per activity or item category, and a weight per allocation-activity link.

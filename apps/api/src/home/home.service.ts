@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { aiVarianceLevel, type AttentionKind, type Settings } from "@pmis/shared";
+import { aiVarianceLevel, type AttentionKind, type CostCurve, type Settings } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
@@ -33,7 +33,7 @@ export class HomeService {
     const [settingsBy, plan, cash, pending, overdue, tz, periodRows] = await Promise.all([
       this.settings.forProjects(ctx, ids),
       this.db.execute(sql`
-        select b.project_id, bal.planned_value, ba.planned_start, ba.planned_finish
+        select b.project_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
         from baseline_allocations bal
         join baselines b on b.id = bal.baseline_id and b.active
         join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
@@ -69,7 +69,7 @@ export class HomeService {
     for (const r of plan.rows as Record<string, unknown>[]) {
       const k = String(r.project_id);
       const on = todayIn(timezone.get(k) ?? "UTC");
-      plannedValue.set(k, (plannedValue.get(k) ?? 0) + Number(r.planned_value) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), on));
+      plannedValue.set(k, (plannedValue.get(k) ?? 0) + Number(r.planned_value) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), on, r.cost_curve as CostCurve));
     }
     const pendingBy = new Map((pending.rows as Record<string, unknown>[]).map((r) => [String(r.project_id), Number(r.n)]));
     const overdueBy = new Map<string, number>();

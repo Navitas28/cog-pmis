@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, reasonKeyFor, resolveSettings, settingsOverrides, varianceReasonLabel } from "@pmis/shared";
+import { DEFAULT_SETTINGS, keyFromLabel, resolveSettings, settingsOverrides, varianceReasonLabel } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 
 describe("settings resolution", () => {
@@ -47,8 +47,31 @@ describe("variance reasons", () => {
   });
 
   it("makes a key from the label that does not clash", () => {
-    expect(reasonKeyFor("Monsoon rain!", [])).toBe("monsoon_rain");
-    expect(reasonKeyFor("Design", ["design"])).toBe("design_2");
-    expect(reasonKeyFor("2nd shift", [])).toBe("r_2nd_shift");
+    expect(keyFromLabel("Monsoon rain!", [])).toBe("monsoon_rain");
+    expect(keyFromLabel("Design", ["design"])).toBe("design_2");
+    expect(keyFromLabel("2nd shift", [])).toBe("r_2nd_shift");
+  });
+
+  it("defaults to a six-day week with the national holidays, and a project can pick another tenant calendar", () => {
+    const s = resolveSettings();
+    expect(s.scheduleCalendar).toBe("six_day_week");
+    const six = s.calendars.find((c) => c.key === "six_day_week")!;
+    expect(six.workdays).toEqual(["mon", "tue", "wed", "thu", "fri", "sat"]);
+    expect(six.holidays.map((h) => [h.date.slice(5), h.everyYear])).toEqual([
+      ["01-26", true],
+      ["08-15", true],
+      ["10-02", true],
+    ]);
+    const seven = { key: "seven_day_week", name: "Seven-day week", workdays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const, holidays: [] };
+    const tenant = { calendars: [six, { ...seven, workdays: [...seven.workdays] }] };
+    expect(resolveSettings(tenant, { scheduleCalendar: "seven_day_week" }).scheduleCalendar).toBe("seven_day_week");
+  });
+
+  it("rejects a calendar choice that is not in the calendar list, and calendars without working days", () => {
+    expect(() => resolveSettings({}, { scheduleCalendar: "night_shift" })).toThrow(/calendar/i);
+    const bad = { ...DEFAULT_SETTINGS.calendars[0]!, workdays: [] };
+    expect(() => resolveSettings({ calendars: [bad] })).toThrow(/working day/);
+    const badDate = { ...DEFAULT_SETTINGS.calendars[0]!, holidays: [{ date: "2027-02-30", name: "Nope", everyYear: false }] };
+    expect(() => resolveSettings({ calendars: [badDate] })).toThrow(/date/i);
   });
 });

@@ -3,6 +3,7 @@
  * per project. Each top-level setting is replaced whole by an override, never merged field by field.
  */
 import { z } from "zod";
+import { categoryKey, COST_CURVES } from "./cost-curves.js";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -38,6 +39,32 @@ export const varianceReasonDef = z.object({
 });
 export type VarianceReasonDef = z.infer<typeof varianceReasonDef>;
 
+const calendarKey = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Calendar keys use lower case letters, digits and underscores");
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date such as 2027-01-26")
+  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), "Not a real date");
+
+/** A day off in a working calendar. A yearly holiday falls on the same day and month every year; otherwise only on its date. */
+export const holidayDef = z.object({
+  date: isoDate,
+  name: z.string().trim().min(1, "Give the holiday a name").max(60),
+  everyYear: z.boolean(),
+});
+export type HolidayDef = z.infer<typeof holidayDef>;
+
+/** A working calendar for the schedule calculation (ADR 0014): the working weekdays and the holidays. The key is fixed once created. */
+export const calendarDef = z.object({
+  key: calendarKey,
+  name: z.string().trim().min(1, "Give the calendar a name").max(60),
+  workdays: z
+    .array(z.enum(WEEKDAYS))
+    .min(1, "A calendar needs at least one working day")
+    .refine((d) => new Set(d).size === d.length, "Each weekday can appear once"),
+  holidays: z.array(holidayDef).max(200),
+});
+export type CalendarDef = z.infer<typeof calendarDef>;
+
 const pts = (what: string) => z.number().min(0, `${what} cannot be negative`).max(100, `${what} can be at most 100`);
 const confidence = z
   .number()
@@ -64,13 +91,35 @@ const settingsFields = z.object({
     .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two variance reasons have the same name")
     .refine((list) => list.some((r) => r.active), "Keep at least one variance reason in use"),
   scheduleDateOrder: z.enum(DATE_ORDERS),
+  /**
+   * Cost loading curve per BOQ item category (matched ignoring case), for activities without a curve of their own.
+   * Read when a baseline is frozen; frozen baselines keep the curves they were frozen with (ADR 0005).
+   */
+  costCurvesByCategory: z
+    .record(z.string().trim().min(1, "Name the item category").max(100), z.enum(COST_CURVES))
+    .refine((r) => Object.keys(r).length <= 100, "At most 100 category curves")
+    .refine((r) => new Set(Object.keys(r).map(categoryKey)).size === Object.keys(r).length, "Each item category can have one curve"),
+  /** Working calendars of the tenant. Schedule durations, lags and slack count working days of the project's calendar. */
+  calendars: z
+    .array(calendarDef)
+    .min(1, "Keep at least one calendar")
+    .max(20)
+    .refine((list) => new Set(list.map((c) => c.key)).size === list.length, "Each calendar key can appear once")
+    .refine((list) => new Set(list.map((c) => c.name.trim().toLowerCase())).size === list.length, "Two calendars have the same name"),
+  /** The calendar the schedule calculation uses: a key from the calendar list. */
+  scheduleCalendar: calendarKey,
 });
 
 /** Effective settings: every field present and consistent. */
-export const settingsSchema = settingsFields.refine((s) => s.statusCriticalPts > s.statusDelayedPts, {
-  message: "The critical threshold must be more than the delayed threshold",
-  path: ["statusCriticalPts"],
-});
+export const settingsSchema = settingsFields
+  .refine((s) => s.statusCriticalPts > s.statusDelayedPts, {
+    message: "The critical threshold must be more than the delayed threshold",
+    path: ["statusCriticalPts"],
+  })
+  .refine((s) => s.calendars.some((c) => c.key === s.scheduleCalendar), {
+    message: "Choose a calendar from the calendar list",
+    path: ["scheduleCalendar"],
+  });
 export type Settings = z.infer<typeof settingsSchema>;
 export type SettingKey = keyof Settings;
 export const SETTING_KEYS = Object.keys(settingsFields.shape) as SettingKey[];
@@ -105,7 +154,26 @@ export const DEFAULT_SETTINGS: Settings = {
     { key: "customer_hold", label: "Customer", active: true },
   ],
   scheduleDateOrder: "day_first",
+  costCurvesByCategory: {},
+  calendars: [
+    {
+      key: "six_day_week",
+      name: "Six-day week",
+      workdays: ["mon", "tue", "wed", "thu", "fri", "sat"],
+      holidays: [
+        { date: "2026-01-26", name: "Republic Day", everyYear: true },
+        { date: "2026-08-15", name: "Independence Day", everyYear: true },
+        { date: "2026-10-02", name: "Gandhi Jayanti", everyYear: true },
+      ],
+    },
+  ],
+  scheduleCalendar: "six_day_week",
 };
+
+/** The calendar a project's schedule is calculated on. */
+export function scheduleCalendarOf(settings: Pick<Settings, "calendars" | "scheduleCalendar">): CalendarDef {
+  return settings.calendars.find((c) => c.key === settings.scheduleCalendar) ?? settings.calendars[0]!;
+}
 
 /** Defaults, then tenant overrides, then project overrides. Throws when the result is inconsistent. */
 export function resolveSettings(tenant: SettingsOverrides = {}, project: SettingsOverrides = {}): Settings {
@@ -130,8 +198,8 @@ export function varianceReasonLabel(settings: Pick<Settings, "varianceReasons">,
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** A stable key for a new reason, from its label, not clashing with existing keys. */
-export function reasonKeyFor(label: string, taken: Iterable<string>): string {
+/** A stable key for a new variance reason or calendar, from its label, not clashing with existing keys. */
+export function keyFromLabel(label: string, taken: Iterable<string>): string {
   const used = new Set(taken);
   const base = (label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(?=\d)/, "r_") || "reason").slice(0, 36);
   if (!used.has(base)) return base;

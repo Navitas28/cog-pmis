@@ -1,3 +1,4 @@
+import type { CostCurve } from "@pmis/shared";
 import { Injectable } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
@@ -33,7 +34,7 @@ export class ItemPositionService {
         order by a.from_chainage nulls first, n.path
       `),
       this.db.execute(sql`
-        select bal.allocation_id, bal.planned_quantity, ba.planned_start, ba.planned_finish
+        select bal.allocation_id, bal.planned_quantity, bal.cost_curve, ba.planned_start, ba.planned_finish
         from baseline_allocations bal
         join baselines b on b.id = bal.baseline_id
         join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
@@ -45,7 +46,7 @@ export class ItemPositionService {
     const planned = new Map<string, number>();
     for (const r of plan.rows as Record<string, unknown>[]) {
       const k = String(r.allocation_id);
-      planned.set(k, (planned.get(k) ?? 0) + Number(r.planned_quantity) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), asOf));
+      planned.set(k, (planned.get(k) ?? 0) + Number(r.planned_quantity) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), asOf, r.cost_curve as CostCurve));
     }
     const itemRows = orderTree(items.rows as Record<string, unknown>[]);
     const allocRows = allocs.rows as Record<string, unknown>[];

@@ -1,8 +1,14 @@
 import {
+  categoryKey,
+  COST_CURVE_LABELS,
+  COST_CURVES,
+  type CostCurve,
+  type CalendarDef,
   type DateOrder,
   MONTH_CLOSE_DAYS,
   type MonthCloseDay,
   type PeriodRule,
+  keyFromLabel,
   type SettingKey,
   type Settings,
   type SettingsOverrides,
@@ -11,7 +17,7 @@ import {
   WEEKDAYS,
   type Weekday,
 } from "@pmis/shared";
-import { Plus, RotateCcw, Save } from "lucide-react";
+import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Badge, Button, Card, CardBody, CardHeader, Input, Segmented, Select } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -26,6 +32,28 @@ interface ReasonDraft {
   active: boolean;
 }
 
+interface CurveDraft {
+  id: string;
+  category: string;
+  curve: CostCurve;
+}
+
+interface HolidayDraft {
+  id: string;
+  date: string;
+  name: string;
+  everyYear: boolean;
+}
+
+interface CalendarDraft {
+  /** Local id for React and for the calendar choice; the key once saved. */
+  id: string;
+  key?: string;
+  name: string;
+  workdays: Weekday[];
+  holidays: HolidayDraft[];
+}
+
 /** Form values. Numbers stay text while typed so a half-typed value is not lost. */
 interface Draft {
   aiVarianceThresholdPts: string;
@@ -36,11 +64,17 @@ interface Draft {
   statusCriticalPts: string;
   varianceReasons: ReasonDraft[];
   scheduleDateOrder: DateOrder;
+  costCurvesByCategory: CurveDraft[];
+  calendars: CalendarDraft[];
+  /** Local id of the chosen calendar. */
+  scheduleCalendar: string;
 }
 
 const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodBehindThresholdPct", "statusDelayedPts", "statusCriticalPts"] as const;
 
 let nextId = 0;
+const toCalendarDrafts = (list: CalendarDef[]): CalendarDraft[] =>
+  list.map((c) => ({ ...c, id: c.key, workdays: [...c.workdays], holidays: c.holidays.map((h) => ({ ...h, id: `h${nextId++}` })) }));
 const toDraft = (s: Settings): Draft => ({
   aiVarianceThresholdPts: String(s.aiVarianceThresholdPts),
   aiConfidenceThreshold: String(s.aiConfidenceThreshold),
@@ -50,7 +84,25 @@ const toDraft = (s: Settings): Draft => ({
   statusCriticalPts: String(s.statusCriticalPts),
   varianceReasons: s.varianceReasons.map((r) => ({ ...r, id: `r${nextId++}` })),
   scheduleDateOrder: s.scheduleDateOrder,
+  // By name: the stored object does not keep the order rows were added in.
+  costCurvesByCategory: Object.entries(s.costCurvesByCategory)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, curve]) => ({ id: `c${nextId++}`, category, curve })),
+  calendars: toCalendarDrafts(s.calendars),
+  scheduleCalendar: s.scheduleCalendar,
 });
+
+/** Keys of the drafted calendars: saved ones keep theirs, new ones get one from their name. */
+function calendarKeys(calendars: CalendarDraft[]): Map<string, string> {
+  const taken = new Set(calendars.flatMap((c) => (c.key ? [c.key] : [])));
+  return new Map(
+    calendars.map((c) => {
+      const key = c.key ?? keyFromLabel(c.name || "calendar", taken);
+      taken.add(key);
+      return [c.id, key];
+    }),
+  );
+}
 
 /** One setting's value from the draft, as the API takes it. */
 function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInput[K] {
@@ -59,6 +111,17 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
     return (text === "" ? Number.NaN : Number(text)) as SettingsUpdateInput[K];
   }
   if (key === "varianceReasons") return draft.varianceReasons.map(({ key: k, label, active }) => (k ? { key: k, label: label.trim(), active } : { label: label.trim(), active })) as SettingsUpdateInput[K];
+  if (key === "costCurvesByCategory") return Object.fromEntries(draft.costCurvesByCategory.map((c) => [c.category.trim(), c.curve])) as SettingsUpdateInput[K];
+  if (key === "calendars") {
+    const keys = calendarKeys(draft.calendars);
+    return draft.calendars.map((c) => ({
+      key: keys.get(c.id)!,
+      name: c.name.trim(),
+      workdays: [...c.workdays].sort((a, b) => WEEKDAYS.indexOf(a) - WEEKDAYS.indexOf(b)),
+      holidays: c.holidays.map((h) => ({ date: h.date, name: h.name.trim(), everyYear: h.everyYear })),
+    })) as SettingsUpdateInput[K];
+  }
+  if (key === "scheduleCalendar") return (calendarKeys(draft.calendars).get(draft.scheduleCalendar) ?? draft.scheduleCalendar) as SettingsUpdateInput[K];
   return draft[key as "period" | "scheduleDateOrder"] as SettingsUpdateInput[K];
 }
 
@@ -74,6 +137,7 @@ export function SettingsForm({
   saving,
   onSave,
   periodNote,
+  categories = [],
 }: {
   scope: "tenant" | "project";
   /** What applies where this scope sets nothing. */
@@ -84,6 +148,8 @@ export function SettingsForm({
   onSave: (input: SettingsUpdateInput) => void;
   /** Extra line under the period settings, such as the next period's dates. */
   periodNote?: ReactNode;
+  /** Item categories to suggest for cost loading curves. */
+  categories?: string[];
 }) {
   const L = useLabels();
   const inheritLabel = scope === "tenant" ? "Built-in default" : `${L("tenant")} setting`;
@@ -111,8 +177,14 @@ export function SettingsForm({
     const r = settingsSchema.safeParse({ ...inherited, ...input, varianceReasons: reasons });
     const out: Partial<Record<SettingKey, string>> = {};
     if (!r.success) for (const i of r.error.issues) out[i.path[0] as SettingKey] ??= i.message.replace(/^Invalid input: expected number, received NaN$/, "Enter a number");
+    // Two rows with the same category would collapse into one when sent; say so instead.
+    if (own.has("costCurvesByCategory")) {
+      const keys = draft.costCurvesByCategory.map((c) => categoryKey(c.category));
+      if (keys.some((k) => !k)) out.costCurvesByCategory = "Name the item category";
+      else if (new Set(keys).size !== keys.length) out.costCurvesByCategory = "Each item category can have one curve";
+    }
     return out;
-  }, [input, inherited]);
+  }, [input, inherited, own, draft.costCurvesByCategory]);
   const saved = useMemo(() => {
     const d = toDraft({ ...inherited, ...overrides });
     return JSON.stringify(Object.fromEntries((Object.keys(overrides) as SettingKey[]).map((k) => [k, valueOf(d, k)])));
@@ -232,6 +304,55 @@ export function SettingsForm({
             />,
             inherited.scheduleDateOrder === "day_first" ? "Day first" : "Month first",
           )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Cost loading" subtitle={`How planned value is spread over ${inSentence(L("activity"))} dates. Read when a ${inSentence(L("baseline"))} is frozen; frozen ${inSentence(L("baseline", "many"))} never change.`} />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "costCurvesByCategory",
+            "Curve per category",
+            `How the value of each ${inSentence(L("boq_item"))} category is spread over its ${inSentence(L("activity"))} dates, unless the ${inSentence(L("activity"))} has its own curve. Other categories load linearly.`,
+            <CurvesEditor rows={draft.costCurvesByCategory} categories={categories} disabled={disabled("costCurvesByCategory")} onChange={(v) => set("costCurvesByCategory", v)} />,
+            Object.keys(inherited.costCurvesByCategory).length
+              ? Object.entries(inherited.costCurvesByCategory)
+                  .map(([c, v]) => `${c}: ${COST_CURVE_LABELS[v].toLowerCase()}`)
+                  .join(", ")
+              : "linear for every category",
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Working calendar" subtitle={`Schedule durations, lags and slack count working days. The forecast never puts work on a day off.`} />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "scheduleCalendar",
+            "Calendar",
+            scope === "tenant" ? `The calendar ${inSentence(L("project", "many"))} use unless they choose another.` : `The calendar this ${inSentence(L("project"))}'s schedule is calculated on.`,
+            <Select aria-label="Calendar" className="w-64" disabled={disabled("scheduleCalendar")} value={draft.scheduleCalendar} onChange={(e) => set("scheduleCalendar", e.target.value)}>
+              {draft.calendars.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name || "Unnamed calendar"}
+                </option>
+              ))}
+            </Select>,
+            inherited.calendars.find((c) => c.key === inherited.scheduleCalendar)?.name ?? inherited.scheduleCalendar,
+          )}
+          {scope === "tenant" &&
+            row(
+              "calendars",
+              "Calendars",
+              "Working weekdays and holidays. A yearly holiday falls on the same day every year; others only on their date.",
+              <CalendarsEditor
+                calendars={draft.calendars}
+                chosen={draft.scheduleCalendar}
+                disabled={disabled("calendars")}
+                onChange={(v) => set("calendars", v)}
+              />,
+              inherited.calendars.map((c) => c.name).join(", "),
+            )}
         </CardBody>
       </Card>
 
@@ -368,6 +489,126 @@ function ReasonsEditor({ reasons, disabled, onChange }: { reasons: ReasonDraft[]
       {!disabled && (
         <Button size="sm" onClick={() => onChange([...reasons, { id: `r${nextId++}`, label: "", active: true }])}>
           <Plus className="size-4" /> Add a reason
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CurvesEditor({ rows, categories, disabled, onChange }: { rows: CurveDraft[]; categories: string[]; disabled: boolean; onChange: (v: CurveDraft[]) => void }) {
+  const update = (id: string, patch: Partial<CurveDraft>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const unused = categories.filter((c) => !rows.some((r) => categoryKey(r.category) === categoryKey(c)));
+  return (
+    <div className={cn("space-y-2", disabled && "opacity-60")}>
+      {rows.length > 0 && (
+        <ul className="space-y-2">
+          {rows.map((r, i) => (
+            <li key={r.id} className="flex items-center gap-2">
+              <Input aria-label={`Category ${i + 1}`} list="cost-curve-categories" placeholder="Category" value={r.category} maxLength={100} disabled={disabled} onChange={(e) => update(r.id, { category: e.target.value })} className="max-w-56 [&::-webkit-calendar-picker-indicator]:opacity-0" />
+              <Select aria-label={`Curve ${i + 1}`} className="w-44" value={r.curve} disabled={disabled} onChange={(e) => update(r.id, { curve: e.target.value as CostCurve })}>
+                {COST_CURVES.map((c) => (
+                  <option key={c} value={c}>
+                    {COST_CURVE_LABELS[c]}
+                  </option>
+                ))}
+              </Select>
+              {!disabled && (
+                <Button size="sm" variant="ghost" onClick={() => onChange(rows.filter((x) => x.id !== r.id))}>
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <datalist id="cost-curve-categories">
+        {unused.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      {!disabled && (
+        <Button size="sm" onClick={() => onChange([...rows, { id: `c${nextId++}`, category: unused[0] ?? "", curve: "front_loaded" }])}>
+          <Plus className="size-4" /> Add a category curve
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CalendarsEditor({ calendars, chosen, disabled, onChange }: { calendars: CalendarDraft[]; chosen: string; disabled: boolean; onChange: (v: CalendarDraft[]) => void }) {
+  const update = (id: string, patch: Partial<CalendarDraft>) => onChange(calendars.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  return (
+    <div className={cn("space-y-3", disabled && "opacity-60")}>
+      {calendars.map((c, ci) => {
+        const setHoliday = (hid: string, patch: Partial<HolidayDraft>) => update(c.id, { holidays: c.holidays.map((h) => (h.id === hid ? { ...h, ...patch } : h)) });
+        return (
+          <div key={c.id} role="group" aria-label={`Calendar ${ci + 1}`} className="space-y-4 rounded-xl border border-line p-4">
+            <div className="flex items-center gap-2">
+              <Input aria-label="Calendar name" value={c.name} maxLength={60} disabled={disabled} onChange={(e) => update(c.id, { name: e.target.value })} className="max-w-72" />
+              {c.id === chosen && <Badge tone="brand">In use</Badge>}
+              {!disabled && calendars.length > 1 && c.id !== chosen && (
+                <Button size="sm" variant="ghost" className="ml-auto" onClick={() => onChange(calendars.filter((x) => x.id !== c.id))} aria-label={`Remove ${c.name || "calendar"}`}>
+                  <Trash2 className="size-4" /> Remove
+                </Button>
+              )}
+            </div>
+            <div>
+              <p className="mb-2 text-[0.8125rem] text-muted">Working days</p>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEKDAYS.map((d) => {
+                  const on = c.workdays.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={on}
+                      onClick={() => update(c.id, { workdays: on ? c.workdays.filter((x) => x !== d) : [...c.workdays, d] })}
+                      className={cn(
+                        "h-8 w-12 rounded-full border text-[0.8125rem] font-medium transition-colors",
+                        on ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white text-ink hover:bg-slate-50",
+                        disabled && "pointer-events-none",
+                      )}
+                    >
+                      {weekdayName(d).slice(0, 3)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-[0.8125rem] text-muted">Holidays</p>
+              {c.holidays.length > 0 && (
+                <ul className="mb-2 space-y-2">
+                  {c.holidays.map((h, hi) => (
+                    <li key={h.id} className="flex flex-wrap items-center gap-2">
+                      <Input aria-label={`Holiday ${hi + 1} date`} type="date" value={h.date} disabled={disabled} onChange={(e) => setHoliday(h.id, { date: e.target.value })} className="w-44" />
+                      <Input aria-label={`Holiday ${hi + 1} name`} value={h.name} maxLength={60} disabled={disabled} onChange={(e) => setHoliday(h.id, { name: e.target.value })} className="w-60" />
+                      <label className="flex cursor-pointer items-center gap-2 text-[0.8125rem] text-muted">
+                        <input type="checkbox" className="size-4 accent-brand-600" disabled={disabled} checked={h.everyYear} onChange={(e) => setHoliday(h.id, { everyYear: e.target.checked })} />
+                        Every year
+                      </label>
+                      {!disabled && (
+                        <Button size="sm" variant="ghost" onClick={() => update(c.id, { holidays: c.holidays.filter((x) => x.id !== h.id) })} aria-label={`Remove holiday ${hi + 1}`}>
+                          Remove
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!disabled && (
+                <Button size="sm" onClick={() => update(c.id, { holidays: [...c.holidays, { id: `h${nextId++}`, date: "", name: "", everyYear: false }] })}>
+                  <Plus className="size-4" /> Add a holiday
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {!disabled && (
+        <Button size="sm" onClick={() => onChange([...calendars, { id: `c${nextId++}`, name: "", workdays: ["mon", "tue", "wed", "thu", "fri", "sat"], holidays: [] }])}>
+          <Plus className="size-4" /> Add a calendar
         </Button>
       )}
     </div>

@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { COST_CURVE_LABELS } from "@pmis/shared";
 import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
+import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, ProgressBar, StatTile } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, ProgressBar, Segmented, StatTile } from "@/components/ui";
 import { useMe } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { ActivityRow, Baseline, ProgressCurve } from "@/lib/types";
+import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/lib/types";
 import { LinkDrawer } from "./LinkDrawer";
 import { ScheduleImport } from "./ScheduleImport";
 
@@ -24,12 +26,21 @@ export function SchedulePage() {
   const activities = useQuery({ queryKey: ["activities", projectId], queryFn: () => api.get<ActivityRow[]>(`/projects/${projectId}/activities`) });
   const baselines = useQuery({ queryKey: ["baselines", projectId], queryFn: () => api.get<Baseline[]>(`/projects/${projectId}/baselines`) });
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
+  const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
+  const [criticalOnly, setCriticalOnly] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [linkFor, setLinkFor] = useState<ActivityRow | null>(null);
+  // An earlier baseline's curve to compare with; null shows the active one.
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const compared = useQuery({
+    queryKey: ["curve", projectId, compareId],
+    queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve?baselineId=${compareId}`),
+    enabled: compareId !== null,
+  });
 
   const refresh = async () => {
-    await Promise.all(["activities", "baselines", "curve"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
+    await Promise.all(["activities", "baselines", "curve", "forecast"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
   };
 
   if (activities.isLoading || baselines.isLoading) return <PageLoading />;
@@ -39,6 +50,10 @@ export function SchedulePage() {
   const linked = tasks.filter((r) => r.linkCount > 0).length;
   const active = baselines.data!.find((b) => b.active) ?? null;
   const c = curve.data;
+  const comparing = compareId !== null && baselines.data!.some((b) => b.id === compareId);
+  const shown = comparing ? compared : curve;
+  const shownBaseline = (comparing && baselines.data!.find((b) => b.id === compareId)) || active;
+  const f = forecast.data;
 
   return (
     <Page
@@ -75,26 +90,43 @@ export function SchedulePage() {
           <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
             <StatTile tone="lavender" label={L("activity", "many")} value={tasks.length} sub={`${linked} linked to ${L("boq")} work`} />
             <StatTile tone="blue" label={L("baseline")} value={active ? active.name : "Not frozen"} sub={active ? `Frozen ${formatDate(active.frozenAt)}` : "Freeze to measure delay"} valueTone={active ? undefined : "warn"} />
-            <StatTile tone="mint" label="Planned to date" value={formatPercent(c?.plannedPercentToDate)} sub={active ? `${formatMoneyShort(active.plannedValue)} cost-loaded` : "Needs a baseline"} />
-            <StatTile tone="peach" label="Achieved to date" value={formatPercent(c?.achievedPercentToDate)} sub="Weighted by value" />
+            <StatTile
+              tone="mint"
+              label="Projected finish"
+              value={formatDate(f?.projectedFinish)}
+              valueTone={f?.delayDays && f.delayDays > 0 ? "warn" : undefined}
+              sub={f ? delayText(f.delayDays, active ? `the ${inSentence(L("baseline"))}` : "plan") : undefined}
+            />
+            <StatTile tone="peach" label="Achieved to date" value={formatPercent(c?.achievedPercentToDate)} sub={`Planned ${formatPercent(c?.plannedPercentToDate)}, weighted by value`} />
           </div>
 
           <Card>
             <CardHeader
               title="Planned S-curve"
               subtitle={
-                active
-                  ? `${active.name}: value of linked work spread over planned dates, by month. Percent of all allocated value${c && Number(c.unplannedValue) > 0 ? `; ${formatMoneyShort(c.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
+                shownBaseline
+                  ? `${shownBaseline.name}: value of linked work spread over planned dates, by month, along the cost loading curves it was frozen with. Percent of all allocated value${shown.data && Number(shown.data.unplannedValue) > 0 ? `; ${formatMoneyShort(shown.data.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
                   : undefined
               }
             />
             <CardBody>
+              {baselines.data!.length > 1 && (
+                <div className="mb-5 w-72">
+                  <span className="mb-1 block text-[0.8125rem] text-muted">{L("baseline")} shown</span>
+                  <Dropdown
+                    ariaLabel={`${L("baseline")} shown`}
+                    value={comparing ? compareId : (active?.id ?? null)}
+                    onChange={(id) => setCompareId(id === active?.id ? null : id)}
+                    options={baselines.data!.map((b) => ({ value: b.id, label: b.name, hint: b.active ? `Active, frozen ${formatDate(b.frozenAt)}` : `Frozen ${formatDate(b.frozenAt)}` }))}
+                  />
+                </div>
+              )}
               {!active ? (
                 <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
-              ) : curve.error ? (
-                <ErrorNote error={curve.error} />
-              ) : c && c.months.length ? (
-                <SCurve curve={c} />
+              ) : shown.error ? (
+                <ErrorNote error={shown.error} />
+              ) : shown.data && shown.data.months.length ? (
+                <SCurve curve={shown.data} />
               ) : (
                 <PageLoading />
               )}
@@ -102,9 +134,26 @@ export function SchedulePage() {
           </Card>
 
           <Card>
-            <CardHeader title={L("activity", "many")} subtitle={`${tasks.length} ${inSentence(L("activity", "many"))}. Done % is weighted by the value of linked work.`} />
+            <CardHeader
+              title={L("activity", "many")}
+              subtitle={
+                f
+                  ? `Projected from progress on the ${f.calendar.name} calendar, as of ${formatDate(f.dataDate)}. Slack is in working days; done % is weighted by the value of linked work.`
+                  : `Done % is weighted by the value of linked work.`
+              }
+              actions={
+                <Segmented
+                  value={criticalOnly ? "critical" : "all"}
+                  onChange={(v) => setCriticalOnly(v === "critical")}
+                  options={[
+                    { value: "all", label: `All ${tasks.length}` },
+                    { value: "critical", label: `Critical ${f?.criticalCount ?? 0}` },
+                  ]}
+                />
+              }
+            />
             <CardBody className="px-0 pb-2">
-              <ActivityTable rows={rows} canEdit={canEdit} onLink={setLinkFor} />
+              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} canEdit={canEdit} onLink={setLinkFor} />
             </CardBody>
           </Card>
         </>
@@ -117,15 +166,47 @@ export function SchedulePage() {
   );
 }
 
-function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit: boolean; onLink: (a: ActivityRow) => void }) {
+/** "12 days late" against a reference, "On plan" or "3 days early". */
+function delayText(days: number | null, against: string) {
+  if (days === null) return "No dates yet";
+  if (days === 0) return `On ${against}`;
+  const n = Math.abs(days);
+  return `${n} ${n === 1 ? "day" : "days"} ${days > 0 ? "after" : "ahead of"} ${against}`;
+}
+
+const DAY = 86_400_000;
+const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / DAY;
+
+function ActivityTable({
+  rows,
+  today,
+  criticalOnly,
+  canEdit,
+  onLink,
+}: {
+  rows: ActivityRow[];
+  today: string | null;
+  criticalOnly: boolean;
+  canEdit: boolean;
+  onLink: (a: ActivityRow) => void;
+}) {
   const L = useLabels();
   // Summaries below the top level start collapsed so long floor-by-floor programmes stay readable.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.isSummary && r.depth >= 1).map((r) => r.id)));
   const visible = useMemo(() => {
+    if (criticalOnly) return rows.filter((r) => r.critical && !r.isSummary);
     const hidden = new Set<string>();
     for (const r of rows) if (r.parentId && (collapsed.has(r.parentId) || hidden.has(r.parentId))) hidden.add(r.id);
     return rows.filter((r) => !hidden.has(r.id));
-  }, [rows, collapsed]);
+  }, [rows, collapsed, criticalOnly]);
+  // One time scale for every row: from the earliest to the latest baseline or projected date.
+  const scale = useMemo(() => {
+    const days = rows.flatMap((r) => [r.baselineStart ?? r.plannedStart, r.baselineFinish ?? r.plannedFinish, r.projectedStart, r.projectedFinish]).filter((d): d is string => !!d).map(dayOf);
+    if (!days.length) return null;
+    const from = Math.min(...days);
+    const to = Math.max(...days) + 1;
+    return { from, span: Math.max(1, to - from), first: Math.min(...days), last: Math.max(...days) };
+  }, [rows]);
   const toggle = (id: string) =>
     setCollapsed((s) => {
       const n = new Set(s);
@@ -133,27 +214,44 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
       else n.add(id);
       return n;
     });
+  const pos = (start: string, finish: string) => {
+    const left = ((dayOf(start) - scale!.from) / scale!.span) * 100;
+    const width = ((dayOf(finish) + 1 - dayOf(start)) / scale!.span) * 100;
+    return { left: `${left}%`, width: `max(${width}%, 3px)` };
+  };
+  const monthOf = (day: number) => new Date(day * DAY).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
+  if (!visible.length) return <p className="px-7 py-6 text-sm text-muted">No {inSentence(L("activity", "many"))} on the critical path.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[68.75rem] text-sm">
+      <table className="w-full min-w-[70rem] text-sm">
         <thead className="whitespace-nowrap border-y border-line bg-[#fafafc] text-left text-[0.8125rem] font-semibold text-muted">
           <tr>
-            <th className="w-[38%] px-7 py-3">{L("activity")}</th>
-            <th className="px-3 py-3">Planned dates</th>
-            <th className="px-3 py-3">Owner</th>
-            <th className="px-3 py-3 text-right">Linked work</th>
+            <th className="w-[24%] px-7 py-3">{L("activity")}</th>
+            <th className="px-3 py-3">Projected dates</th>
+            <th className="w-[13rem] min-w-[13rem] px-3 py-3">
+              {scale && (
+                <div className="flex justify-between gap-3 font-normal">
+                  <span>{monthOf(scale.first)}</span>
+                  <span>{monthOf(scale.last)}</span>
+                </div>
+              )}
+            </th>
+            <th className="px-3 py-3">Delay</th>
             <th className="px-3 py-3">Done vs planned</th>
-            <th className="px-7 py-3" />
+            <th className="px-5 py-3" />
           </tr>
         </thead>
         <tbody>
           {visible.map((r) => {
             const behind = r.plannedPercent !== null && r.donePercent !== null && r.plannedPercent - r.donePercent >= 10;
+            const baseStart = r.baselineStart ?? r.plannedStart;
+            const baseFinish = r.baselineFinish ?? r.plannedFinish;
+            const moved = r.projectedStart !== baseStart || r.projectedFinish !== baseFinish;
             return (
               <tr key={r.id} className={cn("h-[3.25rem] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
                 <td className="px-7 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: r.depth * 20 }}>
+                  <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: criticalOnly ? 0 : r.depth * 20 }}>
                     {r.isSummary ? (
                       <button onClick={() => toggle(r.id)} className="rounded p-0.5 text-muted hover:bg-slate-200" aria-label={collapsed.has(r.id) ? `Expand ${r.name}` : `Collapse ${r.name}`}>
                         {collapsed.has(r.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
@@ -164,31 +262,63 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
                     <span className="tabular w-12 shrink-0 text-[0.8125rem] text-muted">{r.wbs}</span>
                     <span className={cn("truncate", r.isSummary && "font-semibold")}>{r.name}</span>
                   </div>
-                  {r.predecessors.length > 0 && <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: r.depth * 20 + 84 }}>After {r.predecessors.join(", ")}</p>}
-                </td>
-                <td className="tabular whitespace-nowrap px-3 py-2.5">
-                  {formatDate(r.baselineStart ?? r.plannedStart)} - {formatDate(r.baselineFinish ?? r.plannedFinish)}
-                  {r.baselineStart && (r.baselineStart !== r.plannedStart || r.baselineFinish !== r.plannedFinish) && (
-                    <p className="text-xs text-warn">
-                      Now {formatDate(r.plannedStart)} - {formatDate(r.plannedFinish)}
+                  {(r.predecessors.length > 0 || r.owner || r.costCurve) && (
+                    <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: (criticalOnly ? 0 : r.depth * 20) + 84 }}>
+                      {[r.predecessors.length ? `After ${r.predecessors.join(", ")}` : null, r.owner, r.costCurve ? `${COST_CURVE_LABELS[r.costCurve]} cost loading` : null].filter(Boolean).join(" · ")}
                     </p>
                   )}
                 </td>
-                <td className="truncate px-3 py-2.5 text-muted">{r.owner ?? "-"}</td>
-                <td className="tabular whitespace-nowrap px-3 py-2.5 text-right">
-                  {Number(r.value) > 0 ? formatMoneyShort(r.value) : <span className="text-muted">{r.isSummary ? "-" : "Not linked"}</span>}
+                <td className="tabular whitespace-nowrap px-3 py-2.5">
+                  {r.projectedStart ? `${formatDate(r.projectedStart)} - ${formatDate(r.projectedFinish)}` : "-"}
+                  {baseStart && moved && (
+                    <p className="text-xs text-muted">
+                      {r.baselineStart ? L("baseline") : "Planned"} {formatDate(baseStart)} - {formatDate(baseFinish)}
+                    </p>
+                  )}
+                </td>
+                <td className="px-3 py-2.5">
+                  {scale && (
+                    <div className="relative h-7" aria-label={`Timeline of ${r.name}`}>
+                      {today && dayOf(today) >= scale.from && dayOf(today) <= scale.from + scale.span && (
+                        <div className="absolute inset-y-0 w-px bg-brand-300" style={{ left: `${((dayOf(today) - scale.from) / scale.span) * 100}%` }} title={`Today, ${formatDate(today)}`} />
+                      )}
+                      {baseStart && baseFinish && (
+                        <div className="absolute bottom-0.5 h-1 rounded-full bg-slate-300" style={pos(baseStart, baseFinish)} title={`${r.baselineStart ? L("baseline") : "Planned"} ${formatDate(baseStart)} - ${formatDate(baseFinish)}`} />
+                      )}
+                      {r.projectedStart && r.projectedFinish && (
+                        <div
+                          data-testid="projected-bar"
+                          className={cn(
+                            "absolute top-1 rounded-full",
+                            r.isSummary ? "h-2" : "h-3",
+                            r.critical ? "bg-red-500" : r.status === "done" ? "bg-brand-300" : r.isSummary ? "bg-ink/60" : "bg-brand-600",
+                          )}
+                          style={pos(r.projectedStart, r.projectedFinish)}
+                          title={`Projected ${formatDate(r.projectedStart)} - ${formatDate(r.projectedFinish)}`}
+                        />
+                      )}
+                    </div>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5">
+                  <DelayCell row={r} />
                 </td>
                 <td className="px-3 py-1.5">
                   {r.donePercent !== null ? (
-                    <div className="flex w-[13.75rem] items-center gap-3">
-                      <ProgressBar value={r.donePercent} planned={r.plannedPercent ?? undefined} className="flex-1" />
-                      <span className={cn("tabular w-12 text-right text-[0.8125rem]", behind ? "text-warn" : "text-muted")}>{r.donePercent.toFixed(0)}%</span>
-                    </div>
+                    <>
+                      <div className="flex w-[9rem] items-center gap-2.5">
+                        <ProgressBar value={r.donePercent} planned={r.plannedPercent ?? undefined} className="flex-1" />
+                        <span className={cn("tabular w-10 text-right text-[0.8125rem]", behind ? "text-warn" : "text-muted")}>{r.donePercent.toFixed(0)}%</span>
+                      </div>
+                      <p className="tabular mt-1 text-xs text-muted">of {formatMoneyShort(r.value)}</p>
+                    </>
                   ) : (
-                    <span className="text-[0.8125rem] text-muted">Planned {formatPercent(r.plannedPercent, 0)}</span>
+                    <span className="text-[0.8125rem] text-muted">
+                      {r.isSummary ? "" : "Not linked · "}Planned {formatPercent(r.plannedPercent, 0)}
+                    </span>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-7 py-1.5 text-right">
+                <td className="whitespace-nowrap py-1.5 pl-3 pr-5 text-right">
                   {canEdit && !r.isSummary && (
                     <Button size="sm" variant="ghost" onClick={() => onLink(r)} aria-label={`Link work to ${r.name}`}>
                       <Link2 className="size-4" /> {r.linkCount ? `${r.linkCount} linked` : "Link work"}
@@ -200,6 +330,27 @@ function ActivityTable({ rows, canEdit, onLink }: { rows: ActivityRow[]; canEdit
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Delay against the baseline finish, with slack or the critical flag under it. */
+function DelayCell({ row: r }: { row: ActivityRow }) {
+  if (r.delayDays === null) return <span className="text-muted">-</span>;
+  const n = Math.abs(r.delayDays);
+  const days = `${n} ${n === 1 ? "day" : "days"}`;
+  return (
+    <div className="text-[0.8125rem]">
+      <p className={cn("tabular", r.delayDays > 0 ? "font-medium text-warn" : r.delayDays < 0 ? "text-ok" : "text-muted")}>{r.delayDays > 0 ? `${days} late` : r.delayDays < 0 ? `${days} early` : "On time"}</p>
+      {r.status === "done" ? (
+        <p className="text-xs text-muted">Done</p>
+      ) : r.critical ? (
+        <Badge tone="bad" className="mt-0.5">
+          Critical
+        </Badge>
+      ) : (
+        r.slackDays !== null && <p className="tabular text-xs text-muted">Slack {r.slackDays} {r.slackDays === 1 ? "day" : "days"}</p>
+      )}
     </div>
   );
 }

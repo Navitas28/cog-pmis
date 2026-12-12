@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { getPack, type ProgressInput, type ProgressSource, stagesFor } from "@pmis/shared";
+import { type CostCurve, getPack, type ProgressInput, type ProgressSource, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -235,7 +235,7 @@ export class ProgressService {
       latestAiEstimates(this.db, ctx.tenantId, projectId),
     ]);
     const plannedByAlloc = new Map<string, number>();
-    for (const p of plan) plannedByAlloc.set(p.allocationId, (plannedByAlloc.get(p.allocationId) ?? 0) + p.value * plannedFractionAt(p.start, p.finish, asOf));
+    for (const p of plan) plannedByAlloc.set(p.allocationId, (plannedByAlloc.get(p.allocationId) ?? 0) + p.value * plannedFractionAt(p.start, p.finish, asOf, p.curve));
     const nodeRows = nodes.rows as Record<string, unknown>[];
     const totals = rollUp(
       nodeRows.map((n) => ({ id: String(n.id), parentId: (n.parent_id as string) ?? null })),
@@ -283,16 +283,21 @@ export class ProgressService {
    * Physical S-curve by month: planned value from the cost-loaded active baseline, achieved value from progress entries.
    * Both percents use one basis, the allocated value, so the lines compare honestly. Work not linked to the baseline
    * is unplanned, so the planned line then ends below 100% (reported as unplannedValue).
+   * An earlier baseline can be read instead of the active one, to compare plans; each keeps the curves it was frozen with.
    */
-  async curve(ctx: RequestContext, projectId: string, asOf = today()) {
+  async curve(ctx: RequestContext, projectId: string, asOf = today(), baselineId?: string) {
     await this.access.get(ctx, projectId);
+    const which = baselineId ? sql`b.id = ${baselineId}` : sql`b.active`;
     const [baseline, acts, achievedRows, totals] = await Promise.all([
-      this.db.execute(sql`select id, name, frozen_at from baselines where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and active limit 1`),
+      this.db.execute(sql`select b.id, b.name, b.frozen_at from baselines b where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and ${which} limit 1`),
       this.db.execute(sql`
-        select ba.planned_start, ba.planned_finish, ba.planned_value
-        from baseline_activities ba join baselines b on b.id = ba.baseline_id
-        where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active and ba.planned_value > 0
+        select ba.planned_start, ba.planned_finish, bal.cost_curve, sum(bal.planned_value) as planned_value
+        from baseline_allocations bal
+        join baselines b on b.id = bal.baseline_id
+        join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
+        where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and ${which} and bal.planned_value > 0
           and ba.planned_start is not null and ba.planned_finish is not null
+        group by ba.activity_id, ba.planned_start, ba.planned_finish, bal.cost_curve
       `),
       this.db.execute(sql`
         select to_char(pe.work_date, 'YYYY-MM') as month, sum(pe.quantity * coalesce(b.rate, 0)) as value
@@ -302,8 +307,9 @@ export class ProgressService {
       `),
       this.db.execute(sql`select coalesce(sum(a.quantity * coalesce(b.rate, 0)), 0) as allocated from allocations a join boq_items b on b.id = a.boq_item_id where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}`),
     ]);
+    if (baselineId && !baseline.rows.length) throw new NotFoundException("Baseline not found");
     const planned = plannedValueByMonth(
-      (acts.rows as Record<string, unknown>[]).map((r) => ({ start: String(r.planned_start), finish: String(r.planned_finish), value: Number(r.planned_value) })),
+      (acts.rows as Record<string, unknown>[]).map((r) => ({ start: String(r.planned_start), finish: String(r.planned_finish), value: Number(r.planned_value), curve: r.cost_curve as CostCurve })),
     );
     const achieved = new Map((achievedRows.rows as Record<string, unknown>[]).map((r) => [String(r.month), Number(r.value)]));
     const totalPlanned = [...planned.values()].reduce((a, b) => a + b, 0);
@@ -335,7 +341,7 @@ export class ProgressService {
     const b = baseline.rows[0] as Record<string, unknown> | undefined;
     const now = months.find((m) => m.month === current);
     const plannedToDate = [...(acts.rows as Record<string, unknown>[])].reduce(
-      (s, r) => s + Number(r.planned_value) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), asOf),
+      (s, r) => s + Number(r.planned_value) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), asOf, r.cost_curve as CostCurve),
       0,
     );
     const achievedToDate = [...achieved.values()].reduce((x, y) => x + y, 0);
@@ -446,7 +452,7 @@ export class ProgressService {
   /** Planned value per allocation and activity in the active baseline, with the activity's baseline dates. */
   private async activeBaselinePlan(ctx: RequestContext, projectId: string) {
     const res = await this.db.execute(sql`
-      select bal.allocation_id, bal.planned_value, ba.planned_start, ba.planned_finish
+      select bal.allocation_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
       from baseline_allocations bal
       join baselines b on b.id = bal.baseline_id
       join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
@@ -457,6 +463,7 @@ export class ProgressService {
       value: Number(r.planned_value),
       start: String(r.planned_start),
       finish: String(r.planned_finish),
+      curve: r.cost_curve as CostCurve,
     }));
   }
 }
