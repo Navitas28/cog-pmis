@@ -102,6 +102,12 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Allocation | A BOQ item assigned to a location node (and optionally a linear range) with a quantity. The unit of progress tracking. |
 | Budget | The tenant's internal cost estimate per BOQ item: budget quantity and budget rate. |
 | Variation | An approved change to a confirmed contract's scope: new items, quantity changes or rate changes, with reason and customer reference. Called "change order" or "VO" in some contracts. |
+| Variation line | One change on a variation: a quantity change on an item (+ or -), a rate change with an effective date, a new non-tendered item, or the cancellation of an item. Keeps the proposed and the approved values. |
+| Original quantity and rate | What a BOQ item was confirmed at. Never changed afterwards (ADR 0012). |
+| Current quantity and rate | Original plus approved variation lines. Pending lines never change them. |
+| Ahead of approval | Allocated or reported quantity beyond an item's current quantity, placed on lines of a variation that is not approved yet. Allowed, flagged in the item position view, and never billed until the variation is approved. |
+| Contract value | Original: confirmed items at their original values. Revised: original plus approved variations. Pending and rejected variations are reported beside them. |
+| BOQ revision | A record of one BOQ import: its number, mode (update, replace or variation), file and counts. A replace import removes draft items missing from the file. |
 | Payment terms | Contract terms that turn a certified or invoiced amount into a cash date: credit days, retention, retention release, advance recovery. |
 | Cost code | A tenant-defined code for cost that belongs to no single BOQ item (site staff, overheads, equipment hire, materials consumed across items). |
 | Commitment | Cost the tenant has agreed to pay but not yet been invoiced for: open order value. |

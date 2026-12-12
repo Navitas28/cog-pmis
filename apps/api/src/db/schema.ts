@@ -234,12 +234,19 @@ export const boqItems = pgTable(
     description: text("description"),
     category: text("category"),
     unit: text("unit"),
+    /** Current quantity and rate: original plus approved variation lines (ADR 0012). Draft items: as entered. */
     quantity: qty("quantity"),
     rate: money("rate"),
+    /** What the item was confirmed at; never changed afterwards. Null on draft and non-tendered items (ADR 0012). */
+    originalQuantity: qty("original_quantity"),
+    originalRate: money("original_rate"),
     budgetQuantity: qty("budget_quantity"),
     budgetRate: money("budget_rate"),
     isLeaf: boolean("is_leaf").notNull().default(true),
-    /** draft, requested, confirmed, change_requested, cancellation_requested, cancelled */
+    /**
+     * draft, requested (BOQ submitted for confirmation), confirmed, proposed (new item on a submitted variation),
+     * cancelled. Confirmed items change only through variations (ADR 0012).
+     */
     status: text("status").notNull().default("draft"),
     nonTendered: boolean("non_tendered").notNull().default(false),
     createdAt: createdAt(),
@@ -272,6 +279,100 @@ export const allocations = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("allocations_item").on(t.boqItemId), index("allocations_node").on(t.locationNodeId)],
+);
+
+// ---------- Variations (domain model 10.7, ADR 0012) ----------
+
+/** A change to a confirmed upstream contract, approved through the approval engine (record type `variation`). */
+export const variations = pgTable(
+  "variations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    /** Per contract, from 1. Shown as V-001. */
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    /** Reason key (VARIATION_REASONS in @pmis/shared). */
+    reason: text("reason").notNull(),
+    customerReference: text("customer_reference"),
+    description: text("description"),
+    /** draft, submitted, approved, partly_approved, rejected */
+    status: text("status").notNull().default("draft"),
+    /** manual, import, migration */
+    source: text("source").notNull().default("manual"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("variations_contract_number").on(t.contractId, t.number), index("variations_project").on(t.projectId, t.status)],
+);
+
+/**
+ * One change on a variation. Proposed values are kept when the approved values differ. before_* hold the item's
+ * current values when the line was last valued (at submission, then at the decision), so line values add up exactly.
+ */
+export const variationLines = pgTable(
+  "variation_lines",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    variationId: uuid("variation_id")
+      .notNull()
+      .references(() => variations.id, { onDelete: "cascade" }),
+    sort: integer("sort").notNull().default(0),
+    /** quantity, rate, new_item, cancel */
+    kind: text("kind").notNull(),
+    /** The item changed; for a new item, the item created when the variation is submitted. */
+    boqItemId: uuid("boq_item_id").references(() => boqItems.id, { onDelete: "set null" }),
+    /** New item: where it goes in the BOQ tree, and what it is. */
+    parentItemId: uuid("parent_item_id").references(() => boqItems.id, { onDelete: "set null" }),
+    code: text("code"),
+    name: text("name"),
+    unit: text("unit"),
+    /** Quantity change (+ or -) for `quantity`; the item's quantity for `new_item`. */
+    proposedQuantity: qty("proposed_quantity"),
+    /** New rate for `rate` and `new_item`. */
+    proposedRate: money("proposed_rate"),
+    /** Rate changes: the day the new rate applies from. */
+    effectiveDate: date("effective_date"),
+    approvedQuantity: qty("approved_quantity"),
+    approvedRate: money("approved_rate"),
+    beforeQuantity: qty("before_quantity"),
+    beforeRate: money("before_rate"),
+    /** proposed, approved, rejected */
+    status: text("status").notNull().default("proposed"),
+    note: text("note"),
+  },
+  (t) => [index("variation_lines_variation").on(t.variationId), index("variation_lines_item").on(t.boqItemId)],
+);
+
+/** One BOQ import: update (merge), replace, or a confirmed BOQ's changes turned into a draft variation. */
+export const boqRevisions = pgTable(
+  "boq_revisions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    /** merge, replace, variation */
+    mode: text("mode").notNull(),
+    fileName: text("file_name"),
+    sheet: text("sheet"),
+    /** Counts: created, updated, removed, variationLines, unchanged. */
+    summary: jsonb("summary").$type<Record<string, number>>().notNull().default({}),
+    variationId: uuid("variation_id").references(() => variations.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("boq_revisions_contract_number").on(t.contractId, t.number)],
 );
 
 // ---------- Schedule ----------
