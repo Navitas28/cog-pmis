@@ -50,10 +50,13 @@ export async function oneAtATime(name: string, fn: () => Promise<void>) {
   }
 }
 
-/** Fails the test on any browser console error or uncaught exception. */
-export function watchConsole(page: Page) {
+/**
+ * Fails the test on any browser console error or uncaught exception. `expected` lists errors the test causes on
+ * purpose (a refused request it then checks the message of).
+ */
+export function watchConsole(page: Page, expected: RegExp[] = []) {
   const errors: string[] = [];
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && !expected.some((e) => e.test(m.text())) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   return () => expect(errors, "browser console errors").toEqual([]);
 }

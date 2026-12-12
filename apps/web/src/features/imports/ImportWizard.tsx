@@ -1,0 +1,458 @@
+import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportRowsPage } from "@pmis/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, Loader2, UploadCloud, XCircle } from "lucide-react";
+import { useRef, useState } from "react";
+import { Modal, useToast } from "@/components/overlay";
+import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
+import { api, downloadFile } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { inSentence, useLabels, withLabels } from "@/lib/labels";
+import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, importPaths, isRunning } from "./imports";
+
+type Step = "upload" | "map" | "check";
+type Filter = ImportAction | "all";
+
+const PAGE = 100;
+const STEPS: { key: Step; label: string }[] = [
+  { key: "upload", label: "Choose file" },
+  { key: "map", label: "Match columns" },
+  { key: "check", label: "Check and import" },
+];
+
+/**
+ * The generic import wizard (domain model 20.2, ADR 0021) for any entity with an import adapter: upload, match
+ * columns (saved per person), dry run with per-cell errors, confirm. Large files are checked and saved in the
+ * background; the wizard follows their status, and the import log keeps them if the wizard is closed.
+ */
+export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: EntityKey; projectId: string | null; onClose: () => void; onDone: () => Promise<unknown> | void }) {
+  const L = useLabels();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const def = ENTITY_DEFINITIONS[entity];
+  const paths = importPaths(entity, projectId);
+  const many = inSentence(L(def.labelKey, "many"));
+  const keyWords = def.businessKey.map((k) => inSentence(withLabels(def.fields.find((f) => f.key === k)?.label ?? k, L))).join(" and ");
+  const [step, setStep] = useState<Step>("upload");
+  const [fileName, setFileName] = useState("");
+  const [analysis, setAnalysis] = useState<ImportAnalysis | null>(null);
+  const [mapping, setMapping] = useState<Record<string, number>>({});
+  const [filter, setFilter] = useState<Filter>("all");
+  const [offset, setOffset] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const batchId = analysis?.batch.id ?? null;
+
+  const batch = useQuery({
+    queryKey: ["import-batch", batchId],
+    queryFn: () => api.get<ImportBatchView>(`/imports/batches/${batchId}`),
+    enabled: !!batchId && step === "check",
+    refetchInterval: (q) => (q.state.data && isRunning(q.state.data.status) ? 1500 : false),
+  });
+  const b = batch.data;
+  const checked = !!b && (b.status === "validated" || b.status === "committed");
+  const rows = useQuery({
+    queryKey: ["import-rows", batchId, filter, offset, b?.validatedAt, b?.committedAt],
+    queryFn: () => api.get<ImportRowsPage>(`/imports/batches/${batchId}/rows?offset=${offset}&limit=${PAGE}${filter === "all" ? "" : `&action=${filter}`}`),
+    enabled: checked,
+    placeholderData: (prev) => prev,
+  });
+
+  const finish = async (done: ImportBatchView) => {
+    const c = done.counts;
+    const n = (x: number) => x.toLocaleString("en-IN");
+    toast("ok", `Imported: ${n(c.create)} new, ${n(c.update)} updated${c.skip ? `, ${n(c.skip)} unchanged` : ""}${c.error ? `. ${n(c.error)} ${c.error === 1 ? "row with errors was" : "rows with errors were"} not imported` : ""}.`);
+    await qc.invalidateQueries({ queryKey: ["import-log"] });
+    await onDone();
+    onClose();
+  };
+
+  const upload = useMutation({
+    mutationFn: (f: File) => {
+      const fd = new FormData();
+      fd.append("file", f);
+      return api.post<ImportAnalysis>(paths.upload, fd);
+    },
+    onSuccess: (a) => {
+      setAnalysis(a);
+      setMapping(a.mapping);
+      setStep("map");
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  const relayout = useMutation({
+    mutationFn: (layout: { sheet: string; headerRow?: number }) =>
+      api.get<ImportAnalysis>(`/imports/batches/${batchId}/analysis?sheet=${encodeURIComponent(layout.sheet)}${layout.headerRow === undefined ? "" : `&headerRow=${layout.headerRow}`}`),
+    onSuccess: (a) => {
+      setAnalysis(a);
+      setMapping(a.mapping);
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  const dryRun = useMutation({
+    mutationFn: () => api.post<ImportBatchView>(`/imports/batches/${batchId}/dry-run`, { sheet: analysis!.sheet, headerRow: analysis!.headerRow, mapping }),
+    onSuccess: (v) => {
+      qc.setQueryData(["import-batch", batchId], v);
+      setFilter(v.counts.error ? "error" : "all");
+      setOffset(0);
+      setStep("check");
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  // A large file is saved in the background: follow the batch until the job is done.
+  const commit = useMutation({
+    mutationFn: async () => {
+      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`);
+      qc.setQueryData(["import-batch", batchId], v);
+      while (isRunning(v.status)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        v = await api.get<ImportBatchView>(`/imports/batches/${batchId}`);
+        qc.setQueryData(["import-batch", batchId], v);
+      }
+      return v;
+    },
+    onSuccess: async (v) => {
+      if (v.status === "committed") await finish(v);
+      else toast("error", v.error ?? "The import was not saved.");
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  const template = useMutation({
+    mutationFn: () => downloadFile(paths.template, `${def.fileName}-template.xlsx`),
+    onError: (e) => toast("error", e.message),
+  });
+
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    if (!/\.xlsx?$/i.test(f.name)) return toast("error", "Choose an Excel file (.xlsx or .xls).");
+    if (f.size > IMPORT_MAX_BYTES) return toast("error", `The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
+    setFileName(f.name);
+    upload.mutate(f);
+  };
+
+  const fields = analysis?.fields ?? [];
+  const missingKey = fields.filter((f) => f.businessKey && f.required && mapping[f.key] === undefined);
+  const mappedFields = fields.filter((f) => mapping[f.key] !== undefined);
+  const toWrite = b ? b.counts.create + b.counts.update : 0;
+
+  const footer =
+    step === "map" ? (
+      <>
+        <Button onClick={() => setStep("upload")}>Back</Button>
+        <Button variant="primary" disabled={missingKey.length > 0 || relayout.isPending} loading={dryRun.isPending} onClick={() => dryRun.mutate()}>
+          Check rows
+        </Button>
+      </>
+    ) : step === "check" ? (
+      <>
+        <Button disabled={!checked || commit.isPending} onClick={() => setStep("map")}>
+          Back to columns
+        </Button>
+        <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite === 0} loading={commit.isPending || b?.status === "committing"} onClick={() => commit.mutate()}>
+          {!checked ? "Import" : toWrite === 0 ? "Nothing to import" : `Import ${toWrite.toLocaleString("en-IN")} ${toWrite === 1 ? "row" : "rows"}`}
+        </Button>
+      </>
+    ) : undefined;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="xl"
+      title={`Import ${many} from Excel`}
+      subtitle={
+        <span className="flex items-center gap-2">
+          {STEPS.map((s, i) => (
+            <span key={s.key} className={cn("flex items-center gap-2", step === s.key && "font-medium text-brand-600")}>
+              {i > 0 && <span className="text-slate-300">/</span>}
+              {i + 1}. {s.label}
+            </span>
+          ))}
+        </span>
+      }
+      footer={footer}
+    >
+      {step === "upload" && (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            pick(e.dataTransfer.files[0]);
+          }}
+          className={cn("flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-16 text-center transition-colors", dragOver ? "border-brand-500 bg-brand-50" : "border-brand-200")}
+        >
+          <div className="mb-5 grid size-16 place-items-center rounded-full bg-brand-100 text-brand-600">
+            <UploadCloud className="size-7" />
+          </div>
+          <p className="text-xl font-semibold">Drop your Excel file here</p>
+          <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">
+            .xlsx or .xls. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
+          </p>
+          <input ref={input} type="file" accept=".xlsx,.xls" className="hidden" aria-label="Excel file" onChange={(e) => pick(e.target.files?.[0])} />
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Button variant="primary" loading={upload.isPending} onClick={() => input.current?.click()}>
+              Choose file
+            </Button>
+            <Button loading={template.isPending} onClick={() => template.mutate()}>
+              <Download className="size-4" /> Download template
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === "map" && analysis && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-tile-lavender px-5 py-4 text-sm">
+            <FileSpreadsheet className="size-5 text-brand-600" />
+            <span className="font-medium">{fileName}</span>
+            {analysis.sheets.length > 1 ? (
+              <select aria-label="Sheet" className="h-8 rounded-lg border border-line bg-white px-2 text-sm" value={analysis.sheet} onChange={(e) => relayout.mutate({ sheet: e.target.value })}>
+                {analysis.sheets.map((s) => (
+                  <option key={s} value={s}>
+                    Sheet: {s}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-muted">Sheet "{analysis.sheet}"</span>
+            )}
+            <select
+              aria-label="Header row"
+              className="h-8 rounded-lg border border-line bg-white px-2 text-sm"
+              value={analysis.headerRow}
+              onChange={(e) => relayout.mutate({ sheet: analysis.sheet, headerRow: Number(e.target.value) })}
+            >
+              {Array.from({ length: Math.max(20, analysis.headerRow + 1) }, (_, i) => (
+                <option key={i} value={i}>
+                  Headers on row {i + 1}
+                </option>
+              ))}
+            </select>
+            <span className="text-muted">
+              {analysis.dataRows.toLocaleString("en-IN")} data {analysis.dataRows === 1 ? "row" : "rows"}. Columns are matched automatically; check them below.
+            </span>
+          </div>
+          {analysis.ignored.length > 0 && (
+            <div role="note" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+              <EyeOff className="mt-0.5 size-5 shrink-0 text-warn" />
+              <span>
+                {analysis.ignored.map((c) => `"${c.header}"`).join(", ")} {analysis.ignored.length === 1 ? "is" : "are"} not read: your role does not see{" "}
+                {analysis.ignored.length === 1 ? "this field" : "these fields"}, so the import leaves {analysis.ignored.length === 1 ? "it" : "them"} unchanged.
+              </span>
+            </div>
+          )}
+          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
+            {fields.map((f) => (
+              <Field key={f.key} label={`${f.header}${f.required ? " *" : ""}`} hint={f.guidance}>
+                <Select
+                  aria-label={f.header}
+                  value={mapping[f.key] ?? ""}
+                  onChange={(e) =>
+                    setMapping((m) => {
+                      const n = Object.fromEntries(Object.entries(m).filter(([k, c]) => k !== f.key && String(c) !== e.target.value));
+                      if (e.target.value !== "") n[f.key] = Number(e.target.value);
+                      return n;
+                    })
+                  }
+                  className={cn(f.required && mapping[f.key] === undefined && "border-amber-400")}
+                >
+                  <option value="">Not in file</option>
+                  {analysis.headers.map((h, i) => (
+                    <option key={i} value={i}>
+                      {colLetter(i)}: {h ?? "(no header)"}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ))}
+          </div>
+          {missingKey.length > 0 && (
+            <p className="flex items-center gap-2 text-sm text-warn">
+              <AlertTriangle className="size-4" /> Match {missingKey.map((f) => f.header).join(" and ")}: rows are matched to existing {many} by it.
+            </p>
+          )}
+          <div>
+            <p className="mb-2 text-sm font-medium">First rows of the file</p>
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
+                  <tr>
+                    {analysis.headers.map((h, i) => {
+                      const field = fields.find((f) => mapping[f.key] === i);
+                      return (
+                        <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">
+                          <span className="text-slate-400">{colLetter(i)}</span> {h}
+                          {field && (
+                            <Badge tone="brand" className="ml-2">
+                              {field.header}
+                            </Badge>
+                          )}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {analysis.sample.length === 0 && (
+                    <tr>
+                      <td colSpan={Math.max(analysis.headers.length, 1)} className="px-3 py-6 text-center text-muted">
+                        No rows under the header.
+                      </td>
+                    </tr>
+                  )}
+                  {analysis.sample.map((r, i) => (
+                    <tr key={i} className="border-t border-line">
+                      {analysis.headers.map((_, c) => (
+                        <td key={c} className="max-w-[20rem] truncate px-3 py-2">
+                          {r[c] ?? ""}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {step === "check" && (!b || isRunning(b.status)) && (
+        <div className="flex flex-col items-center justify-center px-6 py-16 text-center" role="status">
+          <Loader2 className="mb-5 size-10 animate-spin text-brand-600" />
+          <p className="text-xl font-semibold">{b?.status === "committing" ? "Importing" : "Checking"} {b ? `${b.totalRows.toLocaleString("en-IN")} rows` : "rows"}</p>
+          <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">
+            Large files run in the background. You can close this window: the import carries on and shows in the import log, where you can come back to it.
+          </p>
+        </div>
+      )}
+
+      {step === "check" && b?.status === "failed" && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+          <XCircle className="mt-0.5 size-5 shrink-0" />
+          <span>The check failed: {b.error}. Go back to the columns and check again.</span>
+        </div>
+      )}
+
+      {step === "check" && b && checked && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            <StatTile tone="lavender" label={`New ${many}`} value={b.counts.create.toLocaleString("en-IN")} sub="Rows with a key not seen before" />
+            <StatTile tone="blue" label="Updates" value={b.counts.update.toLocaleString("en-IN")} sub="Only the changed cells are written" />
+            <StatTile tone="mint" label="No change" value={b.counts.skip.toLocaleString("en-IN")} sub="Same as what is saved" />
+            <StatTile
+              tone="peach"
+              label="Errors"
+              value={b.counts.error.toLocaleString("en-IN")}
+              valueTone={b.counts.error ? "bad" : "ok"}
+              sub={b.counts.error ? "These rows are not imported" : "Every row can be imported"}
+            />
+          </div>
+          {b.warnings.map((w) => (
+            <div key={w} role="note" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
+              <span>{w}</span>
+            </div>
+          ))}
+          {b.error && (
+            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+              <XCircle className="mt-0.5 size-5 shrink-0" />
+              <span>The import was not saved: {b.error}</span>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Segmented
+              value={filter}
+              onChange={(f) => {
+                setFilter(f);
+                setOffset(0);
+              }}
+              options={[
+                { value: "all" as const, label: `All (${b.totalRows.toLocaleString("en-IN")})` },
+                { value: "error" as const, label: `Errors (${b.counts.error})` },
+                { value: "create" as const, label: `New (${b.counts.create})` },
+                { value: "update" as const, label: `Updates (${b.counts.update})` },
+                { value: "skip" as const, label: `No change (${b.counts.skip})` },
+              ]}
+            />
+            {b.counts.error === 0 && (
+              <span className="flex items-center gap-2 text-sm text-ok">
+                <CheckCircle2 className="size-4" /> No errors
+              </span>
+            )}
+          </div>
+          <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
+            <table className="w-full text-sm" aria-label="Rows">
+              <thead className="sticky top-0 bg-slate-50 text-left text-[0.8125rem] text-muted">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Row</th>
+                  <th className="px-3 py-2 font-medium">Result</th>
+                  {mappedFields.map((f) => (
+                    <th key={f.key} className="whitespace-nowrap px-3 py-2 font-medium">
+                      {f.header}
+                    </th>
+                  ))}
+                  <th className="px-3 py-2 font-medium">Issues</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.data?.rows.length === 0 && (
+                  <tr>
+                    <td colSpan={mappedFields.length + 3} className="px-3 py-8 text-center text-muted">
+                      No rows here.
+                    </td>
+                  </tr>
+                )}
+                {rows.data?.rows.map((r) => (
+                  <tr key={r.rowNumber} aria-label={`Row ${r.rowNumber}`} className={cn("border-t border-line align-top", r.action === "error" && "bg-red-50/40")}>
+                    <td className="tabular px-3 py-2 text-muted">{r.rowNumber}</td>
+                    <td className="px-3 py-2">
+                      <Badge tone={ACTION_TONE[r.action]}>{ACTION_LABEL[r.action]}</Badge>
+                    </td>
+                    {mappedFields.map((f) => {
+                      const issue = r.issues.find((i) => i.field === f.key);
+                      const changed = r.action === "update" && r.before && f.key in r.before;
+                      return (
+                        <td key={f.key} title={issue?.message} className={cn("max-w-[16rem] px-3 py-2", issue && "bg-red-100/70 text-red-800 ring-1 ring-red-200 ring-inset")}>
+                          <span className={cn("block truncate", changed && "font-medium")}>{cellText(entity, f.key, r.values[f.key], L)}</span>
+                          {changed && <span className="block truncate text-[0.8125rem] text-muted line-through">{cellText(entity, f.key, r.before![f.key], L) || "empty"}</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="min-w-[16rem] px-3 py-2">
+                      {r.issues.map((x, i) => (
+                        <div key={i} className="flex items-start gap-1.5 text-bad">
+                          <XCircle className="mt-0.5 size-3.5 shrink-0" />
+                          <span>
+                            {x.column !== null && <span className="font-medium">{colLetter(x.column)}: </span>}
+                            {x.message}
+                          </span>
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {rows.data && rows.data.total > PAGE && (
+            <div className="flex items-center justify-end gap-3 text-sm text-muted">
+              <span className="tabular">
+                {(offset + 1).toLocaleString("en-IN")} to {Math.min(offset + PAGE, rows.data.total).toLocaleString("en-IN")} of {rows.data.total.toLocaleString("en-IN")}
+              </span>
+              <Button size="sm" disabled={offset === 0 || rows.isFetching} onClick={() => setOffset((o) => Math.max(0, o - PAGE))}>
+                Previous
+              </Button>
+              <Button size="sm" disabled={offset + PAGE >= rows.data.total || rows.isFetching} onClick={() => setOffset((o) => o + PAGE)}>
+                Next
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}

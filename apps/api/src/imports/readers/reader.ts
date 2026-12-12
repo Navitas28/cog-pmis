@@ -1,0 +1,40 @@
+/**
+ * File readers of the import engine (ADR 0021). A reader turns a file into tables of cells: one per sheet, the header
+ * row among the rows. Everything after (header detection, column matching, validation) is the engine's, so a new
+ * format is only a reader: Excel now; an MS Project XML reader would give one table whose first row holds the XML
+ * element names (WBS, Name, Start, ...) as headers, matched to fields by the definition's aliases.
+ *
+ * A reader is a Nest provider marked with @RegisterImportReader(); the engine finds every marked provider at start.
+ */
+import { DiscoveryService } from "@nestjs/core";
+
+/** A cell: numbers stay numbers, dates are YYYY-MM-DD text, booleans stay booleans, everything else is trimmed text. */
+export type ImportCell = string | number | boolean | null;
+
+/** One sheet of a file. */
+export interface ImportTable {
+  rows: ImportCell[][];
+  /** The text each cell displays, so a code formatted "1.10" keeps its zero. Same shape as rows. */
+  texts: (string | null)[][];
+}
+
+/** A file opened by a reader. */
+export interface ImportWorkbook {
+  /** Sheet names, in file order (formats without sheets give one). */
+  sheets: string[];
+  /** A sheet's cells. Throws an Error with a message for people when the sheet cannot be read or is too large. */
+  table(sheet: string): ImportTable;
+}
+
+export interface ImportFileReader {
+  /** Fixed key stored on the batch, for example "excel". */
+  readonly key: string;
+  /** File extensions it reads, for the upload screen's file picker (".xlsx"). */
+  readonly extensions: readonly string[];
+  /** Whether it reads this file, judged by its first bytes (and name only where the format has no signature). */
+  accepts(file: { name: string; bytes: Buffer }): boolean;
+  /** Opens the file. Throws an Error with a message for people when it cannot. `maxRows` caps the rows of a table. */
+  open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook>;
+}
+
+export const RegisterImportReader = DiscoveryService.createDecorator<void>();

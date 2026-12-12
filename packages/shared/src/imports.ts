@@ -1,0 +1,115 @@
+/**
+ * The import engine's records as the API returns them (domain model 20.2, ADR 0021), shared by the API and the web
+ * import wizard and log.
+ */
+import type { EntityKey, FieldType } from "./entities/definition.js";
+
+/**
+ * Data rows above which the dry run and the commit run as background jobs (ADR 0020) and the screen follows their
+ * status, instead of answering in the request. A thousand rows validate and save in a few seconds on a remote
+ * database; above that a request would risk the proxy's timeout.
+ */
+export const IMPORT_JOB_THRESHOLD = 1000;
+
+/** Most data rows one file may hold. */
+export const IMPORT_MAX_ROWS = 20_000;
+
+/** Largest file accepted, in bytes. */
+export const IMPORT_MAX_BYTES = 15 * 1024 * 1024;
+
+/**
+ * Where a batch is:
+ * - uploaded: the file is stored and read; columns are being matched.
+ * - validating: a background dry run is running.
+ * - validated: the dry run is done; the person confirms or changes the mapping.
+ * - committing: a background commit is running.
+ * - committed: the rows are saved.
+ * - reverted: the batch was undone.
+ * - failed: a background dry run failed (the error says why); the dry run can be run again.
+ */
+export const IMPORT_STATUSES = ["uploaded", "validating", "validated", "committing", "committed", "reverted", "failed"] as const;
+export type ImportStatus = (typeof IMPORT_STATUSES)[number];
+
+/** What a row does: create a record, update the record with its business key, change nothing, or not import (errors). */
+export const IMPORT_ACTIONS = ["create", "update", "skip", "error"] as const;
+export type ImportAction = (typeof IMPORT_ACTIONS)[number];
+
+/** A problem with one row. `field` is the field key, or "" for the whole row; `column` the 0-based column, if any. */
+export interface ImportIssue {
+  field: string;
+  column: number | null;
+  message: string;
+}
+
+export interface ImportBatchView {
+  id: string;
+  entity: EntityKey;
+  projectId: string | null;
+  fileName: string;
+  status: ImportStatus;
+  error: string | null;
+  sheet: string | null;
+  headerRow: number;
+  mapping: Record<string, number> | null;
+  totalRows: number;
+  counts: Record<ImportAction, number>;
+  warnings: string[];
+  /** Runs as background jobs (more than IMPORT_JOB_THRESHOLD rows). */
+  background: boolean;
+  createdBy: { id: string; name: string };
+  createdAt: string;
+  validatedAt: string | null;
+  committedAt: string | null;
+  revertedAt: string | null;
+  revertedBy: { id: string; name: string } | null;
+  /** The caller uploaded it and so may run its dry run and confirm it. */
+  mine: boolean;
+}
+
+/** A field the file can fill, as the mapping step shows it. */
+export interface ImportFieldView {
+  key: string;
+  header: string;
+  type: FieldType;
+  required: boolean;
+  /** Part of the business key that matches rows to existing records. */
+  businessKey: boolean;
+  guidance: string;
+}
+
+/** The file read with a sheet and header row: what the mapping step needs. */
+export interface ImportAnalysis {
+  batch: ImportBatchView;
+  reader: string;
+  sheets: string[];
+  sheet: string;
+  headerRow: number;
+  /** Header cells of the header row, by column (null for an empty header). */
+  headers: (string | null)[];
+  /** The first data rows under the header, as displayed text, for the mapping preview. */
+  sample: (string | null)[][];
+  dataRows: number;
+  fields: ImportFieldView[];
+  /** Field key to column: the person's saved mapping where its headers are found, then headers matched by label and alias. */
+  mapping: Record<string, number>;
+  /** Columns matching fields the caller's role does not see: never read (ADR 0019). */
+  ignored: { column: number; header: string }[];
+}
+
+/** One row of a batch, as the dry run planned it or the commit did it. Values the caller's role does not see are left out. */
+export interface ImportRowView {
+  rowNumber: number;
+  action: ImportAction;
+  businessKey: string;
+  recordId: string | null;
+  /** The row's values by field key (as written in the cells for error rows). */
+  values: Record<string, unknown>;
+  /** Updates: the values before the import of the fields it changes. */
+  before: Record<string, unknown> | null;
+  issues: ImportIssue[];
+}
+
+export interface ImportRowsPage {
+  rows: ImportRowView[];
+  total: number;
+}

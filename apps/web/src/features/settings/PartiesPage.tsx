@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { Badge, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
 import { ExportButton } from "@/features/exports/ExportButton";
+import { ImportButton } from "@/features/imports/ImportButton";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import { SettingsTabs } from "./SettingsTabs";
@@ -37,7 +38,12 @@ export function PartiesPage() {
         <CardHeader
           title={L("party", "many")}
           subtitle={`${L("party", "many")} are shared by every ${inSentence(L("project"))}. A ${inSentence(L("party"))} can hold several ${inSentence(L("role", "many"))}.`}
-          actions={<ExportButton entity="party" path="/parties/export" filters={{ role: role === "all" ? null : role, search }} />}
+          actions={
+            <>
+              <ImportButton entity="party" projectId={null} invalidate={["parties"]} />
+              <ExportButton entity="party" path="/parties/export" filters={{ role: role === "all" ? null : role, search }} />
+            </>
+          }
         />
         <CardBody>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
