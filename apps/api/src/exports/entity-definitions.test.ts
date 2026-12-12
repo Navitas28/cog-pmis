@@ -33,7 +33,7 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
     expect(cols(["contract_money", "cost", "margin"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "budgetRate", "budgetAmount", "allocatedQuantity", "doneQuantity", "status"]);
     expect(cols(["contract_money"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
     expect(cols([])).toEqual(["code", "name", "description", "unit", "quantity", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
-    expect(importFields(BOQ_ITEM_DEFINITION, ["contract_money"]).map((f) => f.key)).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "budgetQuantity"]);
+    expect(importFields(BOQ_ITEM_DEFINITION, ["contract_money"]).map((f) => f.key)).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "budgetQuantity", "parentCode"]);
   });
 
   it("reads dates as real dates, Excel serial numbers or text, numeric text by the date order", () => {
@@ -60,7 +60,7 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
   it("validates an import row, turning Excel cells into stored values", () => {
     const all = { visible: SENSITIVITY_TAGS };
     const ok = validateRow(BOQ_ITEM_DEFINITION, { code: " 1.1 ", name: "Excavation", unit: "cum", quantity: 120.30000000000001, rate: "1,250.5", budgetRate: null, amount: 999 }, all);
-    expect(ok).toEqual({ ok: true, value: { code: "1.1", name: "Excavation", description: null, category: null, unit: "cum", quantity: "120.3", rate: "1250.5", budgetQuantity: null, budgetRate: null } });
+    expect(ok).toEqual({ ok: true, value: { code: "1.1", name: "Excavation", description: null, category: null, unit: "cum", quantity: "120.3", rate: "1250.5", budgetQuantity: null, budgetRate: null, parentCode: null } });
     const bad = validateRow(BOQ_ITEM_DEFINITION, { code: "", name: "X", quantity: "ten", rate: "10.123" }, all);
     expect(bad).toEqual({
       ok: false,
@@ -74,7 +74,7 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
 
   it("reads no tagged field unless the role's tags are given, and takes allowed values by their label", () => {
     const res = validateRow(BOQ_ITEM_DEFINITION, { code: "1", name: "X", rate: "5", budgetRate: "4" });
-    expect(res.ok && Object.keys(res.value)).toEqual(["code", "name", "description", "category", "unit", "quantity", "budgetQuantity"]);
+    expect(res.ok && Object.keys(res.value)).toEqual(["code", "name", "description", "category", "unit", "quantity", "budgetQuantity", "parentCode"]);
     expect(validateRow(ACTIVITY_DEFINITION, { wbs: "1", name: "Dig", costCurve: "S-shaped" })).toMatchObject({ ok: true, value: { costCurve: "s_curve" } });
   });
 

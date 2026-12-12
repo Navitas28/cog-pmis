@@ -83,6 +83,7 @@ test("admin imports parties with a per-cell error, re-imports them as updates an
 });
 
 test("a large file is checked and imported in the background with its progress shown", async ({ page }) => {
+  test.setTimeout(300_000);
   const noErrors = watchConsole(page);
   const tag = uniqueCode("BULK");
   await login(page, "admin@navkar.demo");
@@ -93,9 +94,10 @@ test("a large file is checked and imported in the background with its progress s
   await dialog.getByRole("button", { name: "Check rows" }).click();
   await expect(dialog.getByRole("status")).toContainText("Checking 1,001 rows");
   await page.screenshot({ path: "test-results/imports-background.png" });
-  await expect(tileValue(page, "New parties")).toHaveText("1,001", { timeout: 30_000 });
+  // Background jobs share one queue with other imports (a 10,000-row BOQ of another test), so allow for waiting.
+  await expect(tileValue(page, "New parties")).toHaveText("1,001", { timeout: 120_000 });
   await dialog.getByRole("button", { name: "Import 1,001 rows" }).click();
-  await expect(page.getByText("Imported: 1,001 new, 0 updated.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Imported: 1,001 new, 0 updated.")).toBeVisible({ timeout: 120_000 });
   noErrors();
 });
 

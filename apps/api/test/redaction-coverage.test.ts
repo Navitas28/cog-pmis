@@ -15,17 +15,12 @@ import { REDACT } from "../src/common/redact";
  * field of the entity declared at that path), or be listed below as reviewed. A response typed `any` cannot be
  * checked, so it must be reviewed too.
  *
- * The check goes by field names, so it cannot see money in untyped cells (the sample rows of a BOQ import analysis are
- * blanked in the service for that reason) or in files (Excel and PDF follow the registry where they are built).
+ * The check goes by field names, so it cannot see money in untyped cells (the sample rows of an import analysis are
+ * blanked by the import engine for that reason) or in files (Excel and PDF follow the registry where they are built).
  */
 
 /** Money-named paths reviewed as not money, or as untyped data reviewed by hand, per route ("Controller.method"). */
 const REVIEWED: Record<string, Record<string, string>> = {
-  "BoqController.analyse": {
-    "mapping.rate": "column index of the rate column, not a rate",
-    "mapping.amount": "column index of the amount column",
-    "mapping.budgetRate": "column index of the budget rate column",
-  },
   "PeriodsController.get": { "rows[].achieved": "quantity achieved in the period; its value is not returned per row" },
   "ObservationsController.sample": { received: "count of sample observations received" },
   "SpatialController.get": { "site:any": "GeoJSON site boundary", "alignment.geometry:any": "GeoJSON alignment line" },
@@ -181,6 +176,6 @@ describe("redaction coverage", () => {
     expect(covered("[].rate", { "[]": "boq_item" })).toBe(true);
     expect(covered("rate", { "": "boq_item" })).toBe(true);
     expect(covered("bills[].retentionReleases[].amount", { "bills[]": "bill" })).toBe(true);
-    expect(covered("rows[].rate", { "rows[]": "boq_import_preview" })).toBe(false);
+    expect(covered("rows[].rate", { "rows[]": "contract_values" })).toBe(false);
   });
 });

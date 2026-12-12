@@ -25,7 +25,8 @@ export const BOQ_ITEM_DEFINITION = defineEntity({
       required: true,
       validation: { maxLength: 60 },
       width: 10,
-      aliases: ["tender item no", "boq item no", "item code", "item no", "item number", "boq ref", "ref", "s no", "sl no", "sr no", "no", "item"],
+      // The importers' synonyms in priority order: "Tender item no." beats "Sl. no." when a file has both.
+      aliases: ["tender item no", "tender item no.", "boq item no", "item code", "item no", "item no.", "item number", "boq ref", "ref", "s no", "s.no", "s. no", "sl no", "sl. no", "sl.no", "sl. no.", "sr no", "sr. no", "sl #", "sl#", "no", "no.", "item"],
       help: "Unique in the {boq}; a re-import updates the item with the same code",
     },
     {
@@ -36,9 +37,10 @@ export const BOQ_ITEM_DEFINITION = defineEntity({
       required: true,
       validation: { maxLength: 2000 },
       width: 60,
-      aliases: ["item description", "description of item", "description of work", "description of works", "particulars", "work description", "item name", "item of work", "name"],
+      // A file with one "Description" column holds the item's name there; an export has both headers and matches each by its label.
+      aliases: ["item description", "description of item", "description of work", "description of works", "description", "particulars", "work description", "item name", "item of work", "name"],
     },
-    { key: "description", label: "Description", type: "text", source: "input", width: 30, aliases: ["description", "specification", "remarks"] },
+    { key: "description", label: "Description", type: "text", source: "input", width: 30, aliases: ["specification", "remarks"], help: "Further lines of the item; rows under an item without a code or numbers are added to it" },
     { key: "category", label: "Category", type: "text", source: "input", exported: false, aliases: ["trade", "work type"], help: "Picks the stage list of the item" },
     { key: "unit", label: "Unit", type: "text", source: "input", validation: { maxLength: 20 }, width: 8, aliases: ["units", "uom", "unit of measurement"] },
     {
@@ -50,9 +52,9 @@ export const BOQ_ITEM_DEFINITION = defineEntity({
       leafOnly: true,
       validation: { min: 0 },
       width: 14,
-      aliases: ["total qty", "total quantity", "boq qty", "boq quantity", "qty", "quantities"],
+      aliases: ["total qty", "total quantity", "boq qty", "boq quantity", "qty", "qty.", "quantities"],
     },
-    { key: "rate", label: "Rate", type: "money", unit: "currency", source: "input", leafOnly: true, validation: { min: 0 }, sensitivity: "contract_money", width: 14, aliases: ["unit rate", "rate (rs)", "rate in rs", "rate (inr)", "rate rs"] },
+    { key: "rate", label: "Rate", type: "money", unit: "currency", source: "input", leafOnly: true, validation: { min: 0 }, sensitivity: "contract_money", width: 14, aliases: ["unit rate", "rate (rs)", "rate in rs", "rate (inr)", "rate rs", "rate rs."] },
     {
       key: "amount",
       label: "Amount",
@@ -67,6 +69,18 @@ export const BOQ_ITEM_DEFINITION = defineEntity({
     },
     { key: "budgetQuantity", label: "Budget quantity", type: "quantity", unit: { field: "unit" }, source: "input", leafOnly: true, validation: { min: 0 }, width: 16, help: "Empty means the same as the quantity" },
     { key: "budgetRate", label: "Budget rate", type: "money", unit: "currency", source: "input", leafOnly: true, validation: { min: 0 }, sensitivity: "cost", width: 14, aliases: ["cost rate", "internal rate"] },
+    {
+      key: "parentCode",
+      label: "Parent code",
+      type: "text",
+      source: "input",
+      references: { entity: "boq_item", field: "code" },
+      exported: false,
+      validation: { maxLength: 60 },
+      width: 12,
+      aliases: ["parent", "parent item"],
+      help: "Empty: worked out from the code (1.2 goes under 1, A1 under A, EXV-1 under EXV-000)",
+    },
     {
       key: "budgetAmount",
       label: "Budget amount",

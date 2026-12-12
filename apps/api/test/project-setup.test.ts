@@ -2,7 +2,7 @@ import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq, buildSampleTowerBoq } from "../src/boq/sample-boq";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -68,35 +68,33 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
     });
 
     let leafId: string;
-    it("imports a messy BOQ in three steps: analyse, preview, commit", async () => {
+    it("imports a messy BOQ through the import engine: upload, dry run, commit", async () => {
       const file = await buildSampleBoq("building");
-      const a = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", file, "boq.xlsx").expect(200);
-      expect(a.body.headerDetected).toBe(true);
-      const opts = { headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) };
+      const { analysis, checked, batch } = await importBoq(app, pm, projectId, file);
+      expect(analysis.headerRow).toBe(3);
+      // 17 items; the subtotal row is left out with its reason, and the continued description is part of 1.2.
+      expect(checked.counts).toEqual({ create: 17, update: 0, skip: 1, error: 0 });
+      expect(batch.counts.create).toBe(17);
+      const subtotal = (await pm.get(`/api/v1/imports/batches/${batch.id}/rows?action=skip`).expect(200)).body.rows;
+      expect(subtotal.map((r: { rowNumber: number; issues: { message: string }[] }) => [r.rowNumber, r.issues[0]!.message])).toEqual([[12, "Total or tax row"]]);
 
-      const p = await pm.post(`/api/v1/projects/${projectId}/boq/import/preview`).attach("file", file, "boq.xlsx").field(opts).expect(200);
-      expect(p.body.errorCount).toBe(0);
-      expect(p.body.newCount).toBe(p.body.items.length);
+      // Importing the same file again changes nothing instead of duplicating.
+      const again = await importBoq(app, pm, projectId, file);
+      expect(again.batch.counts).toEqual({ create: 0, update: 0, skip: 18, error: 0 });
 
-      const c = await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "boq.xlsx").field(opts).expect(201);
-      expect(c.body.created).toBe(p.body.items.length);
-
-      // Importing the same file again updates instead of duplicating.
-      const again = await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "boq.xlsx").field(opts).expect(201);
-      expect(again.body.created).toBe(0);
-      expect(again.body.updated).toBe(p.body.items.length);
-
-      const boq = (await pm.get(`/api/v1/projects/${projectId}/boq`).expect(200)).body as { code: string; amount: string; isLeaf: boolean; id: string }[];
+      const boq = (await pm.get(`/api/v1/projects/${projectId}/boq`).expect(200)).body as { code: string; amount: string; isLeaf: boolean; id: string; description: string | null; unit: string | null }[];
+      expect(boq).toHaveLength(17);
       const parent = boq.find((i) => i.code === "1.1")!;
       const kids = boq.filter((i) => ["1.1.a", "1.1.b", "1.1.c"].includes(i.code));
       expect(Number(parent.amount)).toBeCloseTo(kids.reduce((s, k) => s + Number(k.amount), 0), 2);
       expect(Number(parent.amount)).toBeCloseTo(1850 * 290 + 420 * 640 + 160 * 1180, 2);
+      expect(boq.find((i) => i.code === "1.2")).toMatchObject({ description: "including watering and compaction", unit: "m3" });
       leafId = boq.find((i) => i.code === "2.2")!.id;
     });
 
     it("rejects a non-Excel upload with a clear message", async () => {
-      const r = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", Buffer.from("not excel"), "boq.xlsx").expect(400);
-      expect(r.body.message).toMatch(/could not be read/i);
+      const r = await pm.post(`/api/v1/projects/${projectId}/imports/boq_item`).attach("file", Buffer.from("not excel"), "boq.xlsx").expect(400);
+      expect(r.body.message).toMatch(/cannot be imported/i);
     });
 
     it("allocates quantities and never exceeds the item quantity", async () => {
@@ -164,10 +162,7 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
     });
 
     it("distributes a layer item over stretches by length", async () => {
-      const file = await buildSampleBoq("road");
-      const a = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", file, "road.xlsx").expect(200);
-      const opts = { headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) };
-      await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "road.xlsx").field(opts).expect(201);
+      await importBoq(app, pm, projectId, await buildSampleBoq("road"), { fileName: "road.xlsx" });
       const boq = (await pm.get(`/api/v1/projects/${projectId}/boq`)).body as { id: string; code: string }[];
       const gsb = boq.find((i) => i.code === "B1")!;
       await pm.post(`/api/v1/projects/${projectId}/allocations/distribute`).send({ boqItemId: gsb.id, parentNodeId: pkgId, nodeType: "stretch", layer: "gsb" }).expect(201);
@@ -189,49 +184,46 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
         nodes[name] = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: bldg.id, nodeType: "tower", name }).expect(201)).body.id;
       }
 
+      const codes = new Map(((await pm.get(`/api/v1/projects/${projectId}/locations`).expect(200)).body as { id: string; code: string }[]).map((n) => [n.id, n.code]));
+      const field = (name: string) => `location.${codes.get(nodes[name]!)}`;
+
       const file = buildSampleTowerBoq();
-      const a = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", file, "tower.xls").expect(200);
-      expect(a.body.sheet).toBe("BOQ");
-      expect(a.body.looksLikeBoq).toBe(true);
-      const cols = a.body.locationColumns as { index: number; header: string; suggestedLocationId: string | null }[];
-      expect(cols.map((c) => [c.header, c.suggestedLocationId])).toEqual([
-        ["PODIUM", nodes.Podium],
-        ["TOWER A", nodes["Tower A"]],
-        ["TOWER B", nodes["Tower B"]],
-      ]);
-      const locationColumns = JSON.stringify(Object.fromEntries(cols.map((c) => [String(c.index), c.suggestedLocationId])));
-      const fields = { headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping), sheet: a.body.sheet, locationColumns };
-
-      const p = await pm.post(`/api/v1/projects/${projectId}/boq/import/preview`).attach("file", file, "tower.xls").field(fields).expect(200);
-      expect(p.body.errorCount).toBe(0);
+      const { analysis, checked, batch } = await importBoq(app, pm, projectId, file, { fileName: "tower.xls" });
+      expect(analysis.sheet).toBe("BOQ");
+      // Location columns are matched to the towers by name; "Tender item No." beats "Sl. No." for the code.
+      expect(analysis.mapping).toMatchObject({ code: 1, name: 3, unit: 4, [field("Podium")]: 5, [field("Tower A")]: 6, [field("Tower B")]: 7, quantity: 8, rate: 9 });
+      const group = (analysis.fields as { key: string; group?: string }[]).find((f) => f.key === field("Tower A"));
+      expect(group?.group).toBe("Quantity per location");
+      expect(checked.counts.error).toBe(0);
+      const rows = (await pm.get(`/api/v1/imports/batches/${batch.id}/rows?limit=100`).expect(200)).body.rows as { action: string; values: Record<string, unknown>; issues: { message: string }[] }[];
+      expect(rows.filter((r) => r.action === "skip").map((r) => r.issues[0]!.message)).toEqual(expect.arrayContaining(["Note", "Priced row without a code (check in Excel)", "Quantity-only row without a code"]));
       // EXV-1.a/b 3+3, EXV-2 2, CON-1.a/b 2+2, CON-2.a/b/b2 3+2+2, CON-3 3
-      expect(p.body.allocationCount).toBe(22);
+      expect(rows.reduce((n, r) => n + Object.keys(r.values).filter((k) => k.startsWith("location.") && r.values[k] !== null).length, 0)).toBe(22);
 
-      const c = await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "tower.xls").field(fields).expect(201);
-      expect(c.body.allocationsCreated).toBe(22);
       const boq = (await pm.get(`/api/v1/projects/${projectId}/boq`)).body as { id: string; code: string; quantity: string; allocatedQuantity: string }[];
       const item = boq.find((i) => i.code === "EXV-1.a")!;
       expect(Number(item.allocatedQuantity)).toBe(Number(item.quantity));
       const allocs = (await pm.get(`/api/v1/projects/${projectId}/allocations?boqItemId=${item.id}`)).body as { locationName: string; quantity: string }[];
       expect(allocs.map((x) => [x.locationName, Number(x.quantity)]).sort()).toEqual([["Podium", 8300], ["Tower A", 1000], ["Tower B", 1000]]);
+      const total = (await pm.get(`/api/v1/projects/${projectId}/allocations`)).body as unknown[];
+      expect(total).toHaveLength(22);
 
-      // Re-import replaces allocations instead of doubling them.
-      const again = await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "tower.xls").field(fields).expect(201);
-      expect(again.body.updated).toBe(c.body.created);
-      const allocs2 = (await pm.get(`/api/v1/projects/${projectId}/allocations?boqItemId=${item.id}`)).body as unknown[];
-      expect(allocs2).toHaveLength(3);
+      // Re-import changes nothing and never doubles the allocations.
+      const again = await importBoq(app, pm, projectId, file, { fileName: "tower.xls" });
+      expect(again.batch.counts.create + again.batch.counts.update).toBe(0);
+      expect((await pm.get(`/api/v1/projects/${projectId}/allocations?boqItemId=${item.id}`)).body).toHaveLength(3);
     });
 
-    it("rejects a location from another project in the column mapping", async () => {
+    it("offers only this project's locations as quantity columns", async () => {
       const other = (await pm.get("/api/v1/projects")).body.find((x: { code: string }) => x.code === "WFR-01");
-      const foreign = (await pm.get(`/api/v1/projects/${other.id}/locations`)).body[0].id;
-      const file = buildSampleTowerBoq();
+      const mine = new Set(((await pm.get(`/api/v1/projects/${projectId}/locations`)).body as { code: string }[]).map((n) => n.code));
+      const foreign = ((await pm.get(`/api/v1/projects/${other.id}/locations`)).body as { code: string }[]).find((n) => !mine.has(n.code))!.code;
+      const up = await pm.post(`/api/v1/projects/${projectId}/imports/boq_item`).attach("file", buildSampleTowerBoq(), "tower.xls").expect(201);
       const r = await pm
-        .post(`/api/v1/projects/${projectId}/boq/import/preview`)
-        .attach("file", file, "tower.xls")
-        .field({ headerRow: "1", mapping: JSON.stringify({ code: 1, name: 3, unit: 4, quantity: 8, rate: 9, amount: 10 }), locationColumns: JSON.stringify({ "5": foreign }) })
+        .post(`/api/v1/imports/batches/${up.body.batch.id}/dry-run`)
+        .send({ sheet: up.body.sheet, headerRow: up.body.headerRow, mapping: { code: 1, name: 3, unit: 4, quantity: 8, rate: 9, [`location.${foreign}`]: 5 } })
         .expect(400);
-      expect(r.body.message).toMatch(/does not belong to this project/);
+      expect(r.body.message).toMatch(/is not a column this file can fill/);
     });
   });
 });

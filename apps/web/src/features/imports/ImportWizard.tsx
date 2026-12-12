@@ -1,4 +1,4 @@
-import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportRowsPage } from "@pmis/shared";
+import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportRowsPage, isBlocking } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
@@ -61,6 +61,8 @@ export function ImportWizard({
   const [filter, setFilter] = useState<Filter>("all");
   const [offset, setOffset] = useState(0);
   const [dragOver, setDragOver] = useState(false);
+  /** Grouped fields the person added to choose a column for. */
+  const [added, setAdded] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const batchId = analysis?.batch.id ?? null;
 
@@ -154,6 +156,27 @@ export function ImportWizard({
   };
 
   const fields = analysis?.fields ?? [];
+  // Grouped fields (quantities per location) show only when matched or added, under their heading.
+  const plain = fields.filter((f) => !f.group);
+  const groups = [...new Set(fields.flatMap((f) => (f.group ? [f.group] : [])))].map((g) => ({ name: g, fields: fields.filter((f) => f.group === g) }));
+  const setColumn = (key: string, value: string) =>
+    setMapping((m) => {
+      const n = Object.fromEntries(Object.entries(m).filter(([k, c]) => k !== key && String(c) !== value));
+      if (value !== "") n[key] = Number(value);
+      return n;
+    });
+  const columnSelect = (f: ImportFieldView) => (
+    <Field key={f.key} label={`${f.header}${f.required ? " *" : ""}`} hint={f.guidance}>
+      <Select aria-label={f.header} value={mapping[f.key] ?? ""} onChange={(e) => setColumn(f.key, e.target.value)} className={cn(f.required && mapping[f.key] === undefined && "border-amber-400")}>
+        <option value="">Not in file</option>
+        {analysis!.headers.map((h, i) => (
+          <option key={i} value={i}>
+            {colLetter(i)}: {h ?? "(no header)"}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
   const missingKey = fields.filter((f) => f.businessKey && f.required && mapping[f.key] === undefined);
   const mappedFields = fields.filter((f) => mapping[f.key] !== undefined);
   const toWrite = b ? b.counts.create + b.counts.update : 0;
@@ -269,31 +292,41 @@ export function ImportWizard({
               </span>
             </div>
           )}
-          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
-            {fields.map((f) => (
-              <Field key={f.key} label={`${f.header}${f.required ? " *" : ""}`} hint={f.guidance}>
-                <Select
-                  aria-label={f.header}
-                  value={mapping[f.key] ?? ""}
-                  onChange={(e) =>
-                    setMapping((m) => {
-                      const n = Object.fromEntries(Object.entries(m).filter(([k, c]) => k !== f.key && String(c) !== e.target.value));
-                      if (e.target.value !== "") n[f.key] = Number(e.target.value);
-                      return n;
-                    })
-                  }
-                  className={cn(f.required && mapping[f.key] === undefined && "border-amber-400")}
-                >
-                  <option value="">Not in file</option>
-                  {analysis.headers.map((h, i) => (
-                    <option key={i} value={i}>
-                      {colLetter(i)}: {h ?? "(no header)"}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ))}
-          </div>
+          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">{plain.map(columnSelect)}</div>
+          {groups.map((g) => {
+            const shown = g.fields.filter((f) => mapping[f.key] !== undefined || added.includes(f.key));
+            const rest = g.fields.filter((f) => !shown.includes(f));
+            return (
+              <section key={g.name} aria-label={g.name} className="space-y-4 rounded-xl border border-line px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm font-medium">{g.name}</p>
+                  {rest.length > 0 && (
+                    <select
+                      aria-label={`Add a column: ${g.name}`}
+                      className="h-8 rounded-lg border border-line bg-white px-2 text-sm"
+                      value=""
+                      onChange={(e) => {
+                        const key = e.target.value;
+                        if (key) setAdded((a) => [...a, key]);
+                      }}
+                    >
+                      <option value="">Add a column...</option>
+                      {rest.map((f) => (
+                        <option key={f.key} value={f.key}>
+                          {f.header}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                {shown.length > 0 ? (
+                  <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">{shown.map(columnSelect)}</div>
+                ) : (
+                  <p className="text-sm text-muted">No column of the file matches one. Add one if the file has such a column.</p>
+                )}
+              </section>
+            );
+          })}
           {missingKey.length > 0 && (
             <p className="flex items-center gap-2 text-sm text-warn">
               <AlertTriangle className="size-4" /> Match {missingKey.map((f) => f.header).join(" and ")}: rows are matched to existing {many} by it.
@@ -366,7 +399,7 @@ export function ImportWizard({
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatTile tone="lavender" label={`New ${many}`} value={b.counts.create.toLocaleString("en-IN")} sub="Rows with a key not seen before" />
             <StatTile tone="blue" label="Updates" value={b.counts.update.toLocaleString("en-IN")} sub="Only the changed cells are written" />
-            <StatTile tone="mint" label="No change" value={b.counts.skip.toLocaleString("en-IN")} sub="Same as what is saved" />
+            <StatTile tone="mint" label="No change" value={b.counts.skip.toLocaleString("en-IN")} sub="Same as saved, or rows left out" />
             <StatTile
               tone="peach"
               label="Errors"
@@ -447,10 +480,11 @@ export function ImportWizard({
                   <tr key={r.rowNumber} aria-label={`Row ${r.rowNumber}`} className={cn("border-t border-line align-top", r.action === "error" && "bg-red-50/40")}>
                     <td className="tabular px-3 py-2 text-muted">{r.rowNumber}</td>
                     <td className="px-3 py-2">
-                      <Badge tone={ACTION_TONE[r.action]}>{ACTION_LABEL[r.action]}</Badge>
+                      {/* A skipped row with no record is not a record at all (a total, a note): left out, with the reason. */}
+                      <Badge tone={ACTION_TONE[r.action]}>{r.action === "skip" && !r.recordId && !r.businessKey ? "Left out" : ACTION_LABEL[r.action]}</Badge>
                     </td>
                     {mappedFields.map((f) => {
-                      const issue = r.issues.find((i) => i.field === f.key);
+                      const issue = r.issues.find((i) => i.field === f.key && isBlocking(i));
                       const changed = r.action === "update" && r.before && f.key in r.before;
                       return (
                         <td key={f.key} title={issue?.message} className={cn("max-w-[16rem] px-3 py-2", issue && "bg-red-100/70 text-red-800 ring-1 ring-red-200 ring-inset")}>
@@ -461,8 +495,8 @@ export function ImportWizard({
                     })}
                     <td className="min-w-[16rem] px-3 py-2">
                       {r.issues.map((x, i) => (
-                        <div key={i} className="flex items-start gap-1.5 text-bad">
-                          <XCircle className="mt-0.5 size-3.5 shrink-0" />
+                        <div key={i} className={cn("flex items-start gap-1.5", isBlocking(x) ? "text-bad" : "text-amber-800")}>
+                          {isBlocking(x) ? <XCircle className="mt-0.5 size-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />}
                           <span>
                             {x.column !== null && <span className="font-medium">{colLetter(x.column)}: </span>}
                             {x.message}

@@ -416,13 +416,15 @@ export const boqRevisions = pgTable(
       .notNull()
       .references(() => contracts.id, { onDelete: "cascade" }),
     number: integer("number").notNull(),
-    /** merge, replace, variation */
+    /** merge or variation (replace: imports before the import engine) */
     mode: text("mode").notNull(),
     fileName: text("file_name"),
     sheet: text("sheet"),
     /** Counts: created, updated, removed, variationLines, unchanged. */
     summary: jsonb("summary").$type<Record<string, number>>().notNull().default({}),
     variationId: uuid("variation_id").references(() => variations.id, { onDelete: "set null" }),
+    /** The import batch that made this revision (ADR 0021), so reverting the batch finds its draft variation. */
+    importBatchId: uuid("import_batch_id").references((): AnyPgColumn => importBatches.id, { onDelete: "set null" }),
     createdBy: uuid("created_by").references(() => identities.id),
     createdAt: createdAt(),
   },

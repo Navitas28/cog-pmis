@@ -34,12 +34,20 @@ export type ImportStatus = (typeof IMPORT_STATUSES)[number];
 export const IMPORT_ACTIONS = ["create", "update", "skip", "error"] as const;
 export type ImportAction = (typeof IMPORT_ACTIONS)[number];
 
-/** A problem with one row. `field` is the field key, or "" for the whole row; `column` the 0-based column, if any. */
+/**
+ * A problem with one row, or a note about it. `field` is the field key, or "" for the whole row; `column` the 0-based
+ * column, if any. An error (no level) keeps the row from being imported; a warning only tells people what the import
+ * made of the row (a code read as 1.10, a total row left out, a change that goes to a variation).
+ */
 export interface ImportIssue {
   field: string;
   column: number | null;
   message: string;
+  level?: "warning";
 }
+
+/** Whether an issue stops its row from being imported (anything but a warning). */
+export const isBlocking = (issue: ImportIssue) => issue.level !== "warning";
 
 export interface ImportBatchView {
   id: string;
@@ -75,6 +83,8 @@ export interface ImportFieldView {
   /** Part of the business key that matches rows to existing records. */
   businessKey: boolean;
   guidance: string;
+  /** Fields shown together under this heading, only when matched or added (quantities per location). */
+  group?: string;
 }
 
 /** The file read with a sheet and header row: what the mapping step needs. */

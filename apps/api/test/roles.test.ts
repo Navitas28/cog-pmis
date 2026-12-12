@@ -62,13 +62,13 @@ async function boqFile() {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-/** The sample cells of the import analysis per mapped field. */
+/** The sample cells of the BOQ import analysis per column header (the import engine's upload answer). */
 async function analysedSample(agent: Agent, projectId: string) {
-  const a = (await agent.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", await boqFile(), "boq.xlsx").expect(200)).body as {
-    mapping: Record<string, number>;
-    sampleRows: unknown[][];
+  const a = (await agent.post(`/api/v1/projects/${projectId}/imports/boq_item`).attach("file", await boqFile(), "boq.xlsx").expect(201)).body as {
+    headers: (string | null)[];
+    sample: (string | null)[][];
   };
-  return Object.fromEntries(Object.entries(a.mapping).map(([field, col]) => [field, a.sampleRows.map((r) => r[col])]));
+  return Object.fromEntries(a.headers.map((h, c) => [h, a.sample.map((r) => r[c])]));
 }
 
 /**
@@ -184,9 +184,9 @@ describe("configurable roles", () => {
 
     it("sees no rates or amounts in the sample rows of a BOQ import analysis", async () => {
       const mine = await analysedSample(blind, building);
-      expect(mine).toMatchObject({ quantity: [100, 50], rate: [null, null], amount: [null, null], budgetRate: [null, null] });
-      expect(mine.name).toEqual(["Slabs", "Columns"]);
-      expect(await analysedSample(pm, building)).toMatchObject({ rate: [1000, 2000], amount: [100000, 100000], budgetRate: [800, 1700] });
+      expect(mine).toMatchObject({ Quantity: ["100", "50"], Rate: [null, null], Amount: [null, null], "Budget rate": [null, null] });
+      expect(mine.Description).toEqual(["Slabs", "Columns"]);
+      expect(await analysedSample(pm, building)).toMatchObject({ Rate: ["1000", "2000"], Amount: ["100000", "100000"], "Budget rate": ["800", "1700"] });
     });
 
     it("gets only the customer version of the period report, which has no money", async () => {
@@ -207,7 +207,7 @@ describe("configurable roles", () => {
       const header = (await excelHeader((await binary(blind.get(`/api/v1/projects/${building}/boq/export`)).expect(200)).body)).header;
       expect(header).toEqual(expect.arrayContaining(["Rate", "Amount"]));
       expect(header).not.toContain("Budget rate");
-      expect(await analysedSample(blind, building)).toMatchObject({ rate: [1000, 2000], amount: [100000, 100000], budgetRate: [null, null] });
+      expect(await analysedSample(blind, building)).toMatchObject({ Rate: ["1000", "2000"], Amount: ["100000", "100000"], "Budget rate": [null, null] });
       const flow = (await blind.get(`/api/v1/projects/${building}/cash-flow`).expect(200)).body;
       expect(flow.periods.some((p: { inflow: unknown }) => p.inflow !== null)).toBe(true);
       expect(flow.periods.every((p: { outflow: unknown; net: unknown }) => p.outflow === null && p.net === null)).toBe(true);

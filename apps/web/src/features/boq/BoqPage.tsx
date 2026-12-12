@@ -9,6 +9,7 @@ import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
 import { ImportButton } from "@/features/imports/ImportButton";
+import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
 import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
@@ -19,7 +20,6 @@ import { type BoqItemStatus, decimal } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
 import { AllocationDrawer } from "./AllocationDrawer";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
-import { ImportWizard } from "./ImportWizard";
 import { BoqTreeGrid, SearchHighlight, TreeToolbar } from "./tree/BoqTreeGrid";
 import { LEAF_MONEY_FIELDS, type LeafEdit, type LeafMoneyField, withLeafEdit } from "./tree/rollup";
 import { useTreeRows } from "./tree/useTreeRows";
@@ -335,7 +335,7 @@ export function BoqPage() {
       {rows.length > 0 && <ApprovalHistory requests={history} canSeeAmount={seesContract} />}
 
       {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={seesContract} onClose={() => setSubmitOpen(false)} />}
-      {importOpen && <ImportWizard projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
+      {importOpen && <ImportWizard entity="boq_item" projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} onClose={() => setAddOpen(null)} onDone={refresh} />}
       {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise} onClose={() => setRaise(null)} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}

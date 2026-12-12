@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 const today = new Date().toISOString().slice(0, 10);
@@ -67,8 +67,7 @@ describe("AI observations with a position or an activity", () => {
     floor1Id = (await pm.post(url("/locations")).send({ parentId: tower, nodeType: "floor", name: "Floor 1" }).expect(201)).body.id;
     await pm.post(url("/locations")).send({ parentId: tower, nodeType: "floor", name: "Floor 2" }).expect(201);
     const file = await buildSampleBoq("building");
-    const a = await pm.post(url("/boq/import/analyse")).attach("file", file, "boq.xlsx").expect(200);
-    await pm.post(url("/boq/import/commit")).attach("file", file, "boq.xlsx").field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) }).expect(201);
+    await importBoq(app, pm, projectId, file);
     const items = (await pm.get(url("/boq")).expect(200)).body as { id: string; code: string }[];
     await pm.post(url("/allocations/distribute")).send({ boqItemId: items.find((i) => i.code === "2.2")!.id, parentNodeId: tower, nodeType: "floor" }).expect(201);
     const allocs = (await pm.get(url("/allocations")).expect(200)).body as { id: string; locationNodeId: string }[];

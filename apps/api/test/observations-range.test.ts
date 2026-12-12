@@ -2,7 +2,7 @@ import { type INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 const today = new Date().toISOString().slice(0, 10);
@@ -74,8 +74,7 @@ describe("AI observations over a chainage range", () => {
     const pkg = ((await pm.get(url("/locations")).expect(200)).body as { id: string }[])[0]!.id;
     await pm.post(url(`/locations/${pkg}/split`)).send({ childType: "stretch", lengthM: 2500 }).expect(201);
     const file = await buildSampleBoq("road");
-    const a = await pm.post(url("/boq/import/analyse")).attach("file", file, "boq.xlsx").expect(200);
-    await pm.post(url("/boq/import/commit")).attach("file", file, "boq.xlsx").field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) }).expect(201);
+    await importBoq(app, pm, projectId, file);
     const items = (await pm.get(url("/boq")).expect(200)).body as { id: string; code: string }[];
     wmmItem = items.find((i) => i.code === "B2")!.id;
     await pm.post(url("/allocations/distribute")).send({ boqItemId: wmmItem, parentNodeId: pkg, nodeType: "stretch", layer: "wmm" }).expect(201);

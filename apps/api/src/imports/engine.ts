@@ -11,13 +11,14 @@ import {
   fieldHeader,
   type ImportIssue,
   importFields,
+  isBlocking,
   matchColumns,
   SENSITIVITY_TAGS,
   seesDefinedField,
   type SensitivityTag,
   validateRow,
 } from "@pmis/shared";
-import type { ExistingRecord, Label, PlannedRow, RowFill } from "./adapter";
+import type { ExistingRecord, Label, PlannedRow, RowFill, SourceRow } from "./adapter";
 import type { ImportCell, ImportTable } from "./readers/reader";
 
 /** Rows from the top of a sheet searched for the header row. */
@@ -52,7 +53,7 @@ export function detectLayout(def: EntityDefinition, sheets: { name: string; tabl
 
 /**
  * Field key to column for a header row: the person's saved mapping first (a field takes the column whose header is
- * the one it was mapped to last time), then labels and aliases. Each column fills one field; only fields the role
+ * the one it was mapped to last time, unless that header is exactly another field's label), then labels and aliases. Each column fills one field; only fields the role
  * sees are mapped.
  */
 export function suggestMapping(def: EntityDefinition, headers: (string | null)[], label: Label, visible: readonly SensitivityTag[], saved: Record<string, string> | null): Record<string, number> {
@@ -60,9 +61,11 @@ export function suggestMapping(def: EntityDefinition, headers: (string | null)[]
   const out: Record<string, number> = {};
   const used = new Set<number>();
   const norm = headers.map((h) => (h === null ? null : normHeader(h)));
+  const labels = new Map(fields.map((f) => [normHeader(fieldHeader(f, label)), f.key]));
   for (const f of fields) {
     const want = saved?.[f.key];
-    if (!want) continue;
+    // A header that is exactly another field's label is that field (a re-imported export), whatever was saved before.
+    if (!want || (labels.has(want) && labels.get(want) !== f.key)) continue;
     const c = norm.findIndex((h, i) => h === want && !used.has(i));
     if (c >= 0) {
       out[f.key] = c;
@@ -84,9 +87,29 @@ export function ignoredColumns(def: EntityDefinition, headers: (string | null)[]
     .sort((a, b) => a.column - b.column);
 }
 
-/** What a mapping saves for next time: field key to the normalised header of its column. */
-export function mappingToSave(mapping: Record<string, number>, headers: (string | null)[]): Record<string, string> {
-  return Object.fromEntries(Object.entries(mapping).flatMap(([k, c]) => (headers[c] ? [[k, normHeader(headers[c]!)]] : [])));
+/**
+ * Columns whose header names a field the role does not see, of any source (an amount column too, though no import
+ * reads it), so the mapping step's sample leaves their cells out (ADR 0019).
+ */
+export function hiddenColumns(def: EntityDefinition, headers: (string | null)[], label: Label, visible: readonly SensitivityTag[]): Set<number> {
+  const all = { ...def, fields: def.fields.map((f) => ({ ...f, source: "input" as const })) };
+  const hidden = new Set(def.fields.filter((f) => !seesDefinedField(f, visible)).map((f) => f.key));
+  return new Set(Object.entries(matchColumns(all, headers, label, SENSITIVITY_TAGS)).flatMap(([key, col]) => (hidden.has(key) ? [col] : [])));
+}
+
+/**
+ * What a mapping saves for next time: field key to the normalised header of its column. A column headed with the
+ * field's own label is matched anyway and is not saved, so a re-imported export does not teach the person's next
+ * file of another layout to put, say, a lone "Description" column into the description rather than the name.
+ */
+export function mappingToSave(def: EntityDefinition, mapping: Record<string, number>, headers: (string | null)[], label: Label): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(mapping).flatMap(([k, c]) => {
+      const f = def.fields.find((x) => x.key === k);
+      if (!headers[c] || (f && normHeader(headers[c]!) === normHeader(fieldHeader(f, label)))) return [];
+      return [[k, normHeader(headers[c]!)]];
+    }),
+  );
 }
 
 /**
@@ -167,6 +190,8 @@ export interface PlanInput {
   existing: readonly ExistingRecord[];
   /** The adapter's fill for blank values a new record takes from elsewhere, applied before matching. */
   fill?: RowFill;
+  /** The records of the sheet when the adapter reads it itself (ImportAdapter.read); otherwise one per data row. */
+  source?: readonly SourceRow[];
 }
 
 /** The cell of a field: displayed text for text fields (so "1.10" keeps its zero), the value otherwise. */
@@ -187,6 +212,8 @@ export interface ValidatedRow {
    */
   row: Record<string, unknown> | null;
   issues: ImportIssue[];
+  /** Not a record (a total, a note the adapter's read left out): the reason. */
+  ignored?: string;
 }
 
 /**
@@ -195,6 +222,7 @@ export interface ValidatedRow {
  */
 export function validateRows(input: Omit<PlanInput, "existing">): ValidatedRow[] {
   const { definition: def, context, visible, table, headerRow, mapping } = input;
+  if (input.source) return validateSource(input, input.source);
   const fields = importFields(def, visible).filter((f) => mapping[f.key] !== undefined);
   const mapped = { ...def, fields };
   const out: ValidatedRow[] = [];
@@ -214,6 +242,28 @@ export function validateRows(input: Omit<PlanInput, "existing">): ValidatedRow[]
   return out;
 }
 
+/** The records an adapter read, validated: each gives the fields it holds (mapped ones, and any the reading filled). */
+function validateSource(input: Omit<PlanInput, "existing">, source: readonly SourceRow[]): ValidatedRow[] {
+  const { definition: def, context, visible, mapping } = input;
+  const inputs = importFields(def, visible);
+  return source.map((src) => {
+    const notes = (src.issues ?? []).map((i) => ({ ...i, column: i.column ?? (i.field ? (mapping[i.field] ?? null) : null) }));
+    if (src.ignored !== undefined) return { rowNumber: src.rowNumber, cells: {}, row: null, issues: notes, ignored: src.ignored };
+    const fields = inputs.filter((f) => f.key in src.cells);
+    const raw = Object.fromEntries(fields.map((f) => [f.key, src.cells[f.key] ?? null]));
+    const res = validateRow({ ...def, fields }, raw, { ...context, visible });
+    return {
+      rowNumber: src.rowNumber,
+      cells: raw,
+      row: res.ok ? (input.fill ? input.fill(res.value) : res.value) : null,
+      issues: [...(res.ok ? [] : res.issues.map((i) => ({ field: i.field, column: mapping[i.field] ?? null, message: i.message }))), ...notes],
+    };
+  });
+}
+
+/** Validated rows that may be planned: not left out, every cell valid, no error. */
+export const plannable = (v: ValidatedRow): v is ValidatedRow & { row: Record<string, unknown> } => v.row !== null && !v.ignored && !v.issues.some(isBlocking);
+
 /**
  * Plans validated rows: matches each to an existing record by business key and decides create, update (only changed
  * fields), skip (nothing changes) or error. A row with issues is an error row showing its cells as written.
@@ -222,7 +272,7 @@ export function matchRows(input: Omit<PlanInput, "table" | "headerRow">, validat
   const { definition: def, context, visible, mapping } = input;
   const label = context.label;
   const inputs = importFields(def, visible);
-  const required = inputs.filter((f) => f.required && mapping[f.key] === undefined);
+  const required = inputs.filter((f) => f.required);
   // Fields a row can change: input fields, and fields the adapter's prepare step derives (an activity's linked work).
   const comparable = def.fields.filter((f) => f.source !== "computed" && seesDefinedField(f, visible));
   const columnOf = (key: string) => mapping[key] ?? null;
@@ -236,10 +286,14 @@ export function matchRows(input: Omit<PlanInput, "table" | "headerRow">, validat
   const out: PlannedRow[] = [];
 
   for (const v of validated) {
+    if (v.ignored !== undefined) {
+      out.push({ rowNumber: v.rowNumber, action: "skip", businessKey: "", matchKey: "", values: {}, row: {}, recordId: null, before: null, existing: null, issues: [{ field: "", column: null, message: v.ignored, level: "warning" }, ...v.issues], ignored: true });
+      continue;
+    }
     const row = v.row ?? {};
     const plan: PlannedRow = { rowNumber: v.rowNumber, action: "error", businessKey: "", matchKey: "", values: {}, row, recordId: null, before: null, existing: null, issues: [...v.issues] };
     out.push(plan);
-    if (!v.row || v.issues.length) {
+    if (!plannable(v)) {
       // The cells as written, so the screen shows what is wrong where.
       plan.values = v.cells;
       plan.businessKey = displayKey(def, v.row ?? v.cells);
@@ -264,9 +318,9 @@ export function matchRows(input: Omit<PlanInput, "table" | "headerRow">, validat
     }
     const match = matches[0];
     if (!match) {
-      for (const f of required) plan.issues.push({ field: f.key, column: null, message: `${fieldHeader(f, label)} is required for a new record; map a column to it.` });
+      for (const f of required.filter((x) => !(x.key in row) && mapping[x.key] === undefined)) plan.issues.push({ field: f.key, column: null, message: `${fieldHeader(f, label)} is required for a new record; map a column to it.` });
       plan.values = { ...row };
-      if (plan.issues.length) continue;
+      if (plan.issues.some(isBlocking)) continue;
       plan.action = "create";
       continue;
     }
@@ -300,10 +354,10 @@ function keyHeaders(def: EntityDefinition, label: Label): string {
     .join(" and ");
 }
 
-/** Rows that gained issues (from the adapter's check) become error rows, keeping their values for the log. */
+/** Rows that gained errors (from the adapter's check) become error rows, keeping their values for the log. Warnings do not. */
 export function settle(rows: PlannedRow[]): void {
   for (const r of rows) {
-    if (!r.issues.length || r.action === "error") continue;
+    if (!r.issues.some(isBlocking) || r.action === "error") continue;
     r.action = "error";
     r.values = { ...r.row };
     r.before = null;

@@ -4,7 +4,7 @@ import ExcelJS from "exceljs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -66,8 +66,7 @@ describe("schedule calculation", () => {
     await pm.put(url("/settings")).send({ scheduleCalendar: "seven_day_week" }).expect(200);
     const site = (await pm.post(url("/locations")).send({ nodeType: "site", name: "Main site" }).expect(201)).body.id;
     const boq = await buildSampleBoq("building");
-    const a = await pm.post(url("/boq/import/analyse")).attach("file", boq, "boq.xlsx").expect(200);
-    await pm.post(url("/boq/import/commit")).attach("file", boq, "boq.xlsx").field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) }).expect(201);
+    await importBoq(app, pm, projectId, boq);
     const items = (await pm.get(url("/boq")).expect(200)).body as { id: string; code: string }[];
     allocationId = (await pm.post(url("/allocations")).send({ boqItemId: items.find((i) => i.code === "1.1.a")!.id, locationNodeId: site, quantity: 1000 }).expect(201)).body.id;
 
