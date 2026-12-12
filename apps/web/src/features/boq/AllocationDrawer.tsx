@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
 import { Button, Field, Input, ProgressBar, Segmented, Select } from "@/components/ui";
+import { ExportButton } from "@/features/exports/ExportButton";
 import { api } from "@/lib/api";
 import { formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -73,7 +74,10 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
         )}
 
         <div>
-          <p className="mb-3 text-[0.9375rem] font-semibold">Current assignments</p>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-[0.9375rem] font-semibold">Current assignments</p>
+            {!!allocs.data?.length && <ExportButton entity="allocation" path={`/projects/${project.id}/allocations/export`} filters={{ boqItemId: item.id }} size="sm" />}
+          </div>
           {allocs.data && allocs.data.length === 0 && <p className="text-sm text-muted">Nothing assigned yet.</p>}
           <div className="divide-y divide-line rounded-xl border border-line">
             {allocs.data?.map((a) => (

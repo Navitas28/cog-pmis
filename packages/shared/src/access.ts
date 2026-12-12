@@ -26,11 +26,11 @@ export interface ModuleDef {
  * On records with an author (measurements, tasks), the author manages their own drafts with create; edit and delete cover other people's.
  */
 export const MODULES = [
-  { key: "projects", labelKey: "project", labelForm: "many", actions: ["view", "create", "edit"], help: "{project} list, {project} details, team and {project} {settings}" },
-  { key: "locations", labelKey: "location", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "{location} tree, {site} boundary and alignment" },
+  { key: "projects", labelKey: "project", labelForm: "many", actions: ["view", "create", "edit", "export"], help: "{project} list, {project} details, team, {project} {settings} and {party:many}" },
+  { key: "locations", labelKey: "location", labelForm: "many", actions: ["view", "create", "edit", "delete", "export"], help: "{location} tree, {site} boundary and alignment" },
   { key: "boq", labelKey: "boq", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject", "export"], help: "{boq_item:many}, {allocation:many}, imports, confirmation and the {item_position} view" },
   { key: "variations", labelKey: "variation", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{variation:many} and their lines" },
-  { key: "schedule", labelKey: "schedule", labelForm: "one", actions: ["view", "create", "edit"], help: "{activity:many}, imports, links to work and {baseline:many}" },
+  { key: "schedule", labelKey: "schedule", labelForm: "one", actions: ["view", "create", "edit", "export"], help: "{activity:many}, imports, links to work and {baseline:many}" },
   { key: "progress", labelKey: "progress_entry", labelForm: "many", actions: ["view", "create"], help: "{progress_entry:many}, photos and {progress} maps" },
   { key: "observations", labelKey: "observation", labelForm: "many", actions: ["view", "create", "approve", "reject"], help: "Review queue of {observation:many}: approve accepts one" },
   { key: "measurements", labelKey: "measurement_book", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{measurement:many}; create covers your own drafts" },
@@ -113,7 +113,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   project_manager: {
     allProjects: false,
     permissions: {
-      projects: ["view", "create", "edit"],
+      projects: ["view", "create", "edit", "export"],
       locations: every("locations"),
       boq: every("boq"),
       variations: every("variations"),
@@ -132,11 +132,11 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   site_engineer: {
     allProjects: false,
     permissions: {
-      projects: ["view"],
-      locations: ["view"],
+      projects: ["view", "export"],
+      locations: ["view", "export"],
       boq: ["view", "approve", "reject", "export"],
       variations: ["view", "approve", "reject"],
-      schedule: ["view"],
+      schedule: ["view", "export"],
       progress: ["view", "create"],
       observations: ["view", "approve", "reject"],
       measurements: ["view", "create", "approve", "reject"],

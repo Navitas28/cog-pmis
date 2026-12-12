@@ -28,7 +28,10 @@ interface Person {
  */
 export function ApprovalWorkflowsPage() {
   const L = useLabels();
-  const isAdmin = useAccess().can("settings", "edit");
+  const { can: canDo, sees } = useAccess();
+  const isAdmin = canDo("settings", "edit");
+  // Step amounts are contract money (ADR 0019): a role without it sees no amounts and cannot set them.
+  const seesAmounts = sees("contract_money");
   const workflows = useQuery({ queryKey: WORKFLOWS, queryFn: () => api.get<ApprovalWorkflowRow[]>("/approval-workflows") });
   const people = useQuery({ queryKey: ["approval-people"], queryFn: () => api.get<Person[]>("/approval-workflows/people"), enabled: isAdmin });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.get<RoleView[]>("/roles"), enabled: isAdmin });
@@ -36,7 +39,7 @@ export function ApprovalWorkflowsPage() {
   return (
     <Page
       title={`${L("tenant")} settings`}
-      subtitle={`Who approves each kind of record, in which order, and from which amount.${isAdmin ? "" : " Your role cannot change these."}`}
+      subtitle={`Who approves each kind of record, in which order${seesAmounts ? ", and from which amount" : ""}.${isAdmin ? "" : " Your role cannot change these."}`}
     >
       <SettingsTabs />
       {workflows.isLoading || (isAdmin && (people.isLoading || roles.isLoading)) ? (
@@ -44,7 +47,7 @@ export function ApprovalWorkflowsPage() {
       ) : workflows.error ? (
         <ErrorNote error={workflows.error} />
       ) : (
-        workflows.data!.map((w) => <WorkflowCard key={`${w.recordType}-${JSON.stringify(w.steps)}`} workflow={w} people={people.data ?? []} roles={roles.data ?? []} canEdit={isAdmin} />)
+        workflows.data!.map((w) => <WorkflowCard key={`${w.recordType}-${JSON.stringify(w.steps)}`} workflow={w} people={people.data ?? []} roles={roles.data ?? []} canEdit={isAdmin} seesAmounts={seesAmounts} />)
       )}
     </Page>
   );
@@ -56,7 +59,7 @@ const parseApprover = (v: string): ApprovalStepDef["approver"] => {
   return kind === "role" ? { kind: "role", role: id } : { kind: "person", identityId: id };
 };
 
-function WorkflowCard({ workflow, people, roles, canEdit }: { workflow: ApprovalWorkflowRow; people: Person[]; roles: RoleView[]; canEdit: boolean }) {
+function WorkflowCard({ workflow, people, roles, canEdit, seesAmounts }: { workflow: ApprovalWorkflowRow; people: Person[]; roles: RoleView[]; canEdit: boolean; seesAmounts: boolean }) {
   const L = useLabels();
   const roleLabel = useRoleLabel();
   // Only roles with approve on the record's module are asked (ADR 0019); the others are listed but marked.
@@ -88,7 +91,7 @@ function WorkflowCard({ workflow, people, roles, canEdit }: { workflow: Approval
     <Card>
       <CardHeader
         title={label}
-        subtitle={`Steps a submitted ${inSentence(label)} goes through, in order. A step with an amount applies only from that amount upward. The person who submits never approves.`}
+        subtitle={`Steps a submitted ${inSentence(label)} goes through, in order.${seesAmounts ? " A step with an amount applies only from that amount upward." : ""} The person who submits never approves.`}
         actions={workflow.isDefault ? <Badge>Default</Badge> : <Badge tone="brand">Set by your {inSentence(L("tenant"))}</Badge>}
       />
       <CardBody className="pt-2">
@@ -113,7 +116,7 @@ function WorkflowCard({ workflow, people, roles, canEdit }: { workflow: Approval
                     <th className="w-12 py-2.5 pr-3 font-semibold">Step</th>
                     <th className="py-2.5 pr-3 font-semibold">Name</th>
                     <th className="py-2.5 pr-3 font-semibold">Approver</th>
-                    <th className="w-48 py-2.5 pr-3 font-semibold">From amount</th>
+                    {seesAmounts && <th className="w-48 py-2.5 pr-3 font-semibold">From amount</th>}
                     <th className="w-12 py-2.5">
                       <span className="sr-only">Remove</span>
                     </th>
@@ -147,9 +150,11 @@ function WorkflowCard({ workflow, people, roles, canEdit }: { workflow: Approval
                           </optgroup>
                         </Select>
                       </td>
-                      <td className="py-3 pr-3">
-                        <Input aria-label="From amount" inputMode="decimal" placeholder="Any amount" value={s.minAmount ?? ""} onChange={(e) => update(i, { minAmount: e.target.value.trim() === "" ? null : e.target.value.trim() })} />
-                      </td>
+                      {seesAmounts && (
+                        <td className="py-3 pr-3">
+                          <Input aria-label="From amount" inputMode="decimal" placeholder="Any amount" value={s.minAmount ?? ""} onChange={(e) => update(i, { minAmount: e.target.value.trim() === "" ? null : e.target.value.trim() })} />
+                        </td>
+                      )}
                       <td className="py-3 text-right">
                         <Button size="sm" variant="ghost" aria-label={`Remove step ${i + 1}`} title="Remove step" disabled={steps.length === 1} onClick={() => setSteps((x) => x.filter((_, j) => j !== i))}>
                           <Trash2 className="size-4" />
@@ -160,6 +165,7 @@ function WorkflowCard({ workflow, people, roles, canEdit }: { workflow: Approval
                 </tbody>
               </table>
             </div>
+            {!seesAmounts && <p className="mt-4 text-[0.8125rem] text-muted">Your role does not show contract amounts, so steps that apply from an amount are changed by someone who sees them.</p>}
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <Button size="sm" disabled={steps.length >= 10} onClick={() => setSteps((x) => [...x, { name: "", approver: { kind: "role", role: "admin" }, minAmount: null }])}>
                 <Plus className="size-4" /> Add step

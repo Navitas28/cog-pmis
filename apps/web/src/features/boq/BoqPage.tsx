@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
+import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
@@ -81,7 +82,8 @@ export function BoqPage() {
   const canCreate = can("boq", "create");
   const canRaise = can("variations", "create");
   const exportBoq = useMutation({
-    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export`, "boq.xlsx"),
+    // With the search of the grid, so the file holds the rows on screen (ADR 0021).
+    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export${filterQuery({ search })}`, "boq.xlsx"),
     onError: (e) => toast("error", e.message),
   });
 

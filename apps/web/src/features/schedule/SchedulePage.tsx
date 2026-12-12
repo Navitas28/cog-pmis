@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/lib/types";
+import { ExportButton } from "@/features/exports/ExportButton";
 import { LinkDrawer } from "./LinkDrawer";
 import { ScheduleImport } from "./ScheduleImport";
 
@@ -59,10 +60,11 @@ export function SchedulePage() {
 
   return (
     <Page
-      title="Schedule"
+      title={L("schedule")}
       subtitle={`${L("activity", "many")}, ${inSentence(L("baseline"))} and planned progress`}
       actions={
         <>
+          {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly }} />}
           {canImport && (
             <Button onClick={() => setImportOpen(true)}>
               <Upload className="size-4" /> Import schedule

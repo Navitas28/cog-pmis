@@ -5,6 +5,8 @@ import { type FormEvent, useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Select, StatTile } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
+import { ExportButton } from "@/features/exports/ExportButton";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -22,6 +24,7 @@ export function LocationsPage() {
   const projectId = useProjectId();
   const project = useProject();
   const L = useLabels();
+  const { can } = useAccess();
   const locations = useQuery({ queryKey: ["locations", projectId], queryFn: () => api.get<LocationRow[]>(`/projects/${projectId}/locations`) });
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
@@ -40,9 +43,14 @@ export function LocationsPage() {
       title={L("location", "many")}
       subtitle={isRoad ? "Packages, stretches and structures along the chainage" : "Break the site down to the level where work is tracked"}
       actions={
-        <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
-          <Plus className="size-4" /> Add {inSentence(L(pack.rootNodeType))}
-        </Button>
+        <>
+          {rows.length > 0 && <ExportButton entity="location_node" path={`/projects/${projectId}/locations/export`} />}
+          {can("locations", "create") && (
+            <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
+              <Plus className="size-4" /> Add {inSentence(L(pack.rootNodeType))}
+            </Button>
+          )}
+        </>
       }
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
@@ -61,7 +69,7 @@ export function LocationsPage() {
       )}
 
       <Card>
-        <CardHeader title={isRoad ? "All locations" : "Location tree"} subtitle="Hover a row for actions" />
+        <CardHeader title={isRoad ? `All ${inSentence(L("location", "many"))}` : `${L("location")} tree`} subtitle={can("locations", "edit") ? "Hover a row for actions" : undefined} />
         <CardBody>
           {rows.length === 0 ? (
             <EmptyState
@@ -69,9 +77,11 @@ export function LocationsPage() {
               title={`No ${inSentence(L("location", "many"))} yet`}
               body={`Start with a ${inSentence(L(pack.rootNodeType))}, then add what sits inside it.`}
               action={
-                <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
-                  Add {inSentence(L(pack.rootNodeType))}
-                </Button>
+                can("locations", "create") && (
+                  <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
+                    Add {inSentence(L(pack.rootNodeType))}
+                  </Button>
+                )
               }
             />
           ) : (
@@ -87,6 +97,8 @@ export function LocationsPage() {
 
 function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: VerticalPack; onAction: (d: Dialog) => void }) {
   const L = useLabels();
+  const { can } = useAccess();
+  const [canCreate, canEdit, canDelete] = [can("locations", "create"), can("locations", "edit"), can("locations", "delete")];
   const children = useMemo(() => {
     const m = new Map<string | null, LocationRow[]>();
     for (const r of rows) {
@@ -134,13 +146,13 @@ function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: Ver
           <span className="w-28">
             <Badge tone="brand">{L(r.nodeType)}</Badge>
           </span>
-          <span className="tabular w-28 text-right text-[0.8125rem] text-muted">{r.allocationCount > 0 ? `${r.allocationCount} BOQ ${r.allocationCount === 1 ? "line" : "lines"}` : ""}</span>
+          <span className="tabular w-28 text-right text-[0.8125rem] text-muted">{r.allocationCount > 0 ? `${r.allocationCount} ${L("boq")} ${r.allocationCount === 1 ? "line" : "lines"}` : ""}</span>
           <div className="flex w-40 justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            {typeDef && typeDef.children.length > 0 && <IconBtn title="Add inside" onClick={() => onAction({ kind: "add", parent: r })} icon={Plus} />}
-            {r.fromChainage !== null && r.fromChainage !== r.toChainage && typeDef?.children.some((c) => pack.nodeTypes.find((t) => t.key === c)?.linear) && <IconBtn title="Split by length" onClick={() => onAction({ kind: "split", node: r })} icon={Scissors} />}
-            {!typeDef?.linear && <IconBtn title="Duplicate" onClick={() => onAction({ kind: "duplicate", node: r })} icon={Copy} />}
-            <IconBtn title="Rename" onClick={() => onAction({ kind: "rename", node: r })} icon={Pencil} />
-            <IconBtn title="Delete" onClick={() => onAction({ kind: "delete", node: r })} icon={Trash2} danger />
+            {canCreate && typeDef && typeDef.children.length > 0 && <IconBtn title="Add inside" onClick={() => onAction({ kind: "add", parent: r })} icon={Plus} />}
+            {canCreate && r.fromChainage !== null && r.fromChainage !== r.toChainage && typeDef?.children.some((c) => pack.nodeTypes.find((t) => t.key === c)?.linear) && <IconBtn title="Split by length" onClick={() => onAction({ kind: "split", node: r })} icon={Scissors} />}
+            {canCreate && !typeDef?.linear && <IconBtn title="Duplicate" onClick={() => onAction({ kind: "duplicate", node: r })} icon={Copy} />}
+            {canEdit && <IconBtn title="Rename" onClick={() => onAction({ kind: "rename", node: r })} icon={Pencil} />}
+            {canDelete && <IconBtn title="Delete" onClick={() => onAction({ kind: "delete", node: r })} icon={Trash2} danger />}
           </div>
         </div>,
       );

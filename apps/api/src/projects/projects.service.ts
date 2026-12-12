@@ -144,7 +144,7 @@ export class ProjectsService {
 
   async parties(ctx: RequestContext, role?: string) {
     const rows = await this.db.query.parties.findMany({ where: eq(parties.tenantId, ctx.tenantId), orderBy: (p, { asc }) => asc(p.name) });
-    return rows.filter((p) => !role || p.roles.includes(role)).map((p) => ({ id: p.id, name: p.name, roles: p.roles }));
+    return rows.filter((p) => !role || p.roles.includes(role)).map((p) => ({ id: p.id, name: p.name, roles: p.roles, taxId: p.taxId }));
   }
 
   async portfolioGroups(ctx: RequestContext) {

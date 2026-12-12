@@ -5,6 +5,7 @@ import { BoqModule } from "./boq/boq.module";
 import { CashFlowModule } from "./cashflow/cash-flow.module";
 import { CommonModule } from "./common/common.module";
 import { DbModule } from "./common/db.module";
+import { ExportsModule } from "./exports/exports.module";
 import { MediaModule } from "./media/media.module";
 import { SpatialModule } from "./spatial/spatial.module";
 import { LocationsModule } from "./locations/locations.module";
@@ -23,6 +24,6 @@ import { SettingsModule } from "./settings/settings.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, HomeModule, BillingModule, RolesModule],
+  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, HomeModule, BillingModule, RolesModule, ExportsModule],
 })
 export class AppModule {}
