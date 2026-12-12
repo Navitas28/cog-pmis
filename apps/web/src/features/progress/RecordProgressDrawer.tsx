@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getPack, parseChainage, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
+import { getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
 import { Camera, X } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
@@ -65,6 +65,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [side, setSide] = useState<Side>("both");
+  const [action, setAction] = useState<RangeAction>("add");
   const [error, setError] = useState<string | null>(null);
 
   const withWork = useMemo(() => {
@@ -99,7 +100,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
           throw new Error(`Write ${inSentence(L("chainage"))} like 2+350 or in metres`);
         }
         if (t <= f) throw new Error(`End ${inSentence(L("chainage"))} must be after the start`);
-        created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, fromChainage: f, toChainage: t, side });
+        created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, fromChainage: f, toChainage: t, side, action });
       } else {
         type EntryInput = { allocationId: string; stage: string } | { allocationId: string; quantity: number };
         const entries = here.flatMap((a): EntryInput[] => {
@@ -131,7 +132,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       const photoNote = r.photosSaved ? `, ${r.photosSaved} photo${r.photosSaved > 1 ? "s" : ""}` : "";
       toast("ok", `${L("progress_entry")} saved: ${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}${photoNote}`);
       if (r.photoErrors.length) toast("error", `Some photos were not saved. ${r.photoErrors.join(". ")}`);
-      await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
+      await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq", "linear-map", "item-position"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
       await qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
     },
@@ -156,7 +157,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
     record.mutate();
   };
   const loading = locations.isLoading || allocations.isLoading;
-  const hasNegative = Object.values(rows).some((r) => Number(r.quantity) < 0);
+  const removing = mode === "range" && action === "remove";
+  const needsReason = removing || (mode === "location" && Object.values(rows).some((r) => Number(r.quantity) < 0));
 
   return (
     <Drawer
@@ -214,16 +216,28 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                   <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="0+500" required inputMode="decimal" />
                 </Field>
               </div>
-              <Field label="Side">
-                <Select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-                  {SIDES.map((s) => (
-                    <option key={s} value={s}>
-                      {SIDE_LABEL[s]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <p className="text-[0.8125rem] text-muted">The range is split over the {inSentence(L("location", "many"))} it crosses. Stretches already reported are not counted again.</p>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Side">
+                  <Select value={side} onChange={(e) => setSide(e.target.value as Side)}>
+                    {SIDES.map((s) => (
+                      <option key={s} value={s}>
+                        {SIDE_LABEL[s]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Change">
+                  <Select value={action} onChange={(e) => setAction(e.target.value as RangeAction)}>
+                    <option value="add">Done</option>
+                    <option value="remove">Remove (correction)</option>
+                  </Select>
+                </Field>
+              </div>
+              <p className="text-[0.8125rem] text-muted">
+                {removing
+                  ? `The range is taken out of the done work on the ${inSentence(L("location", "many"))} it crosses, and their quantity goes down by its share. Earlier entries stay in the history.`
+                  : `The range is split over the ${inSentence(L("location", "many"))} it crosses. Stretches already reported are not counted again.`}
+              </p>
             </>
           ) : (
             <>
@@ -294,13 +308,16 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
             </>
           )}
 
-          <Field label={hasNegative ? "Reason for the correction *" : "Note"} hint={hasNegative ? "A negative quantity corrects earlier progress and needs a reason." : undefined}>
+          <Field
+            label={needsReason ? "Reason for the correction *" : "Note"}
+            hint={removing ? "Removing a range corrects earlier progress and needs a reason." : needsReason ? "A negative quantity corrects earlier progress and needs a reason." : undefined}
+          >
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}
               maxLength={2000}
-              required={hasNegative}
+              required={needsReason}
               className="w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100"
             />
           </Field>

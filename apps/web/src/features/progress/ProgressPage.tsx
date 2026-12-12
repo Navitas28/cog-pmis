@@ -200,11 +200,9 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
   const [viewing, setViewing] = useState<number | null>(null);
   const L = useLabels();
   const qty = Number(e.quantity);
-  const what = e.stage
-    ? `${L("stage")}: ${L(e.stage)}`
-    : e.fromChainage !== null && e.toChainage !== null
-      ? `${formatChainage(Number(e.fromChainage))} to ${formatChainage(Number(e.toChainage))}${e.side && e.side !== "both" ? ` ${e.side.toUpperCase()}` : ""}`
-      : null;
+  const range =
+    e.fromChainage !== null && e.toChainage !== null ? `${formatChainage(Number(e.fromChainage))} to ${formatChainage(Number(e.toChainage))}${e.side && e.side !== "both" ? ` ${e.side.toUpperCase()}` : ""}` : null;
+  const what = e.stage ? `${L("stage")}: ${L(e.stage)}` : range && e.action === "remove" ? `Removed ${range}` : range;
   return (
     <li className="py-3.5">
       <div className="flex items-start justify-between gap-3">
@@ -228,6 +226,7 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted">
         <Badge tone={e.source === "ai_accepted" ? "ai" : "neutral"}>{L(e.source)}</Badge>
+        {e.action === "remove" && <Badge tone="bad">Range correction</Badge>}
         {e.author && <span>{e.author}</span>}
         {e.note && <span className="truncate italic">"{e.note}"</span>}
       </div>

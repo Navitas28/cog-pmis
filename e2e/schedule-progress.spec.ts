@@ -94,3 +94,68 @@ test("road: import MS Project schedule, record a layer over a chainage range", a
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("This range is already reported as done")).toBeVisible();
 });
+
+/** Backlog D1: a range correction takes a stretch out of the done work; the map and quantity follow, the history keeps both. */
+test("road: remove a chainage range with a reason, and the map and quantity show only what is left", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  const code = uniqueCode("RD");
+  const row = (name: string) => page.getByRole("group", { name, exact: true });
+  await login(page);
+  await newProject(page, "Road", code, `E2E Road Correction ${code}`);
+  await roadStretches(page);
+  await importBoq(page, "sample-road-boq.xlsx");
+  await spread(page, "B2", "Package 1", "Stretch", "WMM");
+
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Import alignment" }).click();
+  await page.getByLabel("Alignment file").setInputFiles(path.join(__dirname, "fixtures", "road-centreline.kml"));
+  await page.getByRole("dialog").getByRole("button", { name: "Save alignment" }).click();
+  await expect(page.getByText(/^Alignment saved/)).toBeVisible();
+
+  const recordRange = async (from: string, to: string, change: "Done" | "Remove (correction)", reason?: string) => {
+    await page.getByRole("button", { name: "Record progress update" }).click();
+    await page.getByRole("combobox", { name: /^Work/ }).selectOption({ label: "WMM: B2 Wet mix macadam" });
+    await page.getByLabel("From chainage").fill(from);
+    await page.getByLabel("To chainage").fill(to);
+    await page.getByRole("combobox", { name: "Change" }).selectOption({ label: change });
+    if (reason) await page.getByLabel("Reason for the correction *").fill(reason);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+  };
+  await page.getByRole("link", { name: "Progress" }).click();
+  await recordRange("2+000", "3+000", "Done");
+  await expect(page.getByText("Progress update saved: 2 entries")).toBeVisible();
+
+  // A removal without a reason is not sent: the reason is required.
+  await page.getByRole("button", { name: "Record progress update" }).click();
+  await page.getByRole("combobox", { name: "Change" }).selectOption({ label: "Remove (correction)" });
+  await expect(page.getByLabel("Reason for the correction *")).toHaveAttribute("required", "");
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await recordRange("2+500", "3+000", "Remove (correction)", "Failed density test, to be relaid");
+  await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();
+
+  // Both entries stay in the history; the removal shows as a range correction with its reason.
+  const history = page.getByRole("listitem").filter({ hasText: "B2 Wet mix macadam" });
+  await expect(history).toHaveCount(3);
+  const removal = history.filter({ hasText: "Removed 2+500 to 3+000" });
+  await expect(removal).toContainText("Range correction");
+  await expect(removal).toContainText('"Failed density test, to be relaid"');
+  await expect(removal).toContainText("-2,250 m3");
+  await expect(history.filter({ hasText: /· 2\+500 to 3\+000/ })).toContainText("+2,250 m3");
+  await expect(history.filter({ hasText: /· 2\+000 to 2\+500/ })).toContainText("+2,250 m3");
+
+  // Quantity: 500 m of the first 2.5 km stretch is done, nothing of the second.
+  await expect(row("0+000 to 2+500")).toContainText("20.0%");
+  await expect(row("2+500 to 5+000")).toContainText("0.0%");
+
+  // Map: only 2+000 to 2+500 is drawn as done on the WMM layer, on both sides.
+  const linear = page.waitForResponse((r) => r.url().includes("/progress/linear") && r.ok());
+  await page.getByRole("link", { name: "Overview" }).click();
+  const body = (await (await linear).json()) as { features: { features: { properties: { kind: string; layer: string | null; lane?: string; from: number; to: number } }[] } };
+  const done = body.features.features.filter((f) => f.properties.kind === "done" && f.properties.layer === "wmm").map((f) => `${f.properties.lane} ${f.properties.from}-${f.properties.to}`);
+  expect(done.sort()).toEqual(["lhs 2000-2500", "rhs 2000-2500"]);
+  await expect(page.getByRole("tab", { name: "WMM 5%" })).toBeVisible();
+  await expect(page.locator(".pmis-map").filter({ has: page.getByRole("region", { name: "Road map" }) })).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+
+  noErrors();
+});

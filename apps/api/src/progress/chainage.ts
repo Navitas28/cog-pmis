@@ -1,6 +1,7 @@
 /**
  * Coverage of linear work (domain model 8.2): progress on a road is recorded as chainage ranges per side,
  * and done length is found by merging the ranges, so reporting the same stretch twice never counts twice.
+ * A range correction removes a stretch again, so coverage is additions minus removals, applied in order.
  */
 import type { Side } from "@pmis/shared";
 
@@ -23,6 +24,28 @@ function union(intervals: [number, number][]): [number, number][] {
     else out.push([a, b]);
   }
   return out;
+}
+
+/** [from, to) intervals minus one interval, keeping what lies before and after it. */
+const subtract = (intervals: [number, number][], [a, b]: [number, number]): [number, number][] =>
+  b > a ? intervals.flatMap(([x, y]): [number, number][] => [[x, Math.min(y, a)], [Math.max(x, b), y]]).filter(([x, y]) => y > x) : intervals;
+
+/** A reported range or a range correction, as recorded on a progress entry. */
+export interface RangeEntry extends ChainageRange {
+  /** True for a range correction that takes the stretch out of the covered work. */
+  removes: boolean;
+}
+
+/**
+ * Covered stretches after applying range entries in the order they were recorded: additions merge in,
+ * removals cut out. The result is one range per covered stretch and lane, ready for coveredLength and coveredRanges.
+ */
+export function coverageOf(entries: RangeEntry[]): ChainageRange[] {
+  const lanes: Record<Lane, [number, number][]> = { lhs: [], rhs: [] };
+  for (const e of entries) {
+    for (const lane of lanesOf(e.side)) lanes[lane] = e.removes ? subtract(lanes[lane], [e.from, e.to]) : union([...lanes[lane], [e.from, e.to]]);
+  }
+  return (Object.keys(lanes) as Lane[]).flatMap((lane) => lanes[lane].map(([from, to]) => ({ from, to, side: lane })));
 }
 
 const unionLength = (intervals: [number, number][]) => union(intervals).reduce((s, [a, b]) => s + b - a, 0);

@@ -229,5 +229,49 @@ describe("schedule, baseline and progress", () => {
       await send({ fromChainage: 0, toChainage: 1000, side: "both", layer: "wmm" }).expect(400);
       await send({ fromChainage: 1000, toChainage: 500, side: "both" }).expect(400);
     });
+
+    it("removes coverage over a range with a reason, keeping both entries in the history (backlog D1)", async () => {
+      const pkg = ((await pm.get(url("/locations")).expect(200)).body as { id: string }[])[0]!.id;
+      await pm.post(url("/allocations/distribute")).send({ boqItemId: items.get("B2")!.id, parentNodeId: pkg, nodeType: "stretch", layer: "wmm" }).expect(201);
+      // A straight 10 km alignment so the map can draw coverage.
+      const coordinates = Array.from({ length: 101 }, (_, i): [number, number] => [76.6 + (i * 100 * Math.SQRT1_2) / 108_900, 12.3 + (i * 100 * Math.SQRT1_2) / 110_600]);
+      await pm.put(url("/spatial/alignment")).send({ geometry: { type: "LineString", coordinates } }).expect(200);
+      const send = (body: object) => pm.post(url("/progress-entries")).send({ mode: "range", workDate: today, boqItemId: items.get("B2")!.id, layer: "wmm", side: "both", ...body });
+      // 45000 m3 over four 2.5 km stretches: 11250 each, so 500 m is 2250.
+      await send({ fromChainage: 2000, toChainage: 3000 }).expect(201);
+      await send({ fromChainage: 2500, toChainage: 3000, action: "remove" }).expect(400);
+      const removed = await send({ fromChainage: 2500, toChainage: 3000, action: "remove", note: "Failed density test, to be relaid" }).expect(201);
+      expect(removed.body.entries.map((e: { quantity: string; fromChainage: string; toChainage: string; action: string }) => [Number(e.quantity), Number(e.fromChainage), Number(e.toChainage), e.action])).toEqual([[-2250, 2500, 3000, "remove"]]);
+      // Nothing is covered there any more, so a second removal changes nothing.
+      await send({ fromChainage: 2500, toChainage: 3000, action: "remove", note: "Again" }).expect(409);
+
+      const allocs = (await pm.get(url("/allocations")).expect(200)).body as { boqItemId: string; fromChainage: string; doneQuantity: string }[];
+      const done = allocs.filter((a) => a.boqItemId === items.get("B2")!.id).map((a) => [Number(a.fromChainage), Number(a.doneQuantity)]);
+      expect(done).toEqual([
+        [0, 2250],
+        [2500, 0],
+        [5000, 0],
+        [7500, 0],
+      ]);
+
+      const linear = (await pm.get(url("/progress/linear")).expect(200)).body as { features: { features: { properties: { kind: string; layer: string; lane?: string; from: number; to: number } }[] } };
+      const covered = linear.features.features.filter((f) => f.properties.kind === "done" && f.properties.layer === "wmm").map((f) => [f.properties.lane, f.properties.from, f.properties.to]);
+      expect(covered.sort()).toEqual([
+        ["lhs", 2000, 2500],
+        ["rhs", 2000, 2500],
+      ]);
+
+      const history = (await pm.get(url("/progress-entries")).expect(200)).body as { itemCode: string; quantity: string; fromChainage: string; toChainage: string; action: string | null; note: string | null }[];
+      const b2 = history.filter((h) => h.itemCode === "B2").map((h) => [h.action, Number(h.fromChainage), Number(h.toChainage), Number(h.quantity), h.note]);
+      expect(b2[0]).toEqual(["remove", 2500, 3000, -2250, "Failed density test, to be relaid"]);
+      expect(b2.slice(1).sort()).toEqual([
+        ["add", 2000, 2500, 2250, null],
+        ["add", 2500, 3000, 2250, null],
+      ]);
+
+      // The removed stretch can be reported again.
+      const again = await send({ fromChainage: 2000, toChainage: 3000 }).expect(201);
+      expect(again.body.entries.map((e: { quantity: string }) => Number(e.quantity))).toEqual([2250]);
+    });
   });
 });

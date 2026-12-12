@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredLength, coveredRanges } from "./chainage";
+import { coverageOf, coveredLength, coveredRanges } from "./chainage";
 
 describe("chainage coverage", () => {
   it("merges overlapping and touching ranges on both sides", () => {
@@ -53,5 +53,49 @@ describe("covered ranges per lane", () => {
 
   it("returns nothing when no range covers the lane", () => {
     expect(coveredRanges([{ from: 0, to: 100, side: "lhs" }], "rhs")).toEqual([]);
+  });
+});
+
+describe("coverage from additions minus removals", () => {
+  it("removes a stretch from the covered range", () => {
+    const covered = coverageOf([
+      { from: 2000, to: 3000, side: "both", removes: false },
+      { from: 2500, to: 3000, side: "both", removes: true },
+    ]);
+    expect(coveredRanges(covered, "lhs")).toEqual([{ from: 2000, to: 2500 }]);
+    expect(coveredRanges(covered, "rhs")).toEqual([{ from: 2000, to: 2500 }]);
+    expect(coveredLength(covered, "both")).toBe(500);
+  });
+
+  it("splits a range when the middle is removed, and removes only the given side", () => {
+    const covered = coverageOf([
+      { from: 0, to: 1000, side: "both", removes: false },
+      { from: 400, to: 600, side: "lhs", removes: true },
+    ]);
+    expect(coveredRanges(covered, "lhs")).toEqual([
+      { from: 0, to: 400 },
+      { from: 600, to: 1000 },
+    ]);
+    expect(coveredRanges(covered, "rhs")).toEqual([{ from: 0, to: 1000 }]);
+    expect(coveredLength(covered, "both")).toBe(900);
+  });
+
+  it("applies entries in order, so a stretch removed and reported again is covered", () => {
+    const covered = coverageOf([
+      { from: 0, to: 1000, side: "both", removes: false },
+      { from: 0, to: 1000, side: "both", removes: true },
+      { from: 200, to: 300, side: "rhs", removes: false },
+    ]);
+    expect(coveredRanges(covered, "lhs")).toEqual([]);
+    expect(coveredRanges(covered, "rhs")).toEqual([{ from: 200, to: 300 }]);
+  });
+
+  it("ignores a removal over a stretch that was never covered", () => {
+    const covered = coverageOf([
+      { from: 0, to: 500, side: "both", removes: true },
+      { from: 100, to: 200, side: "both", removes: false },
+      { from: 600, to: 900, side: "both", removes: true },
+    ]);
+    expect(coveredLength(covered, "both")).toBe(100);
   });
 });

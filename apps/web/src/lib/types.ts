@@ -1,4 +1,4 @@
-import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, ProjectHealth, RangeAction, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -224,6 +224,8 @@ export interface ProgressEntryRow {
   fromChainage: string | null;
   toChainage: string | null;
   side: string | null;
+  /** For a range entry: "add" covers the stretch, "remove" is a range correction that takes it out again. */
+  action: RangeAction | null;
   layer: string | null;
   workDate: string;
   source: string;

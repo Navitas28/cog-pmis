@@ -1,0 +1,2 @@
+ALTER TABLE "progress_entries" ADD COLUMN "removes_range" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "progress_entries" ADD COLUMN "seq" bigint NOT NULL GENERATED ALWAYS AS IDENTITY (sequence name "progress_entries_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1);

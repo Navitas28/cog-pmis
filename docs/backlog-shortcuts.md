@@ -239,6 +239,7 @@ Acceptance:
 
 ### D1. Range corrections
 
+Done (ADR 0018).
 Pays back 17.
 
 - A correction can remove coverage over a chainage range and layer, with a reason; coverage is computed from additions minus removals.
