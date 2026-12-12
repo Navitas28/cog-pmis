@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mailbox, uniqueAddress, waitForEmails } from "../../../e2e/mailbox";
-import { bossOptions } from "../src/jobs/jobs-config";
+import { bossOptions, JOBS_SCHEMA } from "../src/jobs/jobs-config";
 import { JobsService } from "../src/jobs/jobs.service";
 import { EMAIL_SENDER, type EmailSender } from "../src/notify/email/email-sender";
 import { createTestApp, drainJobs } from "./helpers";
@@ -67,6 +67,8 @@ describe("background jobs and email", () => {
     const before = new JobsService({ workers: false, pollingIntervalSeconds: 2 }, bossOptions(false));
     const id = await before.send(name, { report: "r-1" });
     await before.beforeApplicationShutdown();
+    // A stopped service has closed its connections and is not started again.
+    await expect(before.send(name, { report: "r-2" })).rejects.toThrow(/stopped/);
 
     const after = new JobsService({ workers: true, pollingIntervalSeconds: 2 }, bossOptions(false));
     try {
@@ -109,9 +111,11 @@ describe("background jobs and email", () => {
     const db = new Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
     try {
-      const { rows } = await db.query("select cron, data, options->>'tz' as tz from pgboss.schedule where name = $1", [name]);
+      const { rows } = await db.query(`select cron, data, options->>'tz' as tz from ${JOBS_SCHEMA}.schedule where name = $1`, [name]);
       expect(rows).toEqual([{ cron: "0 7 * * *", data: { digest: "daily" }, tz: "Asia/Kolkata" }]);
     } finally {
+      // No schedule left firing into a queue nobody works.
+      await db.query(`delete from ${JOBS_SCHEMA}.schedule where name = $1`, [name]);
       await db.end();
     }
   });
@@ -131,8 +135,9 @@ describe("background jobs and email", () => {
     const email = app.get<EmailSender>(EMAIL_SENDER);
     await jobs.work<{ to: string }>(name, (p) => email.send({ to: p.to, subject: "Weekly digest", text: "Nothing new." }));
     await jobs.send(name, { to });
-    expect(await mailbox(to)).toHaveLength(0);
     await drainJobs(app);
-    expect((await mailbox(to)).map((m) => m.subject)).toEqual(["Weekly digest"]);
+    // The worker polling in the background may have sent it before the drain did; either way exactly once.
+    expect((await waitForEmails(to)).map((m) => m.subject)).toEqual(["Weekly digest"]);
+    expect(await mailbox(to)).toHaveLength(1);
   });
 });
