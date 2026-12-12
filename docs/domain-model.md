@@ -82,7 +82,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 |---|---|
 | Tenant | A client organisation that buys the product. The top-level data boundary. |
 | Setting | A configurable value such as a threshold, the review period or the variance reason list. Each has a built-in default that a tenant can override, and a project can override the tenant (ADR 0010). |
-| Date order | How a schedule import reads a date written as text with numbers only (03/04/2026): day first or month first. A setting. |
+| Date order | How an import reads a date written as text with numbers only (03/04/2026): day first or month first. A setting (`scheduleDateOrder`), used by every import of a project. |
 | Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator, and their sign-in codes are shown on the login screen instead of sent by SMS; the flag is set by the seed or by hand in the database, never through the API. |
 | Identity | A person's login: a phone that receives one-time codes, an email, and for tenant admins a password (ADR 0016). |
 | Membership | The link between an identity and one tenant, with roles. |
@@ -495,6 +495,11 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
   Actual start and finish of an activity with linked work come from the progress recorded on that work.
 - **Hindrance register:** a record of events blocking work (site not available, drawing pending, customer decision pending), linked to activities and nodes, with start and end dates.
   It supports extension-of-time discussions.
+- **Schedule import:** activities import through the import engine (section 20.2) from Excel or MS Project XML, matched by WBS code.
+  The file owns names, planned dates, owners and predecessors (written MS Project style, "1.2SS+2d"); a duration gives a missing finish; actual dates stay as recorded.
+  Parents come from dotted codes, also of activities already in the schedule; summaries span their activities and hold no links of their own.
+  Location and BOQ item columns link each activity to the allocations they name; a re-import links work assigned since, keeps the weight of links it keeps, and replaces links set by hand.
+  Predecessors outside the file and the schedule are skipped with a warning; dependency loops are errors.
 - Import and sync with MS Project and Primavera happen through adapters (see [section 21](#21-integration-layer)).
 
 ## 12. Progress model
@@ -755,12 +760,15 @@ Defined so far: BOQ item, allocation, activity, location node and party.
 
 ### 20.2 Excel import
 
-One import engine serves every entity with an import adapter (ADR 0021); parties and location nodes so far, BOQ items, allocations and activities next.
+One import engine serves every entity with an import adapter (ADR 0021): parties, location nodes and activities so far.
+Files are Excel workbooks, and MS Project XML for activities.
 
 1. Download a generated template (the columns the role may fill, a guidance row, drop-downs of allowed values), or upload any file.
    The file is kept in object storage with its import batch.
 2. Match columns: the header row and sheet are found automatically; columns match fields by label and alias, or by the person's saved mapping for the entity, which every check updates.
 3. Validation preview with per-row and per-cell errors: cell values against the definition, then the entity's own rules across rows (a parent must exist, a type must fit under its parent's).
+   Dates may be real dates or text, numeric text read by the project's date order.
+   An entity may also put rows into the form it stores before they are compared (predecessors in one order, a finish from a duration), and warn about the batch without stopping a row.
 4. Dry-run summary: rows to create, update (only the changed cells), skip (nothing changes) or not import (errors).
 5. Confirm: the rows are planned again against the records as they are now and saved in one transaction; rows with errors are not imported.
    Files with more than 1,000 data rows are checked and saved as background jobs, and the screen follows their status.

@@ -68,3 +68,31 @@ export async function addSystemRoles(db: { query: (sql: string, params: unknown[
 export function drainJobs(app: INestApplication) {
   return app.get(JobsService).drain();
 }
+
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+
+/**
+ * Uploads a file to the import engine (ADR 0021) and runs its dry run with the suggested mapping, as the import
+ * wizard does. `url` is the upload path, with or without "/api/v1". Returns the analysis, the checked batch and its rows.
+ */
+export async function dryRunImport(agent: Agent, url: string, file: Buffer, fileName = "import.xlsx") {
+  const up = await agent.post(url.startsWith("/api/") ? url : `/api/v1${url}`).attach("file", file, fileName);
+  if (up.status !== 201) throw new Error(`Upload failed: ${up.status} ${JSON.stringify(up.body)}`);
+  const analysis = up.body;
+  const res = await agent.post(`/api/v1/imports/batches/${analysis.batch.id}/dry-run`).send({ sheet: analysis.sheet, headerRow: analysis.headerRow, mapping: analysis.mapping });
+  if (res.status !== 200) throw new Error(`Dry run failed: ${res.status} ${JSON.stringify(res.body)}`);
+  const rows = (await agent.get(`/api/v1/imports/batches/${analysis.batch.id}/rows?limit=500`)).body.rows as { rowNumber: number; action: string; businessKey: string; values: Record<string, unknown>; before: Record<string, unknown> | null; issues: { field: string; column: number | null; message: string }[] }[];
+  return { analysis, batch: res.body, rows, id: analysis.batch.id as string };
+}
+
+/**
+ * Uploads, checks and commits a file through the import engine with the suggested mapping; returns the committed
+ * batch. A row with errors fails the test, so a file that stops importing cleanly is noticed.
+ */
+export async function importThroughEngine(agent: Agent, url: string, file: Buffer, fileName = "import.xlsx") {
+  const { id, batch, rows } = await dryRunImport(agent, url, file, fileName);
+  if (batch.counts.error) throw new Error(`Rows with errors: ${JSON.stringify(rows.filter((r) => r.action === "error").map((r) => [r.rowNumber, r.issues]))}`);
+  const res = await agent.post(`/api/v1/imports/batches/${id}/commit`);
+  if (res.status !== 200 || res.body.status !== "committed") throw new Error(`Commit failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body;
+}

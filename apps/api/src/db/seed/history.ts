@@ -5,7 +5,7 @@
 import { eq, sql } from "drizzle-orm";
 import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
-import type { DependencyKind } from "../../schedule/schedule-file";
+import type { DependencyKind } from "../../schedule/schedule-calc";
 import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
 import { DEFAULT_SETTINGS, getPack, scheduleCalendarOf, type StageDef, stagesFor } from "@pmis/shared";
 import { isBehind, periodContaining } from "../../periods/period-math";

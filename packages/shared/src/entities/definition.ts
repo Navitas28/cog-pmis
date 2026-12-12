@@ -11,6 +11,7 @@ import type { ModuleKey } from "../access.js";
 import { decimal } from "../decimal.js";
 import { resolveLabel, withLabels } from "../labels.js";
 import type { FieldTag, SensitivityTag } from "../sensitivity.js";
+import type { DateOrder } from "../settings.js";
 import type { VerticalPack } from "../verticals.js";
 
 /** The entities with a definition. Keys are fixed internal keys, also used as audit entity types of exports. */
@@ -128,10 +129,12 @@ export interface EntityDefinition {
   customFields: { storage: string } | null;
 }
 
-/** What allowed values and labels resolve against: the project's vertical pack and the label helper. */
+/** What allowed values, labels and dates resolve against: the project's vertical pack, the label helper and the date order. */
 export interface DefinitionContext {
   pack?: VerticalPack | null;
   label?: (key: string, form: "one" | "many") => string;
+  /** How numeric text dates (03/04/2026) are read: the project's date order setting. Default day first. */
+  dateOrder?: DateOrder;
 }
 
 /** Defines an entity, checking that its business key, search, tree and computed inputs name its own fields. */
@@ -284,13 +287,49 @@ function decimalCell(v: unknown, scale: number): string | { error: string } {
   return decimal.norm(t);
 }
 
-function dateCell(v: unknown): string | { error: string } {
-  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10);
-  const t = String(v).trim();
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  if (!m) return { error: "is not a date (YYYY-MM-DD)" };
-  const d = new Date(`${t}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t ? { error: "is not a real date" } : t;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * A date cell as YYYY-MM-DD, or null when it cannot be read. Accepts real dates, Excel serial numbers, ISO text (with
+ * a time, as MS Project writes), month names ("10 Nov 2026", "Nov 10, 2026"), a leading weekday ("Thu 01-10-26") and
+ * numeric text read day first (21-10-2026, as Indian programmes write) or month first by the date order.
+ */
+export function parseDateCell(v: unknown, order: DateOrder = "day_first"): string | null {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  if (typeof v === "number") {
+    // Excel serial date (days since 1899-12-30), only in a plausible range (1954 to 2119).
+    if (!Number.isFinite(v) || v < 20_000 || v > 80_000) return null;
+    return new Date(Math.round((v - 25_569) * 86_400_000)).toISOString().slice(0, 10);
+  }
+  const t = String(v)
+    .trim()
+    .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]{0,6},?\s+(?=\d)/i, "");
+  const valid = (y: number, m: number, d: number) => {
+    const year = y < 100 ? 2000 + y : y;
+    const date = new Date(Date.UTC(year, m - 1, d));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : null;
+  };
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(t);
+  if (m) return valid(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(t);
+  if (m) return order === "month_first" ? valid(Number(m[3]), Number(m[1]), Number(m[2])) : valid(Number(m[3]), Number(m[2]), Number(m[1]));
+  m = /^(\d{1,2})[\s-]+([a-z]{3,9})[\s-,]+(\d{2}|\d{4})$/i.exec(t);
+  if (m) {
+    const month = MONTHS.indexOf(m[2]!.slice(0, 3).toLowerCase());
+    return month < 0 ? null : valid(Number(m[3]), month + 1, Number(m[1]));
+  }
+  m = /^([a-z]{3,9})[\s-]+(\d{1,2}),?[\s-]+(\d{2}|\d{4})$/i.exec(t);
+  if (m) {
+    const month = MONTHS.indexOf(m[1]!.slice(0, 3).toLowerCase());
+    return month < 0 ? null : valid(Number(m[3]), month + 1, Number(m[2]));
+  }
+  return null;
+}
+
+function dateCell(v: unknown, order: DateOrder = "day_first"): string | { error: string } {
+  const d = parseDateCell(v, order);
+  if (d) return d;
+  return { error: `"${String(v).trim()}" is not a date. Use a date like ${order === "month_first" ? "10-21-2026" : "21-10-2026"}.` };
 }
 
 /** An allowed value given as its key or its label, case-insensitively. */
@@ -332,7 +371,7 @@ function fieldSchema(field: FieldDef, ctx: DefinitionContext): z.ZodType<unknown
         return field.type === "integer" ? Number(d) : d;
       }
       case "date": {
-        const d = dateCell(raw);
+        const d = dateCell(raw, ctx.dateOrder);
         return typeof d === "string" ? d : fail(d.error);
       }
       case "boolean": {

@@ -134,11 +134,17 @@ export async function buildingTower(page: Page) {
 export async function importScheduleAndFreeze(page: Page, file: string, count: number) {
   await page.getByRole("link", { name: "Schedule" }).click();
   await expect(page.getByText("No schedule yet")).toBeVisible();
+  // The generic import wizard (backlog F1c): upload, columns matched by their headers, check, confirm.
   await page.getByRole("button", { name: "Import schedule" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
-  await expect(page.getByText("Ready to import")).toBeVisible();
-  await page.getByRole("button", { name: `Import ${count} activities` }).click();
-  await expect(page.getByText(new RegExp(`Schedule imported: ${count} new`))).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Drop your Excel or MS Project (XML) file here")).toBeVisible();
+  await dialog.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
+  await expect(dialog.getByText("First rows of the file")).toBeVisible();
+  await dialog.getByRole("button", { name: "Check rows" }).click();
+  await expect(tileValue(page, "New activities")).toHaveText(String(count));
+  await expect(tileValue(page, "Errors")).toHaveText("0");
+  await dialog.getByRole("button", { name: `Import ${count} rows` }).click();
+  await expect(page.getByText(new RegExp(`Imported: ${count} new, 0 updated`))).toBeVisible();
 
   await page.getByRole("button", { name: "Freeze baseline" }).click();
   await expect(page.getByLabel("Name")).toHaveValue("Contract baseline");

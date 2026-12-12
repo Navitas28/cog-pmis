@@ -98,7 +98,7 @@ It owns everything generic; each entity plugs in an import adapter that owns wha
   `POST .../dry-run` with sheet, header row and mapping saves the mapping for the person and entity, validates every row and plans it: create, update (only changed fields), skip (nothing changes) or error, with per-cell errors (field and column).
   `GET .../rows?action&offset&limit` pages the rows; `POST .../commit` saves; `POST .../revert` undoes; `GET /projects/:id/imports` and `GET /imports` are the logs; `GET .../file` downloads the file as uploaded.
 - **Readers.** A file reader (`readers/reader.ts`) turns bytes into tables of cells, one per sheet, the header among the rows.
-  Excel (`.xlsx`, `.xls`) ships now; an MS Project XML reader would give one table whose first row holds element names (WBS, Name, Start) as headers, matched by the definition's aliases.
+  Excel (`.xlsx`, `.xls`) serves every entity; MS Project XML serves activities (see the F1c addendum).
   Readers are providers marked `@RegisterImportReader()`.
 - **Validation.** Cells are validated with `validateRow` on the definition narrowed to the mapped fields the caller sees, so a role without a tag never reads a tagged column (the dry run warns that the column is ignored), and the batch's rows show a viewer only the fields their role sees.
   Required fields are required for new records only.
@@ -149,3 +149,42 @@ For the packages that follow:
 - Sensitivity, permissions and tenant isolation are enforced once, in the engine.
 - The old BOQ and schedule importers stay until their adapters replace them (shortcut 5).
 - Unconfirmed batches and their files are kept, a checked batch is confirmed only from its wizard, and the audit trail records batches rather than each record (shortcut 77).
+
+## Addendum: activities on the engine (F1c, schedule)
+
+Date: 2026-12-12.
+
+### Decision
+
+The schedule importer (`schedule-file.ts`, `POST .../schedule/import/preview` and `.../commit`, the schedule's own import screen) is gone; activities import through the engine with every behaviour it had.
+
+- **Engine: a prepare step.** An adapter may implement `prepare(scope, rows, existing, db)`, which runs after cell validation and before business-key matching.
+  It may rewrite a row's values, add input fields it derives, and push issues; it returns warnings for the whole batch, kept with the batch and shown with the dry run beside the ignored-column warnings.
+  So a file that says the same thing in other words is a skip, not an update: predecessors in another order, a finish given as a duration, summary dates the file leaves empty.
+  `planRows` is now `validateRows` then `matchRows`, and matching compares every field a row holds, also fields the prepare step derived, system fields included (an activity's linked work).
+- **Engine: dates.** A date cell is a real date, an Excel serial number, ISO text (with a time, as MS Project writes) or text such as "21-10-2026", "10 Nov 2026" or "Thu 01-10-26".
+  Numeric text is read day first or month first by the project's date order setting (`scheduleDateOrder`, ADR 0010), which every import of the project now reads (`ImportScope.dateOrder`).
+- **Engine: readers per entity.** A reader may name the entities it serves (`entities`); the MS Project reader serves activities only, so other imports still answer "Upload .xlsx or .xls".
+  Stored files keep their type (`application/xml` for XML).
+  The web wizard takes the formats it accepts (`formats`): the schedule page offers Excel or MS Project (XML).
+- **MS Project reader** (`readers/msproject.reader.ts`): one sheet, "Tasks", with MS Project's column names as headers: Unique ID, WBS (the outline number without a WBS code), Name, Start, Finish, Predecessors written MS Project style with type and lag in days ("1.1SS+1d"; lags are tenths of a minute over an 8-hour day), Resource Names (the first assigned resource) and one column per custom field with an alias, so "Location" and "BOQ items" fields link activities as before.
+  The project summary task and blank tasks are left out; a link to a task not in the file reads "UID 99" and becomes a warning.
+- **Activity definition.** Input fields `duration` (calendar days; gives a missing finish), `location` and `boqItems` join it, read by imports and templates but not exported; the response-only `linkedValue` of the old preview is gone.
+  The adapter adds `externalId` ("Unique ID", the MS Project task id) for imports only, and the system field `linkedWork`: the allocations an activity is linked to, with their weights, as one text.
+- **Activity adapter** (`schedule/activity-import.adapter.ts`, rules in `schedule/activity-rows.ts`):
+  - Business key `wbs`.
+    Rows lie over the activities already in the schedule: a parent or predecessor may be a saved activity, and an update that leaves out a column keeps the saved value.
+  - Prepare: finish from duration; a non-summary needs a start and a finish, in order; summaries (activities with activities under them, by dotted code) span their activities and drop links with a warning; predecessors kept when they name another activity of the file or the schedule, else skipped with a warning; activities on a dependency loop are errors; location and BOQ items must name a location (code or name path) and items of the project, and naming work not yet assigned is a warning ("has no value").
+  - Prepare resolves location and items to allocations as `linkedWork`, keeping the weight of links the file keeps, so a re-import links work assigned since the last one, replaces links set by hand, and changes nothing when the work is the same.
+  - Apply writes activities, then dependencies once every activity exists, then links.
+    The location and item texts are stored on the activity (`link_location`, `link_items`, migration `0033`) so a re-import naming the same ones in the same words is a skip; a revert restores them and the links with their weights.
+  - After every apply and revert the outline of the whole schedule is worked out again: parents from codes, summaries, summary dates, and `sort` in outline order of the codes, which the schedule screen now also orders by.
+    Projected dates, slack and the critical path follow on the next read (ADR 0014).
+  - Usage refuses a revert when a created activity is in a baseline or a closed period's report, has progress on its linked work, actual dates, observations, tasks or comments, or activities were added under it or linked to it after the import.
+  - The MS Project summary flag is not read: in MS Project a task is a summary exactly when it has subtasks, which the outline numbers show (the reader falls back to the outline number when a task has no WBS code).
+
+### Consequences
+
+- Schedule imports get the engine's mapping, saved mappings, per-cell errors, background jobs, import log and revert.
+- A file may update part of a schedule; rows with errors are left out and the rest import, where the old importer refused the whole file.
+- Durations are calendar days and MS Project lags assume an 8-hour day, and the outline comes from dotted codes only (shortcut 86).

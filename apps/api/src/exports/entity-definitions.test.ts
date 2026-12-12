@@ -25,7 +25,7 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
   it("are the source of the sensitivity tags of their response records", () => {
     expect(SENSITIVE_FIELDS.boq_item).toEqual({ rate: "contract_money", amount: "contract_money", budgetRate: "cost", budgetAmount: "cost", originalRate: "contract_money", doneAmount: "contract_money" });
     expect(SENSITIVE_FIELDS.allocation).toEqual({ rate: "contract_money", amount: "contract_money" });
-    expect(SENSITIVE_FIELDS.activity).toEqual({ value: "contract_money", linkedValue: "contract_money" });
+    expect(SENSITIVE_FIELDS.activity).toEqual({ value: "contract_money" });
   });
 
   it("leave budget columns out of exports and templates for a role without cost", () => {
@@ -34,6 +34,27 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
     expect(cols(["contract_money"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
     expect(cols([])).toEqual(["code", "name", "description", "unit", "quantity", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
     expect(importFields(BOQ_ITEM_DEFINITION, ["contract_money"]).map((f) => f.key)).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "budgetQuantity"]);
+  });
+
+  it("reads dates as real dates, Excel serial numbers or text, numeric text by the date order", () => {
+    const read = (cell: unknown, dateOrder?: "day_first" | "month_first") => {
+      const res = validateRow(ACTIVITY_DEFINITION, { wbs: "1", name: "Dig", plannedStart: cell }, { dateOrder });
+      return res.ok ? res.value.plannedStart : res.issues[0]!.message;
+    };
+    expect(read("2026-10-21")).toBe("2026-10-21");
+    expect(read(46316)).toBe("2026-10-21");
+    expect(read("21-10-2026")).toBe("2026-10-21");
+    expect(read("21/10/26")).toBe("2026-10-21");
+    expect(read("10 Nov 2026")).toBe("2026-11-10");
+    expect(read("Nov 10, 2026")).toBe("2026-11-10");
+    expect(read("Thu 01-10-26")).toBe("2026-10-01");
+    expect(read("2026-10-01T08:00:00")).toBe("2026-10-01");
+    expect(read("10/21/2026", "month_first")).toBe("2026-10-21");
+    expect(read("11/3/26", "month_first")).toBe("2026-11-03");
+    expect(read("03/04/2026")).toBe("2026-04-03");
+    expect(read("21/10/2026", "month_first")).toBe('Planned start "21/10/2026" is not a date. Use a date like 10-21-2026.');
+    expect(read("31-02-2026")).toBe('Planned start "31-02-2026" is not a date. Use a date like 21-10-2026.');
+    expect(read(5)).toBe('Planned start "5" is not a date. Use a date like 21-10-2026.');
   });
 
   it("validates an import row, turning Excel cells into stored values", () => {

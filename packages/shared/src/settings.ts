@@ -10,7 +10,7 @@ import { DEFAULT_HOME_LAYOUT, homeLayoutSchema } from "./widgets.js";
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
-/** How text dates such as 03/04/2026 are read in schedule imports. ISO dates (2026-04-03) are always year first. */
+/** How text dates such as 03/04/2026 are read in imports (schedules above all). ISO dates (2026-04-03) are always year first. */
 export const DATE_ORDERS = ["day_first", "month_first"] as const;
 export type DateOrder = (typeof DATE_ORDERS)[number];
 

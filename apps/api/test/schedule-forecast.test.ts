@@ -4,7 +4,7 @@ import ExcelJS from "exceljs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -79,7 +79,7 @@ describe("schedule calculation", () => {
     ws.addRow(["3", "Columns", dmy(at(20)), dmy(at(29)), "2", ""]);
     ws.addRow(["4", "Boundary wall", dmy(at(0)), dmy(at(4)), "", ""]);
     const file = Buffer.from(await wb.xlsx.writeBuffer());
-    await pm.post(url("/schedule/import/commit")).attach("file", file, "programme.xlsx").expect(201);
+    await importThroughEngine(pm, url("/imports/activity"), file, "programme.xlsx");
     await pm.post(url("/baselines")).send({ name: "Contract baseline" }).expect(201);
   });
 

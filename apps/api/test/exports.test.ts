@@ -176,7 +176,7 @@ describe("entity exports", () => {
       const boq = await get(pm, `/projects/${building}/boq/template`);
       expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Rate", "Budget quantity", "Budget rate"]);
       expect((await get(pm, `/parties/template`)).header).toEqual(["Name", "Roles", "Tax id"]);
-      expect((await get(pm, `/projects/${building}/activities/template`)).header).toEqual(["WBS", "Activity", "Planned start", "Planned finish", "Predecessors", "Owner", "Cost loading"]);
+      expect((await get(pm, `/projects/${building}/activities/template`)).header).toEqual(["WBS", "Activity", "Planned start", "Planned finish", "Duration", "Predecessors", "Owner", "Location", "BOQ items", "Cost loading"]);
       expect((await get(pm, `/projects/${road}/allocations/template`)).header).toEqual(["BOQ item code", "Location code", "Quantity", "From chainage", "To chainage", "Side", "Layer"]);
     });
 

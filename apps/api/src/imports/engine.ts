@@ -13,6 +13,7 @@ import {
   importFields,
   matchColumns,
   SENSITIVITY_TAGS,
+  seesDefinedField,
   type SensitivityTag,
   validateRow,
 } from "@pmis/shared";
@@ -175,17 +176,55 @@ function cellOf(field: FieldDef, table: ImportTable, row: number, col: number): 
   return v;
 }
 
+/** A data row after cell validation: the cells as written, the validated values (null when a cell failed) and its issues. */
+export interface ValidatedRow {
+  rowNumber: number;
+  /** The mapped cells as written, by field key. */
+  cells: Record<string, unknown>;
+  /**
+   * Validated values by field key: only mapped fields the role sees. An adapter's prepare step may change them and add
+   * input fields it derives (a finish from a duration). Null when a cell failed validation.
+   */
+  row: Record<string, unknown> | null;
+  issues: ImportIssue[];
+}
+
 /**
- * Plans every data row under the header: validates the mapped cells against the definition (only fields the role
- * sees), matches the row to an existing record by business key, and decides create, update (only changed fields),
- * skip (nothing changes) or error. Empty rows and the template's guidance row are left out.
+ * Validates every data row under the header against the definition (only mapped fields the role sees). Empty rows
+ * and the template's guidance row are left out.
  */
-export function planRows(input: PlanInput): PlannedRow[] {
+export function validateRows(input: Omit<PlanInput, "existing">): ValidatedRow[] {
   const { definition: def, context, visible, table, headerRow, mapping } = input;
-  const label = context.label;
   const fields = importFields(def, visible).filter((f) => mapping[f.key] !== undefined);
   const mapped = { ...def, fields };
-  const required = importFields(def, visible).filter((f) => f.required && mapping[f.key] === undefined);
+  const out: ValidatedRow[] = [];
+  for (let r = headerRow + 1; r < table.rows.length; r++) {
+    const cells = fields.map((f) => cellOf(f, table, r, mapping[f.key]!));
+    if (cells.every((c) => isBlank(c))) continue;
+    if (r === headerRow + 1 && isGuidanceRow(fields.map((f) => table.texts[r]?.[mapping[f.key]!] ?? null))) continue;
+    const raw = Object.fromEntries(fields.map((f, i) => [f.key, cells[i]]));
+    const res = validateRow(mapped, raw, { ...context, visible });
+    out.push({
+      rowNumber: r + 1,
+      cells: raw,
+      row: res.ok ? (input.fill ? input.fill(res.value) : res.value) : null,
+      issues: res.ok ? [] : res.issues.map((i) => ({ field: i.field, column: mapping[i.field] ?? null, message: i.message })),
+    });
+  }
+  return out;
+}
+
+/**
+ * Plans validated rows: matches each to an existing record by business key and decides create, update (only changed
+ * fields), skip (nothing changes) or error. A row with issues is an error row showing its cells as written.
+ */
+export function matchRows(input: Omit<PlanInput, "table" | "headerRow">, validated: readonly ValidatedRow[]): PlannedRow[] {
+  const { definition: def, context, visible, mapping } = input;
+  const label = context.label;
+  const inputs = importFields(def, visible);
+  const required = inputs.filter((f) => f.required && mapping[f.key] === undefined);
+  // Fields a row can change: input fields, and fields the adapter's prepare step derives (an activity's linked work).
+  const comparable = def.fields.filter((f) => f.source !== "computed" && seesDefinedField(f, visible));
   const columnOf = (key: string) => mapping[key] ?? null;
 
   const existing = new Map<string, ExistingRecord[]>();
@@ -196,21 +235,14 @@ export function planRows(input: PlanInput): PlannedRow[] {
   const seen = new Map<string, number>();
   const out: PlannedRow[] = [];
 
-  for (let r = headerRow + 1; r < table.rows.length; r++) {
-    const cells = fields.map((f) => cellOf(f, table, r, mapping[f.key]!));
-    if (cells.every((c) => isBlank(c))) continue;
-    if (r === headerRow + 1 && isGuidanceRow(fields.map((f) => table.texts[r]?.[mapping[f.key]!] ?? null))) continue;
-
-    const raw = Object.fromEntries(fields.map((f, i) => [f.key, cells[i]]));
-    const res = validateRow(mapped, raw, { ...context, visible });
-    const issues: ImportIssue[] = res.ok ? [] : res.issues.map((i) => ({ field: i.field, column: columnOf(i.field), message: i.message }));
-    const row: Record<string, unknown> = res.ok ? (input.fill ? input.fill(res.value) : res.value) : {};
-    const plan: PlannedRow = { rowNumber: r + 1, action: "error", businessKey: "", matchKey: "", values: {}, row, recordId: null, before: null, existing: null, issues };
+  for (const v of validated) {
+    const row = v.row ?? {};
+    const plan: PlannedRow = { rowNumber: v.rowNumber, action: "error", businessKey: "", matchKey: "", values: {}, row, recordId: null, before: null, existing: null, issues: [...v.issues] };
     out.push(plan);
-    if (!res.ok) {
+    if (!v.row || v.issues.length) {
       // The cells as written, so the screen shows what is wrong where.
-      plan.values = raw;
-      plan.businessKey = displayKey(def, raw);
+      plan.values = v.cells;
+      plan.businessKey = displayKey(def, v.row ?? v.cells);
       continue;
     }
     plan.businessKey = displayKey(def, row);
@@ -240,7 +272,8 @@ export function planRows(input: PlanInput): PlannedRow[] {
     }
     plan.recordId = match.id;
     plan.existing = match.values;
-    const changed = fields.filter((f) => !sameValue(f, row[f.key], match.values[f.key]));
+    // Every field the row holds: the mapped ones, and any the adapter's prepare step derived.
+    const changed = comparable.filter((f) => f.key in row && !sameValue(f, row[f.key], match.values[f.key]));
     if (!changed.length) {
       plan.action = "skip";
       plan.values = { ...row };
@@ -251,6 +284,11 @@ export function planRows(input: PlanInput): PlannedRow[] {
     plan.before = Object.fromEntries(changed.map((f) => [f.key, match.values[f.key] ?? null]));
   }
   return out;
+}
+
+/** Validates and plans every data row (validateRows, then matchRows), for entities without a prepare step. */
+export function planRows(input: PlanInput): PlannedRow[] {
+  return matchRows(input, validateRows(input));
 }
 
 /** The business key's headers, for messages ("code", "name"). */

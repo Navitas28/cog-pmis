@@ -53,6 +53,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 3. Schedule and progress (4 minutes)
 
 - Schedule: imported programme, linked BOQ work, baseline frozen, planned S-curve.
+  "Import schedule" takes Excel or MS Project XML through the same import wizard as every other list; importing the same file again shows every row as "No change", and the import log reverts a batch.
 - Cost loading curves: excavation is set front-loaded and finishes back-loaded (Settings, "Curve per category"), but the contract baseline was frozen linear.
   Freeze a revised baseline: the S-curve now follows the curves, and "Baseline shown" brings back the contract baseline unchanged.
   Open "Link work" on an activity to show the curve and, for work shared with another activity, the weight of each link.

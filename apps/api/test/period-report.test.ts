@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { extractText, getDocumentProxy } from "unpdf";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -117,7 +117,7 @@ describe("period snapshots and report", () => {
     ps.addRow(["WBS", "Activity", "Start", "Finish", "Predecessors", "BOQ items"]);
     ps.addRow(["1", "Excavation", dmy(start), dmy(end), "", "1"]);
     ps.addRow(["2", "Footing concrete", dmy(addDays(end, 1)), dmy(addDays(end, 30)), "1", "2"]);
-    await pm.post(url("/schedule/import/commit")).attach("file", Buffer.from(await prog.xlsx.writeBuffer()), "programme.xlsx").expect(201);
+    await importThroughEngine(pm, url("/imports/activity"), Buffer.from(await prog.xlsx.writeBuffer()), "programme.xlsx");
     await pm.post(url("/baselines")).send({ name: "Contract baseline" }).expect(201);
 
     await record(excavation, 300, addDays(start, 4));

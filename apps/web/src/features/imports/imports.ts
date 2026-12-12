@@ -1,4 +1,5 @@
 import { ENTITY_DEFINITIONS, type EntityKey, type FieldDef, type ImportAction, type ImportStatus, valueLabel } from "@pmis/shared";
+import { formatDate } from "@/lib/format";
 
 /** Where an entity's import starts, its template downloads and its log lives, for a project or the whole company. */
 export function importPaths(entity: EntityKey, projectId: string | null) {
@@ -24,13 +25,14 @@ export function colLetter(i: number): string {
   return s;
 }
 
-/** A batch row's value as people read it: allowed values by their label, lists joined. */
+/** A batch row's value as people read it: allowed values by their label, lists joined, dates as dates (as the file wrote them on error rows). */
 export function cellText(entity: EntityKey, key: string, value: unknown, L: (key: string, form?: "one" | "many") => string): string {
   if (value === null || value === undefined) return "";
   const field: FieldDef | undefined = ENTITY_DEFINITIONS[entity].fields.find((f) => f.key === key);
   const one = (v: unknown) => (field && (field.type === "enum" || field.type === "enum_list") && typeof v === "string" ? valueLabel(field, v, (k) => L(k)) : String(v));
   if (Array.isArray(value)) return value.map(one).join(", ");
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (field?.type === "date" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
   return one(value);
 }
 

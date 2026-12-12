@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 const today = new Date().toISOString().slice(0, 10);
@@ -81,7 +81,7 @@ describe("AI observations with a position or an activity", () => {
     ws.addRow(["WBS", "Activity", "Start", "Finish", "Predecessors", "BOQ items"]);
     ws.addRow(["1", "Superstructure", dmy(today), dmy(today), "", "2.2"]);
     ws.addRow(["2", "Fire NOC approval", dmy(today), dmy(today), "", ""]);
-    await pm.post(url("/schedule/import/commit")).attach("file", Buffer.from(await wb.xlsx.writeBuffer()), "programme.xlsx").expect(201);
+    await importThroughEngine(pm, url("/imports/activity"), Buffer.from(await wb.xlsx.writeBuffer()), "programme.xlsx");
     const acts = (await pm.get(url("/activities")).expect(200)).body as { id: string; wbs: string }[];
     structure = acts.find((x) => x.wbs === "1")!.id;
     approvals = acts.find((x) => x.wbs === "2")!.id;
