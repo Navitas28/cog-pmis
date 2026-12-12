@@ -57,21 +57,20 @@ test("a 10,000-row BOQ expands, collapses, scrolls and searches smoothly, with t
   await newProject(page, "Building", uniqueCode("TREE"), "Large BOQ tower");
   const projectId = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;
 
-  // The generated 10,000-row file, imported the way the wizard does it: analyse, then commit with the detected layout.
-  const file = { name: "large-boq.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: buildLargeBoq() };
-  const analysed = await page.request.post(`/api/v1/projects/${projectId}/boq/import/analyse`, { multipart: { file } });
-  expect(analysed.ok()).toBe(true);
-  const { headerRow, mapping } = await analysed.json();
-  const committed = await page.request.post(`/api/v1/projects/${projectId}/boq/import/commit`, {
-    multipart: { file, headerRow: String(headerRow), mapping: JSON.stringify(mapping) },
-    timeout: 120_000,
-  });
-  expect(committed.ok(), await committed.text()).toBe(true);
+  // The generated 10,000-row file, imported through the import wizard: the check and the import of more than 1,000
+  // rows run as background jobs, which the wizard follows.
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
+  await page.getByRole("button", { name: "Import Excel" }).first().click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "large-boq.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: buildLargeBoq() });
+  await expect(page.getByText("10,000 data rows.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Check rows" }).click();
+  await expect(page.getByText("No errors", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await page.getByRole("button", { name: "Import 10,000 rows" }).click();
+  await expect(page.getByText("Imported: 10,000 new, 0 updated.")).toBeVisible({ timeout: 120_000 });
   const items = (await (await page.request.get(`/api/v1/projects/${projectId}/boq`)).json()) as { id: string; code: string }[];
   expect(items).toHaveLength(10_000);
   ids = new Map(items.map((i) => [i.code, i.id]));
 
-  await page.getByRole("link", { name: "BOQ", exact: true }).click();
   await expect(codeCell(page, "1.1.1")).toBeVisible();
   await expectShown(page, 10_000);
 

@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { extractText, getDocumentProxy } from "unpdf";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -102,8 +102,7 @@ describe("period snapshots and report", () => {
     ws.addRow(["1", "Excavation in soil", "m3", 1000, 450, 380]);
     ws.addRow(["2", "Concrete in footings", "m3", 200, 6500, 5200]);
     const file = Buffer.from(await wb.xlsx.writeBuffer());
-    const a = await pm.post(url("/boq/import/analyse")).attach("file", file, "boq.xlsx").expect(200);
-    await pm.post(url("/boq/import/commit")).attach("file", file, "boq.xlsx").field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) }).expect(201);
+    await importBoq(app, pm, projectId, file);
     const items = (await pm.get(url("/boq")).expect(200)).body as { id: string; code: string }[];
     const allocate = async (code: string, quantity: number) =>
       (await pm.post(url("/allocations")).send({ boqItemId: items.find((i) => i.code === code)!.id, locationNodeId: siteNode, quantity }).expect(201)).body.id as string;

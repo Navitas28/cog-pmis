@@ -2,20 +2,14 @@ import { type INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
 import { buildSampleBuildingSchedule, buildSampleRoadScheduleXml } from "../src/schedule/sample-schedule";
-import { createTestApp, dryRunImport, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, dryRunImport, importBoq, importThroughEngine, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
 const today = new Date().toISOString().slice(0, 10);
 
-async function importBoq(pm: Agent, projectId: string, kind: "building" | "road") {
-  const file = await buildSampleBoq(kind);
-  const a = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", file, "boq.xlsx").expect(200);
-  await pm
-    .post(`/api/v1/projects/${projectId}/boq/import/commit`)
-    .attach("file", file, "boq.xlsx")
-    .field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) })
-    .expect(201);
+async function importSampleBoq(app: INestApplication, pm: Agent, projectId: string, kind: "building" | "road") {
+  await importBoq(app, pm, projectId, await buildSampleBoq(kind));
   const items = (await pm.get(`/api/v1/projects/${projectId}/boq`).expect(200)).body as { id: string; code: string; quantity: string; rate: string }[];
   return new Map(items.map((i) => [i.code, i]));
 }
@@ -50,7 +44,7 @@ describe("schedule, baseline and progress", () => {
       towerId = (await pm.post(url("/locations")).send({ parentId: block, nodeType: "tower", name: "Tower 1" }).expect(201)).body.id;
       floor1Id = (await pm.post(url("/locations")).send({ parentId: towerId, nodeType: "floor", name: "Floor 1" }).expect(201)).body.id;
       await pm.post(url(`/locations/${floor1Id}/duplicate`)).send({ times: 4 }).expect(201);
-      items = await importBoq(pm, projectId, "building");
+      items = await importSampleBoq(app, pm, projectId, "building");
       for (const code of ["2.2", "2.3"]) await pm.post(url("/allocations/distribute")).send({ boqItemId: items.get(code)!.id, parentNodeId: towerId, nodeType: "floor" }).expect(201);
       await pm.post(url("/allocations")).send({ boqItemId: items.get("1.1.a")!.id, locationNodeId: siteNodeId, quantity: 1850 }).expect(201);
     });
@@ -202,7 +196,7 @@ describe("schedule, baseline and progress", () => {
       projectId = (await pm.post("/api/v1/projects").send({ code: "T-RSCH", name: "Schedule Road", vertical: "road", lengthM: 10_000 }).expect(201)).body.id;
       const pkg = ((await pm.get(url("/locations")).expect(200)).body as { id: string }[])[0]!.id;
       await pm.post(url(`/locations/${pkg}/split`)).send({ childType: "stretch", lengthM: 2500 }).expect(201);
-      items = await importBoq(pm, projectId, "road");
+      items = await importSampleBoq(app, pm, projectId, "road");
       await pm.post(url("/allocations/distribute")).send({ boqItemId: items.get("B1")!.id, parentNodeId: pkg, nodeType: "stretch", layer: "gsb" }).expect(201);
     });
 

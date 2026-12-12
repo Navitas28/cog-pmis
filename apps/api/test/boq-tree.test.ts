@@ -3,7 +3,7 @@ import { decimal } from "@pmis/shared";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildLargeBoq } from "../src/boq/large-boq";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Row {
@@ -20,13 +20,6 @@ interface Row {
   doneQuantity: string;
   doneAmount: string;
   allocationCount: number;
-}
-
-/** Imports a workbook the way the import wizard does: analyse, then commit with the detected layout. */
-async function importBoq(pm: Agent, projectId: string, file: Buffer) {
-  const a = await pm.post(`/api/v1/projects/${projectId}/boq/import/analyse`).attach("file", file, "boq.xlsx").expect(200);
-  const opts = { headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) };
-  await pm.post(`/api/v1/projects/${projectId}/boq/import/commit`).attach("file", file, "boq.xlsx").field(opts).expect(201);
 }
 
 /** Every parent's money equals the sum of its direct children's. */
@@ -52,7 +45,10 @@ describe("BOQ tree: 10,000 rows in tree order with roll-ups (backlog F2)", () =>
     pm = await loginAs(app, "pm@navkar.demo");
     other = await loginAs(app, "owner@otherco.demo");
     projectId = (await pm.post("/api/v1/projects").send({ code: "T-TREE", name: "Large BOQ", vertical: "building" }).expect(201)).body.id;
-    await importBoq(pm, projectId, buildLargeBoq());
+    // The import wizard's way: upload, dry run and commit, both run as background jobs above 1,000 rows.
+    const { checked, batch } = await importBoq(app, pm, projectId, buildLargeBoq());
+    expect(checked).toMatchObject({ background: true, counts: { create: 10_000, update: 0, skip: 0, error: 0 } });
+    expect(batch.counts.create).toBe(10_000);
   }, 120_000);
   afterAll(async () => {
     await app.close();

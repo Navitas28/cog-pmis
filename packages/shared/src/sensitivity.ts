@@ -36,8 +36,6 @@ const byDirection: FieldTag = (row) => (row.direction === "out" ? K : C);
  */
 export const SENSITIVE_FIELDS = {
   boq_item: sensitivityOf(BOQ_ITEM_DEFINITION),
-  boq_import_preview: { totalAmount: C },
-  boq_import_row: { rate: C, amount: C, budgetRate: K },
   allocation: sensitivityOf(ALLOCATION_DEFINITION),
   contract_values: { original: C, approved: C, pending: C, rejected: C, revised: C },
   variation: { value: C, approvedValue: C },

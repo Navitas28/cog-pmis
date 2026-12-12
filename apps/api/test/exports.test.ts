@@ -174,7 +174,7 @@ describe("entity exports", () => {
       expect(String(file.rows[0]!.Type)).toBe("Required. One of: Package, Stretch, Segment, Structure.");
       expect(file.ws.getCell("C3").dataValidation).toMatchObject({ type: "list", formulae: ['"Package,Stretch,Segment,Structure"'] });
       const boq = await get(pm, `/projects/${building}/boq/template`);
-      expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Rate", "Budget quantity", "Budget rate"]);
+      expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Rate", "Budget quantity", "Budget rate", "Parent code"]);
       expect((await get(pm, `/parties/template`)).header).toEqual(["Name", "Roles", "Tax id"]);
       expect((await get(pm, `/projects/${building}/activities/template`)).header).toEqual(["WBS", "Activity", "Planned start", "Planned finish", "Duration", "Predecessors", "Owner", "Location", "BOQ items", "Cost loading"]);
       expect((await get(pm, `/projects/${road}/allocations/template`)).header).toEqual(["BOQ item code", "Location code", "Quantity", "From chainage", "To chainage", "Side", "Layer"]);

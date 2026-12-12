@@ -15,6 +15,7 @@ import type { DateOrder, DefinitionContext, EntityDefinition, EntityKey, ImportI
 import type { Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import type { ValidatedRow } from "./engine";
+import type { ImportCell, ImportTable } from "./readers/reader";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The database or the transaction a step runs in. Adapters read and write through it only. */
@@ -45,6 +46,22 @@ export interface ExistingRecord {
   values: Record<string, unknown>;
 }
 
+/**
+ * A record as read from the sheet, before validation: cells keyed by field key. The engine reads one per data row from
+ * the mapped columns; an adapter's `read` may build them otherwise (a code split over two columns, a description over
+ * several rows).
+ */
+export interface SourceRow {
+  /** 1-based row number in the sheet of the record's first row. */
+  rowNumber: number;
+  /** Cells by field key. Fields left out are not imported; fields the role does not see are dropped by the engine. */
+  cells: Record<string, ImportCell>;
+  /** What the reading made of the row (warnings) or found wrong with it (errors), with the field where known. */
+  issues?: ImportIssue[];
+  /** The row is not a record (a total, a note): the reason, shown as a warning on a skipped row. */
+  ignored?: string;
+}
+
 /** One data row of the file, as the engine planned it. */
 export interface PlannedRow {
   /** 1-based row number in the sheet. */
@@ -61,13 +78,20 @@ export interface PlannedRow {
   values: Record<string, unknown>;
   /** Every mapped field's validated value, also for updates, for checks that need the whole row. */
   row: Record<string, unknown>;
-  /** The existing record (update, skip), or the record the commit created (create, set by apply). */
+  /** The existing record (update, skip), or the record the commit created (create, set by apply), unless `writtenElsewhere`. */
   recordId: string | null;
   /** Update: the existing values of the fields in `values`. */
   before: Record<string, unknown> | null;
   /** The existing record's values (update, skip). */
   existing: Record<string, unknown> | null;
   issues: ImportIssue[];
+  /**
+   * Create: the adapter writes the row somewhere other than a record of the entity (a new item of a confirmed BOQ
+   * becomes a line of a draft variation), says so in a warning, and apply sets no record id. Set by check.
+   */
+  writtenElsewhere?: boolean;
+  /** Not a record: a row the adapter's read left out (a total, a note), kept as a skipped row with its reason. Never passed to prepare, check or apply. */
+  ignored?: boolean;
 }
 
 /** Fills a row's blank values that a new record takes from elsewhere (ImportAdapter.fill). */
@@ -111,10 +135,18 @@ export interface ImportAdapter {
   fill?(scope: ImportScope, db: DbOrTx): Promise<RowFill> | RowFill;
 
   /**
+   * The records of the sheet, for files whose rows are not one record each: codes split over columns, descriptions
+   * continued on the rows below, totals and notes between the items. Gets the mapped columns (only fields the role
+   * sees) and the existing records. Defaults to one record per non-empty data row from the mapped columns. Pure: it
+   * runs in the dry run and again in the commit.
+   */
+  read?(scope: ImportScope, input: { table: ImportTable; headerRow: number; mapping: Record<string, number>; existing: readonly ExistingRecord[] }): SourceRow[];
+
+  /**
    * Turns validated rows into the values the entity stores, before they are matched to existing records, so a file
    * that says the same thing in other words is a skip, not an update (predecessors written in another order, a finish
    * given as a duration, summary dates spanning their children). Gets every row whose cells passed validation; may
-   * change `row.row`, add input fields it derives, and push issues onto `row.issues` (the row becomes an error row).
+   * change `row.row`, add input fields it derives, and push issues onto `row.issues` (an error makes it an error row; a warning is a note).
    * Returns warnings for the whole batch ("Row 7: predecessor 9 is not in the file; the link is skipped"), shown with
    * the dry run. Runs in the dry run and again inside the commit.
    */

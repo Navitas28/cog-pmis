@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VariationsService } from "../src/variations/variations.service";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs } from "./helpers";
 import { systemAccess } from "../src/common/request-context";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -85,12 +85,9 @@ describe("variations", () => {
     for (const r of rows) ws.addRow(r);
     return Buffer.from(await wb.xlsx.writeBuffer());
   };
-  const importBoq = async (file: Buffer, mode?: string) => {
-    const a = await pm.post(url("/boq/import/analyse")).attach("file", file, "boq.xlsx").expect(200);
-    const fields: Record<string, string> = { headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) };
-    if (mode) fields.mode = mode;
-    return pm.post(url("/boq/import/commit")).attach("file", file, "boq-rev.xlsx").field(fields);
-  };
+  const importFile = (file: Buffer) => importBoq(app, pm, projectId, file, { fileName: "boq-rev.xlsx" });
+  const revisions = async () => (await pm.get(url("/boq/revisions")).expect(200)).body as { number: number; mode: string; fileName: string; summary: Record<string, number>; variationId: string | null; revertedAt: string | null }[];
+  const rowsOf = async (batchId: string) => (await pm.get(`/api/v1/imports/batches/${batchId}/rows`).expect(200)).body.rows as { rowNumber: number; action: string; businessKey: string; issues: { message: string; level?: string }[] }[];
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -107,8 +104,8 @@ describe("variations", () => {
     );
     siteNode = (await pm.post(url("/locations")).send({ nodeType: "site", name: "Main site" }).expect(201)).body.id;
 
-    // A draft BOQ, first imported with a wrong item that a replace import removes again.
-    expect((await importBoq(await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 100, 1000], ["1.2", "Columns", "m3", 50, 2000], ["9", "Wrong item", "m2", 5, 10]]))).status).toBe(201);
+    // A draft BOQ, first imported with a wrong item that is deleted again on the BOQ screen.
+    await importFile(await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 100, 1000], ["1.2", "Columns", "m3", 50, 2000], ["9", "Wrong item", "m2", 5, 10]]));
     slabs = (await item("1.1")).id;
     columns = (await item("1.2")).id;
     await pm.post(url("/allocations")).send({ boqItemId: slabs, locationNodeId: siteNode, quantity: 100 }).expect(201);
@@ -119,17 +116,20 @@ describe("variations", () => {
     await app.close();
   });
 
-  it("replaces a draft BOQ on an explicit replace import, with a revision record", async () => {
-    const file = await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 100, 1000], ["1.2", "Columns", "m3", 50, 2000]]);
-    const res = (await importBoq(file, "replace")).body as { mode: string; removed: number; revision: { number: number } };
-    expect(res).toMatchObject({ mode: "replace", removed: 1, revision: { number: 2 } });
+  it("keeps every import as a BOQ revision; a draft BOQ import is reverted as a whole", async () => {
+    await pm.delete(url(`/boq/items/${(await item("9")).id}`)).expect(204);
+    const extra = await importFile(await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 100, 1000], ["1.2", "Columns", "m3", 50, 2000], ["1.5", "Lintels", "m3", 5, 900]]));
+    expect(extra.batch.counts).toEqual({ create: 1, update: 0, skip: 3, error: 0 });
+    expect((await boq()).map((i) => i.code)).toEqual(["1", "1.1", "1.2", "1.5"]);
+    await pm.post(`/api/v1/imports/batches/${extra.id}/revert`).expect(200);
     expect((await boq()).map((i) => i.code)).toEqual(["1", "1.1", "1.2"]);
-    const revisions = (await pm.get(url("/boq/revisions")).expect(200)).body as { number: number; mode: string; fileName: string; summary: Record<string, number> }[];
-    expect(revisions.map((r) => [r.number, r.mode])).toEqual([
-      [2, "replace"],
-      [1, "merge"],
+    const list = await revisions();
+    expect(list.map((r) => [r.number, r.mode, !!r.revertedAt])).toEqual([
+      [2, "merge", true],
+      [1, "merge", false],
     ]);
-    expect(revisions[0]).toMatchObject({ fileName: "boq-rev.xlsx", summary: { removed: 1, updated: 3 } });
+    expect(list[0]).toMatchObject({ fileName: "boq-rev.xlsx", summary: { created: 1, updated: 0, variationLines: 0 } });
+    expect(list[1]).toMatchObject({ summary: { created: 4 } });
 
     // Confirm the BOQ through the approval engine: its values become the original values.
     const req = (await pm.post(url("/boq/submit")).send({}).expect(201)).body as { id: string };
@@ -275,37 +275,69 @@ describe("variations", () => {
 
   it("re-importing a confirmed BOQ with changed quantities creates a draft variation instead of overwriting", async () => {
     const before = await boq();
-    const file = await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 130, 1000], ["1.3", "Parapet wall", "m", 36, 520], ["1.4", "Coping", "m", 36, 150]]);
-    const replace = await importBoq(file, "replace");
-    expect(replace.status).toBe(409);
-    expect(replace.body.message).toMatch(/confirmed, so it cannot be replaced/);
-    const res = (await importBoq(file)).body as { mode: string; variation: { id: string; code: string; lineCount: number }; revision: { number: number } };
-    expect(res).toMatchObject({ mode: "variation", variation: { lineCount: 3 }, revision: { number: 3 } });
+    const file = await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 130, 1000], ["1.3", "Parapet wall", "m", 36, 520], ["1.4", "Coping", "m", 36, 150], ["1.5", "Lintel", "m", 0, 150]]);
+    const res = await importFile(file);
+    expect(res.batch.counts).toEqual({ create: 1, update: 2, skip: 2, error: 0 });
+    const list = await revisions();
+    expect(list[0]).toMatchObject({ number: 3, mode: "variation", summary: { variationLines: 3, created: 0 } });
+    const variationId = list[0]!.variationId!;
     // Nothing on the contract changed.
     expect((await boq()).map((i) => [i.code, i.quantity, i.rate, i.status])).toEqual(before.map((i) => [i.code, i.quantity, i.rate, i.status]));
-    const v = (await pm.get(url(`/variations/${res.variation.id}`)).expect(200)).body as Variation;
-    expect(v).toMatchObject({ status: "draft", source: "import" });
+    const v = (await pm.get(url(`/variations/${variationId}`)).expect(200)).body as Variation;
+    expect(v).toMatchObject({ status: "draft", source: "import", title: "Changes from boq-rev.xlsx" });
     expect(v.lines.map((l) => [l.kind, l.itemCode, l.proposedQuantity ?? l.proposedRate])).toEqual([
       ["quantity", "1.1", "10.0000"],
       ["rate", "1.3", "520.00"],
       ["new_item", "1.4", "36.0000"],
     ]);
-    const revisions = (await pm.get(url("/boq/revisions")).expect(200)).body as { mode: string; variationId: string | null }[];
-    expect(revisions[0]).toMatchObject({ mode: "variation", variationId: res.variation.id });
-    // Importing again raises another draft variation; drafts never change the contract.
-    const again = (await importBoq(file)).body as { variation: { id: string } };
-    expect(again.variation.id).not.toBe(res.variation.id);
-    await pm.delete(url(`/variations/${again.variation.id}`)).expect(204);
+    // Each row says where its change went.
+    const rows = await rowsOf(res.id);
+    const said = (code: string) => rows.find((r) => r.businessKey === code)!.issues.map((i) => i.message);
+    expect(said("1.1")).toContain(`On the confirmed contract: the quantity change of +10 goes to draft variation ${v.code}.`);
+    expect(said("1.4")).toContain(`Goes to draft variation ${v.code} as a new BOQ item: the BOQ is confirmed.`);
+    expect(said("1.5")).toContain("A new BOQ item on a confirmed BOQ needs a unit, a quantity and a rate.");
+
+    // Importing again raises another draft variation; drafts never change the contract. Reverting that import
+    // removes its draft variation.
+    const again = await importFile(file);
+    const second = (await revisions())[0]!;
+    expect(second.variationId).not.toBe(variationId);
+    await pm.post(`/api/v1/imports/batches/${again.id}/revert`).expect(200);
+    await pm.get(url(`/variations/${second.variationId}`)).expect(404);
+    await pm.get(url(`/variations/${variationId}`)).expect(200);
+  });
+
+  it("an import whose draft variation was submitted cannot be reverted", async () => {
+    const res = await importFile(await workbook([["1.1", "Slabs", "m3", 140, 1000]]));
+    expect((await revisions())[0]!.mode).toBe("variation");
+    const variationId = (await revisions())[0]!.variationId!;
+    const req = await submit(variationId);
+    const refused = await pm.post(`/api/v1/imports/batches/${res.id}/revert`).expect(409);
+    expect(refused.body.message).toMatch(/draft variation V-\d+ was submitted/);
+    await decide(qs, req.id, "reject", "Not needed").expect(200);
   });
 
   it("a re-import does not repeat changes already waiting on a submitted variation", async () => {
     const v = await raise([{ kind: "quantity", boqItemId: slabs, quantityChange: "5" }]);
     const req = await submit(v.id);
+    const count = (await revisions()).length;
     // Slabs 120 + 5 pending; parapet 36 at 500 as approved.
     const file = await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 125, 1000], ["1.3", "Parapet wall", "m", 36, 500]]);
-    const res = (await importBoq(file)).body as { mode: string; variation: null };
-    expect(res).toMatchObject({ mode: "merge", variation: null });
+    const res = await importFile(file);
+    expect(res.batch.counts).toEqual({ create: 0, update: 0, skip: 3, error: 0 });
+    expect(await revisions()).toHaveLength(count);
     await decide(qs, req.id, "reject", "Not needed").expect(200);
+  });
+
+  it("refuses to import into a BOQ waiting for approval", async () => {
+    await db.query(`update boq_items set status = 'requested' where id = $1`, [columns]);
+    try {
+      const res = await importBoq(app, pm, projectId, await workbook([["1.6", "Sills", "m", 5, 100]]), { commit: false });
+      expect(res.checked.counts).toEqual({ create: 0, update: 0, skip: 0, error: 1 });
+      expect((await rowsOf(res.id))[0]!.issues[0]!.message).toMatch(/waiting for approval/);
+    } finally {
+      await db.query(`update boq_items set status = 'cancelled' where id = $1`, [columns]);
+    }
   });
 
   it("the seeded building project shows an approved and a pending variation, with plaster ahead of approval", async () => {

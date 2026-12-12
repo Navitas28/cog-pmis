@@ -38,7 +38,7 @@ import { importFileKey } from "../storage/keys";
 import { SettingsService } from "../settings/settings.service";
 import { StorageService } from "../storage/storage.service";
 import { type BatchRecords, type DbOrTx, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
-import { countActions, detectLayout, headerCells, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, sameValue, settle, suggestMapping, type ValidatedRow, validateRows } from "./engine";
+import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, validateRows } from "./engine";
 import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
 
 /** The job queue of large dry runs and commits (ADR 0020). */
@@ -179,10 +179,11 @@ export class ImportsService implements OnModuleInit {
     const problems = mappingProblems(scope.definition, input.mapping, columns, scope.label, ctx.access.fields);
     if (problems.length) throw new BadRequestException({ message: problems[0], issues: problems.map((message) => ({ path: "mapping", message })) });
 
+    const toSave = mappingToSave(scope.definition, input.mapping, headers, scope.label);
     await this.db
       .insert(importMappings)
-      .values({ tenantId: ctx.tenantId, identityId: ctx.identityId!, entity: batch.entity, mapping: mappingToSave(input.mapping, headers) })
-      .onConflictDoUpdate({ target: [importMappings.tenantId, importMappings.identityId, importMappings.entity], set: { mapping: mappingToSave(input.mapping, headers), updatedAt: new Date() } });
+      .values({ tenantId: ctx.tenantId, identityId: ctx.identityId!, entity: batch.entity, mapping: toSave })
+      .onConflictDoUpdate({ target: [importMappings.tenantId, importMappings.identityId, importMappings.entity], set: { mapping: toSave, updatedAt: new Date() } });
     const totalRows = dataRowCount(table, input.headerRow);
     const background = totalRows > IMPORT_JOB_THRESHOLD;
     await this.db
@@ -334,18 +335,23 @@ export class ImportsService implements OnModuleInit {
   private async plan(scope: ImportScope, batch: Batch, table: ImportTable, db: DbOrTx): Promise<{ rows: PlannedRow[]; warnings: string[] }> {
     const adapter = this.adapter(batch.entity);
     const existing = await adapter.load(scope, db);
+    const visible = scope.ctx.access.fields;
+    // Only the columns of fields the role sees reach an adapter's own reading, so a hidden column is never read.
+    const seen = new Set(importFields(scope.definition, visible).map((f) => f.key));
+    const mapping = Object.fromEntries(Object.entries(batch.mapping ?? {}).filter(([k]) => seen.has(k)));
     const input = {
       definition: scope.definition,
       context: { label: scope.label, pack: scope.pack, dateOrder: scope.dateOrder },
-      visible: scope.ctx.access.fields,
+      visible,
       table,
       headerRow: batch.headerRow,
-      mapping: batch.mapping ?? {},
+      mapping,
       existing,
       fill: adapter.fill ? await adapter.fill(scope, db) : undefined,
+      source: adapter.read ? adapter.read(scope, { table, headerRow: batch.headerRow, mapping, existing }) : undefined,
     };
     const validated = validateRows(input);
-    const warnings = adapter.prepare ? await adapter.prepare(scope, validated.filter((v): v is ValidatedRow & { row: Record<string, unknown> } => v.row !== null && !v.issues.length), existing, db) : [];
+    const warnings = adapter.prepare ? await adapter.prepare(scope, validated.filter(plannable), existing, db) : [];
     const rows = matchRows(input, validated);
     if (!can(scope.ctx.access, scope.definition.module, "edit")) {
       const what = withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase();
@@ -354,7 +360,7 @@ export class ImportsService implements OnModuleInit {
     }
     await adapter.check?.(
       scope,
-      rows.filter((r) => r.action !== "error"),
+      rows.filter((r) => r.action !== "error" && !r.ignored),
       existing,
       db,
     );
@@ -394,7 +400,8 @@ export class ImportsService implements OnModuleInit {
       const { rows } = await this.plan(scope, locked, table, tx);
       const write = rows.filter((r) => r.action === "create" || r.action === "update");
       if (write.length) await adapter.apply(scope, tx, write);
-      const missing = write.find((r) => !r.recordId);
+      // A created row names its record, unless the adapter wrote it elsewhere (and said where in a warning).
+      const missing = write.find((r) => !r.recordId && !(r.action === "create" && r.writtenElsewhere && r.issues.some((i) => i.level === "warning")));
       if (missing) throw new Error(`The ${batch.entity} import adapter did not report the record of row ${missing.rowNumber}`);
       await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows);
       const counts = countActions(rows);
@@ -538,11 +545,13 @@ export class ImportsService implements OnModuleInit {
       .where(and(eq(importMappings.tenantId, ctx.tenantId), eq(importMappings.identityId, ctx.identityId ?? ""), eq(importMappings.entity, batch.entity)));
     const sameLayout = batch.mapping && batch.sheet === layout.sheet && batch.headerRow === headerRow;
     const mapping = sameLayout ? batch.mapping! : suggestMapping(scope.definition, headers, scope.label, ctx.access.fields, saved?.mapping ?? null);
+    // Cells of columns the role does not see (rates, amounts for a role without contract money) stay out of the sample.
+    const hidden = hiddenColumns(scope.definition, headers, scope.label, ctx.access.fields);
     const sample: (string | null)[][] = [];
     for (let r = headerRow + 1; r < table.rows.length && sample.length < SAMPLE_ROWS; r++) {
       const texts = table.texts[r] ?? [];
       if (texts.every((t) => !t) || (r === headerRow + 1 && isGuidanceRow(texts))) continue;
-      sample.push(headers.map((_, c) => texts[c] ?? null));
+      sample.push(headers.map((_, c) => (hidden.has(c) ? null : (texts[c] ?? null))));
     }
     const ctxDef = { label: scope.label, pack: scope.pack };
     return {
@@ -561,6 +570,7 @@ export class ImportsService implements OnModuleInit {
         required: !!f.required,
         businessKey: scope.definition.businessKey.includes(f.key),
         guidance: fieldGuidance(f, ctxDef),
+        ...(f.group ? { group: withLabels(f.group, scope.label) } : {}),
       })),
       mapping,
       ignored: ignoredColumns(scope.definition, headers, scope.label, ctx.access.fields),

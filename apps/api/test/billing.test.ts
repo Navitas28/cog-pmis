@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BillsService } from "../src/billing/bills.service";
 import { measuredQuantities } from "../src/billing/measured";
 import { todayIn } from "../src/common/dates";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs } from "./helpers";
 import { systemAccess } from "../src/common/request-context";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -124,8 +124,7 @@ describe("measurement book and running bills", () => {
     ws.addRow(["Item No", "Description", "Unit", "Quantity", "Rate"]);
     for (const r of [["1", "Concrete"], ["1.1", "Slabs", "m3", 100, 1000], ["1.2", "Columns", "m3", 50, 2000]]) ws.addRow(r);
     const file = Buffer.from(await wb.xlsx.writeBuffer());
-    const a = await pm.post(url("/boq/import/analyse")).attach("file", file, "boq.xlsx").expect(200);
-    await pm.post(url("/boq/import/commit")).attach("file", file, "boq.xlsx").field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) }).expect(201);
+    await importBoq(app, pm, projectId, file);
     const items = (await pm.get(url("/boq")).expect(200)).body as { id: string; code: string }[];
     slabs = items.find((i) => i.code === "1.1")!.id;
     const columns = items.find((i) => i.code === "1.2")!.id;

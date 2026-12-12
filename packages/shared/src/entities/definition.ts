@@ -90,6 +90,10 @@ export interface FieldDef {
   sensitivity?: FieldTag;
   /** Other headers that name this column in files people already have, matched case- and space-insensitively. */
   aliases?: readonly string[];
+  /** Matched to a header only when equal, never by its start: short names (a location code "A") would catch longer headers ("Amount"). */
+  matchExact?: boolean;
+  /** Import fields shown together under this heading on the mapping step, only when matched or added (quantities per location). */
+  group?: string;
   /** One line of guidance for the template, with {label key} placeholders. */
   help?: string;
   /** In Excel exports (default true). Fields kept only for responses or imports set false. */
@@ -228,7 +232,7 @@ export function matchColumns(def: EntityDefinition, headers: readonly (string | 
       outer: for (const name of names.get(f.key)!) {
         for (let c = 0; c < cols.length; c++) {
           const h = cols[c];
-          if (h === null || h === undefined || used.has(c) || !(exact ? h === name : h.startsWith(name))) continue;
+          if (h === null || h === undefined || used.has(c) || !(exact ? h === name : !f.matchExact && h.startsWith(name))) continue;
           out[f.key] = c;
           used.add(c);
           break outer;

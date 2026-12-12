@@ -38,9 +38,11 @@ Billing (backlog C3) will bill against the current approved quantity and rate pe
 - **Confirmed BOQ is fixed.** Once any item of the contract is confirmed, items are added only through variations, and confirmed items cannot be edited, deleted or set back to draft.
   Draft items left from before confirmation still go through BOQ submission.
 - **BOQ revisions** (`boq_revisions`): every import is recorded with its number, mode, file and counts.
-  On a BOQ that is not confirmed, "update and add" (merge) keeps items missing from the file and "replace" removes them, refusing when one of them has progress, a frozen baseline or period history.
+  On a BOQ that is not confirmed, an import updates and adds items and keeps items missing from the file.
+  Revision 2026-12 (backlog F1c): imports run on the import engine (ADR 0021), one revision per committed batch, linked to it; the "replace" mode is gone (shortcut 85): a wrong import is reverted as a whole, and draft items are deleted on the BOQ screen.
   On a confirmed BOQ nothing on the contract changes: quantity and rate differences and new codes become one draft variation (source `import`), linked from the revision.
   Differences are taken against the current values plus changes already waiting on submitted variations, so an import never repeats them. Budget rates (internal, not on the contract) are still updated.
+  Reverting such an import deletes its draft variation; once that variation is submitted the import cannot be reverted.
 - **Migration:** existing confirmed values become original values; no history variations are created.
   Items in `change_requested` get their confirmed values back from the audit log (the `before` of the first edit out of confirmed) and the overwritten edits become a draft variation "Changes made before variations" per contract, for the project manager to submit or delete.
   Without an audit entry the current values are kept as original. `cancellation_requested` becomes confirmed.

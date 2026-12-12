@@ -96,3 +96,43 @@ export async function importThroughEngine(agent: Agent, url: string, file: Buffe
   if (res.status !== 200 || res.body.status !== "committed") throw new Error(`Commit failed: ${res.status} ${JSON.stringify(res.body)}`);
   return res.body;
 }
+
+/**
+ * Imports a file through the import engine the way the wizard does (ADR 0021): upload, dry run with the suggested
+ * mapping (or `mapping` given the suggestion), then commit unless `commit` is false. Large files run as background
+ * jobs, drained here. Returns the analysis, the batch after its dry run and the batch at the end.
+ */
+export async function importViaEngine(
+  app: INestApplication,
+  agent: Agent,
+  path: string,
+  file: Buffer,
+  opts: { fileName?: string; mapping?: (suggested: Record<string, number>) => Record<string, number>; commit?: boolean } = {},
+) {
+  const up = await agent.post(`/api/v1${path}`).attach("file", file, opts.fileName ?? "import.xlsx");
+  if (up.status !== 201) throw new Error(`Upload failed: ${up.status} ${JSON.stringify(up.body)}`);
+  const analysis = up.body;
+  const id = analysis.batch.id as string;
+  const mapping = opts.mapping ? opts.mapping(analysis.mapping) : analysis.mapping;
+  const dry = await agent.post(`/api/v1/imports/batches/${id}/dry-run`).send({ sheet: analysis.sheet, headerRow: analysis.headerRow, mapping });
+  if (dry.status !== 200) throw new Error(`Dry run failed: ${dry.status} ${JSON.stringify(dry.body)}`);
+  let checked = dry.body;
+  if (checked.status === "validating") {
+    await drainJobs(app);
+    checked = (await agent.get(`/api/v1/imports/batches/${id}`)).body;
+  }
+  if (opts.commit === false) return { id, analysis, checked, batch: checked };
+  const done = await agent.post(`/api/v1/imports/batches/${id}/commit`);
+  if (done.status !== 200) throw new Error(`Commit failed: ${done.status} ${JSON.stringify(done.body)}`);
+  let batch = done.body;
+  if (batch.status === "committing") {
+    await drainJobs(app);
+    batch = (await agent.get(`/api/v1/imports/batches/${id}`)).body;
+  }
+  if (batch.status !== "committed") throw new Error(`Import not saved: ${JSON.stringify(batch)}`);
+  return { id, analysis, checked, batch };
+}
+
+/** Imports a BOQ file into a project through the import engine. */
+export const importBoq = (app: INestApplication, agent: Agent, projectId: string, file: Buffer, opts: Parameters<typeof importViaEngine>[4] = {}) =>
+  importViaEngine(app, agent, `/projects/${projectId}/imports/boq_item`, file, { fileName: "boq.xlsx", ...opts });

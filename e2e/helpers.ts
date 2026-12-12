@@ -95,8 +95,8 @@ export async function importBoq(page: Page, file: string) {
   await page.getByRole("button", { name: "Import Excel" }).first().click();
   await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
   await page.getByRole("button", { name: "Check rows" }).click();
-  await page.getByRole("button", { name: /Import \d+ items/ }).click();
-  await expect(page.getByText(/BOQ imported/)).toBeVisible();
+  await page.getByRole("button", { name: /^Import \d+ rows?$/ }).click();
+  await expect(page.getByText(/^Imported: \d+ new/)).toBeVisible();
 }
 
 export async function spread(page: Page, code: string, under: string, type: string, layer?: string) {

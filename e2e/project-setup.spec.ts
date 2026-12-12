@@ -45,11 +45,14 @@ test("building: create project, build locations, import BOQ, assign quantities",
   await expect(page.getByText("No BOQ yet")).toBeVisible();
   await page.getByRole("button", { name: "Import Excel" }).first().click();
   await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-building-boq.xlsx"));
-  await expect(page.getByText(/Header found on row 4/)).toBeVisible();
+  await expect(page.getByLabel("Header row")).toHaveValue("3");
   await page.getByRole("button", { name: "Check rows" }).click();
-  await expect(page.getByText("No errors. Warnings do not block the import.")).toBeVisible();
-  await page.getByRole("button", { name: /Import \d+ items/ }).click();
-  await expect(page.getByText(/BOQ imported: \d+ new, 0 updated/)).toBeVisible();
+  await expect(page.getByText("No errors", { exact: true })).toBeVisible();
+  // The subtotal row is left out, and says so.
+  await page.getByRole("tab", { name: /^No change/ }).click();
+  await expect(page.getByRole("row", { name: "Row 12" })).toContainText("Total or tax row");
+  await page.getByRole("button", { name: "Import 17 rows" }).click();
+  await expect(page.getByText(/^Imported: 17 new, 0 updated, 1 unchanged\./)).toBeVisible();
 
   // Sub-item tree from letter codes, with parent roll-up.
   await expect(page.getByRole("gridcell", { name: "1.1.a" })).toBeVisible();
@@ -120,13 +123,21 @@ test("building: tower-wise .xls BOQ places quantities at towers automatically", 
   await page.getByRole("button", { name: "Import Excel" }).first().click();
   await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-tower-boq.xls"));
   await expect(page.getByLabel("Sheet")).toHaveValue("BOQ");
-  await expect(page.getByText("Quantities by location")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: /^H: TOWER B/ })).not.toHaveValue("");
+  // Quantity columns per tower are matched to the locations by name.
+  const perLocation = page.getByRole("region", { name: "Quantity per location" });
+  await expect(perLocation.getByRole("combobox", { name: "Tower B" })).toHaveValue("7");
+  await expect(perLocation.getByRole("combobox", { name: "Podium" })).toHaveValue("5");
+  await page.screenshot({ path: test.info().outputPath("tower-boq-map.png"), fullPage: true });
   await page.getByRole("button", { name: "Check rows" }).click();
-  await expect(page.getByText("22 quantities placed at locations")).toBeVisible();
-  await expect(page.getByText(/Priced row without a code \(check in Excel\): 1 row/)).toBeVisible();
-  await page.getByRole("button", { name: /Import \d+ items/ }).click();
-  await expect(page.getByText(/BOQ imported: \d+ new, 0 updated, 22 quantities placed at locations/)).toBeVisible();
+  await expect(page.getByText("No errors", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Row 7" })).toContainText("8300");
+  await page.getByRole("tab", { name: /^No change/ }).click();
+  await expect(page.getByText("Priced row without a code (check in Excel)")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("tower-boq-check.png"), fullPage: true });
+  await page.getByRole("button", { name: /^Import \d+ rows$/ }).click();
+  await expect(page.getByText(/^Imported: \d+ new, 0 updated/)).toBeVisible();
   await expect(page.getByRole("gridcell", { name: "EXV-1.a" })).toBeVisible();
+  // 22 quantities placed at the towers: the BOQ shows the items fully assigned.
+  await expect(page.locator(".ag-row", { has: page.getByRole("gridcell", { name: "EXV-1.a", exact: true }) }).first()).toContainText("10,300");
   noErrors();
 });

@@ -123,7 +123,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Current quantity and rate | Original plus approved variation lines. Pending lines never change them. |
 | Ahead of approval | Allocated or reported quantity beyond an item's current quantity, placed on lines of a variation that is not approved yet. Allowed, flagged in the item position view, and never billed until the variation is approved. |
 | Contract value | Original: confirmed items at their original values. Revised: original plus approved variations. Pending and rejected variations are reported beside them. |
-| BOQ revision | A record of one BOQ import: its number, mode (update, replace or variation), file and counts. A replace import removes draft items missing from the file. |
+| BOQ revision | A record of one BOQ import batch: its number, mode (update or variation), file and counts, linked to the batch. Older revisions may show the retired replace mode. |
 | Payment terms | Contract terms that turn a certified or invoiced amount into a cash date: certification days, credit days, retention, retention release, advance recovery. |
 | Certification days | Days a customer is expected to take from a claim to its certificate. A payment term, used by the cash forecast for bills not certified yet. |
 | Cash forecast | When money still to come in and go out is expected, line by line, from the payment terms of each bill and the projected dates of the work left (ADR 0015). |

@@ -102,6 +102,7 @@ It owns everything generic; each entity plugs in an import adapter that owns wha
   Readers are providers marked `@RegisterImportReader()`.
 - **Validation.** Cells are validated with `validateRow` on the definition narrowed to the mapped fields the caller sees, so a role without a tag never reads a tagged column (the dry run warns that the column is ignored), and the batch's rows show a viewer only the fields their role sees.
   Required fields are required for new records only.
+  An issue is an error (the row is not imported) or a warning (what the import made of the row: a code read as 1.10, a total row left out, a change that goes to a variation).
   Two rows with one business key, and a row whose key matches several records, are errors.
   The template's guidance row is skipped.
 - **Permissions.** Routes are open to signed-in people and the service checks the entity's module: create to upload, check, confirm and revert; edit too for rows that change existing records (they become errors without it) and for reverting a batch that updated records; view to see the log.
@@ -113,6 +114,9 @@ It owns everything generic; each entity plugs in an import adapter that owns wha
   The job rebuilds the person's role from the batch's membership, acts only while the batch still waits for it (so a retried job does nothing twice), and on failure leaves the batch `failed` (dry run) or `validated` with the error (commit).
   Screens poll `GET /imports/batches/:id`.
   Files hold at most 20,000 data rows and 15 MB.
+- **Mapping step.** The sample rows leave out the cells of columns whose header names a field the role does not see, of any source (an amount column too).
+  Fields may carry a `group` heading (quantities per location); the wizard shows those only when matched or added.
+  A saved mapping is not applied to a header that is exactly another field's label, and a column headed with its field's own label is not saved: it matches anyway.
 - **Revert.** Allowed for a committed batch only, refused with the reason when a record it updated was changed or deleted since (the values must equal what the batch wrote, so reverting an older batch under a newer one is refused), or when the adapter reports downstream use.
   Updated records are restored first, then created ones deleted.
 
@@ -128,10 +132,16 @@ Every method gets an `ImportScope`: the importing person's `ctx` (filter every q
   The engine matches by `businessKeyOf`, compares values to decide update or skip, keeps before-values from them, and checks them before a revert.
 - `fill?(scope, db)`: a function that fills a row's blank values a new record takes from elsewhere (an allocation's chainage range and side come from its location), applied to every validated row before matching.
   A key field that a create fills in must be filled the same way in the file, or a re-import of the same file would not match the record it created.
-- `check?(scope, rows, existing, db)`: rules across rows and records; push `{ field, column: null, message }` onto `row.issues` (the engine fills the column from the mapping and turns the row into an error).
+- `read?(scope, { table, headerRow, mapping, existing })`: the records of the sheet as `{ rowNumber, cells, issues?, ignored? }`, for files whose rows are not one record each (codes split over columns, descriptions continued below, totals between items).
+  Cells are keyed by field key and may fill fields no column is mapped to; fields the role does not see are dropped.
+  An `ignored` row (a total, a note) is kept as a skipped row with the reason as a warning and never reaches `check` or `apply`.
+  Defaults to one record per data row from the mapped columns.
+- `check?(scope, rows, existing, db)`: rules across rows and records; push `{ field, column: null, message }` onto `row.issues` (the engine fills the column from the mapping and turns the row into an error; with `level: "warning"` it stays a note).
+  A check may also take fields out of what a row writes, or turn a row into a skip with a warning saying why.
   Rows that fail are not imported, so repeat the checks until no new row fails when one row depends on another.
   `row.row` has every mapped value, `row.values` what the row writes, `row.existing` the record's values.
 - `apply(scope, tx, rows)`: write the create and update rows inside the commit's transaction, in the order the entity needs, writing only the fields in `row.values`, and set `row.recordId` on created rows.
+  A created row may stay without a record only when the adapter wrote it elsewhere and said so in a warning (a new item of a confirmed BOQ becomes a variation line).
   Throwing rolls the batch back.
 - `usage(scope, tx, { created, updated })`: a sentence for people naming the record and its use ("Location B1-F2 has BOQ quantities assigned.") or null.
   Include records added under a created one after the import.
@@ -139,7 +149,7 @@ Every method gets an `ImportScope`: the importing person's `ctx` (filter every q
 
 For the packages that follow:
 
-- **BOQ items**: business key `code`; `check` derives the parent from the code (or a parent code), refuses quantity and rate on parents and changes to a confirmed BOQ (or turns them into a draft variation, as the old importer does); `apply` keeps the BOQ revision record; `usage` refuses items with allocations, progress, measurements or variation lines.
+- **BOQ items** (done, `apps/api/src/boq/boq-import.adapter.ts`): business key `code`; `read` reads contractor BOQs as the old importer did (`boq-import-rows.ts`: header synonyms as aliases, codes split over columns, descriptions continued below, lettered and unlabelled sub-items, "R/o" rate-only items, 1.10 stored as 1.1, totals, tax and notes left out, units normalised) and gives each item its parent code from the codes (1.2 under 1, A1 under A, EXV-1 under EXV-000, also under items already in the BOQ) unless a "Parent code" column names it; `definition` adds a quantity field per location of the project (matched by name or code, exactly), whose values set the item's allocation there; `check` refuses changes while the BOQ waits for approval, unknown parents and cycles, sub-items under a leaf with allocations, quantities per location above the quantity (and keeps allocations with work on them), and on a confirmed BOQ keeps contract fields and turns quantity and rate differences and new items into one draft variation (ADR 0012); `apply` writes in bulk, keeps paths, depths and leaves, and records the BOQ revision with the batch; `usage` refuses a submitted draft variation, items confirmed since, created items with sub-items, variation lines, bill lines or allocations other than the import's, and allocations with work; `revert` restores items and allocations and deletes the draft variation.
 - **Allocations** (done, `apps/api/src/boq/allocation-import.adapter.ts`): composite business key (item code, location code, layer, chainage range, side); `fill` takes a blank range and side from the location, as assigning on screen does; `check` applies the rules shared with the screen (`allocation-rules.ts`): leaf items that are not cancelled, a range inside the location's, no quantity below the work done, and never more placed than the item's quantity (decreases count first, then additions in sheet order); `usage` refuses allocations with progress, measurements, bill lines, a baseline, period targets or review, activity links, observations, comments or tasks, and a restored quantity below the work done or above what is left of the item.
 - **Activities**: business key `wbs`; an MS Project XML reader plus aliases cover the schedule file; `apply` writes dependencies after every activity exists and recalculates the schedule; `usage` refuses activities in a baseline or with progress.
 
@@ -147,7 +157,7 @@ For the packages that follow:
 
 - A new importable entity is an adapter; upload, mapping, validation, dry run, jobs, log and revert come with it.
 - Sensitivity, permissions and tenant isolation are enforced once, in the engine.
-- The old BOQ and schedule importers stay until their adapters replace them (shortcut 5).
+- The old schedule importer stays until its adapter replaces it (shortcut 5); the BOQ importer is replaced (backlog F1c). A BOQ import has no "replace" mode any more (shortcut 85).
 - Unconfirmed batches and their files are kept, a checked batch is confirmed only from its wizard, and the audit trail records batches rather than each record (shortcut 77).
 
 ## Addendum: activities on the engine (F1c, schedule)

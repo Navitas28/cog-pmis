@@ -1,30 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from "@nestjs/common";
 import { approvalSubmitInput, SIDES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Redact } from "../common/redact";
 import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { AllocationsService } from "./allocations.service";
-import { BOQ_FIELDS } from "./boq-excel";
-import { BoqService, IMPORT_MODES } from "./boq.service";
-
-const MAX_UPLOAD = 15 * 1024 * 1024;
-const upload = FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD } });
-
-const importOptions = z.object({
-  sheet: z.string().optional(),
-  headerRow: z.coerce.number().int().min(0),
-  mapping: z.preprocess(
-    (v) => (typeof v === "string" ? JSON.parse(v) : v),
-    z.partialRecord(z.enum(BOQ_FIELDS), z.number().int().min(0)),
-  ),
-  mode: z.enum(IMPORT_MODES).optional(),
-  locationColumns: z.preprocess(
-    (v) => (typeof v === "string" ? (v ? JSON.parse(v) : undefined) : v),
-    z.record(z.string().regex(/^\d+$/), z.string().uuid()).optional(),
-  ),
-});
+import { BoqService } from "./boq.service";
 
 const nullableNum = z.number().nonnegative().nullable().optional();
 const updateItem = z.object({
@@ -55,11 +36,6 @@ const allocationInput = z.object({
   layer: z.string().optional(),
 });
 
-function requireFile(file?: Express.Multer.File): Buffer {
-  if (!file) throw new BadRequestException("Attach an Excel file");
-  return file.buffer;
-}
-
 @Controller("projects/:projectId")
 export class BoqController {
   constructor(
@@ -72,31 +48,6 @@ export class BoqController {
   @Redact({ "[]": "boq_item" })
   list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.boq.list(ctx, projectId);
-  }
-
-  @Post("boq/import/analyse")
-  @HttpCode(200)
-  @UseInterceptors(upload)
-  @Permission("boq", "create")
-  analyse(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body("sheet") sheet?: string) {
-    return this.boq.analyse(ctx, projectId, requireFile(file), sheet || undefined);
-  }
-
-  @Post("boq/import/preview")
-  @HttpCode(200)
-  @UseInterceptors(upload)
-  @Permission("boq", "create")
-  @Redact({ "": "boq_import_preview", "items[]": "boq_import_row" })
-  preview(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body() body: unknown) {
-    return this.boq.preview(ctx, projectId, requireFile(file), parseInput(importOptions, body));
-  }
-
-  @Post("boq/import/commit")
-  @UseInterceptors(upload)
-  @Permission("boq", "create")
-  @Redact({ "": "boq_import_preview" })
-  commit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body() body: unknown) {
-    return this.boq.commit(ctx, projectId, requireFile(file), { ...parseInput(importOptions, body), fileName: file?.originalname });
   }
 
   /** Every BOQ import, newest first (ADR 0012). */
