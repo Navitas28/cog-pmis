@@ -5,7 +5,7 @@ Status: accepted.
 
 ## Context
 
-Domain model 20 asks for one description of each bulk-editable entity to drive Excel import, Excel export, templates and the grid editor (shortcut 5).
+Domain model 20 asks for one description of each bulk-editable entity to drive Excel import, Excel export, templates and the grid editor (shortcut 5, paid back for import, export and templates; the grid editor is shortcut 87).
 Until now the BOQ and schedule importers each kept their own hand-written column lists and synonyms, the BOQ export kept a third list, and field sensitivity lived in a registry of its own (`SENSITIVE_FIELDS`, ADR 0019, shortcut 70).
 Backlog F1 is split: F1a (this decision) defines the entities, moves the sensitivity tags onto them and builds every export and import template from them; F1b builds a generic import engine on the same definitions; later packages rebuild the BOQ and schedule importers and the grid editor on it.
 Several people build on the shape of a definition at once, so changing it later is expensive.
@@ -157,7 +157,7 @@ For the packages that follow:
 
 - A new importable entity is an adapter; upload, mapping, validation, dry run, jobs, log and revert come with it.
 - Sensitivity, permissions and tenant isolation are enforced once, in the engine.
-- The old schedule importer stays until its adapter replaces it (shortcut 5); the BOQ importer is replaced (backlog F1c). A BOQ import has no "replace" mode any more (shortcut 85).
+- The old BOQ and schedule importers are replaced by adapters (backlog F1c), which paid back shortcut 5. A BOQ import has no "replace" mode any more (shortcut 85).
 - Unconfirmed batches and their files are kept, a checked batch is confirmed only from its wizard, and the audit trail records batches rather than each record (shortcut 77).
 
 ## Addendum: activities on the engine (F1c, schedule)

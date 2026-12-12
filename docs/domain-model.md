@@ -760,8 +760,9 @@ Defined so far: BOQ item, allocation, activity, location node and party.
 
 ### 20.2 Excel import
 
-One import engine serves every entity with an import adapter (ADR 0021): parties, location nodes and activities so far.
+One import engine serves every entity with an import adapter (ADR 0021): BOQ items, allocations, activities, location nodes and parties.
 Files are Excel workbooks, and MS Project XML for activities.
+The grid editor (20.4) is not built yet (shortcut 87).
 
 1. Download a generated template (the columns the role may fill, a guidance row, drop-downs of allowed values), or upload any file.
    The file is kept in object storage with its import batch.

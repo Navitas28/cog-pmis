@@ -321,6 +321,8 @@ Pays back 5.
 Acceptance:
 - Import, re-import (updates, no duplicates) and export each entity; a batch revert removes an unused import.
 
+Done (ADR 0021 and its addendum): entity definitions, exports and templates for all five entities, the import engine with saved mappings, dry run, background jobs, import log and batch revert, and the BOQ and schedule importers rebuilt on it (MS Project XML included). Shortcuts 74-77 and 85-86 added; the grid editor of domain model 20.4 is recorded as shortcut 87.
+
 ### F2. BOQ tree grid
 
 Pays back 6.
