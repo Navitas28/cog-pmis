@@ -26,10 +26,10 @@ export interface ActivityShares {
   measuredPercent: number | null;
 }
 
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+export const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
-/** Value-weighted mean of shares; an even mean by count when the parts carry no value. Null without parts. */
-function weighted(parts: { share: number; value: number }[]): number | null {
+/** Value-weighted mean of shares in percent; an even mean by count when the parts carry no value. Null without parts. */
+export function weightedPercent(parts: { share: number; value: number }[]): number | null {
   if (!parts.length) return null;
   const total = parts.reduce((s, p) => s + p.value, 0);
   const mean = total > 0 ? parts.reduce((s, p) => s + p.share * p.value, 0) / total : parts.reduce((s, p) => s + p.share, 0) / parts.length;
@@ -39,12 +39,12 @@ function weighted(parts: { share: number; value: number }[]): number | null {
 export function activityShares(a: { links: ActivityLink[]; plan: (PlanSlice & { rate: number | null })[] }, range: PeriodRange): ActivityShares {
   const links = a.links.filter((l) => l.allocated > 0 && l.split > 0);
   const value = (l: ActivityLink) => l.allocated * l.split * (l.rate ?? 0);
-  const shareOf = (pick: (l: ActivityLink) => number) => weighted(links.map((l) => ({ share: clamp01(pick(l) / l.allocated), value: value(l) })));
+  const shareOf = (pick: (l: ActivityLink) => number) => weightedPercent(links.map((l) => ({ share: clamp01(pick(l) / l.allocated), value: value(l) })));
   const done = shareOf((l) => l.cumulative);
   const before = shareOf((l) => l.doneBefore);
   const slices = a.plan.filter((s) => s.quantity > 0);
   return {
-    plannedPercent: weighted(slices.map((s) => ({ share: clamp01(plannedBy([s], range.end) / s.quantity), value: s.quantity * (s.rate ?? 0) }))),
+    plannedPercent: weightedPercent(slices.map((s) => ({ share: clamp01(plannedBy([s], range.end) / s.quantity), value: s.quantity * (s.rate ?? 0) }))),
     achievedPercent: done === null || before === null ? null : done - before,
     donePercent: done,
     measuredPercent: links.some((l) => l.measured !== null) ? shareOf((l) => l.measured ?? 0) : null,

@@ -117,7 +117,9 @@ export async function projectForecast(
   // Activities with linked work take their actual dates from progress; others keep the dates recorded on them.
   const input = acts.map((a) => {
     const linked = linksOf.get(a.id);
-    const actual = linked?.length && !a.isSummary ? actualDatesFromProgress(linked) : { actualStart: a.actualStart, actualFinish: a.actualFinish };
+    // As at progressThrough, dates recorded on the activity after that day had not happened yet.
+    const recorded = (d: string | null) => (d && progressThrough && d > progressThrough ? null : d);
+    const actual = linked?.length && !a.isSummary ? actualDatesFromProgress(linked) : { actualStart: recorded(a.actualStart), actualFinish: recorded(a.actualFinish) };
     return {
       id: a.id,
       wbs: a.wbs,

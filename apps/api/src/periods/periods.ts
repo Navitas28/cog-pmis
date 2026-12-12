@@ -151,14 +151,14 @@ export async function liveActivityFigures(
            ba.planned_start::text as base_start, ba.planned_finish::text as base_finish, (ba.activity_id is not null) as in_baseline
     from activities act
     left join (baseline_activities ba join baselines bl on bl.id = ba.baseline_id and bl.project_id = ${projectId} and bl.tenant_id = ${tenantId} and ${baseline})
-      on ba.activity_id = act.id
+      on ba.activity_id = act.id and ba.tenant_id = ${tenantId}
     where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
     order by act.sort, act.wbs
   `);
   const links = await db.execute(sql`
     select aa.activity_id, aa.allocation_id, aa.weight / sum(aa.weight) over (partition by aa.allocation_id) as split
     from activity_allocations aa join activities act on act.id = aa.activity_id
-    where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
+    where act.project_id = ${projectId} and act.tenant_id = ${tenantId} and aa.tenant_id = ${tenantId}
   `);
   const plan = await db.execute(sql`
     select bal.activity_id, bal.planned_quantity, bal.cost_curve, ba.planned_start::text as planned_start, ba.planned_finish::text as planned_finish, b.rate
@@ -168,6 +168,7 @@ export async function liveActivityFigures(
     join allocations al on al.id = bal.allocation_id
     join boq_items b on b.id = al.boq_item_id
     where bl.project_id = ${projectId} and bl.tenant_id = ${tenantId} and ${baseline}
+      and bal.tenant_id = ${tenantId} and ba.tenant_id = ${tenantId} and al.tenant_id = ${tenantId} and b.tenant_id = ${tenantId}
       and ba.planned_start is not null and ba.planned_finish is not null
   `);
   const figureOf = new Map(a.allocations.map((f) => [f.allocationId, f]));
@@ -328,8 +329,9 @@ export async function snapshotFigures(db: Conn, tenantId: string, periodId: stri
 /** Frozen activity figures of a closed period, in schedule order. Empty for periods closed before activities were frozen. */
 export async function snapshotActivityFigures(db: Conn, tenantId: string, periodId: string): Promise<ActivityFigures[]> {
   const res = await db.execute(sql`
-    select * , planned_start::text as ps, planned_finish::text as pf, actual_start::text as as_, actual_finish::text as af,
-           projected_start::text as js, projected_finish::text as jf
+    select activity_id, wbs, name, is_summary, sort, status, delay_days, critical, planned_percent, achieved_percent, done_percent, measured_percent,
+           planned_start::text as planned_start, planned_finish::text as planned_finish, actual_start::text as actual_start,
+           actual_finish::text as actual_finish, projected_start::text as projected_start, projected_finish::text as projected_finish
     from period_activity_snapshots where period_id = ${periodId} and tenant_id = ${tenantId} order by sort, wbs
   `);
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -341,12 +343,12 @@ export async function snapshotActivityFigures(db: Conn, tenantId: string, period
     isSummary: r.is_summary === true,
     sort: Number(r.sort),
     status: r.status as ActivityStatus,
-    plannedStart: str(r.ps),
-    plannedFinish: str(r.pf),
-    actualStart: str(r.as_),
-    actualFinish: str(r.af),
-    projectedStart: str(r.js),
-    projectedFinish: str(r.jf),
+    plannedStart: str(r.planned_start),
+    plannedFinish: str(r.planned_finish),
+    actualStart: str(r.actual_start),
+    actualFinish: str(r.actual_finish),
+    projectedStart: str(r.projected_start),
+    projectedFinish: str(r.projected_finish),
     delayDays: num(r.delay_days),
     critical: r.critical === true,
     plannedPercent: num(r.planned_percent),

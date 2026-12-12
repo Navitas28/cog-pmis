@@ -153,6 +153,12 @@ describe("period snapshots and report", () => {
   });
 
   it("generates the internal version with rates, amounts, budget cost and margin", async () => {
+    // The shortfall is reviewed first: reason and recovery action show in the report.
+    const owner = (await db.query(`select id from identities where email = 'pm@navkar.demo'`)).rows[0].id as string;
+    await pm
+      .put(url(`/periods/${periodId}/variances/${excavation}`))
+      .send({ reason: "material", recoveryAction: "Hire a second excavator for 12,000 a day", ownerId: owner, dueDate: addDays(today, 7) })
+      .expect(200);
     const res = await report("internal").expect(200);
     expect(res.headers["content-type"]).toBe("application/pdf");
     expect(res.headers["content-disposition"]).toBe(`attachment; filename="T-PREP-period-${start}-to-${end}-internal.pdf"`);
@@ -161,7 +167,7 @@ describe("period snapshots and report", () => {
     expect(text).toContain("Internal");
     expect(text).toContain("Excavation in soil");
     // Rate, achieved amount (300 x 450), budget cost (300 x 380) and margin.
-    for (const figure of ["450.00", "1,35,000", "1,14,000", "21,000", "Margin"]) expect(text).toContain(figure);
+    for (const figure of ["450.00", "1,35,000", "1,14,000", "21,000", "Margin", "Material", "Hire a second excavator"]) expect(text).toContain(figure);
   });
 
   it("generates the customer version with quantities and progress but no rates, amounts, costs or margins", async () => {
@@ -178,6 +184,9 @@ describe("period snapshots and report", () => {
     expect(text).toMatch(/Measured by .{11} 6\.4%/);
     for (const figure of ["450", "6,500", "380", "5,200", "1,35,000", "1,14,000", "21,000"]) expect(text).not.toContain(figure);
     expect(text).not.toMatch(/rate|amount|cost|margin|value|budget|₹/i);
+    // The variance reason is shown; the recovery action is free text for the team and stays internal.
+    expect(text).toContain("Material");
+    expect(text).not.toContain("Hire a second excavator");
   });
 
   it("gives the same report after new entries are recorded in the closed period", async () => {
@@ -188,6 +197,7 @@ describe("period snapshots and report", () => {
     expect(await pdfText(after.internal)).toBe(await pdfText(before.internal));
     expect(await pdfText(after.customer)).toBe(await pdfText(before.customer));
     expect(Buffer.compare(after.internal, before.internal)).toBe(0);
+    expect(Buffer.compare(after.customer, before.customer)).toBe(0);
     // The live measurement book did move.
     const measured = await db.query(`select sum(quantity)::int as q from measurements where allocation_id = $1 and status = 'approved'`, [excavation]);
     expect(measured.rows[0].q).toBe(290);

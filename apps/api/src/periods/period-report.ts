@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import pdfmake from "pdfmake";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
+import { clamp01, weightedPercent } from "./activity-figures";
 import type { ActivityFigures } from "./periods";
 
 export const REPORT_VERSIONS = ["internal", "customer"] as const;
@@ -84,15 +85,16 @@ const HEAD_FILL = "#F5F3FF";
 
 // ---------- figures ----------
 
-/** Value-weighted share of the allocations' quantities, in percent; by count when nothing carries a rate. */
+/** Value-weighted share of the allocations' quantities, in percent. Null when the figure is not frozen on any item. */
 function weightedShare(items: ReportItem[], pick: (i: ReportItem) => number | null): number | null {
-  const parts = items.filter((i) => i.allocated > 0).map((i) => ({ share: Math.min(1, Math.max(0, (pick(i) ?? 0) / i.allocated)), value: i.allocated * (i.rate ?? 0) }));
-  if (!parts.length) return null;
-  const total = parts.reduce((s, p) => s + p.value, 0);
-  return (total > 0 ? parts.reduce((s, p) => s + p.share * p.value, 0) / total : parts.reduce((s, p) => s + p.share, 0) / parts.length) * 100;
+  const scoped = items.filter((i) => i.allocated > 0);
+  if (!scoped.some((i) => pick(i) !== null)) return null;
+  return weightedPercent(scoped.map((i) => ({ share: clamp01((pick(i) ?? 0) / i.allocated), value: i.allocated * (i.rate ?? 0) })));
 }
 
 const EPS = 1e-6;
+/** A label inside a sentence: lower case, except all-capital abbreviations such as BOQ (like inSentence on the web). */
+const lower = (label: string) => label.replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 const sum = (items: ReportItem[], f: (i: ReportItem) => number) => items.reduce((s, i) => s + f(i), 0);
 
 // ---------- document ----------
@@ -150,7 +152,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     [`Done by ${reportDate(m.end)}`, pct(share((i) => i.cumulative))],
     ["Done in this period", pct(share((i) => i.achieved))],
     [`Measured by ${reportDate(m.end)}`, pct(share((i) => i.measured))],
-    [`Items behind ${L("target").toLowerCase()} by more than ${m.thresholdPct}%`, String(behind.length)],
+    [`${L("boq_item", "many")} behind ${lower(L("target"))} by more than ${m.thresholdPct}%`, String(behind.length)],
   ];
   const at = (i: ReportItem, q: number | null, r: number | null) => (q === null || r === null ? 0 : q * r);
   const achievedAmount = sum(m.items, (i) => at(i, i.achieved, i.rate));
@@ -161,7 +163,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     ["Achieved amount", money(achievedAmount)],
     ["Budget cost of achieved", money(achievedCost)],
     ["Margin on achieved", money(achievedAmount - achievedCost)],
-    [`Measured amount by ${reportDate(m.end)}`, money(sum(m.items, (i) => at(i, i.measured, i.rate)))],
+    [`Measured amount by ${reportDate(m.end)}`, m.items.some((i) => i.measured !== null) ? money(sum(m.items, (i) => at(i, i.measured, i.rate))) : "-"],
   ];
 
   const activityTable: Content = {
@@ -232,9 +234,10 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
   const varianceTable: Content = {
     table: {
       headerRows: 1,
-      widths: [34, "*", 100, 46, 46, 46, 110, 150],
+      widths: internal ? [34, "*", 100, 46, 46, 46, 110, 150] : [34, "*", 140, 50, 50, 50, 150],
       body: [
-        [th("Code"), th(L("boq_item")), th(L("location")), th(L("target"), true), th("Achieved", true), th("Short by", true), th(L("variance_reason")), th(L("recovery_action"))],
+        // Recovery actions are free text written for the team, so only the internal version carries them.
+        [th("Code"), th(L("boq_item")), th(L("location")), th(L("target"), true), th("Achieved", true), th("Short by", true), th(L("variance_reason")), ...(internal ? [th(L("recovery_action"))] : [])],
         ...behind.map((i) => [
           td(i.itemCode),
           td(i.itemName),
@@ -243,7 +246,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
           td(qty(i.achieved), true),
           td(qty((i.target ?? 0) - i.achieved), true),
           td(i.reason ?? "Not reviewed yet", false, i.reason ? {} : { color: MUTED, italics: true }),
-          td(i.recoveryAction ?? "-"),
+          ...(internal ? [td(i.recoveryAction ?? "-")] : []),
         ]),
       ],
     },
@@ -265,17 +268,20 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     { text: "Every figure is frozen at period close. Entries recorded later never change this report.", style: "note", margin: [0, 2, 0, 8] },
     {
       columns: [
-        figuresBlock("Progress", "Shares of all allocated work, weighted across items. Measured is from the approved measurement book.", progress),
+        figuresBlock("Progress", `Shares of all allocated work, weighted across ${lower(L("boq_item", "many"))}. Measured is from the approved ${lower(L("measurement_book"))}.`, progress),
         internal ? figuresBlock("Money", "At the rates and budget rates frozen at close.", moneyFigures) : { text: "" },
       ],
       columnGap: 40,
     },
     section(L("activity", "many"), "Dates as they stood at the end of the period. Planned dates are from the baseline the period opened with."),
-    m.activities.length ? activityTable : { text: `No ${L("activity", "many").toLowerCase()} in this snapshot.`, style: "note" },
+    m.activities.length ? activityTable : { text: `No ${lower(L("activity", "many"))} in this snapshot.`, style: "note" },
     section(`${L("boq_item", "many")} with work in the period`, `Quantities in each item's unit. Achieved is what was recorded in the period; measured is by ${reportDate(m.end)}.`),
     listed.length ? itemTable : { text: "Nothing was planned or done in this period.", style: "note" },
-    section(`Behind ${L("target").toLowerCase()}`, `Items short of their ${L("target").toLowerCase()} by more than ${m.thresholdPct}%, with the reason and the ${L("recovery_action").toLowerCase()} recorded at review.`),
-    behind.length ? varianceTable : { text: `Nothing fell behind ${L("target").toLowerCase()}.`, style: "note" },
+    section(
+      `Behind ${lower(L("target"))}`,
+      `${L("boq_item", "many")} short of their ${lower(L("target"))} by more than ${m.thresholdPct}%, with the ${lower(L("variance_reason"))}${internal ? ` and the ${lower(L("recovery_action"))}` : ""} recorded at review.`,
+    ),
+    behind.length ? varianceTable : { text: `Nothing fell behind ${lower(L("target"))}.`, style: "note" },
   ];
 
   return {

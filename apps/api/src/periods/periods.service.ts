@@ -247,7 +247,7 @@ export class PeriodsService {
    * internal version carries rates, amounts, budget cost and margin, so it is for project managers only.
    */
   async report(ctx: RequestContext, projectId: string, periodId: string, version: ReportVersion) {
-    if (version === "internal" && !["admin", "project_manager", "adapter"].includes(ctx.role)) {
+    if (version === "internal" && ctx.role !== "admin" && ctx.role !== "project_manager") {
       throw new ForbiddenException("The internal version of the period report is for project managers");
     }
     const project = await this.access.get(ctx, projectId);
