@@ -1,0 +1,1 @@
+ALTER TABLE "contracts" ALTER COLUMN "payment_terms" SET DEFAULT '{"certificationDays":14,"creditDays":30,"retentionPercent":"0","retentionRelease":[{"percent":"50","event":"completion"},{"percent":"50","event":"defect_liability_end"}],"defectLiabilityMonths":12,"advanceAmount":"0","advanceRecoveryPercent":"0"}'::jsonb;

@@ -148,6 +148,20 @@
       "when": 1797053904137,
       "tag": "0020_period_snapshots_frozen",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797055138048,
+      "tag": "0021_forecast_certification_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797055138560,
+      "tag": "0022_forecast_certification_days_backfill",
+      "breakpoints": true
     }
   ]
 }
