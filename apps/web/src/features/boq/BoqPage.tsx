@@ -1,45 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AllCommunityModule, type CellValueChangedEvent, type ColDef, type ICellRendererParams, ModuleRegistry, themeQuartz } from "ag-grid-community";
-import { AgGridReact } from "ag-grid-react";
-import { Ban, ChevronDown, ChevronRight, Download, FilePen, FileSpreadsheet, ListTree, Plus, Search, Send } from "lucide-react";
+import type { CellValueChangedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
+import { Ban, Download, FilePen, FileSpreadsheet, Plus, Send } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, StatTile } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
-import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
+import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { emptyLine, type LineDraft, RaiseVariationModal } from "@/features/variations/variation-ui";
-import type { BoqItemStatus } from "@pmis/shared";
+import { type BoqItemStatus, decimal } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
 import { AllocationDrawer } from "./AllocationDrawer";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
 import { ImportWizard } from "./ImportWizard";
-
-ModuleRegistry.registerModules([AllCommunityModule]);
-
-export const gridTheme = themeQuartz.withParams({
-  accentColor: "#5b50e8",
-  fontFamily: "inherit",
-  fontSize: 13,
-  headerFontSize: 12,
-  headerFontWeight: 600,
-  headerBackgroundColor: "#fafafc",
-  headerTextColor: "#616a7a",
-  borderColor: "#e6e8ee",
-  rowBorder: { color: "#eef0f4" },
-  wrapperBorderRadius: 12,
-  rowHeight: 36,
-  headerHeight: 36,
-  selectedRowBackgroundColor: "#f1f0fe",
-  rowHoverColor: "#fafaff",
-  cellHorizontalPadding: 12,
-});
+import { BoqTreeGrid, SearchHighlight, TreeToolbar } from "./tree/BoqTreeGrid";
+import { LEAF_MONEY_FIELDS, type LeafEdit, type LeafMoneyField, withLeafEdit } from "./tree/rollup";
+import { useTreeRows } from "./tree/useTreeRows";
 
 const STATUS_TONE: Record<BoqItemStatus, "neutral" | "ok" | "warn" | "bad" | "brand"> = {
   draft: "neutral",
@@ -59,6 +41,11 @@ const STATUS_LABEL: Record<BoqItemStatus, string> = {
 const ON_CONTRACT = new Set(["confirmed", "proposed", "cancelled"]);
 
 const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+/** A number typed in the grid as an exact decimal string (at most 6 decimals, the precision of the money math). */
+const decimalText = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? decimal.norm(v.toFixed(6)) : null);
+const isMoneyField = (field: string): field is LeafMoneyField => (LEAF_MONEY_FIELDS as readonly string[]).includes(field);
+/** What a BOQ row is found by in the search. */
+const searchText = (r: BoqRow) => `${r.code} ${r.name} ${r.description ?? ""}`;
 
 export function BoqPage() {
   const projectId = useProjectId();
@@ -68,7 +55,6 @@ export function BoqPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<BoqRow[]>([]);
   const [importOpen, setImportOpen] = useState(false);
@@ -104,15 +90,7 @@ export function BoqPage() {
   const [submitOpen, setSubmitOpen] = useState(false);
 
   const rows = useMemo(() => boq.data ?? [], [boq.data]);
-  const visible = useMemo(() => {
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return rows.filter((r) => r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || (r.description ?? "").toLowerCase().includes(q));
-    }
-    const hidden = new Set<string>();
-    for (const r of rows) if (r.parentId && (collapsed.has(r.parentId) || hidden.has(r.parentId))) hidden.add(r.id);
-    return rows.filter((r) => !hidden.has(r.id));
-  }, [rows, collapsed, search]);
+  const tree = useTreeRows(rows, search, searchText);
 
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
@@ -123,45 +101,12 @@ export function BoqPage() {
     const leafEditable = (p: { data?: BoqRow }) => budgetEditable(p) && !locked(p);
     const cols: ColDef<BoqRow>[] = [
       {
-        headerName: "Code",
-        field: "code",
-        pinned: "left",
-        width: 150,
-        cellRenderer: (p: ICellRendererParams<BoqRow>) => {
-          const r = p.data!;
-          const hasKids = !r.isLeaf;
-          return (
-            <span className="flex items-center gap-1" style={{ paddingLeft: r.depth * 14 }}>
-              {hasKids ? (
-                <button
-                  className="rounded p-0.5 text-muted hover:bg-slate-200"
-                  aria-label={collapsed.has(r.id) ? "Expand" : "Collapse"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCollapsed((s) => {
-                      const n = new Set(s);
-                      if (n.has(r.id)) n.delete(r.id);
-                      else n.add(r.id);
-                      return n;
-                    });
-                  }}
-                >
-                  {collapsed.has(r.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-                </button>
-              ) : (
-                <span className="w-5" />
-              )}
-              <span className={hasKids ? "font-semibold" : ""}>{r.code}</span>
-            </span>
-          );
-        },
-      },
-      {
         headerName: "Description",
         field: "name",
         flex: 1,
         minWidth: 320,
         editable: (p) => canEdit && !locked(p),
+        cellRenderer: SearchHighlight,
         tooltipValueGetter: (p) => [p.data?.name, p.data?.description].filter(Boolean).join(" "),
         cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold"),
       },
@@ -181,7 +126,7 @@ export function BoqPage() {
     ];
     if (seesContract) {
       cols.push(
-        { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: (p) => leafEditable(p) || viaVariation(p), valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatMoney(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
+        { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: (p) => leafEditable(p) || viaVariation(p), valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
         { headerName: "Amount", field: "amount", width: 150, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold") },
       );
     }
@@ -193,7 +138,7 @@ export function BoqPage() {
           width: 120,
           type: "rightAligned",
           editable: budgetEditable,
-          valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatMoney(p.value) : ""),
+          valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""),
           valueParser: (p) => numOrNull(p.newValue),
           cellClassRules: { "text-bad": (p) => !!p.data && p.data.isLeaf && p.data.rate !== null && p.data.budgetRate !== null && Number(p.data.budgetRate) > Number(p.data.rate) },
         },
@@ -244,7 +189,7 @@ export function BoqPage() {
       },
     );
     return cols;
-  }, [canEdit, canRaise, seesContract, seesCost, collapsed, L]);
+  }, [canEdit, canRaise, seesContract, seesCost, L]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;
@@ -255,6 +200,11 @@ export function BoqPage() {
       if (e.newValue === null) return;
       setRaise(field === "quantity" ? emptyLine("quantity", { boqItemId: e.data.id, quantity: String(e.newValue) }) : emptyLine("rate", { boqItemId: e.data.id, rate: String(e.newValue) }));
       return;
+    }
+    // Totals up the tree change at once; the saved BOQ that comes back confirms them.
+    if (isMoneyField(field)) {
+      const edit: LeafEdit = { [field]: decimalText(e.newValue) };
+      qc.setQueryData<BoqRow[]>(["boq", projectId], (old) => (old ? withLeafEdit(old, e.data.id, edit) : old));
     }
     update.mutate({ id: e.data.id, patch: { [field]: e.newValue } });
   };
@@ -317,10 +267,10 @@ export function BoqPage() {
       wide
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : leaves.length} sub={`${leaves.length} items, ${rows.length - leaves.length} groups`} />
+        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : formatCount(leaves.length)} sub={`${formatCount(leaves.length)} ${inSentence(L("boq_item", "many"))}, ${formatCount(rows.length - leaves.length)} groups`} />
         <StatTile tone="mint" label="Confirmed" value={confirmedShare} sub={seesContract ? "Share of value approved" : "Share of items approved"} />
         <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={assignedShare} sub={seesContract ? "Share of value placed" : "Share of items fully placed"} />
-        <StatTile tone="peach" label="Items still to assign" value={unassigned} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
+        <StatTile tone="peach" label="Items still to assign" value={formatCount(unassigned)} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
       </div>
 
       <BoqApprovalBanner latest={history[0] ?? null} draftCount={drafts.length} />
@@ -330,13 +280,7 @@ export function BoqPage() {
           title="Items"
           actions={
             <>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code or description" className="w-72 pl-9" />
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => setCollapsed(collapsed.size ? new Set() : new Set(rows.filter((r) => !r.isLeaf).map((r) => r.id)))}>
-                <ListTree className="size-4" /> {collapsed.size ? "Expand all" : "Collapse all"}
-              </Button>
+              <TreeToolbar tree={tree} search={search} onSearch={setSearch} total={rows.length} />
               {selected.length > 0 && (
                 <>
                   {one && !contractConfirmed && canCreate && (
@@ -380,22 +324,7 @@ export function BoqPage() {
             />
           ) : (
             <div style={{ height: "calc(100vh - 380px)", minHeight: 420 }}>
-              <AgGridReact<BoqRow>
-                theme={gridTheme}
-                rowData={visible}
-                columnDefs={columns}
-                getRowId={(p) => p.data.id}
-                rowSelection={selectable ? { mode: "multiRow", checkboxes: true, headerCheckbox: true, enableClickSelection: false } : undefined}
-                selectionColumnDef={{ pinned: "left", width: 48 }}
-                onSelectionChanged={(e) => setSelected(e.api.getSelectedRows())}
-                onCellValueChanged={onCellValueChanged}
-                stopEditingWhenCellsLoseFocus
-                // About ten columns: render them all, so the status of a row is always in the page.
-                suppressColumnVirtualisation
-                singleClickEdit={false}
-                tooltipShowDelay={400}
-                getRowClass={(p) => (p.data && !p.data.isLeaf ? "bg-slate-50/60" : "")}
-              />
+              <BoqTreeGrid tree={tree} columns={columns} selectable={selectable} onSelectionChanged={setSelected} onCellValueChanged={onCellValueChanged} />
             </div>
           )}
         </CardBody>

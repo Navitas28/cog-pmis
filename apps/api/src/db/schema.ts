@@ -331,7 +331,8 @@ export const allocations = pgTable(
     layer: text("layer"),
     createdAt: createdAt(),
   },
-  (t) => [index("allocations_item").on(t.boqItemId), index("allocations_node").on(t.locationNodeId)],
+  // allocations_project: the BOQ tree sums a project's allocations in one scan (backlog F2).
+  (t) => [index("allocations_item").on(t.boqItemId), index("allocations_node").on(t.locationNodeId), index("allocations_project").on(t.projectId)],
 );
 
 // ---------- Variations (domain model 10.7, ADR 0012) ----------

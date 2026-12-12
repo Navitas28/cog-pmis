@@ -15,7 +15,8 @@ export interface SheetData {
   texts: (string | null)[][];
 }
 
-const MAX_ROWS = 10_000;
+/** Sheet rows read, title and header rows included: room for a 10,000-item BOQ (backlog F2) with its headings. */
+const MAX_ROWS = 20_000;
 const MAX_COLS = 60;
 
 /**

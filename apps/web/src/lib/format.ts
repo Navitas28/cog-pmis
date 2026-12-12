@@ -16,6 +16,18 @@ export function formatMoney(value: number | string): string {
   return `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
+/** A unit rate: rupees with paise, since rates are kept to two decimals. */
+export function formatRate(value: number | string): string {
+  const v = Number(value);
+  if (!Number.isFinite(v)) return "-";
+  return `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** A count of things, with Indian digit grouping: 10,000. */
+export function formatCount(n: number): string {
+  return n.toLocaleString("en-IN");
+}
+
 export function formatQty(value: number | string | null | undefined, digits = 2): string {
   if (value === null || value === undefined || value === "") return "-";
   const v = Number(value);
