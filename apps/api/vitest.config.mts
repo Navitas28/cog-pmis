@@ -1,5 +1,6 @@
 import swc from "unplugin-swc";
 import { defineConfig } from "vitest/config";
+import { testDatabaseName } from "./test/test-database";
 
 export default defineConfig({
   plugins: [swc.vite({ module: { type: "es6" } })],
@@ -7,7 +8,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts", "src/**/*.test.ts"],
     globalSetup: ["test/global-setup.ts"],
     env: {
-      DATABASE_URL: "postgres://pmis:pmis@localhost:5440/pmis_test",
+      DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${testDatabaseName()}`,
       NODE_ENV: "test",
       // Local S3-compatible server from docker compose, on its own bucket.
       S3_ENDPOINT: "http://localhost:9010",

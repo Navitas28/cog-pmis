@@ -6,17 +6,18 @@ import { defineConfig } from "@playwright/test";
  * server on ports of their own, so `npm run dev` can keep running beside them.
  * Every setting the API reads is set here, so nothing in the repo-root .env (Supabase, the production bucket) applies.
  * Set E2E_BASE_URL to run the tests against a stack that is already running instead.
+ * E2E_API_PORT, E2E_WEB_PORT, E2E_DATABASE and E2E_BUCKET move the stack, so several checkouts can run side by side.
  */
-const API_PORT = 3111;
-const WEB_PORT = 5190;
+const API_PORT = Number(process.env.E2E_API_PORT || 3111);
+const WEB_PORT = Number(process.env.E2E_WEB_PORT || 5190);
 
 const apiEnv = {
   PORT: String(API_PORT),
-  DATABASE_URL: "postgres://pmis:pmis@localhost:5440/pmis_e2e",
+  DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${process.env.E2E_DATABASE || "pmis_e2e"}`,
   S3_ENDPOINT: "http://localhost:9010",
   S3_PUBLIC_ENDPOINT: "",
   S3_REGION: "us-east-1",
-  S3_BUCKET: "pmis-files-e2e",
+  S3_BUCKET: process.env.E2E_BUCKET || "pmis-files-e2e",
   S3_ACCESS_KEY_ID: "pmis-dev-access",
   S3_SECRET_ACCESS_KEY: "pmis-dev-secret-not-for-production",
   S3_FORCE_PATH_STYLE: "true",

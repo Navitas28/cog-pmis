@@ -27,7 +27,7 @@ Team: the product owner (human) and Claude (architect and developer).
 Run from the repo root.
 
 - `docker compose up -d` - start the local Postgres (PostGIS) on port 5440 and the local S3-compatible storage (SeaweedFS) on port 9010. Tests use both; the app uses this storage unless `S3_*` variables are set (ADR 0008).
-- App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database.
+- App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database (`TEST_DATABASE_NAME=pmis_test_<x>` gives a parallel checkout its own).
   Remote databases are reached over verified TLS: Supabase against the pinned CA in `apps/api/certs`, any other host against `DATABASE_CA_CERT` (a PEM file path) or the system trust store.
 - `npm install` - install all workspaces.
 - `npm run db:migrate` - apply migrations.
@@ -38,6 +38,7 @@ Run from the repo root.
 - `npm run e2e` - Playwright end-to-end tests on their own stack: a fresh `pmis_e2e` database and the `pmis-files-e2e` bucket on the local Docker services, an API on port 3111 and a web server on 5190.
   Needs only `docker compose up -d`; runs beside `npm run dev` and never touches Supabase or the production bucket.
   Set `E2E_BASE_URL` to run against a stack that is already running instead.
+  For a parallel checkout set `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DATABASE` (ends in `_e2e`) and `E2E_BUCKET` (ends in `-e2e`).
 - `npm run check` - lint, typecheck and tests. Must pass before any commit.
 
 ## Rules
