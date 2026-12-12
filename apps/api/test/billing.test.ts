@@ -1,0 +1,307 @@
+import { type INestApplication } from "@nestjs/common";
+import ExcelJS from "exceljs";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BillsService } from "../src/billing/bills.service";
+import { todayIn } from "../src/common/dates";
+import { createTestApp, loginAs } from "./helpers";
+
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+interface Measurement {
+  id: string;
+  code: string;
+  status: string;
+  quantity: string;
+}
+interface Line {
+  id: string;
+  allocationId: string;
+  itemCode: string;
+  locationName: string;
+  measuredQuantity: string;
+  previousQuantity: string;
+  claimedQuantity: string;
+  claimedAmount: string;
+  certifiedQuantity: string | null;
+  uncertifiedQuantity: string | null;
+  reason: string | null;
+  reasonLabel: string | null;
+}
+interface Bill {
+  id: string;
+  number: number;
+  status: string;
+  certifiedOn: string | null;
+  dueDate: string | null;
+  terms: { creditDays: number };
+  claimedAmount: string;
+  certifiedAmount: string | null;
+  previousAmount: string;
+  thisBillClaimed: string;
+  thisBillCertified: string | null;
+  retention: string;
+  netPayable: string;
+  received: string;
+  outstanding: string;
+  lines: Line[];
+}
+interface Money {
+  received: number;
+  receivable: number;
+}
+interface PositionAlloc {
+  id: string;
+  measuredQuantity: number;
+  claimedQuantity: number;
+  certifiedQuantity: number;
+  certifiedOverMeasured: boolean;
+}
+
+const day = (n: number) => {
+  const d = new Date(`${todayIn("Asia/Kolkata")}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const TERMS = { creditDays: 30, retentionPercent: "5", retentionRelease: [{ percent: "50", event: "completion" }, { percent: "50", event: "defect_liability_end" }], defectLiabilityMonths: 12, advanceAmount: "0", advanceRecoveryPercent: "0" };
+
+/**
+ * Measurement book and running bills (backlog C3, ADR 0013) on a fresh project. The site engineer measures, the
+ * project manager checks measurements and prepares bills, the quantity surveyor (the other project manager) approves
+ * bills before they go to the customer.
+ *
+ * BOQ: 1 Concrete > 1.1 Slabs 100 m3 @ 1,000 (60 at block A, 40 at block B) and 1.2 Columns 50 m3 @ 2,000 (at A).
+ */
+describe("measurement book and running bills", () => {
+  let app: INestApplication;
+  let pm: Agent;
+  let qs: Agent;
+  let site: Agent;
+  let other: Agent;
+  let db: Client;
+  let projectId: string;
+  let slabsA: string;
+  let slabsB: string;
+  let slabsC: string;
+  let columnsA: string;
+  let slabs: string;
+  let blockA: string;
+  let siteNode: string;
+  let bill1: Bill;
+  const url = (p: string) => `/api/v1/projects/${projectId}${p}`;
+  const decide = (agent: Agent, requestId: string, action: string, comment?: string) => agent.post(`/api/v1/approvals/${requestId}/decision`).send({ action, comment });
+  const bill = async (id: string) => (await pm.get(url(`/bills/${id}`)).expect(200)).body as Bill;
+  const money = async () => ((await pm.get("/api/v1/portfolio").expect(200)).body as { money: Money }).money;
+  /** Site measures, project manager approves. */
+  const measure = async (allocationId: string, quantity: string, measuredOn: string, note?: string) => {
+    const m = (await site.post(url("/measurements")).send({ allocationId, measuredOn, rows: [{ quantity }], note }).expect(201)).body as Measurement;
+    const req = (await site.post(url(`/measurements/${m.id}/submit`)).send({}).expect(201)).body as { id: string };
+    await decide(pm, req.id, "approve").expect(200);
+    return m;
+  };
+  const allocate = async (boqItemId: string, locationNodeId: string, quantity: number) => (await pm.post(url("/allocations")).send({ boqItemId, locationNodeId, quantity }).expect(201)).body.id as string;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    pm = await loginAs(app, "pm@navkar.demo");
+    qs = await loginAs(app, "qs@navkar.demo");
+    site = await loginAs(app, "site@navkar.demo");
+    other = await loginAs(app, "owner@otherco.demo");
+    db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    projectId = (await pm.post("/api/v1/projects").send({ code: "T-BILL", name: "Billing Tower", vertical: "building" }).expect(201)).body.id;
+    await db.query(
+      `insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m join identities i on i.id = m.identity_id where i.email in ('qs@navkar.demo', 'site@navkar.demo')
+       on conflict do nothing`,
+      [projectId],
+    );
+    siteNode = (await pm.post(url("/locations")).send({ nodeType: "site", name: "Main site" }).expect(201)).body.id;
+    blockA = (await pm.post(url("/locations")).send({ nodeType: "building", name: "Block A", parentId: siteNode }).expect(201)).body.id;
+    const blockB = (await pm.post(url("/locations")).send({ nodeType: "building", name: "Block B", parentId: siteNode }).expect(201)).body.id;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("BOQ");
+    ws.addRow(["Item No", "Description", "Unit", "Quantity", "Rate"]);
+    for (const r of [["1", "Concrete"], ["1.1", "Slabs", "m3", 100, 1000], ["1.2", "Columns", "m3", 50, 2000]]) ws.addRow(r);
+    const file = Buffer.from(await wb.xlsx.writeBuffer());
+    const a = await pm.post(url("/boq/import/analyse")).attach("file", file, "boq.xlsx").expect(200);
+    await pm.post(url("/boq/import/commit")).attach("file", file, "boq.xlsx").field({ headerRow: String(a.body.headerRow), mapping: JSON.stringify(a.body.mapping) }).expect(201);
+    const items = (await pm.get(url("/boq")).expect(200)).body as { id: string; code: string }[];
+    slabs = items.find((i) => i.code === "1.1")!.id;
+    const columns = items.find((i) => i.code === "1.2")!.id;
+    slabsA = await allocate(slabs, blockA, 60);
+    slabsB = await allocate(slabs, blockB, 40);
+    columnsA = await allocate(columns, blockA, 50);
+    const req = (await pm.post(url("/boq/submit")).send({}).expect(201)).body as { id: string };
+    await decide(qs, req.id, "approve").expect(200);
+  });
+
+  afterAll(async () => {
+    await db.end();
+    await app.close();
+  });
+
+  it("records measurements with dimensions and counts them only once a checker approves (maker-checker)", async () => {
+    // Two panels of 5 x 3: 30 m3.
+    const m = (await site.post(url("/measurements")).send({ allocationId: slabsA, measuredOn: day(-30), rows: [{ description: "Panels", nos: "2", length: "5", breadth: "3" }] }).expect(201)).body as Measurement;
+    expect(m).toMatchObject({ code: "M-001", status: "draft", quantity: "30" });
+    await site.post(url("/measurements")).send({ allocationId: slabsA, measuredOn: day(1), rows: [{ quantity: "1" }] }).expect(400);
+    await site.post(url("/measurements")).send({ allocationId: slabsA, measuredOn: day(-1), rows: [{ quantity: "-1" }] }).expect(400);
+    await other.get(url(`/measurements/${m.id}`)).expect(404);
+
+    const req = (await site.post(url(`/measurements/${m.id}/submit`)).send({}).expect(201)).body as { id: string; title: string };
+    expect(req.title).toMatch(/M-001: 1.1 at Block A, 30 m3/);
+    // Submitted entries are locked; the person who measured cannot check their own work.
+    await site.put(url(`/measurements/${m.id}`)).send({ allocationId: slabsA, measuredOn: day(-30), rows: [{ quantity: "31" }] }).expect(409);
+    await decide(site, req.id, "approve").expect(403);
+    const before = (await pm.get(url("/item-position")).expect(200)).body as { allocations: PositionAlloc[] };
+    expect(before.allocations.find((a) => a.id === slabsA)!.measuredQuantity).toBe(0);
+    await decide(pm, req.id, "approve").expect(200);
+    expect(((await pm.get(url(`/measurements/${m.id}`)).expect(200)).body as Measurement).status).toBe("approved");
+
+    await measure(slabsA, "20", day(-30));
+    await measure(slabsB, "40", day(-30));
+    await measure(columnsA, "10", day(-30));
+    // A rejected entry is kept and never counts.
+    const bad = (await site.post(url("/measurements")).send({ allocationId: columnsA, measuredOn: day(-30), rows: [{ quantity: "5" }] }).expect(201)).body as Measurement;
+    const badReq = (await site.post(url(`/measurements/${bad.id}/submit`)).send({}).expect(201)).body as { id: string };
+    await decide(pm, badReq.id, "reject", "Measured twice").expect(200);
+    expect(((await pm.get(url(`/measurements/${bad.id}`)).expect(200)).body as Measurement).status).toBe("rejected");
+
+    const pos = (await pm.get(url("/item-position")).expect(200)).body as { allocations: PositionAlloc[] };
+    expect(pos.allocations.find((a) => a.id === slabsA)!.measuredQuantity).toBe(50);
+    expect(pos.allocations.find((a) => a.id === columnsA)!.measuredQuantity).toBe(10);
+  });
+
+  it("keeps payment terms on the contract, set by a project manager", async () => {
+    await site.put(url("/payment-terms")).send(TERMS).expect(403);
+    const bad = await pm.put(url("/payment-terms")).send({ ...TERMS, retentionRelease: [{ percent: "50", event: "completion" }] }).expect(400);
+    expect(JSON.stringify(bad.body)).toMatch(/add up to 100/);
+    const res = (await pm.put(url("/payment-terms")).send(TERMS).expect(200)).body as { terms: typeof TERMS };
+    expect(res.terms).toEqual(TERMS);
+  });
+
+  it("bill 1: claims what is approved and measured, goes through approval, and is certified less on one line with a reason", async () => {
+    bill1 = (await pm.post(url("/bills")).send({ billDate: day(-20), measuredUpTo: day(-25) }).expect(201)).body as Bill;
+    expect(bill1).toMatchObject({ number: 1, status: "draft", claimedAmount: "110000", previousAmount: "0", thisBillClaimed: "110000", terms: { creditDays: 30 } });
+    expect(bill1.lines.map((l) => [l.itemCode, l.locationName, l.measuredQuantity, l.previousQuantity, l.claimedQuantity])).toEqual([
+      ["1.1", "Block A", "50", "0", "50"],
+      ["1.1", "Block B", "40", "0", "40"],
+      ["1.2", "Block A", "10", "0", "10"],
+    ]);
+    const lineB = bill1.lines.find((l) => l.allocationId === slabsB)!;
+    const beyond = await pm.patch(url(`/bills/${bill1.id}/claims`)).send({ lines: [{ lineId: lineB.id, claimedQuantity: "41" }] }).expect(409);
+    expect(beyond.body.message).toMatch(/40 measured/);
+    await site.post(url("/bills")).send({ billDate: day(-20) }).expect(403);
+
+    const req = (await pm.post(url(`/bills/${bill1.id}/submit`)).send({}).expect(201)).body as { id: string; amount: string };
+    expect(Number(req.amount)).toBe(110000);
+    await pm.patch(url(`/bills/${bill1.id}/claims`)).send({ lines: [{ lineId: lineB.id, claimedQuantity: "30" }] }).expect(409);
+    await decide(pm, req.id, "approve").expect(403);
+    await decide(qs, req.id, "approve").expect(200);
+    expect((await bill(bill1.id)).status).toBe("claimed");
+    // The next bill waits until this one is certified.
+    await pm.post(url("/bills")).send({ billDate: day(-5) }).expect(409);
+
+    const certify = (lines: object[]) => pm.post(url(`/bills/${bill1.id}/certify`)).send({ certifiedOn: day(-15), reference: "Cert 1", lines });
+    expect((await certify([{ lineId: lineB.id, certifiedQuantity: "30" }]).expect(400)).body.message).toMatch(/choose why/i);
+    expect((await certify([{ lineId: lineB.id, certifiedQuantity: "30", reason: "other" }]).expect(400)).body.message).toMatch(/needs a comment/);
+    await certify([{ lineId: lineB.id, certifiedQuantity: "41", reason: "other", comment: "x" }]).expect(409);
+    await certify([{ lineId: lineB.id, certifiedQuantity: "30", reason: "not_jointly_measured" }]).expect(201);
+
+    bill1 = await bill(bill1.id);
+    expect(bill1).toMatchObject({ status: "certified", certifiedAmount: "100000", thisBillCertified: "100000", retention: "5000", netPayable: "95000", outstanding: "95000", dueDate: day(15) });
+    expect(bill1.lines.find((l) => l.allocationId === slabsB)).toMatchObject({ certifiedQuantity: "30", uncertifiedQuantity: "10", reason: "not_jointly_measured", reasonLabel: "Not jointly measured" });
+    expect(bill1.lines.find((l) => l.allocationId === slabsA)).toMatchObject({ certifiedQuantity: "50", reason: null });
+  });
+
+  it("a receipt against bill 1 settles it in part; receivable and the money position update", async () => {
+    const before = await money();
+    await pm.post(url("/receipts")).send({ billId: bill1.id, amount: "95000.01", receivedOn: day(-3) }).expect(409);
+    await pm.post(url("/receipts")).send({ amount: "10", receivedOn: day(-3) }).expect(400);
+    const r = (await pm.post(url("/receipts")).send({ billId: bill1.id, amount: "50000", receivedOn: day(-3), reference: "UTR 123" }).expect(201)).body as { billId: string; amount: string };
+    expect(r).toMatchObject({ billId: bill1.id, amount: "50000" });
+    expect(await bill(bill1.id)).toMatchObject({ received: "50000", outstanding: "45000" });
+    const after = await money();
+    expect(after.received - before.received).toBeCloseTo(50000, 2);
+    expect(before.receivable - after.receivable).toBeCloseTo(50000, 2);
+  });
+
+  it("bill 2 claims the uncertified quantity again; quantity on a pending variation is never billed", async () => {
+    // Terms change for later bills; bill 1 keeps the terms it was created with.
+    await pm.put(url("/payment-terms")).send({ ...TERMS, creditDays: 60 }).expect(200);
+    expect(await bill(bill1.id)).toMatchObject({ terms: { creditDays: 30 }, dueDate: day(15) });
+
+    // +20 m3 of slabs waits on a submitted variation; 20 m3 is placed and measured at block C ahead of it.
+    const v = (await pm.post(url("/variations")).send({ title: "More slab", reason: "customer_instruction", lines: [{ kind: "quantity", boqItemId: slabs, quantityChange: "20" }] }).expect(201)).body as { id: string };
+    await pm.post(url(`/variations/${v.id}/submit`)).send({}).expect(201);
+    slabsC = await allocate(slabs, (await pm.post(url("/locations")).send({ nodeType: "building", name: "Block C", parentId: siteNode }).expect(201)).body.id, 20);
+    await measure(slabsC, "20", day(-10));
+
+    let bill2 = (await pm.post(url("/bills")).send({ billDate: day(-5) }).expect(201)).body as Bill;
+    const line = (alloc: string) => bill2.lines.find((l) => l.allocationId === alloc)!;
+    expect([slabsA, slabsB, slabsC, columnsA].map((a) => [line(a).previousQuantity, line(a).claimedQuantity])).toEqual([
+      ["50", "50"],
+      // 10 m3 not certified on bill 1 is claimed again.
+      ["30", "40"],
+      // Slabs are approved at 100 m3: 90 is claimed elsewhere, so only 10 of the 20 measured here.
+      ["0", "10"],
+      ["10", "10"],
+    ]);
+    expect(bill2).toMatchObject({ number: 2, previousAmount: "100000", claimedAmount: "120000", thisBillClaimed: "20000", terms: { creditDays: 60 } });
+    const capped = await pm.patch(url(`/bills/${bill2.id}/claims`)).send({ lines: [{ lineId: line(slabsC).id, claimedQuantity: "20" }] }).expect(409);
+    expect(capped.body.message).toMatch(/approved quantity of 100; 20 more waits on a variation/);
+
+    const req = (await pm.post(url(`/bills/${bill2.id}/submit`)).send({}).expect(201)).body as { id: string };
+    await decide(qs, req.id, "approve").expect(200);
+    await pm.post(url(`/receipts`)).send({ billId: bill2.id, amount: "1", receivedOn: day(-3) }).expect(409);
+    await pm.post(url(`/bills/${bill2.id}/certify`)).send({ certifiedOn: day(-2) }).expect(201);
+    bill2 = await bill(bill2.id);
+    expect(bill2).toMatchObject({ status: "certified", certifiedAmount: "120000", thisBillCertified: "20000", retention: "1000", netPayable: "19000", dueDate: day(58) });
+    expect(line(slabsB)).toMatchObject({ certifiedQuantity: "40", uncertifiedQuantity: "0" });
+  });
+
+  it("item position: reported, measured, claimed and certified match the records, and certified beyond measured is flagged", async () => {
+    // A joint re-measurement takes 10 m3 off block A after it was certified at 50.
+    await site.post(url("/measurements")).send({ allocationId: slabsA, measuredOn: day(0), rows: [{ quantity: "-10" }] }).expect(400);
+    await measure(slabsA, "-10", day(0), "Re-measured jointly");
+    const pos = (await pm.get(url("/item-position")).expect(200)).body as { items: { code: string; measuredQuantity: number; certifiedQuantity: number; certifiedValue: number; certifiedOverMeasured: boolean }[]; allocations: PositionAlloc[] };
+    const alloc = (id: string) => pos.allocations.find((a) => a.id === id)!;
+    expect(alloc(slabsA)).toMatchObject({ measuredQuantity: 40, claimedQuantity: 50, certifiedQuantity: 50, certifiedOverMeasured: true });
+    expect(alloc(slabsB)).toMatchObject({ measuredQuantity: 40, claimedQuantity: 40, certifiedQuantity: 40, certifiedOverMeasured: false });
+    expect(alloc(slabsC)).toMatchObject({ measuredQuantity: 20, claimedQuantity: 10, certifiedQuantity: 10 });
+    expect(pos.items.find((i) => i.code === "1.1")).toMatchObject({ measuredQuantity: 100, certifiedQuantity: 100, certifiedValue: 100000, certifiedOverMeasured: true });
+    expect(pos.items.find((i) => i.code === "1.2")).toMatchObject({ certifiedOverMeasured: false });
+    // As at an earlier date: measured before the correction, certified only by bill 1.
+    const earlier = (await pm.get(url(`/item-position?asOf=${day(-12)}`)).expect(200)).body as { allocations: PositionAlloc[] };
+    expect(earlier.allocations.find((a) => a.id === slabsA)).toMatchObject({ measuredQuantity: 50, certifiedQuantity: 50, certifiedOverMeasured: false });
+    expect(earlier.allocations.find((a) => a.id === slabsB)).toMatchObject({ certifiedQuantity: 30 });
+  });
+
+  it("gives the cash forecast every bill with its copied terms, due date, retention, receipts and release dates", async () => {
+    const tenantId = (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id as string;
+    const ledger = await app.get(BillsService).ledger({ tenantId, identityId: null, membershipId: null, role: "admin", source: "ui" }, projectId);
+    expect(ledger.currentTerms).toMatchObject({ creditDays: 60 });
+    expect(ledger.bills.map((b) => [b.number, b.terms.creditDays, b.dueDate, b.netPayable, b.received])).toEqual([
+      [1, 30, day(15), "95000", "50000"],
+      [2, 60, day(58), "19000", "0"],
+    ]);
+    expect(ledger.bills[0]!.receipts.map((r) => r.amount)).toEqual(["50000"]);
+    expect(ledger.bills[0]!.retentionReleases.map((r) => [r.event, r.amount])).toEqual([
+      ["completion", "2500"],
+      ["defect_liability_end", "2500"],
+    ]);
+    await other.get(url("/bills/ledger")).expect(404);
+  });
+
+  it("a certification reason used on a bill cannot be removed from the list, only retired", async () => {
+    const admin = await loginAs(app, "admin@navkar.demo");
+    const current = (await admin.get("/api/v1/settings").expect(200)).body as { overrides: object; effective: { certificationReasons: { key: string; label: string; active: boolean; needsComment: boolean }[] } };
+    expect(current.effective.certificationReasons.map((r) => r.label)).toEqual(["Not jointly measured", "Quality issue or rework", "Exceeds approved quantity", "Rate under dispute", "Documents pending", "Other"]);
+    const without = current.effective.certificationReasons.filter((r) => r.key !== "not_jointly_measured");
+    expect((await admin.put("/api/v1/settings").send({ certificationReasons: without }).expect(400)).body.message).toMatch(/certification reason not_jointly_measured/);
+    const retired = current.effective.certificationReasons.map((r) => (r.key === "not_jointly_measured" ? { ...r, active: false } : r));
+    await admin.put("/api/v1/settings").send({ certificationReasons: [...retired, { label: "Awaiting drawings", active: true, needsComment: false }] }).expect(200);
+    const after = (await admin.get("/api/v1/settings").expect(200)).body as { effective: { certificationReasons: { key: string }[] } };
+    expect(after.effective.certificationReasons.map((r) => r.key)).toContain("awaiting_drawings");
+    await admin.put("/api/v1/settings").send(current.overrides).expect(200);
+  });
+});

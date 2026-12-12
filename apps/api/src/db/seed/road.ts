@@ -33,7 +33,7 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
     startDate: iso(start),
     endDate: iso(addDays(start, 640)),
   });
-  await tx.insert(s.projectMembers).values(ctx.members.map((m) => ({ projectId, membershipId: m, tenantId: ctx.tenantId })));
+  await tx.insert(s.projectMembers).values([...ctx.members, ...(ctx.extraMembers ?? [])].map((m) => ({ projectId, membershipId: m, tenantId: ctx.tenantId })));
 
   const alignmentId = newId();
   await tx.insert(s.alignments).values({
@@ -94,7 +94,18 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
     contractType: "item_rate",
     code: "SH17-EPC",
     name: "Widening to 4 lanes with paved shoulders",
-    retentionPercent: "5",
+    // Mobilisation advance of 5 crore, recovered at 10% of each bill (seeded receipt in billing.ts).
+    paymentTerms: {
+      creditDays: 45,
+      retentionPercent: "5",
+      retentionRelease: [
+        { percent: "50", event: "completion" },
+        { percent: "50", event: "defect_liability_end" },
+      ],
+      defectLiabilityMonths: 24,
+      advanceAmount: "50000000",
+      advanceRecoveryPercent: "10",
+    },
   });
 
   const perStretch = { subgrade: 32_000, gsb: 12_400, wmm: 15_000, dbm: 6_960, bc: 5_376 };

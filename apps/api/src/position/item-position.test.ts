@@ -76,4 +76,33 @@ describe("item position", () => {
       expect(row("3.2")).toMatchObject({ currentQuantity: 0, pendingQuantity: 10, allocatedQuantity: 10, aheadOfApproval: true, aheadQuantity: 10 });
     });
   });
+
+  describe("with measurements and bills", () => {
+    // 4.1 Brickwork at 500: b1 reported 40, measured 30, claimed 30, certified 25 (amount 12,500); b2 reported 10,
+    // measured 8, nothing certified; b3 measured 5 after a correction while 6 was certified earlier.
+    const m = itemPosition(
+      [
+        { id: "4", parentId: null, quantity: null, rate: null },
+        { id: "4.1", parentId: "4", quantity: 100, rate: 500 },
+      ],
+      [
+        { id: "b1", boqItemId: "4.1", quantity: 40, planned: 40, reported: 40, aiPercent: null, measured: 30, claimed: 30, certified: 25, certifiedAmount: 12_500 },
+        { id: "b2", boqItemId: "4.1", quantity: 40, planned: 10, reported: 10, aiPercent: null, measured: 8, claimed: 0, certified: 0, certifiedAmount: 0 },
+        { id: "b3", boqItemId: "4.1", quantity: 20, planned: 10, reported: 10, aiPercent: null, measured: 5, claimed: 6, certified: 6, certifiedAmount: 3_000 },
+      ],
+    );
+    const row = (id: string) => m.allocations.find((a) => a.id === id)!;
+
+    it("lines up reported, measured, claimed and certified quantities per allocation and item", () => {
+      expect(row("b1")).toMatchObject({ reportedQuantity: 40, measuredQuantity: 30, claimedQuantity: 30, certifiedQuantity: 25, certifiedOverMeasured: false });
+      expect(m.items.find((i) => i.id === "4.1")).toMatchObject({ measuredQuantity: 43, claimedQuantity: 36, certifiedQuantity: 31, certifiedValue: 15_500 });
+      expect(m.items.find((i) => i.id === "4")).toMatchObject({ measuredQuantity: null, certifiedValue: 15_500 });
+    });
+
+    it("flags work certified beyond what is measured", () => {
+      expect(row("b3")).toMatchObject({ certifiedOverMeasured: true });
+      expect(m.items.find((i) => i.id === "4.1")).toMatchObject({ certifiedOverMeasured: true });
+      expect(m.items.find((i) => i.id === "4")).toMatchObject({ certifiedOverMeasured: true });
+    });
+  });
 });

@@ -242,12 +242,15 @@ describe("approvals", () => {
     const refused = await submit(qs).expect(409);
     expect(refused.body.message).toMatch(/No one other than you/);
 
-    // A named person must be able to open the project: qs is not on the road project.
+    // A named person must be able to open the project: take qs off the road project for this check.
     const road = (await db.query(`select id from projects where code = 'SH17-W'`)).rows[0].id;
+    const qsMembership = `(select m.id from memberships m join identities i on i.id = m.identity_id where i.email = 'qs@navkar.demo')`;
+    await db.query(`delete from project_members where project_id = $1 and membership_id = ${qsMembership}`, [road]);
     const onRoad = await addItem("Kerb stones", 100, 400, road);
     const notMember = await pm.post(`/api/v1/projects/${road}/boq/submit`).send({}).expect(409);
     expect(notMember.body.message).toMatch(/No one other than you/);
     await pm.delete(`/api/v1/projects/${road}/boq/items/${onRoad.id}`).expect(204);
+    await db.query(`insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m where m.id = ${qsMembership}`, [road]);
 
     // Every workflow keeps a step for every amount, so nothing is approved without a second person.
     const thresholdOnly = await admin

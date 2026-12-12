@@ -1,0 +1,222 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { decimal, type MeasurementInput, measurementCode, measurementQuantity, type MeasurementRowInput, type MeasurementStatus } from "@pmis/shared";
+import { and, eq, sql } from "drizzle-orm";
+import type { Tx } from "../approvals/approval-registry";
+import { ApprovalsService } from "../approvals/approvals.service";
+import { AuditService } from "../common/audit.service";
+import { InjectDb, type Db } from "../common/db.module";
+import { todayIn } from "../common/dates";
+import { isUuid } from "../common/ids";
+import type { RequestContext } from "../common/request-context";
+import { measurements } from "../db/schema";
+import { ProjectAccessService } from "../projects/project-access.service";
+
+/** Record type key of a measurement book entry in the approval engine. The record id is the measurement id. */
+export const MEASUREMENT_RECORD = "measurement";
+
+export interface MeasurementView {
+  id: string;
+  number: number;
+  code: string;
+  allocationId: string;
+  boqItemId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  rate: string | null;
+  locationName: string;
+  layer: string | null;
+  measuredOn: string;
+  rows: MeasurementRowInput[];
+  quantity: string;
+  fromChainage: string | null;
+  toChainage: string | null;
+  note: string | null;
+  status: MeasurementStatus;
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  submittedAt: string | null;
+  decidedAt: string | null;
+}
+
+type Conn = Db | Tx;
+
+/** Reads measurements with what they measure, newest first. */
+export async function measurementViews(db: Conn, tenantId: string, projectId: string, where = sql``): Promise<MeasurementView[]> {
+  const res = await db.execute(sql`
+    select m.*, m.measured_on::text as measured_on_text, b.id as item_id, b.code as item_code, b.name as item_name, b.unit, b.rate::text as item_rate,
+           n.name as location_name, a.layer, i.name as creator_name
+    from measurements m
+    join allocations a on a.id = m.allocation_id and a.tenant_id = m.tenant_id
+    join boq_items b on b.id = a.boq_item_id and b.tenant_id = m.tenant_id
+    join location_nodes n on n.id = a.location_node_id and n.tenant_id = m.tenant_id
+    left join identities i on i.id = m.created_by
+    where m.tenant_id = ${tenantId} and m.project_id = ${projectId} ${where}
+    order by m.number desc
+  `);
+  const iso = (v: unknown) => (v === null || v === undefined ? null : new Date(v as string).toISOString());
+  return (res.rows as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    number: Number(r.number),
+    code: measurementCode(Number(r.number)),
+    allocationId: String(r.allocation_id),
+    boqItemId: String(r.item_id),
+    itemCode: String(r.item_code),
+    itemName: String(r.item_name),
+    unit: (r.unit as string) ?? null,
+    rate: r.item_rate === null ? null : decimal.norm(String(r.item_rate)),
+    locationName: String(r.location_name),
+    layer: (r.layer as string) ?? null,
+    measuredOn: String(r.measured_on_text),
+    rows: r.rows as MeasurementRowInput[],
+    quantity: decimal.norm(String(r.quantity)),
+    fromChainage: r.from_chainage === null ? null : decimal.norm(String(r.from_chainage)),
+    toChainage: r.to_chainage === null ? null : decimal.norm(String(r.to_chainage)),
+    note: (r.note as string) ?? null,
+    status: r.status as MeasurementStatus,
+    createdBy: r.created_by ? { id: String(r.created_by), name: String(r.creator_name) } : null,
+    createdAt: iso(r.created_at)!,
+    submittedAt: iso(r.submitted_at),
+    decidedAt: iso(r.decided_at),
+  }));
+}
+
+/** Loads one measurement of a project, optionally locking it. */
+export async function findMeasurement(db: Conn, tenantId: string, projectId: string, id: string, lock = false) {
+  if (!isUuid(id)) throw new NotFoundException("Measurement not found");
+  const q = db
+    .select()
+    .from(measurements)
+    .where(and(eq(measurements.id, id), eq(measurements.projectId, projectId), eq(measurements.tenantId, tenantId)));
+  const [m] = lock ? await q.for("update") : await q;
+  if (!m) throw new NotFoundException("Measurement not found");
+  return m;
+}
+
+/**
+ * The measurement book (domain model 13): verified quantities per allocation with dimensions. Anyone on the project
+ * records and submits entries; a checker approves them through the approval engine (maker-checker, ADR 0011), and
+ * only approved entries count as measured. Approved entries are never edited: a correction is a new entry.
+ */
+@Injectable()
+export class MeasurementsService {
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly access: ProjectAccessService,
+    private readonly audit: AuditService,
+    private readonly approvals: ApprovalsService,
+  ) {}
+
+  async list(ctx: RequestContext, projectId: string, f: { status?: MeasurementStatus; allocationId?: string }) {
+    await this.access.get(ctx, projectId);
+    if (f.allocationId && !isUuid(f.allocationId)) return [];
+    return measurementViews(
+      this.db,
+      ctx.tenantId,
+      projectId,
+      sql`${f.status ? sql`and m.status = ${f.status}` : sql``} ${f.allocationId ? sql`and m.allocation_id = ${f.allocationId}` : sql``}`,
+    );
+  }
+
+  async get(ctx: RequestContext, projectId: string, id: string): Promise<MeasurementView> {
+    await this.access.get(ctx, projectId);
+    if (!isUuid(id)) throw new NotFoundException("Measurement not found");
+    const [m] = await measurementViews(this.db, ctx.tenantId, projectId, sql`and m.id = ${id}`);
+    if (!m) throw new NotFoundException("Measurement not found");
+    return m;
+  }
+
+  async create(ctx: RequestContext, projectId: string, input: MeasurementInput): Promise<MeasurementView> {
+    notInFuture(input, (await this.access.get(ctx, projectId)).timezone);
+    const id = await this.db.transaction(async (tx) => {
+      await this.checkAllocation(tx, ctx, projectId, input);
+      // Serialise numbering per project.
+      await tx.execute(sql`select id from projects where id = ${projectId} and tenant_id = ${ctx.tenantId} for update`);
+      const next = Number(((await tx.execute(sql`select coalesce(max(number), 0) + 1 as n from measurements where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows[0] as { n: number }).n);
+      const [m] = await tx
+        .insert(measurements)
+        .values({ tenantId: ctx.tenantId, projectId, number: next, createdBy: ctx.identityId, ...this.values(input) })
+        .returning();
+      await this.audit.record(ctx, { action: "create", entityType: "measurement", entityId: m!.id, after: m }, tx);
+      return m!.id;
+    });
+    return this.get(ctx, projectId, id);
+  }
+
+  async update(ctx: RequestContext, projectId: string, id: string, input: MeasurementInput): Promise<MeasurementView> {
+    notInFuture(input, (await this.access.get(ctx, projectId)).timezone);
+    await this.db.transaction(async (tx) => {
+      const m = await this.draft(ctx, tx, projectId, id);
+      await this.checkAllocation(tx, ctx, projectId, input);
+      const set = this.values(input);
+      await tx.update(measurements).set(set).where(and(eq(measurements.id, m.id), eq(measurements.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "update", entityType: "measurement", entityId: m.id, before: m, after: set }, tx);
+    });
+    return this.get(ctx, projectId, id);
+  }
+
+  /** Deletes a draft. Submitted and decided entries are records and stay. */
+  async remove(ctx: RequestContext, projectId: string, id: string) {
+    await this.access.get(ctx, projectId);
+    await this.db.transaction(async (tx) => {
+      const m = await this.draft(ctx, tx, projectId, id);
+      await tx.delete(measurements).where(and(eq(measurements.id, m.id), eq(measurements.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "delete", entityType: "measurement", entityId: m.id, before: m }, tx);
+    });
+  }
+
+  /** Submits a draft for checking through the approval engine (ADR 0011). */
+  async submit(ctx: RequestContext, projectId: string, id: string, note?: string) {
+    await this.access.get(ctx, projectId);
+    const m = await findMeasurement(this.db, ctx.tenantId, projectId, id);
+    return this.approvals.submit(ctx, { recordType: MEASUREMENT_RECORD, projectId, recordId: m.id, note });
+  }
+
+  // ---------- internals ----------
+
+  private values(input: MeasurementInput) {
+    return {
+      allocationId: input.allocationId,
+      measuredOn: input.measuredOn,
+      rows: input.rows,
+      quantity: measurementQuantity(input.rows),
+      fromChainage: input.fromChainage === undefined ? null : String(input.fromChainage),
+      toChainage: input.toChainage === undefined ? null : String(input.toChainage),
+      note: input.note || null,
+    };
+  }
+
+  /** A draft the caller may change: its author, or a project manager or admin. */
+  private async draft(ctx: RequestContext, tx: Tx, projectId: string, id: string) {
+    const m = await findMeasurement(tx, ctx.tenantId, projectId, id, true);
+    if (m.status !== "draft") throw new ConflictException("This measurement is no longer a draft, so it cannot change. Record a correction as a new measurement instead.");
+    if (m.createdBy !== ctx.identityId && ctx.role !== "project_manager" && ctx.role !== "admin") throw new ForbiddenException("Only the person who recorded this measurement or a project manager can change it");
+    return m;
+  }
+
+  private async checkAllocation(tx: Tx, ctx: RequestContext, projectId: string, input: MeasurementInput) {
+    const res = await tx.execute(sql`
+      select a.from_chainage::text as from_chainage, a.to_chainage::text as to_chainage, b.status
+      from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
+      where a.id = ${input.allocationId} and a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
+    `);
+    const a = res.rows[0] as { from_chainage: string | null; to_chainage: string | null; status: string } | undefined;
+    if (!a) throw new NotFoundException("Allocation not found");
+    if (a.status === "cancelled") throw new ConflictException("This item is cancelled, so no more work can be measured on it");
+    if (input.fromChainage !== undefined && a.from_chainage !== null && a.to_chainage !== null) {
+      const lo = Math.min(Number(a.from_chainage), Number(a.to_chainage));
+      const hi = Math.max(Number(a.from_chainage), Number(a.to_chainage));
+      if (input.fromChainage < lo || input.toChainage! > hi) throw new ConflictException("The measured stretch must lie within the allocation's stretch");
+    }
+  }
+}
+
+function notInFuture(input: MeasurementInput, timezone: string) {
+  if (input.measuredOn > todayIn(timezone)) throw new BadRequestException("The measurement date cannot be in the future");
+}
+
+/** Net approved measured quantity of an allocation, optionally counting one more entry. */
+export async function approvedTotal(db: Conn, tenantId: string, allocationId: string, extra = "0") {
+  const res = await db.execute(sql`select coalesce(sum(quantity), 0)::text as q from measurements where allocation_id = ${allocationId} and tenant_id = ${tenantId} and status = 'approved'`);
+  return decimal.add(decimal.norm((res.rows[0] as { q: string }).q), extra);
+}

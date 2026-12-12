@@ -1,5 +1,5 @@
 /**
- * Generates realistic history for a seeded project: activities, baseline, weekly progress entries and cash.
+ * Generates realistic history for a seeded project: activities, baseline, weekly progress entries and cash paid out.
  * Actual progress follows the plan shifted by a per-activity delay, so the demo shows slippage.
  */
 import { eq, sql } from "drizzle-orm";
@@ -83,7 +83,7 @@ const sqlId = (id: string) => eq(s.activities.id, id);
 
 /**
  * Weekly progress entries up to today, following each activity's plan shifted by its delay, and monthly cash
- * movements. Activity actual dates follow from these entries (ADR 0014).
+ * paid out. Activity actual dates follow from these entries (ADR 0014).
  */
 export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[], seed: number) {
   const today = todayUtc();
@@ -138,8 +138,8 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
   }
   for (let i = 0; i < entries.length; i += 500) await tx.insert(s.progressEntries).values(entries.slice(i, i + 500));
 
-  // Cash: bill the customer at month end for work done; customer pays 45 days later net of 5% retention;
-  // vendor and own costs run at about 82% of work value, paid 30 days after the month.
+  // Outflow: vendor and own costs run at about 82% of work value, paid 30 days after the month. Inflow comes from
+  // running bills and their receipts (billing.ts).
   const cash: (typeof s.cashTransactions.$inferInsert)[] = [];
   for (const [month, value] of [...valueByMonth.entries()].sort()) {
     const monthEnd = addDays(new Date(`${month}-01T00:00:00Z`), 31);
@@ -148,9 +148,6 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
     const add = (direction: string, basis: string, amount: number, date: Date, reference: string) => {
       if (date <= today) cash.push({ tenantId: ctx.tenantId, projectId, direction, basis, amount: amount.toFixed(2), txnDate: iso(date), reference });
     };
-    add("in", "billed", value, billDate, `RA-${month}`);
-    add("in", "certified", value * 0.97, addDays(billDate, 15), `RA-${month}`);
-    add("in", "received", value * 0.97 * 0.95, addDays(billDate, 45), `RA-${month}`);
     add("out", "paid", value * 0.82, addDays(billDate, 30), `VP-${month}`);
   }
   if (cash.length) await tx.insert(s.cashTransactions).values(cash);

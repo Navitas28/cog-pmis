@@ -30,6 +30,8 @@ interface ReasonDraft {
   key?: string;
   label: string;
   active: boolean;
+  /** Certification reasons only: a comment is required when the reason is chosen. */
+  needsComment?: boolean;
 }
 
 interface CurveDraft {
@@ -63,6 +65,7 @@ interface Draft {
   statusDelayedPts: string;
   statusCriticalPts: string;
   varianceReasons: ReasonDraft[];
+  certificationReasons: ReasonDraft[];
   scheduleDateOrder: DateOrder;
   costCurvesByCategory: CurveDraft[];
   calendars: CalendarDraft[];
@@ -83,6 +86,7 @@ const toDraft = (s: Settings): Draft => ({
   statusDelayedPts: String(s.statusDelayedPts),
   statusCriticalPts: String(s.statusCriticalPts),
   varianceReasons: s.varianceReasons.map((r) => ({ ...r, id: `r${nextId++}` })),
+  certificationReasons: s.certificationReasons.map((r) => ({ ...r, id: `r${nextId++}` })),
   scheduleDateOrder: s.scheduleDateOrder,
   // By name: the stored object does not keep the order rows were added in.
   costCurvesByCategory: Object.entries(s.costCurvesByCategory)
@@ -111,6 +115,9 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
     return (text === "" ? Number.NaN : Number(text)) as SettingsUpdateInput[K];
   }
   if (key === "varianceReasons") return draft.varianceReasons.map(({ key: k, label, active }) => (k ? { key: k, label: label.trim(), active } : { label: label.trim(), active })) as SettingsUpdateInput[K];
+  if (key === "certificationReasons") {
+    return draft.certificationReasons.map(({ key: k, label, active, needsComment }) => ({ ...(k ? { key: k } : {}), label: label.trim(), active, needsComment: Boolean(needsComment) })) as SettingsUpdateInput[K];
+  }
   if (key === "costCurvesByCategory") return Object.fromEntries(draft.costCurvesByCategory.map((c) => [c.category.trim(), c.curve])) as SettingsUpdateInput[K];
   if (key === "calendars") {
     const keys = calendarKeys(draft.calendars);
@@ -174,7 +181,8 @@ export function SettingsForm({
   const errors = useMemo(() => {
     // Check the result as a whole. New reasons get a placeholder key; the server assigns the real one.
     const reasons = (input.varianceReasons ?? inherited.varianceReasons).map((r, i) => ({ ...r, key: r.key ?? `new_${i}` }));
-    const r = settingsSchema.safeParse({ ...inherited, ...input, varianceReasons: reasons });
+    const certificationReasons = (input.certificationReasons ?? inherited.certificationReasons).map((r, i) => ({ ...r, key: r.key ?? `new_${i}` }));
+    const r = settingsSchema.safeParse({ ...inherited, ...input, varianceReasons: reasons, certificationReasons });
     const out: Partial<Record<SettingKey, string>> = {};
     if (!r.success) for (const i of r.error.issues) out[i.path[0] as SettingKey] ??= i.message.replace(/^Invalid input: expected number, received NaN$/, "Enter a number");
     // Two rows with the same category would collapse into one when sent; say so instead.
@@ -271,6 +279,22 @@ export function SettingsForm({
             `Offered when recording why an item fell behind. Retire a reason to stop offering it; past reviews keep it.`,
             <ReasonsEditor reasons={draft.varianceReasons} disabled={disabled("varianceReasons")} onChange={(v) => set("varianceReasons", v)} />,
             inherited.varianceReasons
+              .filter((r) => r.active)
+              .map((r) => r.label)
+              .join(", "),
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={L("running_bill", "many")} subtitle={`Why the ${inSentence(L("customer"))} certified less than claimed on a bill line. Uncertified quantity is claimed again on the next bill.`} />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "certificationReasons",
+            L("certification_reason", "many"),
+            "Offered when recording a certification below the claim. Retire a reason to stop offering it; past bills keep it.",
+            <ReasonsEditor name="Certification reason" reasons={draft.certificationReasons} withComment disabled={disabled("certificationReasons")} onChange={(v) => set("certificationReasons", v)} />,
+            inherited.certificationReasons
               .filter((r) => r.active)
               .map((r) => r.label)
               .join(", "),
@@ -464,14 +488,34 @@ function PeriodControl({ value, disabled, onChange }: { value: PeriodRule; disab
   );
 }
 
-function ReasonsEditor({ reasons, disabled, onChange }: { reasons: ReasonDraft[]; disabled: boolean; onChange: (v: ReasonDraft[]) => void }) {
+function ReasonsEditor({
+  name = "Reason",
+  reasons,
+  withComment = false,
+  disabled,
+  onChange,
+}: {
+  /** Accessible name of each row, numbered. */
+  name?: string;
+  reasons: ReasonDraft[];
+  /** Offer "Needs a comment" per reason. */
+  withComment?: boolean;
+  disabled: boolean;
+  onChange: (v: ReasonDraft[]) => void;
+}) {
   const update = (id: string, patch: Partial<ReasonDraft>) => onChange(reasons.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   return (
     <div className={cn("space-y-2", disabled && "opacity-60")}>
       <ul className="space-y-2">
         {reasons.map((r, i) => (
           <li key={r.id} className="flex items-center gap-2">
-            <Input aria-label={`Reason ${i + 1}`} value={r.label} maxLength={60} disabled={disabled || !r.active} onChange={(e) => update(r.id, { label: e.target.value })} className={cn("max-w-80", !r.active && "line-through")} />
+            <Input aria-label={`${name} ${i + 1}`} value={r.label} maxLength={60} disabled={disabled || !r.active} onChange={(e) => update(r.id, { label: e.target.value })} className={cn("max-w-80", !r.active && "line-through")} />
+            {withComment && (
+              <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-sm text-muted">
+                <input type="checkbox" className="size-4 accent-brand-600" checked={Boolean(r.needsComment)} disabled={disabled || !r.active} onChange={(e) => update(r.id, { needsComment: e.target.checked })} />
+                Needs a comment
+              </label>
+            )}
             {!r.active && <Badge tone="neutral">Retired</Badge>}
             {!disabled &&
               (r.key ? (
@@ -487,7 +531,7 @@ function ReasonsEditor({ reasons, disabled, onChange }: { reasons: ReasonDraft[]
         ))}
       </ul>
       {!disabled && (
-        <Button size="sm" onClick={() => onChange([...reasons, { id: `r${nextId++}`, label: "", active: true }])}>
+        <Button size="sm" onClick={() => onChange([...reasons, { id: `r${nextId++}`, label: "", active: true, ...(withComment ? { needsComment: false } : {}) }])}>
           <Plus className="size-4" /> Add a reason
         </Button>
       )}

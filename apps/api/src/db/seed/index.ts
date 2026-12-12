@@ -8,6 +8,7 @@ import { connectDb } from "../client";
 import * as s from "../schema";
 import { childPath, newId } from "../../common/tree";
 import { seedBuilding } from "./building";
+import { seedBilling } from "./billing";
 import { seedRoad } from "./road";
 import { seedVariations } from "./variations";
 
@@ -75,7 +76,11 @@ async function main() {
     const members = [membershipIds.project_manager!, membershipIds.site_engineer!];
     await seedBuilding(tx, { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, extraMembers: [membershipIds.qs!], actorId: identityIds.site_engineer! });
     await seedVariations(tx, { tenantId, projectCode: "WFR-01", qs: identityIds.qs!, pm: identityIds.project_manager! });
-    await seedRoad(tx, { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, actorId: identityIds.site_engineer! });
+    await seedRoad(tx, { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, extraMembers: [membershipIds.qs!], actorId: identityIds.site_engineer! });
+    // Measurement book, bills and receipts (backlog C3): the quantity surveyor prepares bills, the project manager approves.
+    const billing = { tenantId, site: identityIds.site_engineer!, qs: identityIds.qs!, pm: identityIds.project_manager! };
+    await seedBilling(tx, { ...billing, projectCode: "WFR-01", shortReason: { key: "not_jointly_measured", comment: "Customer's engineer was not on site for the joint measurement" }, correctionItemCode: "2.4" });
+    await seedBilling(tx, { ...billing, projectCode: "SH17-W", shortReason: { key: "quality_rework", comment: "Camber correction needed on part of the stretch" }, correctionItemCode: "1.1" });
 
     // Second tenant, to prove tenant isolation. Same email as the main admin on purpose (ADR 0002).
     const otherTenant = newId();

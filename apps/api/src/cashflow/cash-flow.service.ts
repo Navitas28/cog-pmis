@@ -17,7 +17,9 @@ export interface CashFlowQuery {
 
 /**
  * Project cash flow (domain model 13.1). Baseline inflow is the cost-loaded planned value of the active baseline;
- * baseline outflow is its planned cost at budget rates. Actuals come from recorded cash movements on the chosen basis.
+ * baseline outflow is its planned cost at budget rates. Actual inflow on the billed and certified bases comes from
+ * running bills (each bill's increase on the previous one, so cumulative bills are not counted twice), received from
+ * receipts; actual outflow from recorded cash movements (ADR 0013).
  */
 @Injectable()
 export class CashFlowService {
@@ -40,7 +42,18 @@ export class CashFlowService {
         group by ba.activity_id, ba.planned_start, ba.planned_finish, bal.cost_curve
       `),
       this.db.execute(sql`
-        select direction, to_char(txn_date, 'YYYY-MM') as month, sum(amount) as amount
+        with bills as (
+          select status, bill_date, certified_on, claimed_amount, certified_amount, previous_amount,
+                 claimed_amount - coalesce(lag(claimed_amount) over (partition by contract_id order by number), 0) as billed
+          from running_bills where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and status in ('claimed', 'certified')
+        )
+        select 'in' as direction, to_char(bill_date, 'YYYY-MM') as month, sum(billed) as amount from bills
+        where ${q.inflowBasis} = 'billed' and bill_date <= ${q.asOf} group by 2
+        union all
+        select 'in', to_char(certified_on, 'YYYY-MM'), sum(certified_amount - previous_amount) from bills
+        where ${q.inflowBasis} = 'certified' and status = 'certified' and certified_on <= ${q.asOf} group by 2
+        union all
+        select direction, to_char(txn_date, 'YYYY-MM'), sum(amount)
         from cash_transactions
         where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and txn_date <= ${q.asOf}
           and ((direction = 'in' and basis = ${q.inflowBasis}) or (direction = 'out' and basis = ${q.outflowBasis}))

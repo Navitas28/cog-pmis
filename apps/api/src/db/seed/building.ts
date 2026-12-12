@@ -71,7 +71,17 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     contractType: "item_rate",
     code: "WFR-MAIN",
     name: "Main civil and finishing works",
-    retentionPercent: "5",
+    paymentTerms: {
+      creditDays: 30,
+      retentionPercent: "5",
+      retentionRelease: [
+        { percent: "50", event: "completion" },
+        { percent: "50", event: "defect_liability_end" },
+      ],
+      defectLiabilityMonths: 12,
+      advanceAmount: "0",
+      advanceRecoveryPercent: "0",
+    },
   });
   const n = TOWERS * FLOORS;
   const per = { slab: 118, column: 34, steel: 17.5, block: 165, plaster: 1450, paint: 1450 };

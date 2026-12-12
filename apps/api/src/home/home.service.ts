@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { aiVarianceLevel, type AttentionKind, type CostCurve, type Settings } from "@pmis/shared";
+import { aiVarianceLevel, type AttentionKind, type CostCurve, decimal, type Settings } from "@pmis/shared";
 import { sql } from "drizzle-orm";
+import { moneyPosition } from "../billing/money";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
@@ -40,10 +41,7 @@ export class HomeService {
         where b.tenant_id = ${ctx.tenantId} and b.project_id in (${idSql})
           and ba.planned_start is not null and ba.planned_finish is not null
       `),
-      this.db.execute(sql`
-        select basis, coalesce(sum(amount), 0) as v from cash_transactions
-        where tenant_id = ${ctx.tenantId} and project_id in (${idSql}) group by basis
-      `),
+      moneyPosition(this.db, ctx.tenantId, idSql),
       this.db.execute(sql`
         select o.project_id, count(*)::int as n from observations o
         where o.tenant_id = ${ctx.tenantId} and o.project_id in (${idSql}) and o.status in ('pending_review', 'shown')
@@ -96,17 +94,17 @@ export class HomeService {
       }),
     );
 
-    const basis = new Map((cash.rows as Record<string, unknown>[]).map((r) => [String(r.basis), Number(r.v)]));
-    const v = (k: string) => basis.get(k) ?? 0;
+    // Money from bills and cash records (ADR 0013); numbers for the screen, computed exactly.
     const money = {
       contractValue: r2(list.reduce((s, p) => s + Number(p.boqValue), 0)),
       workDone: r2(list.reduce((s, p) => s + Number(p.achievedValue), 0)),
-      billed: r2(v("billed")),
-      certified: r2(v("certified")),
-      received: r2(v("received")),
-      paid: r2(v("paid")),
-      receivable: r2(v("certified") - v("received")),
-      netCash: r2(v("received") - v("paid")),
+      billed: Number(cash.billed),
+      certified: Number(cash.certified),
+      received: Number(cash.received),
+      paid: Number(cash.paid),
+      receivable: Number(cash.receivable),
+      retentionHeld: Number(cash.retentionHeld),
+      netCash: Number(decimal.sub(cash.received, cash.paid)),
     };
 
     const attention: { kind: AttentionKind; projectId: string; projectName: string; count: number; periodId?: string }[] = [];

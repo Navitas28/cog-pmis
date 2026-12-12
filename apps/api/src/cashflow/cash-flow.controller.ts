@@ -7,7 +7,8 @@ import { CashFlowService } from "./cash-flow.service";
 
 const query = z.object({
   granularity: z.enum(CASH_GRANULARITIES).default("month"),
-  inflowBasis: z.enum(INFLOW_BASES).default("billed"),
+  // Default actual basis (open question 9, backlog C3): received for inflow, paid for outflow.
+  inflowBasis: z.enum(INFLOW_BASES).default("received"),
   outflowBasis: z.enum(OUTFLOW_BASES).default("paid"),
   fyStartMonth: z.coerce.number().int().min(1).max(12).default(4),
   asOf: z

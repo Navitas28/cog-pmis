@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, type ApprovalStepDef, type CostCurve, type SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type CostCurve, type MeasurementRowInput, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -213,7 +213,8 @@ export const contracts = pgTable("contracts", {
   contractType: text("contract_type").notNull().default("item_rate"),
   code: text("code").notNull(),
   name: text("name").notNull(),
-  retentionPercent: numeric("retention_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+  /** Credit days, retention and release, advance and recovery (domain model 10.1). Copied to each bill (ADR 0013). */
+  paymentTerms: jsonb("payment_terms").$type<PaymentTerms>().notNull().default(DEFAULT_PAYMENT_TERMS),
   createdAt: createdAt(),
 });
 
@@ -613,12 +614,120 @@ export const mediaLinks = pgTable(
   (t) => [primaryKey({ columns: [t.mediaId, t.entityType, t.entityId] }), index("media_links_entity").on(t.tenantId, t.entityType, t.entityId)],
 );
 
+// ---------- Measurement and billing (domain model 13, ADR 0013) ----------
+
+/** A measurement book entry: verified quantity of work at one allocation, with dimensions. Maker-checker through the approval engine. */
+export const measurements = pgTable(
+  "measurements",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    /** No cascade: measured work stays with its allocation. */
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id),
+    /** Per project, from 1. Shown as M-001. */
+    number: integer("number").notNull(),
+    measuredOn: date("measured_on").notNull(),
+    /** Dimension rows as entered (measurementRowInput in @pmis/shared). */
+    rows: jsonb("rows").$type<MeasurementRowInput[]>().notNull(),
+    /** Sum of the rows, computed by the API. Negative for a correction. */
+    quantity: qty("quantity").notNull(),
+    fromChainage: qty("from_chainage"),
+    toChainage: qty("to_chainage"),
+    note: text("note"),
+    /** draft, submitted, approved, rejected */
+    status: text("status").notNull().default("draft"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("measurements_project_number").on(t.projectId, t.number),
+    index("measurements_allocation").on(t.allocationId, t.status, t.measuredOn),
+  ],
+);
+
+/**
+ * A cumulative running bill on the upstream contract (domain model 13). Terms are copied from the contract when the
+ * bill is created. Totals are kept with the bill and frozen once certified.
+ */
+export const runningBills = pgTable(
+  "running_bills",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    /** Per contract, from 1. */
+    number: integer("number").notNull(),
+    billDate: date("bill_date").notNull(),
+    /** Approved measurements dated up to this day are billed. */
+    measuredUpTo: date("measured_up_to").notNull(),
+    /** draft, submitted, claimed, certified */
+    status: text("status").notNull().default("draft"),
+    terms: jsonb("terms").$type<PaymentTerms>().notNull(),
+    /** Gross up-to-date amounts; certified is null until certification. previous is the previous bill's certified up-to-date amount. */
+    claimedAmount: money("claimed_amount").notNull().default("0"),
+    certifiedAmount: money("certified_amount"),
+    previousAmount: money("previous_amount").notNull().default("0"),
+    /** This bill's deductions and net payable: on the claim until certified, then on the certified amount. */
+    retentionAmount: money("retention_amount").notNull().default("0"),
+    advanceRecovery: money("advance_recovery").notNull().default("0"),
+    netPayable: money("net_payable").notNull().default("0"),
+    certifiedOn: date("certified_on"),
+    certificationReference: text("certification_reference"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    certifiedAt: timestamp("certified_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("running_bills_contract_number").on(t.contractId, t.number), index("running_bills_project").on(t.projectId, t.status)],
+);
+
+/** One allocation on a running bill: cumulative quantities and amounts (up-to-previous, claimed and certified up-to-date). */
+export const runningBillLines = pgTable(
+  "running_bill_lines",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    billId: uuid("bill_id")
+      .notNull()
+      .references(() => runningBills.id, { onDelete: "cascade" }),
+    allocationId: uuid("allocation_id")
+      .notNull()
+      .references(() => allocations.id),
+    boqItemId: uuid("boq_item_id")
+      .notNull()
+      .references(() => boqItems.id),
+    sort: integer("sort").notNull().default(0),
+    /** Approved measured quantity up to the bill's measured-up-to date, when the bill was made. */
+    measuredQuantity: qty("measured_quantity").notNull(),
+    /** Certified up-to-date on the previous bill. */
+    previousQuantity: qty("previous_quantity").notNull(),
+    previousAmount: money("previous_amount").notNull(),
+    claimedQuantity: qty("claimed_quantity").notNull(),
+    claimedAmount: money("claimed_amount").notNull(),
+    certifiedQuantity: qty("certified_quantity"),
+    certifiedAmount: money("certified_amount"),
+    /** Certification reason key (settings) when certified below the claim, and the comment. */
+    reason: text("reason"),
+    comment: text("comment"),
+  },
+  (t) => [uniqueIndex("running_bill_lines_bill_allocation").on(t.billId, t.allocationId), index("running_bill_lines_allocation").on(t.allocationId)],
+);
+
 // ---------- Money ----------
 
 /**
- * Actual money movements used by cash flow until billing and payments modules exist (shortcut, see docs/shortcuts.md).
- * direction: in (from customer) or out (to vendors and own costs).
- * basis: billed, certified, received, committed, invoiced, paid.
+ * Money movements (domain model 13.1). Inflow is money received from the customer (basis `received`), linked to the
+ * bill it settles, or without a bill and with a note (a mobilisation advance). Billed and certified amounts come from
+ * running bills, not from here. Outflow (committed, invoiced, paid) is a project amount until vendor bills exist.
  */
 export const cashTransactions = pgTable(
   "cash_transactions",
@@ -632,9 +741,12 @@ export const cashTransactions = pgTable(
     txnDate: date("txn_date").notNull(),
     reference: text("reference"),
     note: text("note"),
+    /** The running bill a receipt settles. */
+    billId: uuid("bill_id").references(() => runningBills.id),
+    createdBy: uuid("created_by").references(() => identities.id),
     createdAt: createdAt(),
   },
-  (t) => [index("cash_transactions_project_date").on(t.projectId, t.txnDate)],
+  (t) => [index("cash_transactions_project_date").on(t.projectId, t.txnDate), index("cash_transactions_bill").on(t.billId)],
 );
 
 // ---------- Period review ----------

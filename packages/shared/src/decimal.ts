@@ -24,6 +24,19 @@ function fromScaled(n: bigint): string {
   return `${negative && a !== 0n ? "-" : ""}${int}${frac ? `.${frac}` : ""}`;
 }
 
+/** n / d rounded half away from zero (d > 0). */
+function divRound(n: bigint, d: bigint): bigint {
+  const negative = n < 0n;
+  const a = negative ? -n : n;
+  const q = (a + d / 2n) / d;
+  return negative ? -q : q;
+}
+
+/** Rescales an integer at `from` decimal places to `to` places (to <= from), rounding half away from zero. */
+function rescale(n: bigint, from: number, to: number): bigint {
+  return divRound(n, 10n ** BigInt(from - to));
+}
+
 /** Exact arithmetic on decimal strings with up to 6 decimals. */
 export const decimal = {
   add: (a: string, b: string) => fromScaled(toScaled(a) + toScaled(b)),
@@ -43,4 +56,13 @@ export const decimal = {
   /** Normal form: no trailing zeros, no leading plus. */
   norm: (a: string) => fromScaled(toScaled(a)),
   sum: (values: string[]) => fromScaled(values.reduce((t, v) => t + toScaled(v), 0n)),
+  /** Rounded half away from zero to `places` decimals (at most 6). */
+  round: (a: string, places: number) => fromScaled(rescale(toScaled(a), SCALE, places) * 10n ** BigInt(SCALE - places)),
+  /** `percent` percent of an amount, rounded to `places` decimals (paise by default). */
+  percentOf: (amount: string, percent: string, places = 2) => fromScaled(rescale(toScaled(amount) * toScaled(percent), 2 * SCALE + 2, places) * 10n ** BigInt(SCALE - places)),
+  /** Exact product of several factors (measurement dimensions), rounded to `places` decimals. */
+  product: (factors: string[], places: number) => {
+    const n = factors.reduce((p, f) => p * toScaled(f), 1n);
+    return fromScaled(rescale(n, SCALE * factors.length, places) * 10n ** BigInt(SCALE - places));
+  },
 };

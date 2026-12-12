@@ -113,6 +113,27 @@
       "when": 1797048413012,
       "tag": "0015_variations_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797051093031,
+      "tag": "0016_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797051101509,
+      "tag": "0017_billing_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797051102054,
+      "tag": "0018_contracts_drop_retention",
+      "breakpoints": true
     }
   ]
 }

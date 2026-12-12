@@ -1,0 +1,121 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from "@nestjs/common";
+import { approvalSubmitInput, billCertifyInput, billClaimsInput, billCreateInput, MEASUREMENT_STATUSES, measurementInput, paymentTerms, receiptInput } from "@pmis/shared";
+import { z } from "zod";
+import { parseInput } from "../common/errors";
+import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { BillsService } from "./bills.service";
+import { MeasurementsService } from "./measurements.service";
+
+const measurementQuery = z.object({ status: z.enum(MEASUREMENT_STATUSES).optional(), allocationId: z.string().optional() });
+
+/** Measurement book entries (domain model 13). Anyone on the project records them; a checker approves (ADR 0011). */
+@Controller("projects/:projectId/measurements")
+export class MeasurementsController {
+  constructor(private readonly measurements: MeasurementsService) {}
+
+  @Get()
+  list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() q: unknown) {
+    return this.measurements.list(ctx, projectId, parseInput(measurementQuery, q));
+  }
+
+  @Post()
+  create(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.measurements.create(ctx, projectId, parseInput(measurementInput, body));
+  }
+
+  @Get(":id")
+  get(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string) {
+    return this.measurements.get(ctx, projectId, id);
+  }
+
+  @Put(":id")
+  update(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.measurements.update(ctx, projectId, id, parseInput(measurementInput, body));
+  }
+
+  @Delete(":id")
+  @HttpCode(204)
+  remove(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string) {
+    return this.measurements.remove(ctx, projectId, id);
+  }
+
+  @Post(":id/submit")
+  submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.measurements.submit(ctx, projectId, id, parseInput(approvalSubmitInput, body ?? {}).note);
+  }
+}
+
+/** Running bills, payment terms and receipts of a project's customer contract (domain model 13, ADR 0013). */
+@Controller("projects/:projectId")
+export class BillsController {
+  constructor(private readonly bills: BillsService) {}
+
+  @Get("payment-terms")
+  terms(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.bills.terms(ctx, projectId);
+  }
+
+  @Put("payment-terms")
+  @Roles("project_manager")
+  updateTerms(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.bills.updateTerms(ctx, projectId, parseInput(paymentTerms, body));
+  }
+
+  @Get("bills")
+  list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.bills.list(ctx, projectId);
+  }
+
+  /** Every bill with copied terms, due dates, deductions, receipts and retention release dates (for the cash forecast). */
+  @Get("bills/ledger")
+  ledger(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.bills.ledger(ctx, projectId);
+  }
+
+  @Post("bills")
+  @Roles("project_manager")
+  create(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.bills.create(ctx, projectId, parseInput(billCreateInput, body));
+  }
+
+  @Get("bills/:id")
+  get(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string) {
+    return this.bills.get(ctx, projectId, id);
+  }
+
+  @Patch("bills/:id/claims")
+  @Roles("project_manager")
+  claims(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.bills.updateClaims(ctx, projectId, id, parseInput(billClaimsInput, body));
+  }
+
+  @Delete("bills/:id")
+  @HttpCode(204)
+  @Roles("project_manager")
+  remove(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string) {
+    return this.bills.remove(ctx, projectId, id);
+  }
+
+  @Post("bills/:id/submit")
+  @Roles("project_manager")
+  submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.bills.submit(ctx, projectId, id, parseInput(approvalSubmitInput, body ?? {}).note);
+  }
+
+  @Post("bills/:id/certify")
+  @Roles("project_manager")
+  certify(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.bills.certify(ctx, projectId, id, parseInput(billCertifyInput, body));
+  }
+
+  @Get("receipts")
+  receipts(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.bills.receipts(ctx, projectId);
+  }
+
+  @Post("receipts")
+  @Roles("project_manager")
+  addReceipt(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.bills.addReceipt(ctx, projectId, parseInput(receiptInput, body));
+  }
+}

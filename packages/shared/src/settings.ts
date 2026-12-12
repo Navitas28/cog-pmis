@@ -39,6 +39,10 @@ export const varianceReasonDef = z.object({
 });
 export type VarianceReasonDef = z.infer<typeof varianceReasonDef>;
 
+/** Why a customer certified less than claimed on a bill line (ADR 0013). Same rules as variance reasons; some need a comment. */
+export const certificationReasonDef = varianceReasonDef.extend({ needsComment: z.boolean() });
+export type CertificationReasonDef = z.infer<typeof certificationReasonDef>;
+
 const calendarKey = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Calendar keys use lower case letters, digits and underscores");
 const isoDate = z
   .string()
@@ -91,6 +95,14 @@ const settingsFields = z.object({
     .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two variance reasons have the same name")
     .refine((list) => list.some((r) => r.active), "Keep at least one variance reason in use"),
   scheduleDateOrder: z.enum(DATE_ORDERS),
+  /** Reasons a running bill line may be certified below its claim (product owner, backlog C3). */
+  certificationReasons: z
+    .array(certificationReasonDef)
+    .min(1, "Keep at least one certification reason")
+    .max(50)
+    .refine((list) => new Set(list.map((r) => r.key)).size === list.length, "Each certification reason key can appear once")
+    .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two certification reasons have the same name")
+    .refine((list) => list.some((r) => r.active), "Keep at least one certification reason in use"),
   /**
    * Cost loading curve per BOQ item category (matched ignoring case), for activities without a curve of their own.
    * Read when a baseline is frozen; frozen baselines keep the curves they were frozen with (ADR 0005).
@@ -133,7 +145,10 @@ export type SettingsOverrides = z.infer<typeof settingsOverrides>;
  * overridden there). New variance reasons come without a key; the server assigns one from the label.
  */
 export const settingsUpdateInput = settingsFields
-  .extend({ varianceReasons: z.array(varianceReasonDef.extend({ key: reasonKey.optional() })).max(50) })
+  .extend({
+    varianceReasons: z.array(varianceReasonDef.extend({ key: reasonKey.optional() })).max(50),
+    certificationReasons: z.array(certificationReasonDef.extend({ key: reasonKey.optional() })).max(50),
+  })
   .partial()
   .strict();
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateInput>;
@@ -154,6 +169,14 @@ export const DEFAULT_SETTINGS: Settings = {
     { key: "customer_hold", label: "Customer", active: true },
   ],
   scheduleDateOrder: "day_first",
+  certificationReasons: [
+    { key: "not_jointly_measured", label: "Not jointly measured", active: true, needsComment: false },
+    { key: "quality_rework", label: "Quality issue or rework", active: true, needsComment: false },
+    { key: "exceeds_approved_quantity", label: "Exceeds approved quantity", active: true, needsComment: false },
+    { key: "rate_dispute", label: "Rate under dispute", active: true, needsComment: false },
+    { key: "documents_pending", label: "Documents pending", active: true, needsComment: false },
+    { key: "other", label: "Other", active: true, needsComment: true },
+  ],
   costCurvesByCategory: {},
   calendars: [
     {
@@ -196,6 +219,11 @@ export function varianceReasonLabel(settings: Pick<Settings, "varianceReasons">,
   if (found) return found.label;
   const words = key.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Label of a certification reason key, including retired reasons. */
+export function certificationReasonLabel(settings: Pick<Settings, "certificationReasons">, key: string): string {
+  return settings.certificationReasons.find((r) => r.key === key)?.label ?? varianceReasonLabel({ varianceReasons: [] }, key);
 }
 
 /** A stable key for a new variance reason or calendar, from its label, not clashing with existing keys. */

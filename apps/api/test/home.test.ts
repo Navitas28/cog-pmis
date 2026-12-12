@@ -57,16 +57,24 @@ describe("portfolio home", () => {
     }
   });
 
-  it("adds up the money position from the recorded cash movements", async () => {
+  it("adds up the money position from bills and receipts", async () => {
     const home = (await admin.get("/api/v1/portfolio").expect(200)).body as Home;
     const ids = home.projects.map((p) => p.id);
-    const sums = await db.query(`select basis, sum(amount)::float8 as v from cash_transactions where project_id = any($1) group by basis`, [ids]);
-    const by = Object.fromEntries(sums.rows.map((r) => [r.basis, Number(r.v)]));
-    expect(home.money.billed).toBeCloseTo(by.billed, 0);
-    expect(home.money.certified).toBeCloseTo(by.certified, 0);
+    const cash = await db.query(`select basis, sum(amount)::float8 as v from cash_transactions where project_id = any($1) group by basis`, [ids]);
+    const by = Object.fromEntries(cash.rows.map((r) => [r.basis, Number(r.v)]));
+    // Billed: each contract's latest bill; receivable: certified bills less what was received against them.
+    const bills = await db.query(`select status, claimed_amount::float8 as claimed, certified_amount::float8 as certified, net_payable::float8 as net,
+      (select coalesce(sum(amount), 0) from cash_transactions c where c.bill_id = b.id)::float8 as receipts,
+      number = (select max(number) from running_bills x where x.contract_id = b.contract_id) as last
+      from running_bills b where project_id = any($1)`, [ids]);
+    const rows = bills.rows as { status: string; claimed: number; certified: number; net: number; receipts: number; last: boolean }[];
+    const latestCertified = await db.query(`select sum(certified_amount)::float8 as v from running_bills b where project_id = any($1) and number = (select max(number) from running_bills x where x.contract_id = b.contract_id and x.status = 'certified')`, [ids]);
+    expect(home.money.billed).toBeCloseTo(rows.filter((b) => b.last).reduce((t, b) => t + b.claimed, 0), 0);
+    expect(home.money.certified).toBeCloseTo(Number(latestCertified.rows[0].v), 0);
     expect(home.money.received).toBeCloseTo(by.received, 0);
     expect(home.money.paid).toBeCloseTo(by.paid, 0);
-    expect(home.money.receivable).toBeCloseTo(by.certified - by.received, 0);
+    expect(home.money.receivable).toBeCloseTo(rows.filter((b) => b.status === "certified").reduce((t, b) => t + b.net - b.receipts, 0), 0);
+    expect(home.money.receivable).toBeGreaterThan(0);
     expect(home.money.netCash).toBeCloseTo(by.received - by.paid, 0);
   });
 

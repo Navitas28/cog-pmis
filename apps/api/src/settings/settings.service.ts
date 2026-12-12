@@ -61,7 +61,8 @@ export class SettingsService {
   async updateTenant(ctx: RequestContext, input: SettingsUpdateInput) {
     return this.db.transaction(async (tx) => {
       const before = await lockTenant(tx, ctx.tenantId);
-      const after = withReasonKeys(input, this.resolve(before, {}).varianceReasons.map((r) => r.key));
+      const current = this.resolve(before, {});
+      const after = withReasonKeys(input, current);
       const effective = check(() => resolveSettings(after));
       const list = await tx.select({ id: projects.id, code: projects.code, settings: projects.settings }).from(projects).where(eq(projects.tenantId, ctx.tenantId));
       const used = await usedReasons(tx, ctx.tenantId);
@@ -95,7 +96,7 @@ export class SettingsService {
         .where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)))
         .for("update");
       const before = row!.settings;
-      const after = withReasonKeys(input, this.resolve(tenant, before, projectId).varianceReasons.map((r) => r.key));
+      const after = withReasonKeys(input, this.resolve(tenant, before, projectId));
       const effective = check(() => resolveSettings(tenant, after));
       keepUsedReasons(effective, (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId), "This project has reviews with ");
       await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
@@ -131,36 +132,61 @@ async function lockTenant(tx: Tx, tenantId: string): Promise<SettingsOverrides> 
   return row?.settings ?? {};
 }
 
-/** Variance reason keys recorded on reviews, per project. */
-async function usedReasons(tx: Tx, tenantId: string, projectId?: string): Promise<Map<string, Set<string>>> {
+interface UsedReasons {
+  /** Variance reason keys recorded on period reviews. */
+  variance: Set<string>;
+  /** Certification reason keys recorded on running bill lines. */
+  certification: Set<string>;
+}
+
+/** Reason keys recorded on reviews and bills, per project. */
+async function usedReasons(tx: Tx, tenantId: string, projectId?: string): Promise<Map<string, UsedReasons>> {
   const res = await tx.execute(sql`
-    select distinct p.project_id, s.reason from period_snapshots s join periods p on p.id = s.period_id
+    select distinct p.project_id, s.reason, 'variance' as kind from period_snapshots s join periods p on p.id = s.period_id
     where s.tenant_id = ${tenantId} and s.reason is not null ${projectId ? sql`and p.project_id = ${projectId}` : sql``}
+    union
+    select distinct b.project_id, l.reason, 'certification' as kind from running_bill_lines l join running_bills b on b.id = l.bill_id
+    where l.tenant_id = ${tenantId} and l.reason is not null ${projectId ? sql`and b.project_id = ${projectId}` : sql``}
   `);
-  const out = new Map<string, Set<string>>();
-  for (const r of res.rows as { project_id: string; reason: string }[]) out.set(r.project_id, (out.get(r.project_id) ?? new Set()).add(r.reason));
+  const out = new Map<string, UsedReasons>();
+  for (const r of res.rows as { project_id: string; reason: string; kind: keyof UsedReasons }[]) {
+    const u = out.get(r.project_id) ?? { variance: new Set<string>(), certification: new Set<string>() };
+    u[r.kind].add(r.reason);
+    out.set(r.project_id, u);
+  }
   return out;
 }
 
-/** A reason used on a review must stay in the list (retired at most), so the review keeps its label. */
-function keepUsedReasons(settings: Settings, used: Set<string> | undefined, prefix: string) {
-  const missing = [...(used ?? [])].filter((k) => !settings.varianceReasons.some((r) => r.key === k));
+/** A reason used on a review or a bill must stay in its list (retired at most), so the record keeps its label. */
+function keepUsedReasons(settings: Settings, used: UsedReasons | undefined, prefix: string) {
+  const missing = [...(used?.variance ?? [])].filter((k) => !settings.varianceReasons.some((r) => r.key === k));
   if (missing.length) throw new BadRequestException(`${prefix}the variance reason ${missing.join(", ")}. Retire a reason instead of removing it.`);
+  const missingCert = [...(used?.certification ?? [])].filter((k) => !settings.certificationReasons.some((r) => r.key === k));
+  if (missingCert.length) throw new BadRequestException(`${prefix.replace("reviews", "bills")}the certification reason ${missingCert.join(", ")}. Retire a reason instead of removing it.`);
 }
 
-/** Gives new variance reasons a key that is not taken in this scope, then checks the overrides. */
-function withReasonKeys(input: SettingsUpdateInput, currentKeys: string[]): SettingsOverrides {
-  const { varianceReasons, ...rest } = input;
-  if (!varianceReasons) return check(() => settingsOverrides.parse(rest));
+/** Gives new reasons a key from their label that is not taken in this scope. */
+function withKeys<T extends { key?: string; label: string }>(list: T[], currentKeys: string[]): (T & { key: string })[] {
   const taken = new Set(currentKeys);
-  for (const r of varianceReasons) if (r.key) taken.add(r.key);
-  const reasons = varianceReasons.map((r) => {
+  for (const r of list) if (r.key) taken.add(r.key);
+  return list.map((r) => {
     if (r.key) return { ...r, key: r.key };
     const key = keyFromLabel(r.label, taken);
     taken.add(key);
     return { ...r, key };
   });
-  return check(() => settingsOverrides.parse({ ...rest, varianceReasons: reasons }));
+}
+
+/** Gives new variance and certification reasons their keys, then checks the overrides. */
+function withReasonKeys(input: SettingsUpdateInput, current: Settings): SettingsOverrides {
+  const { varianceReasons, certificationReasons, ...rest } = input;
+  return check(() =>
+    settingsOverrides.parse({
+      ...rest,
+      ...(varianceReasons ? { varianceReasons: withKeys(varianceReasons, current.varianceReasons.map((r) => r.key)) } : {}),
+      ...(certificationReasons ? { certificationReasons: withKeys(certificationReasons, current.certificationReasons.map((r) => r.key)) } : {}),
+    }),
+  );
 }
 
 /** Runs a settings parse and turns validation failures into a 400 with the first message. */
