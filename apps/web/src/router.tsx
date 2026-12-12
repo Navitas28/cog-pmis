@@ -13,6 +13,8 @@ import { ItemPositionPage } from "@/features/position/ItemPositionPage";
 import { PeriodsPage } from "@/features/periods/PeriodsPage";
 import { ProgressPage } from "@/features/progress/ProgressPage";
 import { SchedulePage } from "@/features/schedule/SchedulePage";
+import { ProjectSettingsPage } from "@/features/settings/ProjectSettingsPage";
+import { TenantSettingsPage } from "@/features/settings/TenantSettingsPage";
 
 function RequireAuth() {
   const { data: me, isLoading } = useMe();
@@ -25,6 +27,7 @@ const rootRoute = createRootRoute({ component: () => <Outlet /> });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage });
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: "app", component: RequireAuth });
 const portfolioRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: PortfolioPage });
+const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: TenantSettingsPage });
 const newProjectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/new", component: NewProjectPage });
 const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: () => <Outlet /> });
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: "/", component: ProjectOverviewPage });
@@ -35,9 +38,10 @@ const scheduleRoute = createRoute({ getParentRoute: () => projectRoute, path: "/
 const progressRoute = createRoute({ getParentRoute: () => projectRoute, path: "/progress", component: ProgressPage });
 const observationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/observations", component: ObservationsPage });
 const periodsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/periods", component: PeriodsPage });
+const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/settings", component: ProjectSettingsPage });
 const itemPositionRoute = createRoute({ getParentRoute: () => projectRoute, path: "/item-position", component: ItemPositionPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, settingsRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

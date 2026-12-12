@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { PERIOD_BEHIND_THRESHOLD_PCT, type PeriodKind, type PeriodOpenInput, type PeriodTargetsInput, type VarianceReviewInput } from "@pmis/shared";
+import { type PeriodOpenInput, type PeriodTargetsInput, type Settings, type VarianceReviewInput } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -9,8 +9,9 @@ import type { RequestContext } from "../common/request-context";
 import { tasks } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { ProjectsService } from "../projects/projects.service";
-import { addDays, nextPeriod, type PeriodRange, periodContaining } from "./period-math";
-import { behindTarget, closePeriod, liveFigures, openPeriod, type PeriodFigures, periodTotals, snapshotFigures } from "./periods";
+import { SettingsService } from "../settings/settings.service";
+import { addDays, isBehind, nextPeriod, type PeriodRange, periodContaining } from "./period-math";
+import { closePeriod, liveFigures, openPeriod, type PeriodFigures, periodTotals, snapshotFigures } from "./periods";
 
 const EPS = 1e-6;
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
@@ -22,7 +23,12 @@ interface PeriodRow {
   end: string;
   status: "open" | "closed";
   closedAt: string | null;
+  /** Frozen at close; null while open. */
+  behindThresholdPct: number | null;
 }
+
+/** The behind-target threshold of a period: frozen at close, else the current setting. */
+const thresholdOf = (p: Pick<PeriodRow, "behindThresholdPct">, settings: Settings) => p.behindThresholdPct ?? settings.periodBehindThresholdPct;
 
 /** Figures of a period; closed periods also carry the review recorded on each row. */
 type Figures = PeriodFigures & { reason?: string | null; recoveryAction?: string | null; taskId?: string | null };
@@ -39,19 +45,22 @@ export class PeriodsService {
     private readonly access: ProjectAccessService,
     private readonly projects: ProjectsService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   async list(ctx: RequestContext, projectId: string) {
     const project = await this.access.get(ctx, projectId);
-    const kind = project.periodKind as PeriodKind;
+    const settings = await this.settings.forProject(ctx, project);
+    const rule = settings.period;
     const today = todayIn(project.timezone);
     const rows = await this.periods(ctx, projectId);
-    const summaries = await Promise.all(rows.map((p) => this.figures(ctx, projectId, p).then((f) => periodTotals(f))));
+    const summaries = await Promise.all(rows.map((p) => this.figures(ctx, projectId, p).then((f) => periodTotals(f, thresholdOf(p, settings)))));
     const open = rows.find((p) => p.status === "open");
     const latest = rows[0];
-    const next = latest ? nextPeriod(kind, latest) : periodContaining(kind, today);
+    const next = latest ? nextPeriod(rule, latest) : periodContaining(rule, today);
     return {
-      kind,
+      kind: rule.kind,
+      rule,
       today,
       next: { ...next, canOpen: !open && next.start <= today, blockedBy: open ? open.id : null },
       periods: rows.map((p, i) => ({ ...p, summary: summaries[i]! })),
@@ -59,8 +68,10 @@ export class PeriodsService {
   }
 
   async get(ctx: RequestContext, projectId: string, periodId: string) {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
+    const settings = await this.settings.forProject(ctx, project);
     const period = await this.period(ctx, projectId, periodId);
+    const thresholdPct = thresholdOf(period, settings);
     const [figures, info] = await Promise.all([this.figures(ctx, projectId, period), this.allocationInfo(ctx, projectId)]);
     const taskIds = figures.map((f) => f.taskId).filter((x): x is string => !!x);
     const taskById = new Map((await this.tasksByIds(ctx, taskIds)).map((t) => [t.id, t]));
@@ -90,7 +101,7 @@ export class PeriodsService {
           cumulative: r4(f.cumulative),
           aiPercent: f.aiPercent,
           variance: f.target === null ? null : r4(f.achieved - f.target),
-          behind: behindTarget(f),
+          behind: isBehind(f, thresholdPct),
           reason: f.reason ?? null,
           recoveryAction: f.recoveryAction ?? null,
           task: f.taskId ? (taskById.get(f.taskId) ?? null) : null,
@@ -102,8 +113,10 @@ export class PeriodsService {
     `);
     const prevId = (previous.rows[0] as { id?: string } | undefined)?.id ?? null;
     return {
-      period: { ...period, summary: periodTotals(rows) },
-      thresholdPct: PERIOD_BEHIND_THRESHOLD_PCT,
+      period: { ...period, summary: periodTotals(rows, thresholdPct) },
+      thresholdPct,
+      /** Every variance reason, retired ones included so past reviews keep their label. Only active ones can be chosen. */
+      reasons: settings.varianceReasons,
       rows,
       /** Recovery actions checked in this review: all of the previous period's, and any still open from earlier ones. */
       carriedActions: prevId ? await this.carriedTasks(ctx, projectId, prevId, period.start) : [],
@@ -113,7 +126,7 @@ export class PeriodsService {
 
   async open(ctx: RequestContext, projectId: string, input: PeriodOpenInput) {
     const project = await this.access.get(ctx, projectId);
-    const kind = project.periodKind as PeriodKind;
+    const rule = (await this.settings.forProject(ctx, project)).period;
     const today = todayIn(project.timezone);
     return this.db.transaction(async (tx) => {
       // Serialise opening per project, so two requests never open the same period twice.
@@ -126,9 +139,9 @@ export class PeriodsService {
       const open = rows.find((p) => p.status === "open");
       if (open) throw new ConflictException(`Close the open period (${open.start} to ${open.end}) before opening the next`);
       if (input.startDate && input.startDate > today) throw new BadRequestException("A period cannot start in the future");
-      const range: PeriodRange = rows[0] ? nextPeriod(kind, rows[0]) : periodContaining(kind, input.startDate ?? today);
+      const range: PeriodRange = rows[0] ? nextPeriod(rule, rows[0]) : periodContaining(rule, input.startDate ?? today);
       if (range.start > today) throw new ConflictException(`The next period starts on ${range.start}`);
-      const { period, proposed } = await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind, range });
+      const { period, proposed } = await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: rule.kind, range });
       await this.audit.record(ctx, { action: "open_period", entityType: "period", entityId: period.id, after: { ...range, proposedTargets: proposed } }, tx);
       return { ...this.toPeriod(period), summary: null };
     });
@@ -164,20 +177,23 @@ export class PeriodsService {
 
   async close(ctx: RequestContext, projectId: string, periodId: string) {
     const project = await this.access.get(ctx, projectId);
+    const settings = await this.settings.forProject(ctx, project);
     const today = todayIn(project.timezone);
     return this.db.transaction(async (tx) => {
       const period = await this.lockPeriod(tx, ctx, projectId, periodId);
       if (period.status !== "open") throw new ConflictException("This period is already closed");
       if (period.end >= today) throw new ConflictException(`This period ends on ${period.end}; it can be closed from ${addDays(period.end, 1)}`);
-      const { snapshots } = await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId, range: period, actorId: ctx.identityId });
-      await this.audit.record(ctx, { action: "close_period", entityType: "period", entityId: periodId, after: { snapshots } }, tx);
+      const behindThresholdPct = settings.periodBehindThresholdPct;
+      const { snapshots } = await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId, range: period, actorId: ctx.identityId, behindThresholdPct });
+      await this.audit.record(ctx, { action: "close_period", entityType: "period", entityId: periodId, after: { snapshots, behindThresholdPct } }, tx);
       return { id: periodId, status: "closed", snapshots };
     });
   }
 
   /** Reason and recovery action for an item behind target in a closed period. The action becomes a task for its owner. */
   async reviewVariance(ctx: RequestContext, projectId: string, periodId: string, allocationId: string, input: VarianceReviewInput) {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
+    const settings = await this.settings.forProject(ctx, project);
     if (!isUuid(allocationId)) throw new NotFoundException("Item not found in this period");
     const owners = await this.projects.members(ctx, projectId);
     if (!owners.some((o) => o.id === input.ownerId)) throw new BadRequestException("The owner must be a member of this project");
@@ -188,8 +204,12 @@ export class PeriodsService {
         await tx.execute(sql`select * from period_snapshots where period_id = ${periodId} and allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId} for update`)
       ).rows[0] as Record<string, unknown> | undefined;
       if (!snap) throw new NotFoundException("Item not found in this period");
-      if (!behindTarget({ target: snap.target_quantity === null ? null : Number(snap.target_quantity), achieved: Number(snap.achieved_quantity) })) {
+      if (!isBehind({ target: snap.target_quantity === null ? null : Number(snap.target_quantity), achieved: Number(snap.achieved_quantity) }, thresholdOf(period, settings))) {
         throw new BadRequestException("Only items behind target need a reason and recovery action");
+      }
+      // A retired reason stays valid on a row that already has it, so the action can still be edited.
+      if (!settings.varianceReasons.some((r) => r.key === input.reason && (r.active || r.key === snap.reason))) {
+        throw new BadRequestException("Choose a variance reason from the project's list");
       }
       const info = (await this.allocationInfo(ctx, projectId, allocationId)).get(allocationId);
       const title = `${input.recoveryAction} (${info?.itemCode ?? ""} at ${info?.locationName ?? ""})`;
@@ -218,13 +238,21 @@ export class PeriodsService {
 
   // ---------- helpers ----------
 
-  private toPeriod(p: { id: string; kind: string; startDate: string; endDate: string; status: string; closedAt: Date | null }): PeriodRow {
-    return { id: p.id, kind: p.kind, start: p.startDate, end: p.endDate, status: p.status as PeriodRow["status"], closedAt: p.closedAt ? new Date(p.closedAt).toISOString() : null };
+  private toPeriod(p: { id: string; kind: string; startDate: string; endDate: string; status: string; closedAt: Date | null; behindThresholdPct: string | null }): PeriodRow {
+    return {
+      id: p.id,
+      kind: p.kind,
+      start: p.startDate,
+      end: p.endDate,
+      status: p.status as PeriodRow["status"],
+      closedAt: p.closedAt ? new Date(p.closedAt).toISOString() : null,
+      behindThresholdPct: p.behindThresholdPct === null ? null : Number(p.behindThresholdPct),
+    };
   }
 
   private async periods(ctx: RequestContext, projectId: string): Promise<PeriodRow[]> {
     const res = await this.db.execute(sql`
-      select id, kind, start_date::text as start, end_date::text as "end", status, closed_at from periods
+      select id, kind, start_date::text as start, end_date::text as "end", status, closed_at, behind_threshold_pct from periods
       where project_id = ${projectId} and tenant_id = ${ctx.tenantId} order by start_date desc
     `);
     return (res.rows as Record<string, unknown>[]).map(toPeriodRow);
@@ -240,7 +268,7 @@ export class PeriodsService {
   private async lockPeriod(tx: Parameters<Parameters<Db["transaction"]>[0]>[0], ctx: RequestContext, projectId: string, periodId: string): Promise<PeriodRow> {
     if (!isUuid(periodId)) throw new NotFoundException("Period not found");
     const res = await tx.execute(sql`
-      select id, kind, start_date::text as start, end_date::text as "end", status, closed_at from periods
+      select id, kind, start_date::text as start, end_date::text as "end", status, closed_at, behind_threshold_pct from periods
       where id = ${periodId} and project_id = ${projectId} and tenant_id = ${ctx.tenantId} for update
     `);
     const r = res.rows[0] as Record<string, unknown> | undefined;
@@ -343,5 +371,6 @@ function toPeriodRow(r: Record<string, unknown>): PeriodRow {
     end: String(r.end),
     status: r.status as PeriodRow["status"],
     closedAt: r.closed_at ? new Date(r.closed_at as string).toISOString() : null,
+    behindThresholdPct: r.behind_threshold_pct === null ? null : Number(r.behind_threshold_pct),
   };
 }

@@ -62,6 +62,26 @@ describe("schedule file: Excel", () => {
     ]);
   });
 
+  it("reads numeric text dates month first when told, and keeps the text each date was read from", async () => {
+    const file = workbook([
+      ["WBS", "Activity name", "Start", "Finish"],
+      ["1", "Excavation", "10/21/2026", "11/3/26"],
+      ["2", "Footings", d("2026-11-04"), "Nov 20, 2026"],
+      ["3", "Day first", "21/10/2026", "2026-11-25"],
+    ]);
+    const r = await readScheduleFile(file, { dateOrder: "month_first" });
+    expect(r.activities.map((a) => [a.wbs, a.start, a.startText, a.finish, a.finishText])).toEqual([
+      ["1", "2026-10-21", "10/21/2026", "2026-11-03", "11/3/26"],
+      ["2", "2026-11-04", null, "2026-11-20", "Nov 20, 2026"],
+      ["3", null, "21/10/2026", "2026-11-25", null],
+    ]);
+    expect(r.issues).toContainEqual({ row: 4, level: "error", message: 'Cannot read start date "21/10/2026". Use a date like 10-21-2026.' });
+    // The same text reads day first by default.
+    const dayFirst = await readScheduleFile(file);
+    expect(dayFirst.activities[0]).toMatchObject({ start: null, finish: "2026-03-11" });
+    expect(dayFirst.activities[2]).toMatchObject({ start: "2026-10-21" });
+  });
+
   it("asks for the columns it cannot find", async () => {
     const r = await readScheduleFile(workbook([["Item", "Start", "Finish"], ["x", "01-10-2026", "02-10-2026"]]), { headerRow: 0, mapping: { start: 1, finish: 2 } });
     expect(r.issues).toEqual([{ row: 1, level: "error", message: "Choose the column for: wbs, name" }]);

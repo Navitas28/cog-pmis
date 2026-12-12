@@ -3,6 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
+import type { SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -53,6 +54,8 @@ export const tenants = pgTable("tenants", {
     .default({}),
   /** Demo tenants get the demo-only tools, such as the Photon simulator. Set only by the seed or by hand, never through the API. */
   demo: boolean("demo").notNull().default(false),
+  /** Tenant overrides of the built-in settings (ADR 0010). Validated by settingsOverrides in @pmis/shared. */
+  settings: jsonb("settings").$type<SettingsOverrides>().notNull().default({}),
   createdAt: createdAt(),
 });
 
@@ -131,9 +134,8 @@ export const projects = pgTable(
     labelOverrides: jsonb("label_overrides").$type<Record<string, { one?: string; many?: string; short?: string }>>()
       .notNull()
       .default({}),
-    periodKind: text("period_kind").notNull().default("month"),
-    /** Confidence at or above which AI observations show without review. */
-    aiConfidenceThreshold: numeric("ai_confidence_threshold", { precision: 3, scale: 2 }).notNull().default("0.75"),
+    /** Project overrides of the tenant settings (ADR 0010). Validated by settingsOverrides in @pmis/shared. */
+    settings: jsonb("settings").$type<SettingsOverrides>().notNull().default({}),
     geom: geometry("geom"),
     createdAt: createdAt(),
   },
@@ -531,6 +533,8 @@ export const periods = pgTable(
     baselineId: uuid("baseline_id").references(() => baselines.id),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     closedBy: uuid("closed_by").references(() => identities.id),
+    /** The behind-target threshold in force at close, so a closed review never changes when the setting does. */
+    behindThresholdPct: numeric("behind_threshold_pct", { precision: 5, scale: 2 }),
   },
   (t) => [uniqueIndex("periods_project_start").on(t.projectId, t.startDate)],
 );

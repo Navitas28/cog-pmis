@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AI_VARIANCE_THRESHOLD_PTS, formatChainage } from "@pmis/shared";
+import { aiVarianceLevel, formatChainage, type Settings } from "@pmis/shared";
 import { Camera, Check, ScanEye, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
@@ -14,7 +14,10 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ObservationRow } from "@/lib/types";
 
 const pts = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`;
-const varianceTone = (v: number) => (Math.abs(v) >= AI_VARIANCE_THRESHOLD_PTS ? "bad" : Math.abs(v) >= AI_VARIANCE_THRESHOLD_PTS / 2 ? "warn" : "ok");
+type AiThreshold = Pick<Settings, "aiVarianceThresholdPts">;
+const TONE = { flag: "bad", warn: "warn", ok: "ok" } as const;
+/** Tone of a reported vs AI difference against the project's variance threshold. */
+const varianceTone = (v: number, t: AiThreshold) => TONE[aiVarianceLevel(v, t)];
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Query keys whose data changes when an observation is accepted (progress moves). */
@@ -57,7 +60,8 @@ export function ObservationsPage() {
   const openRows = open.data ?? [];
   const needReview = openRows.filter((o) => o.status === "pending_review").length;
   const withAi = locations.data!.locations.filter((l) => l.ai);
-  const flagged = withAi.filter((l) => Math.abs(l.ai!.variance) >= AI_VARIANCE_THRESHOLD_PTS && !locations.data!.locations.some((c) => c.parentId === l.id && c.ai));
+  const settings = project.data!.settings;
+  const flagged = withAi.filter((l) => aiVarianceLevel(l.ai!.variance, settings) === "flag" && !locations.data!.locations.some((c) => c.parentId === l.id && c.ai));
   // The Photon simulator is a demo tool: only demo tenants have it (the API answers 404 for others).
   const canSimulate = me?.tenant?.demo === true && (me.role === "admin" || me.role === "project_manager");
   const canReview = me?.role !== undefined;
@@ -76,8 +80,8 @@ export function ObservationsPage() {
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label="Open" value={openRows.length} sub="Waiting for a decision" />
-        <StatTile tone="peach" label="Low confidence" value={needReview} valueTone={needReview ? "warn" : undefined} sub={`Below ${Number(project.data!.aiConfidenceThreshold).toFixed(2)}: not shown as ${inSentence(L("ai_estimate"))}`} />
-        <StatTile tone="blue" label={`${L("location", "many")} to check`} value={flagged.length} valueTone={flagged.length ? "bad" : "ok"} sub={`Reported and AI differ by ${AI_VARIANCE_THRESHOLD_PTS} pts or more`} />
+        <StatTile tone="peach" label="Low confidence" value={needReview} valueTone={needReview ? "warn" : undefined} sub={`Below ${settings.aiConfidenceThreshold.toFixed(2)}: not shown as ${inSentence(L("ai_estimate"))}`} />
+        <StatTile tone="blue" label={`${L("location", "many")} to check`} value={flagged.length} valueTone={flagged.length ? "bad" : "ok"} sub={`Reported and AI differ by ${settings.aiVarianceThresholdPts} pts or more`} />
         <StatTile tone="mint" label={`${L("location", "many")} seen by AI`} value={withAi.filter((l) => !locations.data!.locations.some((c) => c.parentId === l.id && c.ai)).length} sub="With a current estimate" />
       </div>
 
@@ -92,7 +96,7 @@ export function ObservationsPage() {
               <EmptyState icon={ScanEye} title={`No ${inSentence(L("ai_estimate", "many"))} yet`} body="Estimates appear when Photon sends observations with enough confidence, or when one is accepted." />
             </div>
           ) : (
-            <VarianceTable rows={withAi} all={locations.data!.locations} />
+            <VarianceTable rows={withAi} all={locations.data!.locations} ai={settings} />
           )}
         </CardBody>
       </Card>
@@ -122,7 +126,7 @@ export function ObservationsPage() {
           ) : (
             <ul className="divide-y divide-line">
               {list.data!.map((o) => (
-                <ObservationItem key={o.id} o={o} canReview={canReview} onAccept={() => setAccepting(o)} onReject={() => setRejecting(o)} />
+                <ObservationItem key={o.id} o={o} ai={settings} canReview={canReview} onAccept={() => setAccepting(o)} onReject={() => setRejecting(o)} />
               ))}
             </ul>
           )}
@@ -136,7 +140,7 @@ export function ObservationsPage() {
 }
 
 /** Locations with an AI estimate in tree order; leaf rows beyond the threshold are highlighted. */
-function VarianceTable({ rows, all }: { rows: LocationProgress[]; all: LocationProgress[] }) {
+function VarianceTable({ rows, all, ai }: { rows: LocationProgress[]; all: LocationProgress[]; ai: AiThreshold }) {
   const L = useLabels();
   const ordered = useMemo(() => {
     const keep = new Set(rows.map((r) => r.id));
@@ -168,7 +172,7 @@ function VarianceTable({ rows, all }: { rows: LocationProgress[]; all: LocationP
           {ordered.map((r) => {
             const v = r.ai!.variance;
             return (
-              <tr key={r.id} aria-label={r.name} className={cn("border-b border-line last:border-b-0", Math.abs(v) >= AI_VARIANCE_THRESHOLD_PTS && "bg-red-50/40")}>
+              <tr key={r.id} aria-label={r.name} className={cn("border-b border-line last:border-b-0", aiVarianceLevel(v, ai) === "flag" && "bg-red-50/40")}>
                 <td className="px-7 py-2.5">
                   <span style={{ paddingLeft: (r.depth - minDepth) * 18 }} className="inline-block">
                     <span className="font-medium">{r.name}</span>
@@ -178,7 +182,7 @@ function VarianceTable({ rows, all }: { rows: LocationProgress[]; all: LocationP
                 <td className="tabular px-4 py-2.5 text-right">{formatPercent(r.ai!.reportedPercent)}</td>
                 <td className="tabular px-4 py-2.5 text-right text-ai">{formatPercent(r.ai!.percent)}</td>
                 <td className="px-7 py-2.5 text-right">
-                  <Badge tone={varianceTone(v)} className="tabular">
+                  <Badge tone={varianceTone(v, ai)} className="tabular">
                     {pts(v)}
                   </Badge>
                 </td>
@@ -191,7 +195,7 @@ function VarianceTable({ rows, all }: { rows: LocationProgress[]; all: LocationP
   );
 }
 
-function ObservationItem({ o, canReview, onAccept, onReject }: { o: ObservationRow; canReview: boolean; onAccept: () => void; onReject: () => void }) {
+function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: ObservationRow; ai: AiThreshold; canReview: boolean; onAccept: () => void; onReject: () => void }) {
   const L = useLabels();
   const where = [
     o.locationName,
@@ -249,7 +253,7 @@ function ObservationItem({ o, canReview, onAccept, onReject }: { o: ObservationR
           <Figure label="AI" value={formatPercent(o.estimatedPercent)} className="text-ai" />
           {isOpen && (
             <span className="w-24 text-right">
-              <Badge tone={varianceTone(o.variance)} className="tabular">
+              <Badge tone={varianceTone(o.variance, ai)} className="tabular">
                 {pts(o.variance)}
               </Badge>
             </span>

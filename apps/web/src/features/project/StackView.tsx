@@ -1,4 +1,4 @@
-import { AI_VARIANCE_THRESHOLD_PTS } from "@pmis/shared";
+import { aiVarianceLevel, type Settings } from "@pmis/shared";
 import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
@@ -6,13 +6,14 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress } from "@/lib/types";
 import { progressColor, PROGRESS_LEGEND } from "./progress-colors";
 
-const BEHIND_PTS = 10;
-
 /**
  * Stack view (domain model 18, buildings): one column per column node (a tower), its level nodes (floors) stacked
  * bottom-up and coloured by value-weighted progress. Node types come from the vertical pack, never hardcoded.
+ * A level is marked behind plan past the project's delayed threshold, the same one that sets project status.
  */
-export function StackView({ locations, column, level }: { locations: LocationProgress[]; column: string; level: string }) {
+export function StackView({ locations, column, level, settings }: { locations: LocationProgress[]; column: string; level: string; settings: Pick<Settings, "aiVarianceThresholdPts" | "statusDelayedPts"> }) {
+  const behindPts = settings.statusDelayedPts;
+  const aiPts = settings.aiVarianceThresholdPts;
   const L = useLabels();
   const columns = useMemo(() => {
     const children = new Map<string | null, LocationProgress[]>();
@@ -35,8 +36,8 @@ export function StackView({ locations, column, level }: { locations: LocationPro
           <div key={node.id} className="w-[12.5rem]" aria-label={`${node.name} stack`}>
             <div className="space-y-1">
               {levels.map((f) => {
-                const behind = f.percent !== null && f.plannedPercent !== null && f.plannedPercent - f.percent >= BEHIND_PTS;
-                const aiFlag = f.ai !== null && Math.abs(f.ai.variance) >= AI_VARIANCE_THRESHOLD_PTS;
+                const behind = f.percent !== null && f.plannedPercent !== null && f.plannedPercent - f.percent > behindPts + 1e-9;
+                const aiFlag = f.ai !== null && aiVarianceLevel(f.ai.variance, settings) === "flag";
                 const dark = (f.percent ?? 0) > 50;
                 const title = [
                   `${node.name} · ${f.name}`,
@@ -69,7 +70,7 @@ export function StackView({ locations, column, level }: { locations: LocationPro
           </div>
         ))}
       </div>
-      <Legend extra={[{ swatch: <span className="size-3 rounded-sm ring-2 ring-inset ring-amber-400" />, label: `${BEHIND_PTS}+ pts behind plan` }, { swatch: <AiMark />, label: `Reported and AI differ by ${AI_VARIANCE_THRESHOLD_PTS}+ pts` }]} />
+      <Legend extra={[{ swatch: <span className="size-3 rounded-sm ring-2 ring-inset ring-amber-400" />, label: `More than ${behindPts} pts behind plan` }, { swatch: <AiMark />, label: `Reported and AI differ by ${aiPts}+ pts` }]} />
     </div>
   );
 }

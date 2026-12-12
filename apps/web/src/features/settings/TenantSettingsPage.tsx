@@ -1,0 +1,48 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DEFAULT_SETTINGS, type SettingsUpdateInput } from "@pmis/shared";
+import { Page } from "@/components/Page";
+import { useToast } from "@/components/overlay";
+import { ErrorNote, PageLoading } from "@/components/ui";
+import { useMe } from "@/features/auth/session";
+import { api } from "@/lib/api";
+import { inSentence, useLabels } from "@/lib/labels";
+import type { TenantSettings } from "@/lib/types";
+import { SettingsForm } from "./SettingsForm";
+
+/** Company settings: the defaults every project follows unless it sets its own. Admins change them. */
+export function TenantSettingsPage() {
+  const L = useLabels();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data: me } = useMe();
+  const settings = useQuery({ queryKey: ["tenant-settings"], queryFn: () => api.get<TenantSettings>("/settings") });
+  const save = useMutation({
+    mutationFn: (input: SettingsUpdateInput) => api.put<TenantSettings>("/settings", input),
+    onSuccess: async () => {
+      toast("ok", `${L("tenant")} settings saved`);
+      // Thresholds and periods show on most screens.
+      await qc.invalidateQueries();
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  const canEdit = me?.role === "admin";
+  return (
+    <Page title={`${L("tenant")} settings`} subtitle={`Defaults for every ${inSentence(L("project"))}. A ${inSentence(L("project"))} can set its own.${canEdit ? "" : " Only admins can change these."}`}>
+      {settings.isLoading ? (
+        <PageLoading />
+      ) : settings.error ? (
+        <ErrorNote error={settings.error} />
+      ) : (
+        <SettingsForm
+          key={JSON.stringify(settings.data!.overrides)}
+          scope="tenant"
+          inherited={DEFAULT_SETTINGS}
+          overrides={settings.data!.overrides}
+          canEdit={canEdit}
+          saving={save.isPending}
+          onSave={(input) => save.mutate(input)}
+        />
+      )}
+    </Page>
+  );
+}

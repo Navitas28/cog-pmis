@@ -14,7 +14,7 @@ import type { LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummar
 import { CashFlowCard } from "./CashFlowCard";
 import { StackView } from "./StackView";
 import type { SpatialInfo } from "./SiteMap";
-import { useProjectId } from "./useProject";
+import { useProject, useProjectId } from "./useProject";
 
 // Maps load on demand, so MapLibre stays out of the main bundle.
 const RoadMap = lazy(() => import("./RoadMap"));
@@ -86,6 +86,7 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
   const canEdit = me.data?.role === "admin" || me.data?.role === "project_manager";
   const overview = getPack(vertical).overview;
   const [importing, setImporting] = useState(false);
+  const project = useProject();
   const locations = useQuery({
     queryKey: ["progress-locations", projectId],
     queryFn: () => api.get<LocationProgressResponse>(`/projects/${projectId}/progress/locations`),
@@ -138,7 +139,13 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
       <Card>
         <CardHeader title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`} subtitle="Coloured by progress, weighted by value. Hover for planned and AI figures." />
         <CardBody className="overflow-x-auto">
-          {locations.isLoading ? <PageLoading /> : locations.error ? <ErrorNote error={locations.error} /> : <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} />}
+          {locations.isLoading || project.isLoading ? (
+            <PageLoading />
+          ) : locations.error || project.error ? (
+            <ErrorNote error={locations.error ?? project.error} />
+          ) : (
+            <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} settings={project.data!.settings} />
+          )}
         </CardBody>
       </Card>
       <Card>

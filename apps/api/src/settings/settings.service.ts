@@ -1,0 +1,174 @@
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import {
+  DEFAULT_SETTINGS,
+  reasonKeyFor,
+  resolveSettings,
+  type Settings,
+  settingsOverrides,
+  type SettingsOverrides,
+  type SettingsUpdateInput,
+} from "@pmis/shared";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { ZodError } from "zod";
+import { AuditService } from "../common/audit.service";
+import { InjectDb, type Db } from "../common/db.module";
+import type { RequestContext } from "../common/request-context";
+import { projects, tenants } from "../db/schema";
+import { ProjectAccessService } from "../projects/project-access.service";
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Tenant and project settings (ADR 0010): built-in defaults, tenant overrides, project overrides.
+ * Every change is audited with the overrides before and after.
+ * Writes lock the tenant row first, so a tenant change and a project change never pass their checks side by side.
+ */
+@Injectable()
+export class SettingsService {
+  private readonly log = new Logger(SettingsService.name);
+
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly access: ProjectAccessService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** The tenant's own overrides. */
+  async tenantOverrides(tenantId: string): Promise<SettingsOverrides> {
+    const t = await this.db.query.tenants.findFirst({ where: eq(tenants.id, tenantId), columns: { settings: true } });
+    return t?.settings ?? {};
+  }
+
+  /** Effective settings of a project the caller already loaded. */
+  async forProject(ctx: RequestContext, project: { id: string; settings: SettingsOverrides }): Promise<Settings> {
+    return this.resolve(await this.tenantOverrides(ctx.tenantId), project.settings, project.id);
+  }
+
+  /** Effective settings of many projects of the caller's tenant, by project id. */
+  async forProjects(ctx: RequestContext, projectIds: string[]): Promise<Map<string, Settings>> {
+    if (!projectIds.length) return new Map();
+    const tenant = await this.tenantOverrides(ctx.tenantId);
+    const rows = await this.db.query.projects.findMany({ where: and(eq(projects.tenantId, ctx.tenantId), inArray(projects.id, projectIds)), columns: { id: true, settings: true } });
+    return new Map(rows.map((r) => [r.id, this.resolve(tenant, r.settings, r.id)]));
+  }
+
+  async getTenant(ctx: RequestContext) {
+    const overrides = await this.tenantOverrides(ctx.tenantId);
+    return { overrides, effective: this.resolve(overrides, {}) };
+  }
+
+  /** Replaces the tenant's overrides. Every project of the tenant must still resolve to consistent settings. */
+  async updateTenant(ctx: RequestContext, input: SettingsUpdateInput) {
+    return this.db.transaction(async (tx) => {
+      const before = await lockTenant(tx, ctx.tenantId);
+      const after = withReasonKeys(input, this.resolve(before, {}).varianceReasons.map((r) => r.key));
+      const effective = check(() => resolveSettings(after));
+      const list = await tx.select({ id: projects.id, code: projects.code, settings: projects.settings }).from(projects).where(eq(projects.tenantId, ctx.tenantId));
+      const used = await usedReasons(tx, ctx.tenantId);
+      for (const p of list) {
+        const prefix = `Project ${p.code} overrides some of these settings: `;
+        const s = check(() => resolveSettings(after, p.settings), prefix);
+        keepUsedReasons(s, used.get(p.id), `Project ${p.code} has reviews with `);
+      }
+      await tx.update(tenants).set({ settings: after }).where(eq(tenants.id, ctx.tenantId));
+      await this.audit.record(ctx, { action: "update_settings", entityType: "tenant", entityId: ctx.tenantId, before, after }, tx);
+      return { overrides: after, effective };
+    });
+  }
+
+  async getProject(ctx: RequestContext, projectId: string) {
+    const project = await this.access.get(ctx, projectId);
+    const tenant = await this.tenantOverrides(ctx.tenantId);
+    return { overrides: project.settings, inherited: this.resolve(tenant, {}), effective: this.resolve(tenant, project.settings, projectId) };
+  }
+
+  /** Replaces the project's overrides. A field left out follows the tenant setting. */
+  async updateProject(ctx: RequestContext, projectId: string, input: SettingsUpdateInput) {
+    await this.access.get(ctx, projectId);
+    return this.db.transaction(async (tx) => {
+      const tenant = await lockTenant(tx, ctx.tenantId);
+      const [row] = await tx
+        .select({ settings: projects.settings })
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)))
+        .for("update");
+      const before = row!.settings;
+      const after = withReasonKeys(input, this.resolve(tenant, before, projectId).varianceReasons.map((r) => r.key));
+      const effective = check(() => resolveSettings(tenant, after));
+      keepUsedReasons(effective, (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId), "This project has reviews with ");
+      await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "update_settings", entityType: "project", entityId: projectId, before, after }, tx);
+      return { overrides: after, inherited: resolveSettings(tenant), effective };
+    });
+  }
+
+  /**
+   * Effective settings for reading. Writes keep stored overrides consistent; should they still clash (a built-in
+   * default changed under a tenant's overrides), the project override, then the tenant override, is ignored and
+   * logged, so the project keeps working instead of failing every request.
+   */
+  private resolve(tenant: SettingsOverrides, project: SettingsOverrides, projectId?: string): Settings {
+    for (const [t, p] of [
+      [tenant, project],
+      [tenant, {}],
+      [{}, {}],
+    ] as const) {
+      try {
+        return resolveSettings(t, p);
+      } catch (e) {
+        if (!(e instanceof ZodError)) throw e;
+        this.log.warn(`Inconsistent settings${projectId ? ` for project ${projectId}` : ""}: ${e.issues[0]?.message}`);
+      }
+    }
+    return DEFAULT_SETTINGS;
+  }
+}
+
+async function lockTenant(tx: Tx, tenantId: string): Promise<SettingsOverrides> {
+  const [row] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).for("update");
+  return row?.settings ?? {};
+}
+
+/** Variance reason keys recorded on reviews, per project. */
+async function usedReasons(tx: Tx, tenantId: string, projectId?: string): Promise<Map<string, Set<string>>> {
+  const res = await tx.execute(sql`
+    select distinct p.project_id, s.reason from period_snapshots s join periods p on p.id = s.period_id
+    where s.tenant_id = ${tenantId} and s.reason is not null ${projectId ? sql`and p.project_id = ${projectId}` : sql``}
+  `);
+  const out = new Map<string, Set<string>>();
+  for (const r of res.rows as { project_id: string; reason: string }[]) out.set(r.project_id, (out.get(r.project_id) ?? new Set()).add(r.reason));
+  return out;
+}
+
+/** A reason used on a review must stay in the list (retired at most), so the review keeps its label. */
+function keepUsedReasons(settings: Settings, used: Set<string> | undefined, prefix: string) {
+  const missing = [...(used ?? [])].filter((k) => !settings.varianceReasons.some((r) => r.key === k));
+  if (missing.length) throw new BadRequestException(`${prefix}the variance reason ${missing.join(", ")}. Retire a reason instead of removing it.`);
+}
+
+/** Gives new variance reasons a key that is not taken in this scope, then checks the overrides. */
+function withReasonKeys(input: SettingsUpdateInput, currentKeys: string[]): SettingsOverrides {
+  const { varianceReasons, ...rest } = input;
+  if (!varianceReasons) return check(() => settingsOverrides.parse(rest));
+  const taken = new Set(currentKeys);
+  for (const r of varianceReasons) if (r.key) taken.add(r.key);
+  const reasons = varianceReasons.map((r) => {
+    if (r.key) return { ...r, key: r.key };
+    const key = reasonKeyFor(r.label, taken);
+    taken.add(key);
+    return { ...r, key };
+  });
+  return check(() => settingsOverrides.parse({ ...rest, varianceReasons: reasons }));
+}
+
+/** Runs a settings parse and turns validation failures into a 400 with the first message. */
+function check<T>(fn: () => T, prefix = ""): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof ZodError) {
+      throw new BadRequestException({ message: `${prefix}${e.issues[0]?.message ?? "Invalid settings"}`, issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+    }
+    throw e;
+  }
+}

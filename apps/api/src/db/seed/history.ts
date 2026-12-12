@@ -6,9 +6,9 @@ import { eq, sql } from "drizzle-orm";
 import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
 import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import { DEFAULT_CONFIDENCE_THRESHOLD, getPack, type StageDef, stagesFor, type VarianceReason } from "@pmis/shared";
-import { periodContaining } from "../../periods/period-math";
-import { behindTarget, closePeriod, openPeriod, snapshotFigures } from "../../periods/periods";
+import { DEFAULT_SETTINGS, getPack, type StageDef, stagesFor } from "@pmis/shared";
+import { isBehind, periodContaining } from "../../periods/period-math";
+import { closePeriod, openPeriod, snapshotFigures } from "../../periods/periods";
 import { sampleObservations } from "../../observations/sample";
 
 export interface AllocSeed {
@@ -216,7 +216,7 @@ export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, 
       processedAt: o.processedAt ? new Date(o.processedAt) : null,
       evidence: o.evidence,
       note: o.note ?? null,
-      status: o.confidence >= DEFAULT_CONFIDENCE_THRESHOLD ? "shown" : "pending_review",
+      status: o.confidence >= DEFAULT_SETTINGS.aiConfidenceThreshold ? "shown" : "pending_review",
     })),
   );
 }
@@ -226,15 +226,17 @@ export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, 
  * and a recovery task, one of them overdue), and last month is open with its proposed targets, ready to close in
  * the demo.
  */
-export async function seedPeriods(tx: Tx, ctx: SeedCtx, projectId: string, reviews: { reason: VarianceReason; action: string }[]) {
+export async function seedPeriods(tx: Tx, ctx: SeedCtx, projectId: string, reviews: { reason: string; action: string }[]) {
   const today = iso(todayUtc());
-  const lastMonth = periodContaining("month", addIsoDays(periodContaining("month", today).start, -1));
-  const before = periodContaining("month", addIsoDays(lastMonth.start, -1));
+  // Seeded projects follow the default settings: calendar months.
+  const { period: rule, periodBehindThresholdPct } = DEFAULT_SETTINGS;
+  const lastMonth = periodContaining(rule, addIsoDays(periodContaining(rule, today).start, -1));
+  const before = periodContaining(rule, addIsoDays(lastMonth.start, -1));
 
-  const first = await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: "month", range: before });
-  await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId: first.period.id, range: before, actorId: ctx.actorId });
+  const first = await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: rule.kind, range: before });
+  await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId: first.period.id, range: before, actorId: ctx.actorId, behindThresholdPct: periodBehindThresholdPct });
   const behind = (await snapshotFigures(tx, ctx.tenantId, first.period.id))
-    .filter(behindTarget)
+    .filter((f) => isBehind(f, periodBehindThresholdPct))
     .sort((a, b) => ((b.target ?? 0) - b.achieved) * (b.rate ?? 0) - ((a.target ?? 0) - a.achieved) * (a.rate ?? 0));
   for (const [i, r] of reviews.entries()) {
     const f = behind[i];
@@ -265,7 +267,7 @@ export async function seedPeriods(tx: Tx, ctx: SeedCtx, projectId: string, revie
       where period_id = ${first.period.id} and allocation_id = ${f.allocationId} and tenant_id = ${ctx.tenantId}
     `);
   }
-  await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: "month", range: lastMonth });
+  await openPeriod(tx, { tenantId: ctx.tenantId, projectId, kind: rule.kind, range: lastMonth });
 }
 
 const addIsoDays = (d: string, n: number) => iso(addDays(new Date(`${d}T00:00:00Z`), n));

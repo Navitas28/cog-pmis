@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AI_VARIANCE_THRESHOLD_PTS, formatChainage } from "@pmis/shared";
+import { aiVarianceLevel, formatChainage } from "@pmis/shared";
 import type { ColDef, ColGroupDef, ICellRendererParams } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { ChevronDown, ChevronRight, Search, Table2 } from "lucide-react";
@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
 import { gridTheme } from "@/features/boq/BoqPage";
-import { useProjectId } from "@/features/project/useProject";
+import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -25,6 +25,8 @@ const pts = (v: number | null) => (v === null ? "" : `${v > 0 ? "+" : ""}${v.toF
  */
 export function ItemPositionPage() {
   const projectId = useProjectId();
+  const project = useProject();
+  const settings = project.data?.settings;
   const L = useLabels();
   const pos = useQuery({ queryKey: ["item-position", projectId], queryFn: () => api.get<ItemPosition>(`/projects/${projectId}/item-position`) });
   const [view, setView] = useState<"item" | "location">("item");
@@ -195,18 +197,18 @@ export function ItemPositionPage() {
             valueGetter: (p) => p.data?.aiVariance ?? null,
             valueFormatter: (p) => pts(p.value),
             cellClassRules: {
-              "text-bad font-medium": (p) => p.value !== null && Math.abs(p.value) >= AI_VARIANCE_THRESHOLD_PTS,
-              "text-warn": (p) => p.value !== null && Math.abs(p.value) >= AI_VARIANCE_THRESHOLD_PTS / 2 && Math.abs(p.value) < AI_VARIANCE_THRESHOLD_PTS,
+              "text-bad font-medium": (p) => p.value !== null && !!settings && aiVarianceLevel(p.value, settings) === "flag",
+              "text-warn": (p) => p.value !== null && !!settings && aiVarianceLevel(p.value, settings) === "warn",
             },
             tooltipValueGetter: (p) => (p.data?.kind === "allocation" && p.data.aiCapturedAt ? `AI seen ${formatDate(p.data.aiCapturedAt)}, confidence ${p.data.aiConfidence?.toFixed(2)}` : ""),
           },
         ],
       },
     ];
-  }, [view, expanded, collapsed, L]);
+  }, [view, expanded, collapsed, L, settings]);
 
-  if (pos.isLoading) return <PageLoading />;
-  if (pos.error) return <ErrorNote error={pos.error} />;
+  if (pos.isLoading || project.isLoading) return <PageLoading />;
+  if (pos.error || project.error) return <ErrorNote error={pos.error ?? project.error} />;
   const data = pos.data!;
 
   return (

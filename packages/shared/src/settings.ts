@@ -1,0 +1,139 @@
+/**
+ * Tenant and project settings (ADR 0010). One typed model: built-in defaults, overridden per tenant, overridden
+ * per project. Each top-level setting is replaced whole by an override, never merged field by field.
+ */
+import { z } from "zod";
+
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/** How text dates such as 03/04/2026 are read in schedule imports. ISO dates (2026-04-03) are always year first. */
+export const DATE_ORDERS = ["day_first", "month_first"] as const;
+export type DateOrder = (typeof DATE_ORDERS)[number];
+
+/** Close day of a monthly period: a day of the month (1 to 28), the last day, or the last given weekday ("last_fri"). */
+export const MONTH_CLOSE_DAYS = [
+  ...Array.from({ length: 28 }, (_, i) => i + 1),
+  "last",
+  ...WEEKDAYS.map((d) => `last_${d}` as const),
+] as const;
+export type MonthCloseDay = (typeof MONTH_CLOSE_DAYS)[number];
+
+const monthCloseDay = z.union([z.number().int().min(1, "Choose a day from 1 to 28").max(28, "Choose a day from 1 to 28"), z.literal("last"), z.enum(WEEKDAYS.map((d) => `last_${d}` as const))]);
+
+/** Period kind and the day each period ends on. A new rule applies from the next period opened; periods already opened keep their dates. */
+export const periodRule = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("month"), closeDay: monthCloseDay }),
+  z.object({ kind: z.literal("week"), closeDay: z.enum(WEEKDAYS) }),
+]);
+export type PeriodRule = z.infer<typeof periodRule>;
+
+const reasonKey = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Reason keys use lower case letters, digits and underscores");
+
+/** A variance reason. The key is fixed once created and stored on reviews; the label can change. Retired reasons stay so past reviews keep their label. */
+export const varianceReasonDef = z.object({
+  key: reasonKey,
+  label: z.string().trim().min(1, "Give the reason a name").max(60),
+  active: z.boolean(),
+});
+export type VarianceReasonDef = z.infer<typeof varianceReasonDef>;
+
+const pts = (what: string) => z.number().min(0, `${what} cannot be negative`).max(100, `${what} can be at most 100`);
+const confidence = z
+  .number()
+  .min(0, "Confidence is from 0 to 1")
+  .max(1, "Confidence is from 0 to 1")
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-9, "Use at most two decimals");
+
+const settingsFields = z.object({
+  /** Reported minus AI estimate, in percentage points, from which work is flagged for a look (domain model 12.4). */
+  aiVarianceThresholdPts: pts("The AI variance threshold").refine((n) => n > 0, "The AI variance threshold must be more than 0"),
+  /** Observations at or above this confidence show directly as AI estimate; below go to the review queue. */
+  aiConfidenceThreshold: confidence,
+  period: periodRule,
+  /** An item is behind when it achieved less than its target by more than this share of the target, in percent. */
+  periodBehindThresholdPct: pts("The behind-target threshold"),
+  /** Achieved trailing planned progress to date by more than this many points is delayed; by more than the critical one, critical. */
+  statusDelayedPts: pts("The delayed threshold"),
+  statusCriticalPts: pts("The critical threshold"),
+  varianceReasons: z
+    .array(varianceReasonDef)
+    .min(1, "Keep at least one variance reason")
+    .max(50)
+    .refine((list) => new Set(list.map((r) => r.key)).size === list.length, "Each variance reason key can appear once")
+    .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two variance reasons have the same name")
+    .refine((list) => list.some((r) => r.active), "Keep at least one variance reason in use"),
+  scheduleDateOrder: z.enum(DATE_ORDERS),
+});
+
+/** Effective settings: every field present and consistent. */
+export const settingsSchema = settingsFields.refine((s) => s.statusCriticalPts > s.statusDelayedPts, {
+  message: "The critical threshold must be more than the delayed threshold",
+  path: ["statusCriticalPts"],
+});
+export type Settings = z.infer<typeof settingsSchema>;
+export type SettingKey = keyof Settings;
+export const SETTING_KEYS = Object.keys(settingsFields.shape) as SettingKey[];
+
+/** Overrides stored on a tenant or a project: any subset of the settings, each field replaced whole. */
+export const settingsOverrides = settingsFields.partial().strict();
+export type SettingsOverrides = z.infer<typeof settingsOverrides>;
+
+/**
+ * What a settings screen sends: the full set of overrides for one tenant or project (a field left out is not
+ * overridden there). New variance reasons come without a key; the server assigns one from the label.
+ */
+export const settingsUpdateInput = settingsFields
+  .extend({ varianceReasons: z.array(varianceReasonDef.extend({ key: reasonKey.optional() })).max(50) })
+  .partial()
+  .strict();
+export type SettingsUpdateInput = z.infer<typeof settingsUpdateInput>;
+
+/** Built-in defaults, used where neither the tenant nor the project sets a value. */
+export const DEFAULT_SETTINGS: Settings = {
+  aiVarianceThresholdPts: 10,
+  aiConfidenceThreshold: 0.75,
+  period: { kind: "month", closeDay: "last" },
+  periodBehindThresholdPct: 10,
+  statusDelayedPts: 5,
+  statusCriticalPts: 15,
+  varianceReasons: [
+    { key: "hindrance", label: "Hindrance", active: true },
+    { key: "material", label: "Material", active: true },
+    { key: "labour", label: "Labour", active: true },
+    { key: "design", label: "Design", active: true },
+    { key: "customer_hold", label: "Customer", active: true },
+  ],
+  scheduleDateOrder: "day_first",
+};
+
+/** Defaults, then tenant overrides, then project overrides. Throws when the result is inconsistent. */
+export function resolveSettings(tenant: SettingsOverrides = {}, project: SettingsOverrides = {}): Settings {
+  return settingsSchema.parse({ ...DEFAULT_SETTINGS, ...tenant, ...project });
+}
+
+/**
+ * Reported minus AI estimate, in points, is flagged when it reaches the threshold in either direction: above means
+ * possible over-reporting, below means stale site updates (domain model 12.4). Half the threshold is a warning.
+ */
+export function aiVarianceLevel(variance: number, settings: Pick<Settings, "aiVarianceThresholdPts">): "flag" | "warn" | "ok" {
+  const v = Math.abs(variance);
+  const t = settings.aiVarianceThresholdPts;
+  return v >= t - 1e-9 ? "flag" : v >= t / 2 - 1e-9 ? "warn" : "ok";
+}
+
+/** Label of a variance reason key, including retired reasons; unknown keys read as words ("customer_hold" -> "Customer hold"). */
+export function varianceReasonLabel(settings: Pick<Settings, "varianceReasons">, key: string): string {
+  const found = settings.varianceReasons.find((r) => r.key === key);
+  if (found) return found.label;
+  const words = key.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A stable key for a new reason, from its label, not clashing with existing keys. */
+export function reasonKeyFor(label: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const base = (label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(?=\d)/, "r_") || "reason").slice(0, 36);
+  if (!used.has(base)) return base;
+  for (let i = 2; ; i++) if (!used.has(`${base}_${i}`)) return `${base}_${i}`;
+}

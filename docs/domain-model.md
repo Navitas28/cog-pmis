@@ -81,6 +81,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Term | Meaning |
 |---|---|
 | Tenant | A client organisation that buys the product. The top-level data boundary. |
+| Setting | A configurable value such as a threshold, the review period or the variance reason list. Each has a built-in default that a tenant can override, and a project can override the tenant (ADR 0010). |
+| Date order | How a schedule import reads a date written as text with numbers only (03/04/2026): day first or month first. A setting. |
 | Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator; the flag is set by the seed or by hand in the database, never through the API. |
 | Identity | A person's login: phone or email plus credentials. |
 | Membership | The link between an identity and one tenant, with roles. |
@@ -112,9 +114,10 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Activity | A schedule task with dates, duration, dependencies and an owner. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
 | Period | A weekly or monthly review cycle with a fixed close day. |
+| Close day | The day a period ends: a weekday for weekly periods; a day of the month, the last day, or the last given weekday (for example the last Friday) for monthly periods. |
 | Target | The realistic goal for one period, set from the plan and adjusted by the project manager. |
 | Period snapshot | Frozen plan, target, achieved and variance values at period close. Never edited. |
-| Variance reason | Why an item fell behind its target in a period, from a configured list (hindrance, material, labour, design, customer). |
+| Variance reason | Why an item fell behind its target in a period, from a configured list (hindrance, material, labour, design, customer). A reason that is no longer offered is retired, not removed, once a review uses it. |
 | Recovery action | What the project manager will do to recover a shortfall. Each one becomes a task with an owner and due date. |
 | Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. |
 | Project status | On track, delayed or critical, from how far achieved progress trails planned progress to date. |
@@ -457,7 +460,7 @@ Violations are flagged.
 - Reported vs planned: schedule slippage.
 - Reported vs AI estimate: possible over-reporting or stale updates.
 - Reported vs measured: unverified work.
-- Thresholds are configurable and generate tasks or alerts.
+- Thresholds are tenant and project settings and generate tasks or alerts.
 
 ### 12.5 Daily progress report
 
@@ -470,6 +473,7 @@ Violations are flagged.
 Progress is reviewed every period, not only at completion.
 
 - **Period:** a project setting (weekly or monthly) with a close day (for example the 25th, or the last Friday).
+  A changed period setting applies from the next period opened; periods already opened keep their dates.
 - **Plan, Target, Achieved:**
   - Plan comes from the active baseline and is never edited during the period.
   - Target is proposed from the plan at period start and adjusted by the project manager to what is realistic.
@@ -477,6 +481,7 @@ Progress is reviewed every period, not only at completion.
 - **Period close:** the system freezes a snapshot per allocation and activity: plan, target, achieved, AI estimate, measured, and variances.
   Snapshots are append-only, so periods compare honestly and reports can be regenerated exactly.
 - **Variance review:** items behind target by more than a configured threshold are listed.
+  A closed period keeps the threshold it closed with.
   The project manager records a reason (from a configured list: hindrance, material, labour, design, customer) and a recovery action.
   Each recovery action becomes a task with an owner and due date, and is checked at the next review.
 - **Period report:** generated from the snapshot, in an internal version and a customer version without cost data.

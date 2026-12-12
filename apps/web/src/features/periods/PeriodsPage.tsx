@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatChainage, VARIANCE_REASONS, type VarianceReason } from "@pmis/shared";
+import { formatChainage, varianceReasonLabel, type VarianceReasonDef } from "@pmis/shared";
 import { CalendarCheck, CalendarPlus, Check, ListChecks, Lock, RotateCcw, Save } from "lucide-react";
 import { useState } from "react";
 import { Dropdown } from "@/components/dropdown";
@@ -12,12 +12,14 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
+import { describePeriodRule } from "@/lib/period-rule";
 import type { Member, PeriodItem, PeriodList, PeriodReview, PeriodReviewRow, TaskRef } from "@/lib/types";
 
-/** "November 2026" for a month period, "7 Dec to 13 Dec 2026" for a week. */
+/** "November 2026" for a calendar month, else its dates: "26 Oct to 25 Nov 2026", "7 Dec to 13 Dec 2026". */
 export function periodLabel(p: { kind: string; start: string; end: string }): string {
   const d = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", o);
-  if (p.kind === "month") return d(p.start, { month: "long", year: "numeric" });
+  const calendarMonth = p.start.endsWith("-01") && addDays(p.end, 1).endsWith("-01") && p.start.slice(0, 7) === p.end.slice(0, 7);
+  if (p.kind === "month" && calendarMonth) return d(p.start, { month: "long", year: "numeric" });
   return `${d(p.start, { day: "numeric", month: "short" })} to ${d(p.end, { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
@@ -112,7 +114,7 @@ export function PeriodsPage() {
             <EmptyState
               icon={CalendarCheck}
               title={`No ${inSentence(L("period", "many"))} yet`}
-              body={`Reviews run every ${data.kind === "week" ? "week" : "month"}. Opening one proposes a ${inSentence(L("target"))} per ${inSentence(L("allocation"))} from the baseline plan.`}
+              body={`${describePeriodRule(data.rule)}, as set in Settings. Opening one proposes a ${inSentence(L("target"))} per ${inSentence(L("allocation"))} from the baseline plan.`}
               action={
                 canManage && (
                   <div className="flex flex-wrap items-end justify-center gap-3">
@@ -248,18 +250,19 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
               <EmptyState icon={ListChecks} title={filter === "behind" ? `Nothing behind ${inSentence(L("target"))}` : "Nothing planned or done in this period"} />
             </div>
           ) : (
-            <ReviewTable rows={shown} today={today} isOpen={isOpen} canManage={canManage} edits={edits} setEdits={setEdits} onReview={setReviewing} />
+            <ReviewTable rows={shown} reasons={review.reasons} today={today} isOpen={isOpen} canManage={canManage} edits={edits} setEdits={setEdits} onReview={setReviewing} />
           )}
         </CardBody>
       </Card>
 
-      {reviewing && <VarianceModal projectId={projectId} periodId={period.id} row={reviewing} today={today} onClose={() => setReviewing(null)} onDone={onChanged} />}
+      {reviewing && <VarianceModal projectId={projectId} periodId={period.id} row={reviewing} reasons={review.reasons} today={today} onClose={() => setReviewing(null)} onDone={onChanged} />}
     </>
   );
 }
 
 function ReviewTable({
   rows,
+  reasons,
   today,
   isOpen,
   canManage,
@@ -268,6 +271,7 @@ function ReviewTable({
   onReview,
 }: {
   rows: PeriodReviewRow[];
+  reasons: VarianceReasonDef[];
   today: string;
   isOpen: boolean;
   canManage: boolean;
@@ -342,7 +346,7 @@ function ReviewTable({
                   ) : r.reason ? (
                     <div className="max-w-72">
                       <div className="flex items-center gap-2">
-                        <Badge tone="brand">{L(r.reason)}</Badge>
+                        <Badge tone="brand">{varianceReasonLabel({ varianceReasons: reasons }, r.reason)}</Badge>
                         {r.task && <TaskStatus task={r.task} today={today} />}
                         {canManage && (
                           <button className="text-[0.8125rem] font-medium text-brand-600 hover:underline" onClick={() => onReview(r)}>
@@ -431,11 +435,29 @@ function CarriedActions({ actions, canManage, today, onChanged }: { actions: Tas
   );
 }
 
-function VarianceModal({ projectId, periodId, row, today, onClose, onDone }: { projectId: string; periodId: string; row: PeriodReviewRow; today: string; onClose: () => void; onDone: () => Promise<unknown> }) {
+function VarianceModal({
+  projectId,
+  periodId,
+  row,
+  reasons,
+  today,
+  onClose,
+  onDone,
+}: {
+  projectId: string;
+  periodId: string;
+  row: PeriodReviewRow;
+  reasons: VarianceReasonDef[];
+  today: string;
+  onClose: () => void;
+  onDone: () => Promise<unknown>;
+}) {
   const L = useLabels();
   const toast = useToast();
   const members = useQuery({ queryKey: ["members", projectId], queryFn: () => api.get<Member[]>(`/projects/${projectId}/members`) });
-  const [reason, setReason] = useState<VarianceReason | "">((row.reason as VarianceReason) ?? "");
+  const [reason, setReason] = useState(row.reason ?? "");
+  // Reasons in use, and a retired one already on this row so editing the action keeps it.
+  const choices = reasons.filter((r) => r.active || r.key === row.reason);
   const [action, setAction] = useState(row.recoveryAction ?? "");
   const [owner, setOwner] = useState<string>("");
   const [due, setDue] = useState(row.task?.dueDate ?? addDays(today, 7));
@@ -484,13 +506,13 @@ function VarianceModal({ projectId, periodId, row, today, onClose, onDone }: { p
         }}
       >
         <Field label="Reason">
-          <Select value={reason} onChange={(e) => setReason(e.target.value as VarianceReason)} autoFocus>
+          <Select value={reason} onChange={(e) => setReason(e.target.value)} autoFocus>
             <option value="" disabled>
               Choose a reason
             </option>
-            {VARIANCE_REASONS.map((k) => (
-              <option key={k} value={k}>
-                {L(k)}
+            {choices.map((r) => (
+              <option key={r.key} value={r.key}>
+                {r.label}
               </option>
             ))}
           </Select>

@@ -64,6 +64,20 @@
       "when": 1797011658254,
       "tag": "0008_tenant_demo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797012619281,
+      "tag": "0009_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797012623132,
+      "tag": "0010_settings_drop_columns",
+      "breakpoints": true
     }
   ]
 }

@@ -49,12 +49,6 @@ export type ObservationInput = z.infer<typeof observationInput>;
 export const OBSERVATION_STATUSES = ["pending_review", "shown", "accepted", "rejected"] as const;
 export type ObservationStatus = (typeof OBSERVATION_STATUSES)[number];
 
-/** Observations at or above this confidence show directly as AI estimate; below go to the review queue. */
-export const DEFAULT_CONFIDENCE_THRESHOLD = 0.75;
-
-/** Reported minus AI estimate, in percentage points, from which a location is flagged for a look (domain model 12.4). */
-export const AI_VARIANCE_THRESHOLD_PTS = 10;
-
 export const observationReject = z.object({ reason: z.string().trim().min(3, "Give a reason of at least 3 characters").max(500) });
 export type ObservationReject = z.infer<typeof observationReject>;
 
@@ -104,15 +98,7 @@ export type ProgressInput = z.infer<typeof progressInput>;
 
 // ---------- Period review (domain model 12.6) ----------
 
-export const PERIOD_KINDS = ["month", "week"] as const;
-export type PeriodKind = (typeof PERIOD_KINDS)[number];
-
-/** An item is behind when it achieved less than its target by more than this share of the target, in percent. */
-export const PERIOD_BEHIND_THRESHOLD_PCT = 10;
-
-/** Configured list of variance reasons. Keys resolve to labels through the label helper. */
-export const VARIANCE_REASONS = ["hindrance", "material", "labour", "design", "customer_hold"] as const;
-export type VarianceReason = (typeof VARIANCE_REASONS)[number];
+// Period kind, close day, behind-target threshold and the variance reason list are settings (settings.ts).
 
 /** Opens the next period. startDate is only used for a project's first period, to start reviews from a past period. */
 export const periodOpenInput = z.object({ startDate: isoDate.optional() });
@@ -127,7 +113,8 @@ export const periodTargetsInput = z.object({
 export type PeriodTargetsInput = z.infer<typeof periodTargetsInput>;
 
 export const varianceReviewInput = z.object({
-  reason: z.enum(VARIANCE_REASONS),
+  /** Key of a variance reason in use in the project's settings. */
+  reason: z.string().min(1, "Choose a reason").max(40),
   recoveryAction: z.string().trim().min(3, "Describe the recovery action in at least 3 characters").max(500),
   ownerId: z.string().uuid(),
   dueDate: isoDate,
@@ -142,9 +129,7 @@ export const taskUpdateInput = z.object({ status: z.enum(TASK_STATUSES) });
 
 export const PROJECT_HEALTH = ["on_track", "delayed", "critical", "no_plan"] as const;
 export type ProjectHealth = (typeof PROJECT_HEALTH)[number];
-/** Achieved trailing planned progress to date by more than this many percentage points is delayed; by more than the second, critical. */
-export const HEALTH_DELAYED_PTS = 5;
-export const HEALTH_CRITICAL_PTS = 15;
+// The delayed and critical thresholds are settings (settings.ts).
 
 /** What the home screen lists under "Needs attention", worst first. */
 export const ATTENTION_KINDS = ["critical", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;

@@ -8,6 +8,7 @@ import type { RequestContext } from "../common/request-context";
 import { observations } from "../db/schema";
 import { ProgressService } from "../progress/progress.service";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { SettingsService } from "../settings/settings.service";
 import { outdatedByNewer, outdatedByProgress } from "./ai-estimate";
 import { sampleObservations } from "./sample";
 
@@ -84,6 +85,7 @@ export class ObservationsService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly progress: ProgressService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Stores one observation. A resend with the same idempotency key returns the stored one; nothing changes. */
@@ -94,7 +96,8 @@ export class ObservationsService {
     const project = await this.access.get(ctx, input.projectId);
     await this.validate(ctx, project.vertical, input);
 
-    const status = input.confidence >= Number(project.aiConfidenceThreshold) ? "shown" : "pending_review";
+    const { aiConfidenceThreshold } = await this.settings.forProject(ctx, project);
+    const status = input.confidence >= aiConfidenceThreshold - 1e-9 ? "shown" : "pending_review";
     const [row] = await this.db
       .insert(observations)
       .values({

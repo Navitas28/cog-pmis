@@ -7,6 +7,7 @@ import type { RequestContext } from "../common/request-context";
 import { newId } from "../common/tree";
 import { activities, activityAllocations, activityDependencies, allocations, baselines } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
 import { plannedFractionAt } from "./cost-loading";
 import { type ParsedSchedule, readScheduleFile, type ReadScheduleOptions, type ScheduleActivity, type ScheduleIssue } from "./schedule-file";
@@ -49,12 +50,14 @@ export class ScheduleService {
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Step 1 of import: read the file and show what would change, with row errors. Nothing is saved. */
   async preview(ctx: RequestContext, projectId: string, file: Buffer, opts: ReadScheduleOptions) {
-    await this.access.get(ctx, projectId);
-    const parsed = await this.read(file, opts);
+    const project = await this.access.get(ctx, projectId);
+    const { scheduleDateOrder: dateOrder } = await this.settings.forProject(ctx, project);
+    const parsed = await this.read(file, { ...opts, dateOrder });
     const { links, issues } = await this.resolveLinks(ctx, projectId, parsed.activities);
     const allIssues = [...parsed.issues, ...issues].sort((a, b) => a.row - b.row);
     const existing = await this.db.select({ wbs: activities.wbs }).from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)));
@@ -66,6 +69,8 @@ export class ScheduleService {
     });
     return {
       ...parsed,
+      /** How numeric text dates were read, from the project's settings. */
+      dateOrder,
       activities: rows,
       issues: allIssues,
       errorCount: allIssues.filter((i) => i.level === "error").length,
@@ -84,8 +89,9 @@ export class ScheduleService {
    * Links to allocations are replaced only when the file has location or BOQ item columns.
    */
   async commit(ctx: RequestContext, projectId: string, file: Buffer, opts: ReadScheduleOptions & { fileName?: string }) {
-    await this.access.get(ctx, projectId);
-    const parsed = await this.read(file, opts);
+    const project = await this.access.get(ctx, projectId);
+    const { scheduleDateOrder: dateOrder } = await this.settings.forProject(ctx, project);
+    const parsed = await this.read(file, { ...opts, dateOrder });
     const { links, issues } = await this.resolveLinks(ctx, projectId, parsed.activities);
     const errors = [...parsed.issues, ...issues].filter((i) => i.level === "error").length;
     if (errors > 0) throw new BadRequestException(`Fix the ${errors} error(s) shown in the preview before importing`);

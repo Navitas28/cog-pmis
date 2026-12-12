@@ -6,7 +6,6 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { periodSnapshots, periods, periodTargets } from "../db/schema";
 import { latestAiEstimates } from "../observations/ai-estimate";
-import { PERIOD_BEHIND_THRESHOLD_PCT } from "@pmis/shared";
 import { isBehind, type PeriodRange, type PlanSlice, plannedBy, plannedInPeriod, proposedTarget } from "./period-math";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -33,11 +32,8 @@ export interface PeriodFigures {
   aiPercent: number | null;
 }
 
-/** Behind target by more than the configured threshold. */
-export const behindTarget = (f: Pick<PeriodFigures, "target" | "achieved">) => isBehind(f, PERIOD_BEHIND_THRESHOLD_PCT);
-
-/** Value-weighted totals of a period: plan, target and achieved at each allocation's rate, and the count behind target. */
-export function periodTotals(figures: Pick<PeriodFigures, "rate" | "plan" | "target" | "achieved">[]) {
+/** Value-weighted totals of a period: plan, target and achieved at each allocation's rate, and the count behind target by more than thresholdPct. */
+export function periodTotals(figures: Pick<PeriodFigures, "rate" | "plan" | "target" | "achieved">[], thresholdPct: number) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   let planValue = 0;
   let targetValue = 0;
@@ -48,7 +44,7 @@ export function periodTotals(figures: Pick<PeriodFigures, "rate" | "plan" | "tar
     planValue += f.plan * rate;
     targetValue += (f.target ?? 0) * rate;
     achievedValue += f.achieved * rate;
-    if (behindTarget(f)) behind++;
+    if (isBehind(f, thresholdPct)) behind++;
   }
   return { planValue: r2(planValue), targetValue: r2(targetValue), achievedValue: r2(achievedValue), behind };
 }
@@ -134,8 +130,11 @@ export async function openPeriod(tx: Tx, a: { tenantId: string; projectId: strin
   return { period: period!, proposed: targets.length };
 }
 
-/** Freezes plan, target, achieved, cumulative and AI estimate per allocation, then marks the period closed. */
-export async function closePeriod(tx: Tx, a: { tenantId: string; projectId: string; periodId: string; range: PeriodRange; actorId: string | null }) {
+/**
+ * Freezes plan, target, achieved, cumulative and AI estimate per allocation, and the behind-target threshold in
+ * force, then marks the period closed.
+ */
+export async function closePeriod(tx: Tx, a: { tenantId: string; projectId: string; periodId: string; range: PeriodRange; actorId: string | null; behindThresholdPct: number }) {
   const figures = await liveFigures(tx, a.tenantId, a.projectId, a.periodId, a.range);
   for (let i = 0; i < figures.length; i += 500) {
     await tx.insert(periodSnapshots).values(
@@ -154,7 +153,7 @@ export async function closePeriod(tx: Tx, a: { tenantId: string; projectId: stri
       })),
     );
   }
-  await tx.execute(sql`update periods set status = 'closed', closed_at = now(), closed_by = ${a.actorId} where id = ${a.periodId} and tenant_id = ${a.tenantId}`);
+  await tx.execute(sql`update periods set status = 'closed', closed_at = now(), closed_by = ${a.actorId}, behind_threshold_pct = ${a.behindThresholdPct.toFixed(2)} where id = ${a.periodId} and tenant_id = ${a.tenantId}`);
   return { snapshots: figures.length };
 }
 

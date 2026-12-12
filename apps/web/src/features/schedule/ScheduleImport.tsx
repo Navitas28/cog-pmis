@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import type { DateOrder } from "@pmis/shared";
 import { AlertTriangle, CalendarRange, FileSpreadsheet, UploadCloud, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
@@ -29,6 +30,9 @@ interface PreviewActivity {
   isSummary: boolean;
   start: string | null;
   finish: string | null;
+  /** The text a date was read from, when it was text other than an ISO date. */
+  startText: string | null;
+  finishText: string | null;
   location: string | null;
   itemCodes: string[];
   linkCount: number;
@@ -41,6 +45,7 @@ interface Issue {
 }
 interface Preview {
   format: "excel" | "msproject";
+  dateOrder: DateOrder;
   activities: PreviewActivity[];
   issues: Issue[];
   errorCount: number;
@@ -177,6 +182,9 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
             <span className="text-muted">
               {preview.format === "msproject" ? "MS Project XML" : `Sheet "${preview.sheet}", header on row ${(preview.headerRow ?? 0) + 1}`}
               {preview.hasLinkColumns ? `. Links to ${L("boq")} work come from the file.` : `. The file has no ${inSentence(L("location"))} or ${L("boq")} columns, so existing links are kept.`}
+              {preview.format === "excel" && preview.activities.some((a) => a.startText || a.finishText) && (
+                <> Text dates are read {preview.dateOrder === "month_first" ? "month first (10/21/2026)" : "day first (21/10/2026)"}, as set in Settings.</>
+              )}
             </span>
             {preview.format === "excel" && (
               <button className="ml-auto text-sm font-medium text-brand-600 hover:underline" onClick={() => setShowColumns((s) => !s)}>
@@ -296,8 +304,8 @@ function PreviewRow({ a, issues }: { a: PreviewActivity; issues: Issue[] }) {
         <td className="tabular px-3 py-2 text-muted">{a.row}</td>
         <td className="tabular px-3 py-2">{a.wbs}</td>
         <td className="max-w-[17.5rem] truncate px-3 py-2">{a.name}</td>
-        <td className="tabular whitespace-nowrap px-3 py-2">{formatDate(a.start)}</td>
-        <td className="tabular whitespace-nowrap px-3 py-2">{formatDate(a.finish)}</td>
+        <DateCell iso={a.start} text={a.startText} />
+        <DateCell iso={a.finish} text={a.finishText} />
         <td className="max-w-[11.25rem] truncate px-3 py-2 text-muted">{a.location ?? ""}</td>
         <td className="max-w-[8.75rem] truncate px-3 py-2 text-muted">{a.itemCodes.join(", ")}</td>
         <td className="tabular whitespace-nowrap px-3 py-2 text-right">{a.linkCount ? `${formatMoneyShort(a.linkedValue)} (${a.linkCount})` : ""}</td>
@@ -311,5 +319,15 @@ function PreviewRow({ a, issues }: { a: PreviewActivity; issues: Issue[] }) {
         </tr>
       ))}
     </>
+  );
+}
+
+/** A date as read, with the text it was read from when that was text, so a wrong reading is easy to spot. */
+function DateCell({ iso, text }: { iso: string | null; text: string | null }) {
+  return (
+    <td className="tabular whitespace-nowrap px-3 py-2">
+      {formatDate(iso)}
+      {text && iso && <span className="block text-xs text-muted">from "{text}"</span>}
+    </td>
   );
 }

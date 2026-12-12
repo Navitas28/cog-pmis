@@ -82,6 +82,7 @@ One settings model and one settings screen pay back several shortcuts.
 
 ### B1. Tenant and project settings
 
+Done (ADR 0010).
 Pays back 21, 25, 26 and 16.
 
 - A typed settings model with tenant defaults and project overrides, validated by zod schemas in `packages/shared`.

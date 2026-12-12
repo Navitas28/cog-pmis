@@ -27,6 +27,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   period: { one: "Period", many: "Periods" },
   target: { one: "Target", many: "Targets" },
   period_review: { one: "Period review", many: "Period reviews" },
+  variance_reason: { one: "Variance reason", many: "Variance reasons" },
   recovery_action: { one: "Recovery action", many: "Recovery actions" },
   task: { one: "Task", many: "Tasks" },
   running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },
@@ -72,13 +73,6 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   import: { one: "Import", many: "Imports" },
   ai_accepted: { one: "AI accepted", many: "AI accepted" },
   measurement: { one: "Measurement", many: "Measurements" },
-
-  // Variance reasons
-  hindrance: { one: "Hindrance", many: "Hindrances" },
-  material: { one: "Material", many: "Material" },
-  labour: { one: "Labour", many: "Labour" },
-  design: { one: "Design", many: "Design" },
-  customer_hold: { one: "Customer", many: "Customer" },
 
   // Project status
   on_track: { one: "On track", many: "On track" },

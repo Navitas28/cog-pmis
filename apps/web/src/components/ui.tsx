@@ -47,7 +47,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   <input
     ref={ref}
     className={cn(
-      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
+      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-muted",
       className,
     )}
     {...props}
@@ -59,7 +59,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   <select
     ref={ref}
     className={cn(
-      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100",
+      "h-10 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-muted",
       className,
     )}
     {...props}

@@ -1,4 +1,4 @@
-import type { AttentionKind, MediaSummary, ProjectHealth, RoleKey } from "@pmis/shared";
+import type { AttentionKind, MediaSummary, PeriodRule, ProjectHealth, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -36,8 +36,8 @@ export interface Project {
   startDate: string | null;
   endDate: string | null;
   labelOverrides: Record<string, { one?: string; many?: string; short?: string }>;
-  periodKind: string;
-  aiConfidenceThreshold: string;
+  /** Effective settings: tenant defaults with this project's overrides (ADR 0010). */
+  settings: Settings;
 }
 
 export interface LocationRow {
@@ -354,11 +354,15 @@ export interface PeriodItem {
   end: string;
   status: "open" | "closed";
   closedAt: string | null;
+  /** The behind-target threshold frozen at close; null while open. */
+  behindThresholdPct: number | null;
   summary: PeriodTotals;
 }
 
 export interface PeriodList {
   kind: string;
+  /** The period rule the next period opens with. */
+  rule: PeriodRule;
   today: string;
   next: { start: string; end: string; canOpen: boolean; blockedBy: string | null };
   periods: PeriodItem[];
@@ -403,6 +407,8 @@ export interface PeriodReviewRow {
 export interface PeriodReview {
   period: PeriodItem;
   thresholdPct: number;
+  /** Every variance reason, retired ones included so past reviews keep their label. */
+  reasons: VarianceReasonDef[];
   rows: PeriodReviewRow[];
   carriedActions: TaskRef[];
   previousPeriodId: string | null;
@@ -444,4 +450,16 @@ export interface Home {
   projects: HomeProject[];
   money: { contractValue: number; workDone: number; billed: number; certified: number; received: number; paid: number; receivable: number; netCash: number };
   attention: { kind: AttentionKind; projectId: string; projectName: string; count: number; periodId?: string }[];
+}
+
+export interface TenantSettings {
+  overrides: SettingsOverrides;
+  effective: Settings;
+}
+
+export interface ProjectSettings {
+  overrides: SettingsOverrides;
+  /** What the project gets from the tenant where it does not override. */
+  inherited: Settings;
+  effective: Settings;
 }

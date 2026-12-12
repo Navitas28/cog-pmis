@@ -46,10 +46,13 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Adjust a target to show that the plan never changes.
 - Click "Close <month>": figures are frozen.
   Late updates dated in that month will not change them.
-- Switch to "Behind": record a reason (hindrance, material, labour, design, customer) and a recovery action with owner and due date for one item.
+- Switch to "Behind": record a reason from the configured list (hindrance, material, labour, design, customer) and a recovery action with owner and due date for one item.
   It becomes a task.
 - Open the next period: the recovery actions from the last review appear at the top, with their status.
 - On the home screen of the task owner, the task is in "My tasks"; mark it done.
+- Optional: Settings in the project menu.
+  Each threshold, the period and its close day (for example the 25th), and the reason list follow the company settings unless the project sets its own.
+  A new close day applies from the next period; closed periods never change.
 
 ## 6. Road (4 minutes) - SH-17 Widening
 
@@ -66,4 +69,4 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## Known limits to mention if asked
 
 See `shortcuts.md`.
-The ones most likely to come up: periods have no close-day setting yet (25), tasks have no notifications (28), and the director home has no site map or approvals yet (29).
+The ones most likely to come up: tasks have no notifications (28), and the director home has no approvals waiting yet (29).

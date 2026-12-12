@@ -3,13 +3,15 @@
  * Pure functions (no database). Location and BOQ item references are kept as text here and resolved
  * against the project by the schedule service.
  *
- * Excel patterns handled: title rows above the header, dates as real dates, Excel serial numbers or day-first
- * text ("21-10-2026", "21/10/26", "10 Nov 2026", "Thu 01-10-26"), finish from duration, summary rows without dates,
+ * Excel patterns handled: title rows above the header, dates as real dates, Excel serial numbers or text
+ * ("21-10-2026", "21/10/26", "10 Nov 2026", "Nov 10, 2026", "Thu 01-10-26"; numeric text is read day first or
+ * month first by the tenant's date order setting), finish from duration, summary rows without dates,
  * predecessors written MS Project style ("1.1FS+2d, 1.2SS").
  * MS Project XML: tasks, outline (WBS), summary flag, predecessor links with type and lag, the first assigned
  * resource as owner, and custom fields whose alias is "Location" or "BOQ items" for links to allocations.
  */
 import { XMLParser } from "fast-xml-parser";
+import type { DateOrder } from "@pmis/shared";
 import { type Cell, readWorkbook } from "../common/workbook";
 
 export const SCHEDULE_FIELDS = ["wbs", "name", "start", "finish", "duration", "predecessors", "owner", "location", "items"] as const;
@@ -28,6 +30,9 @@ export interface ScheduleActivity {
   isSummary: boolean;
   start: string | null;
   finish: string | null;
+  /** The text a date was read from, so the preview can show how it was read. Null for real dates, ISO text and MS Project. */
+  startText: string | null;
+  finishText: string | null;
   owner: string | null;
   predecessors: { wbs: string; kind: DependencyKind; lagDays: number }[];
   /** Location code or name path ("Parent > Child"), resolved by the service. */
@@ -61,6 +66,8 @@ export interface ReadScheduleOptions {
   sheet?: string;
   headerRow?: number;
   mapping?: ScheduleMapping;
+  /** How numeric text dates are read (03/04/2026). Default day first. */
+  dateOrder?: DateOrder;
 }
 
 const MAX_ACTIVITIES = 5_000;
@@ -130,6 +137,7 @@ async function readExcel(buffer: Buffer, opts: ReadScheduleOptions): Promise<Par
   const detected = detectScheduleHeader(wb.rows);
   const headerRow = opts.headerRow ?? detected?.headerRow ?? 0;
   const mapping = opts.mapping ?? (opts.headerRow === undefined || opts.headerRow === detected?.headerRow ? detected?.mapping : undefined) ?? suggestScheduleMapping(wb.rows[headerRow] ?? []);
+  const order = opts.dateOrder ?? "day_first";
   const width = Math.max(...wb.rows.slice(headerRow, headerRow + 50).map((r) => r.findLastIndex((c) => c !== null) + 1), 1);
   const base = {
     format: "excel" as const,
@@ -164,9 +172,14 @@ async function readExcel(buffer: Buffer, opts: ReadScheduleOptions): Promise<Par
     const dateOf = (f: "start" | "finish") => {
       const v = get(row, f);
       if (v === null) return null;
-      const iso = parseDate(v);
-      if (!iso) issues.push({ row: rowNo, level: "error", message: `Cannot read ${f} date "${v}". Use a date like 21-10-2026.` });
+      const iso = parseDate(v, order);
+      if (!iso) issues.push({ row: rowNo, level: "error", message: `Cannot read ${f} date "${v}". Use a date like ${order === "month_first" ? "10-21-2026" : "21-10-2026"}.` });
       return iso;
+    };
+    const textOf = (f: "start" | "finish") => {
+      const v = get(row, f);
+      // Real dates arrive as ISO text; only other text needs showing.
+      return typeof v === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() || null : null;
     };
     const start = dateOf("start");
     let fin = dateOf("finish");
@@ -191,6 +204,8 @@ async function readExcel(buffer: Buffer, opts: ReadScheduleOptions): Promise<Par
       isSummary: false,
       start,
       finish: fin,
+      startText: textOf("start"),
+      finishText: textOf("finish"),
       owner: text(get(row, "owner")),
       predecessors: preds,
       location: text(get(row, "location")),
@@ -205,15 +220,15 @@ async function readExcel(buffer: Buffer, opts: ReadScheduleOptions): Promise<Par
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Reads a date cell. Day-first for numeric text, as in Indian programmes. Returns ISO "YYYY-MM-DD" or null. */
-export function parseDate(v: Cell): string | null {
+/** Reads a date cell. Numeric text is read day first (21-10-2026, as in Indian programmes) or month first. Returns ISO "YYYY-MM-DD" or null. */
+export function parseDate(v: Cell, order: DateOrder = "day_first"): string | null {
   if (v === null) return null;
   if (typeof v === "number") {
     // Excel serial date (days since 1899-12-30), only in a plausible range.
     if (v < 20_000 || v > 80_000) return null;
     return new Date(Math.round((v - 25_569) * 86_400_000)).toISOString().slice(0, 10);
   }
-  const t = v.trim().replace(/^[a-z]{3,9},?\s+(?=\d)/i, "");
+  const t = v.trim().replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]{0,6},?\s+(?=\d)/i, "");
   const valid = (y: number, m: number, d: number) => {
     const year = y < 100 ? 2000 + y : y;
     const date = new Date(Date.UTC(year, m - 1, d));
@@ -222,11 +237,16 @@ export function parseDate(v: Cell): string | null {
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(t);
   if (m) return valid(Number(m[1]), Number(m[2]), Number(m[3]));
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(t);
-  if (m) return valid(Number(m[3]), Number(m[2]), Number(m[1]));
+  if (m) return order === "month_first" ? valid(Number(m[3]), Number(m[1]), Number(m[2])) : valid(Number(m[3]), Number(m[2]), Number(m[1]));
   m = /^(\d{1,2})[\s-]+([a-z]{3,9})[\s-,]+(\d{2}|\d{4})$/i.exec(t);
   if (m) {
     const month = MONTHS.indexOf(m[2]!.slice(0, 3).toLowerCase());
     return month < 0 ? null : valid(Number(m[3]), month + 1, Number(m[1]));
+  }
+  m = /^([a-z]{3,9})[\s-]+(\d{1,2}),?[\s-]+(\d{2}|\d{4})$/i.exec(t);
+  if (m) {
+    const month = MONTHS.indexOf(m[1]!.slice(0, 3).toLowerCase());
+    return month < 0 ? null : valid(Number(m[3]), month + 1, Number(m[2]));
   }
   return null;
 }
@@ -333,6 +353,8 @@ function readMsProjectXml(buffer: Buffer): ParsedSchedule {
       isSummary: str(t.Summary) === "1",
       start: parseDate(str(t.Start)),
       finish: parseDate(str(t.Finish)),
+      startText: null,
+      finishText: null,
       owner: ownerOf.get(uid) ?? null,
       predecessors,
       location,

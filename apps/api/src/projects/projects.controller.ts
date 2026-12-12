@@ -3,6 +3,7 @@ import { VERTICAL_KEYS } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { SettingsService } from "../settings/settings.service";
 import { ProjectAccessService } from "./project-access.service";
 import { ProjectsService } from "./projects.service";
 
@@ -42,6 +43,7 @@ export class ProjectsController {
   constructor(
     private readonly projects: ProjectsService,
     private readonly access: ProjectAccessService,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get()
@@ -57,8 +59,9 @@ export class ProjectsController {
 
   @Get(":projectId")
   async get(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
-    const { geom: _geom, ...project } = await this.access.get(ctx, projectId);
-    return project;
+    const { geom: _geom, settings: overrides, ...project } = await this.access.get(ctx, projectId);
+    /** Effective settings, so every screen applies the same thresholds as the API. */
+    return { ...project, settings: await this.settings.forProject(ctx, { id: projectId, settings: overrides }) };
   }
 
   @Get(":projectId/members")

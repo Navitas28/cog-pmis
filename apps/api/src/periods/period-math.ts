@@ -2,7 +2,7 @@
  * Period review arithmetic (domain model 12.6). Pure functions over ISO dates ("YYYY-MM-DD", whole UTC days)
  * and quantities, shared by the API and the demo seed.
  */
-import type { PeriodKind } from "@pmis/shared";
+import type { MonthCloseDay, PeriodRule, Weekday } from "@pmis/shared";
 import { plannedFractionAt } from "../schedule/cost-loading";
 
 export interface PeriodRange {
@@ -15,22 +15,47 @@ const toMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const toIso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const addDays = (iso: string, n: number) => toIso(toMs(iso) + n * DAY);
 
-/** The period a date falls in: the calendar month, or the Monday-to-Sunday week. */
-export function periodContaining(kind: PeriodKind, date: string): PeriodRange {
-  const d = new Date(toMs(date));
-  if (kind === "week") {
-    const sinceMonday = (d.getUTCDay() + 6) % 7;
-    const start = addDays(date, -sinceMonday);
-    return { start, end: addDays(start, 6) };
-  }
-  const y = d.getUTCFullYear();
-  const m = d.getUTCMonth();
-  return { start: toIso(Date.UTC(y, m, 1)), end: toIso(Date.UTC(y, m + 1, 0)) };
+const WEEKDAY_INDEX: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+
+/** The day a monthly period closes in a given month (month is 0-based). */
+function monthCloseDate(closeDay: MonthCloseDay, year: number, month: number): string {
+  const last = new Date(Date.UTC(year, month + 1, 0));
+  if (closeDay === "last") return toIso(last.getTime());
+  if (typeof closeDay === "number") return toIso(Date.UTC(year, month, closeDay));
+  const back = (last.getUTCDay() - WEEKDAY_INDEX[closeDay.slice(5) as Weekday] + 7) % 7;
+  return toIso(last.getTime() - back * DAY);
 }
 
-/** The period right after another one. */
-export function nextPeriod(kind: PeriodKind, previous: PeriodRange): PeriodRange {
-  return periodContaining(kind, addDays(previous.end, 1));
+/** The first close day on or after a date. */
+function closeOnOrAfter(rule: PeriodRule, date: string): string {
+  const d = new Date(toMs(date));
+  if (rule.kind === "week") return addDays(date, (WEEKDAY_INDEX[rule.closeDay] - d.getUTCDay() + 7) % 7);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const thisMonth = monthCloseDate(rule.closeDay, y, m);
+  return thisMonth >= date ? thisMonth : monthCloseDate(rule.closeDay, y, m + 1);
+}
+
+/** The close day before the period ending on a given close day. */
+function previousClose(rule: PeriodRule, end: string): string {
+  if (rule.kind === "week") return addDays(end, -7);
+  const d = new Date(toMs(end));
+  return monthCloseDate(rule.closeDay, d.getUTCFullYear(), d.getUTCMonth() - 1);
+}
+
+/** The period a date falls in under a rule: from the day after one close day to the next close day. */
+export function periodContaining(rule: PeriodRule, date: string): PeriodRange {
+  const end = closeOnOrAfter(rule, date);
+  return { start: addDays(previousClose(rule, end), 1), end };
+}
+
+/**
+ * The period right after another one: it starts the day after the previous end and ends on the first close day
+ * under the current rule. A changed rule so applies from the next period, and periods already opened keep their dates.
+ */
+export function nextPeriod(rule: PeriodRule, previous: PeriodRange): PeriodRange {
+  const start = addDays(previous.end, 1);
+  return { start, end: closeOnOrAfter(rule, start) };
 }
 
 /** Planned quantity of one allocation from one baseline activity, with that activity's baseline dates. */

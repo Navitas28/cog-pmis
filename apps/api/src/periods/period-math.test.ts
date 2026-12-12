@@ -2,22 +2,52 @@ import { describe, expect, it } from "vitest";
 import { isBehind, nextPeriod, periodContaining, plannedInPeriod, proposedTarget } from "./period-math";
 
 describe("period boundaries", () => {
-  it("a month period is the calendar month around the date", () => {
-    expect(periodContaining("month", "2026-02-14")).toEqual({ start: "2026-02-01", end: "2026-02-28" });
-    expect(periodContaining("month", "2028-02-29")).toEqual({ start: "2028-02-01", end: "2028-02-29" });
-    expect(periodContaining("month", "2026-12-31")).toEqual({ start: "2026-12-01", end: "2026-12-31" });
+  const month = { kind: "month", closeDay: "last" } as const;
+  const week = { kind: "week", closeDay: "sun" } as const;
+
+  it("a month period closing on the last day is the calendar month around the date", () => {
+    expect(periodContaining(month, "2026-02-14")).toEqual({ start: "2026-02-01", end: "2026-02-28" });
+    expect(periodContaining(month, "2028-02-29")).toEqual({ start: "2028-02-01", end: "2028-02-29" });
+    expect(periodContaining(month, "2026-12-31")).toEqual({ start: "2026-12-01", end: "2026-12-31" });
   });
 
-  it("a week period runs Monday to Sunday", () => {
+  it("a week period closing on Sunday runs Monday to Sunday", () => {
     // 2026-12-11 is a Friday.
-    expect(periodContaining("week", "2026-12-11")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
-    expect(periodContaining("week", "2026-12-07")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
-    expect(periodContaining("week", "2026-12-13")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+    expect(periodContaining(week, "2026-12-11")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+    expect(periodContaining(week, "2026-12-07")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+    expect(periodContaining(week, "2026-12-13")).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+  });
+
+  it("a month period closing on the 25th runs from the 26th of the month before", () => {
+    const rule = { kind: "month", closeDay: 25 } as const;
+    expect(periodContaining(rule, "2026-12-11")).toEqual({ start: "2026-11-26", end: "2026-12-25" });
+    expect(periodContaining(rule, "2026-12-25")).toEqual({ start: "2026-11-26", end: "2026-12-25" });
+    expect(periodContaining(rule, "2026-12-26")).toEqual({ start: "2026-12-26", end: "2027-01-25" });
+  });
+
+  it("a month period can close on the last Friday", () => {
+    // Last Fridays: 27 Nov 2026, 25 Dec 2026, 29 Jan 2027.
+    const rule = { kind: "month", closeDay: "last_fri" } as const;
+    expect(periodContaining(rule, "2026-12-11")).toEqual({ start: "2026-11-28", end: "2026-12-25" });
+    expect(periodContaining(rule, "2026-12-26")).toEqual({ start: "2026-12-26", end: "2027-01-29" });
+  });
+
+  it("a week period can close on any weekday", () => {
+    // Friday close: Saturday to Friday. 2026-12-11 is a Friday.
+    expect(periodContaining({ kind: "week", closeDay: "fri" }, "2026-12-11")).toEqual({ start: "2026-12-05", end: "2026-12-11" });
+    expect(periodContaining({ kind: "week", closeDay: "fri" }, "2026-12-12")).toEqual({ start: "2026-12-12", end: "2026-12-18" });
   });
 
   it("the next period starts the day after the last one ends", () => {
-    expect(nextPeriod("month", { start: "2026-12-01", end: "2026-12-31" })).toEqual({ start: "2027-01-01", end: "2027-01-31" });
-    expect(nextPeriod("week", { start: "2026-12-28", end: "2027-01-03" })).toEqual({ start: "2027-01-04", end: "2027-01-10" });
+    expect(nextPeriod(month, { start: "2026-12-01", end: "2026-12-31" })).toEqual({ start: "2027-01-01", end: "2027-01-31" });
+    expect(nextPeriod(week, { start: "2026-12-28", end: "2027-01-03" })).toEqual({ start: "2027-01-04", end: "2027-01-10" });
+  });
+
+  it("a changed rule applies from the next period, which ends on the first close day under the new rule", () => {
+    // Calendar month closed; close day moved to the 25th: the next period runs 1 to 25 January.
+    expect(nextPeriod({ kind: "month", closeDay: 25 }, { start: "2026-12-01", end: "2026-12-31" })).toEqual({ start: "2027-01-01", end: "2027-01-25" });
+    // Monthly to weekly on Sunday: from the day after, to the first Sunday.
+    expect(nextPeriod(week, { start: "2026-12-01", end: "2026-12-31" })).toEqual({ start: "2027-01-01", end: "2027-01-03" });
   });
 });
 
