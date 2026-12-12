@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { decimal } from "@pmis/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { childPath, newId } from "../common/tree";
-import { locationNodes } from "../db/schema";
+import { alignments, locationNodes } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 import { uuidArray } from "../imports/sql";
 
@@ -67,6 +67,7 @@ export class LocationImportAdapter implements ImportAdapter {
     const pack = scope.pack!;
     const types = new Map(pack.nodeTypes.map((t) => [t.key, t]));
     const typeLabel = (k: string) => scope.label(k, "one");
+    const chainage = scope.label("chainage", "one").toLowerCase();
     const base = new Map<string, NodeState>();
     for (const e of existing) base.set(keyOf(e.values.code), { id: e.id, code: String(e.values.code), nodeType: String(e.values.nodeType), parentCode: text(e.values.parentCode), fromChainage: text(e.values.fromChainage), toChainage: text(e.values.toChainage), side: text(e.values.side), row: null });
     const fail = (row: PlannedRow, field: string, message: string) => row.issues.push({ field, column: null, message });
@@ -96,7 +97,7 @@ export class LocationImportAdapter implements ImportAdapter {
           let up: NodeState | undefined = parent;
           for (let i = 0; up && i < 10_000; i++) {
             if (keyOf(up.code) === keyOf(node.code)) {
-              fail(r, "parentCode", `${node.code} cannot be placed under itself or a location below it.`);
+              fail(r, "parentCode", `${node.code} cannot be placed under itself or a ${scope.label("location", "one").toLowerCase()} below it.`);
               break;
             }
             up = up.parentCode ? state.get(keyOf(up.parentCode)) : undefined;
@@ -108,14 +109,14 @@ export class LocationImportAdapter implements ImportAdapter {
           if (!child.row && !type?.children.includes(child.nodeType)) fail(r, "nodeType", `${child.code} below it is a ${typeLabel(child.nodeType)}, which cannot be placed under a ${typeLabel(node.nodeType)}.`);
         }
         if (type?.linear) {
-          if (node.fromChainage === null || node.toChainage === null) fail(r, node.fromChainage === null ? "fromChainage" : "toChainage", `A ${typeLabel(node.nodeType)} needs a chainage range.`);
-          else if (decimal.cmp(node.toChainage, node.fromChainage) <= 0) fail(r, "toChainage", "The end chainage must be greater than the start chainage.");
+          if (node.fromChainage === null || node.toChainage === null) fail(r, node.fromChainage === null ? "fromChainage" : "toChainage", `A ${typeLabel(node.nodeType)} needs a ${chainage} range.`);
+          else if (decimal.cmp(node.toChainage, node.fromChainage) <= 0) fail(r, "toChainage", `The end ${chainage} must be greater than the start ${chainage}.`);
           else if (parent?.fromChainage && parent.toChainage && (decimal.cmp(node.fromChainage, parent.fromChainage) < 0 || decimal.cmp(node.toChainage, parent.toChainage) > 0)) {
-            fail(r, "fromChainage", `The chainage range must lie inside ${parent.code}'s range.`);
+            fail(r, "fromChainage", `The ${chainage} range must lie inside ${parent.code}'s range.`);
           }
         } else if (node.fromChainage !== null || node.toChainage !== null || node.side !== null) {
           const field = node.fromChainage !== null ? "fromChainage" : node.toChainage !== null ? "toChainage" : "side";
-          fail(r, field, `A ${typeLabel(node.nodeType)} has no chainage range or side.`);
+          fail(r, field, `A ${typeLabel(node.nodeType)} has no ${chainage} range or side.`);
         }
         if (r.issues.length) failed = true;
       }
@@ -204,8 +205,13 @@ export class LocationImportAdapter implements ImportAdapter {
   }
 
   async revert(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void> {
-    // Restore first, so a node the import moved under a created one is back in place before that one goes.
-    for (const u of records.updated) await this.write(tx, scope, u.id, u.before);
+    // Restore first, so a node the import moved under a created one is back in place before that one goes. Codes
+    // and other fields come back before any move, so a parent renamed by the same batch is found by its old code.
+    for (const u of records.updated) {
+      const { parentCode: _parentCode, ...rest } = u.before;
+      await this.write(tx, scope, u.id, rest);
+    }
+    for (const u of records.updated) if ("parentCode" in u.before) await this.write(tx, scope, u.id, { parentCode: u.before.parentCode });
     if (records.created.length) {
       await tx.delete(locationNodes).where(and(eq(locationNodes.tenantId, scope.ctx.tenantId), eq(locationNodes.projectId, scope.project!.id), inArray(locationNodes.id, records.created)));
     }
@@ -231,12 +237,18 @@ export class LocationImportAdapter implements ImportAdapter {
       const [node] = await tx.select({ attrs: locationNodes.attrs }).from(locationNodes).where(where);
       set.attrs = customAttrs(values, node?.attrs ?? {});
     }
+    // A node retyped to or from a linear type joins or leaves the project's alignment.
+    if ("nodeType" in values) {
+      const linear = !!scope.pack!.nodeTypes.find((t) => t.key === values.nodeType)?.linear;
+      const [alignment] = linear ? await tx.select({ id: alignments.id }).from(alignments).where(and(eq(alignments.projectId, projectId), eq(alignments.tenantId, tenantId))).orderBy(asc(alignments.name)).limit(1) : [];
+      set.alignmentId = alignment?.id ?? null;
+    }
     if (Object.keys(set).length) await tx.update(locationNodes).set(set).where(where);
     if (!("parentCode" in values)) return;
     const [node] = await tx.select({ path: locationNodes.path }).from(locationNodes).where(where);
     const parentCode = text(values.parentCode);
     const parent = parentCode
-      ? (await tx.select({ id: locationNodes.id, path: locationNodes.path }).from(locationNodes).where(and(eq(locationNodes.tenantId, tenantId), eq(locationNodes.projectId, projectId), eq(locationNodes.code, parentCode))))[0]
+      ? (await tx.select({ id: locationNodes.id, path: locationNodes.path }).from(locationNodes).where(and(eq(locationNodes.tenantId, tenantId), eq(locationNodes.projectId, projectId), sql`lower(${locationNodes.code}) = lower(${parentCode})`)))[0]
       : null;
     if (parentCode && !parent) throw new Error(`Parent ${parentCode} of a moved location is missing`);
     const path = childPath(parent?.path, id);

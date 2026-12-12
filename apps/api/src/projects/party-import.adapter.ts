@@ -5,7 +5,6 @@ import { uuidArray } from "../imports/sql";
 import { parties } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 
-/** Party fields an import writes, by definition key (the same names as the table's columns). */
 /** Only the definition's columns of a row's values, with empty roles as an empty list. */
 function columns(values: Record<string, unknown>): { name?: string; roles?: string[]; taxId?: string | null } {
   const out: { name?: string; roles?: string[]; taxId?: string | null } = {};
@@ -52,8 +51,8 @@ export class PartyImportAdapter implements ImportAdapter {
     `);
     const party = scope.label("party", "one");
     for (const r of res.rows as { name: string; member: boolean; customer: boolean; contract: boolean }[]) {
-      if (r.customer) return `${party} ${r.name} is the customer of a ${scope.label("project", "one").toLowerCase()}.`;
-      if (r.contract) return `${party} ${r.name} is named on a contract.`;
+      if (r.customer) return `${party} ${r.name} is the ${scope.label("customer", "one").toLowerCase()} of a ${scope.label("project", "one").toLowerCase()}.`;
+      if (r.contract) return `${party} ${r.name} is named on a ${scope.label("contract", "one").toLowerCase()}.`;
       if (r.member) return `${party} ${r.name} has people who work for it.`;
     }
     return null;

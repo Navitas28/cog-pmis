@@ -52,6 +52,9 @@ export interface ImportJob {
 
 type Batch = typeof importBatches.$inferSelect;
 
+/** Statuses a dry run may start from. */
+const DRY_RUN_FROM: ImportStatus[] = ["uploaded", "validated", "failed"];
+
 /** Rows of a batch saved per insert. */
 const CHUNK = 500;
 /** Rows of the sample shown under the headers on the mapping step. */
@@ -108,7 +111,7 @@ export class ImportsService implements OnModuleInit {
     const scope = await this.scope(ctx, adapter, projectId, "");
     this.require(ctx, scope.definition, "create");
     if (!file?.buffer?.length) throw new BadRequestException("Attach a file to import.");
-    if (file.size > IMPORT_MAX_BYTES) throw new BadRequestException("The file is larger than 15 MB.");
+    if (file.size > IMPORT_MAX_BYTES) throw new BadRequestException(`The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     const name = file.originalname || "import";
     const reader = this.readers.find((r) => r.accepts({ name, bytes: file.buffer }));
     if (!reader) throw new BadRequestException(`This file cannot be imported. Upload ${this.extensions().join(" or ")}.`);
@@ -156,7 +159,7 @@ export class ImportsService implements OnModuleInit {
    */
   async dryRun(ctx: RequestContext, batchId: string, input: { sheet: string; headerRow: number; mapping: Record<string, number> }): Promise<ImportBatchView> {
     const batch = await this.owned(ctx, batchId);
-    if (!["uploaded", "validated", "failed"].includes(batch.status)) throw new ConflictException(statusConflict(batch.status));
+    if (!DRY_RUN_FROM.includes(batch.status as ImportStatus)) throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
     const book = await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey));
@@ -177,7 +180,11 @@ export class ImportsService implements OnModuleInit {
     await this.db
       .update(importBatches)
       .set({ sheet: input.sheet, headerRow: input.headerRow, mapping: input.mapping, totalRows, error: null, status: background ? "validating" : batch.status })
-      .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId)));
+      .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId), inArray(importBatches.status, DRY_RUN_FROM)))
+      .returning({ id: importBatches.id })
+      .then(([moved]) => {
+        if (!moved) throw new ConflictException("This import changed meanwhile; open it again.");
+      });
     if (background) await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "dry_run" });
     else await this.runDryRun(scope, { ...batch, sheet: input.sheet, headerRow: input.headerRow, mapping: input.mapping }, table);
     return this.view(ctx, await this.batch(ctx, batch.id));
@@ -302,7 +309,11 @@ export class ImportsService implements OnModuleInit {
   /** A signed link to the uploaded file. */
   async fileUrl(ctx: RequestContext, batchId: string): Promise<string> {
     const batch = await this.batch(ctx, batchId);
-    await this.batchScope(ctx, batch);
+    const scope = await this.batchScope(ctx, batch);
+    // The file holds every column as uploaded: only the uploader, or a role that sees all of the entity's fields, gets it.
+    if (batch.identityId !== ctx.identityId && scope.definition.fields.some((f) => !seesDefinedField(f, ctx.access.fields))) {
+      throw new ForbiddenException("The file may hold fields your role does not see.");
+    }
     return this.storage.downloadUrl(batch.fileKey, { contentType: batch.fileKey.endsWith(".xlsx") ? XLSX_TYPE : "application/octet-stream", fileName: batch.fileName, attachment: true });
   }
 
@@ -345,6 +356,9 @@ export class ImportsService implements OnModuleInit {
       (c) => `Column "${c.header}" is not read: your role does not see this field.`,
     );
     await this.db.transaction(async (tx) => {
+      // A commit or another check may have moved the batch on meanwhile: never overwrite a saved batch's rows.
+      const [locked] = await tx.select({ status: importBatches.status }).from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
+      if (!locked || ![...DRY_RUN_FROM, "validating"].includes(locked.status as ImportStatus)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
       await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows);
       const counts = countActions(rows);
       await tx
@@ -453,7 +467,11 @@ export class ImportsService implements OnModuleInit {
   /** The scope of a step: the project the caller may access (or none for tenant entities), labels, pack and definition. */
   private async scope(ctx: RequestContext, adapter: ImportAdapter, projectId: string | null, batchId: string): Promise<ImportScope> {
     const shared = ENTITY_DEFINITIONS[adapter.entity];
-    if ((shared.scope === "project") !== !!projectId) throw new NotFoundException(shared.scope === "project" ? "Choose a project to import into." : "These records belong to the whole company, not a project.");
+    if ((shared.scope === "project") !== !!projectId) {
+      const { label: t } = await tenantLabels(this.db, ctx.tenantId);
+      const project = t("project", "one").toLowerCase();
+      throw new NotFoundException(shared.scope === "project" ? `Choose a ${project} to import into.` : `These records belong to the whole ${t("tenant", "one").toLowerCase()}, not a ${project}.`);
+    }
     const project = projectId ? await this.access.get(ctx, projectId) : null;
     const label = project ? (await projectLabels(this.db, ctx.tenantId, project.id)).label : (await tenantLabels(this.db, ctx.tenantId)).label;
     const base = {

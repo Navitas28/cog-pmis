@@ -271,5 +271,32 @@ describe("imports", () => {
       expect(log.filter((b) => [id, second.id].includes(b.id)).map((b) => b.status)).toEqual(["reverted", "reverted"]);
       await other.get(`/api/v1/projects/${building}/imports`).expect(404);
     });
+
+    it("matches parent codes in any case, reverts a move, and gives the uploaded file to who may see it", async () => {
+      const c = (x: string) => `${unique}-M-${x}`;
+      const first = await importFile(pm, `/projects/${building}/imports/location_node`, await xlsx([
+        ["Code", "Location", "Type", "Parent code"],
+        [c("B"), "Block", "building", "S1"],
+        [c("T1"), "Tower 1", "tower", c("B")],
+        [c("T2"), "Tower 2", "tower", c("B")],
+        [c("F"), "Floor", "floor", c("T1").toLowerCase()],
+      ]));
+      expect(first.counts.create).toBe(4);
+      // Move the floor to tower 2, naming the parent in lower case; reverting moves it back.
+      const second = await importFile(pm, `/projects/${building}/imports/location_node`, await xlsx([
+        ["Code", "Location", "Type", "Parent code"],
+        [c("F"), "Floor", "floor", c("T2").toLowerCase()],
+      ]));
+      expect(second.counts.update).toBe(1);
+      expect((await db.query(`select p.code from location_nodes n join location_nodes p on p.id = n.parent_id where n.code = $1`, [c("F")])).rows[0].code).toBe(c("T2"));
+      await pm.post(`/api/v1/imports/batches/${second.id}/revert`).expect(200);
+      const parent = (await db.query(`select p.code from location_nodes n join location_nodes p on p.id = n.parent_id where n.code = $1`, [c("F")])).rows[0].code;
+      expect(parent).toBe(c("T1"));
+
+      // The file as uploaded goes to its uploader, and to roles that see every field.
+      await pm.get(`/api/v1/imports/batches/${first.id}/file`).expect(302);
+      await admin.get(`/api/v1/imports/batches/${first.id}/file`).expect(302);
+      await pm.post(`/api/v1/imports/batches/${first.id}/revert`).expect(200);
+    });
   });
 });

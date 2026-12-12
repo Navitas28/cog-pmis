@@ -6,9 +6,11 @@ export function importPaths(entity: EntityKey, projectId: string | null) {
   return {
     upload: projectId ? `/projects/${projectId}/imports/${entity}` : `/imports/${entity}`,
     template: projectId ? `/projects/${projectId}/${templates[entity]}/template` : `/${ENTITY_DEFINITIONS[entity].fileName}/template`,
-    log: projectId ? `/projects/${projectId}/imports` : "/imports",
   };
 }
+
+/** The import log of a project, or of the company's own records. */
+export const importLogPath = (projectId: string | null) => (projectId ? `/projects/${projectId}/imports` : "/imports");
 
 /** Column letter of a 0-based column (0 is A). */
 export function colLetter(i: number): string {

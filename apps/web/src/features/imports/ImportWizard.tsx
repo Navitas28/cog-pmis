@@ -124,7 +124,7 @@ export function ImportWizard({ entity, projectId, onClose, onDone }: { entity: E
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (!/\.xlsx?$/i.test(f.name)) return toast("error", "Choose an Excel file (.xlsx or .xls).");
-    if (f.size > IMPORT_MAX_BYTES) return toast("error", "The file is larger than 15 MB.");
+    if (f.size > IMPORT_MAX_BYTES) return toast("error", `The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     setFileName(f.name);
     upload.mutate(f);
   };

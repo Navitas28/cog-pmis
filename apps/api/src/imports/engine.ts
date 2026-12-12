@@ -121,7 +121,7 @@ export function isGuidanceRow(cells: (string | null)[]): boolean {
 
 const isBlank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "") || (Array.isArray(v) && v.length === 0);
 
-/** Whether two values of a field are the same value: decimals by value, lists as sets, empty as empty. */
+/** Whether two values of a field are the same value: decimals by value, lists as sets, references in any case, empty as empty. */
 export function sameValue(field: FieldDef, a: unknown, b: unknown): boolean {
   if (isBlank(a) || isBlank(b)) return isBlank(a) && isBlank(b);
   switch (field.type) {
@@ -142,7 +142,8 @@ export function sameValue(field: FieldDef, a: unknown, b: unknown): boolean {
     case "date":
       return String(a).slice(0, 10) === String(b).slice(0, 10);
     default:
-      return String(a).trim() === String(b).trim();
+      // A reference names another record by its business key, which matches in any case.
+      return field.references ? String(a).trim().toLowerCase() === String(b).trim().toLowerCase() : String(a).trim() === String(b).trim();
   }
 }
 

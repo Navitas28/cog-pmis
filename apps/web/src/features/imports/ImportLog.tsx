@@ -12,7 +12,7 @@ import { SettingsTabs } from "@/features/settings/SettingsTabs";
 import { api } from "@/lib/api";
 import { formatDateTime, formatTimeAgo } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import { importPaths, STATUS_LABEL, STATUS_TONE } from "./imports";
+import { importLogPath, STATUS_LABEL, STATUS_TONE } from "./imports";
 
 /** What a batch did, in words: "3 new, 2 updated, 1 unchanged, 1 with errors". */
 function outcome(b: ImportBatchView): string {
@@ -32,7 +32,7 @@ export function ImportLog({ projectId }: { projectId: string | null }) {
   const qc = useQueryClient();
   const { can } = useAccess();
   const [reverting, setReverting] = useState<ImportBatchView | null>(null);
-  const log = useQuery({ queryKey: ["import-log", projectId], queryFn: () => api.get<ImportBatchView[]>(importPaths("party", projectId).log) });
+  const log = useQuery({ queryKey: ["import-log", projectId], queryFn: () => api.get<ImportBatchView[]>(importLogPath(projectId)) });
   const revert = useMutation({
     mutationFn: (b: ImportBatchView) => api.post<ImportBatchView>(`/imports/batches/${b.id}/revert`),
     onSuccess: async (b) => {
