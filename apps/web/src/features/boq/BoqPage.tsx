@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
-import { Ban, Download, FilePen, FileSpreadsheet, MessagesSquare, Plus, Send } from "lucide-react";
+import { Ban, Download, FilePen, FileSpreadsheet, History, MessagesSquare, Plus, Send, Upload } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { type MenuItem, MenuButton } from "@/components/menu";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, StatTile } from "@/components/ui";
@@ -10,7 +11,6 @@ import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
 import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
 import { useCommentCounts } from "@/features/collaboration/hooks";
-import { ImportButton } from "@/features/imports/ImportButton";
 import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
@@ -18,7 +18,7 @@ import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } fro
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { emptyLine, type LineDraft, RaiseVariationModal } from "@/features/variations/variation-ui";
-import { type BoqItemStatus, decimal } from "@pmis/shared";
+import { type BoqItemStatus, decimal, ENTITY_DEFINITIONS } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
 import { AllocationDrawer } from "./AllocationDrawer";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
@@ -83,7 +83,8 @@ export function BoqPage() {
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<BoqRow[]>([]);
-  const [importOpen, setImportOpen] = useState(false);
+  /** The import wizard open, for BOQ items or their allocations. */
+  const [importing, setImporting] = useState<"boq_item" | "allocation" | null>(null);
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);
   const [raise, setRaise] = useState<LineDraft | null>(null);
@@ -266,6 +267,14 @@ export function BoqPage() {
   const confirmedShare = seesContract ? share(confirmedValue, total) : share(leaves.filter((r) => r.status === "confirmed").length, leaves.length);
   const assignedShare = seesContract ? share(allocatedValue, total) : share(priced.length - unassigned, priced.length);
   const selectable = canEdit || canCreate || canRaise;
+  // Imports, export and the import log in one menu, so the header keeps room for the title (backlog F3 follow-up).
+  const canImportAllocations = can(ENTITY_DEFINITIONS.allocation.module, "create");
+  const excelItems = ([
+    canCreate && { label: `Import ${inSentence(L("boq_item", "many"))}`, icon: FileSpreadsheet, onSelect: () => setImporting("boq_item") },
+    canImportAllocations && rows.length > 0 && { label: `Import ${inSentence(L("allocation", "many"))}`, icon: Upload, onSelect: () => setImporting("allocation") },
+    can("boq", "export") && rows.length > 0 && { label: "Export Excel", icon: Download, onSelect: () => exportBoq.mutate() },
+    (canCreate || canImportAllocations) && { label: "Import log", icon: History, to: "/projects/$projectId/imports", params: { projectId }, divided: true },
+  ] as (MenuItem | false)[]).filter((i): i is MenuItem => !!i);
 
   return (
     <Page
@@ -289,17 +298,7 @@ export function BoqPage() {
                   <Plus className="size-4" /> Add item
                 </Button>
               )}
-          {can("boq", "export") && rows.length > 0 && (
-            <Button loading={exportBoq.isPending} onClick={() => exportBoq.mutate()}>
-              <Download className="size-4" /> Export Excel
-            </Button>
-          )}
-          {rows.length > 0 && <ImportButton entity="allocation" projectId={projectId} invalidate={["boq", projectId]} label={`Import ${inSentence(L("allocation", "many"))}`} />}
-          {canCreate && (
-            <Button variant="primary" onClick={() => setImportOpen(true)}>
-              <FileSpreadsheet className="size-4" /> Import Excel
-            </Button>
-          )}
+          {excelItems.length > 0 && <MenuButton label="Excel" icon={FileSpreadsheet} items={excelItems} busy={exportBoq.isPending} />}
         </>
       }
       wide
@@ -354,7 +353,7 @@ export function BoqPage() {
               body={`Import your ${inSentence(L("boq"))} from Excel. Any layout works: you match the columns once and see every problem before anything is saved.`}
               action={
                 canCreate && (
-                  <Button variant="primary" onClick={() => setImportOpen(true)}>
+                  <Button variant="primary" onClick={() => setImporting("boq_item")}>
                     Import Excel
                   </Button>
                 )
@@ -371,7 +370,7 @@ export function BoqPage() {
       {rows.length > 0 && <ApprovalHistory requests={history} canSeeAmount={seesContract} />}
 
       {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={seesContract} onClose={() => setSubmitOpen(false)} />}
-      {importOpen && <ImportWizard entity="boq_item" projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
+      {importing && <ImportWizard entity={importing} projectId={projectId} onClose={() => setImporting(null)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} onClose={() => setAddOpen(null)} onDone={refresh} />}
       {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise} onClose={() => setRaise(null)} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}

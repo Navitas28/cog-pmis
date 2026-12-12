@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { readFile } from "node:fs/promises";
-import { login, pick, watchConsole } from "./helpers";
+import { boqExcel, login, pick, watchConsole } from "./helpers";
 
 /**
  * Backlog F1a (ADR 0021): every entity exports to Excel from its screen, with the screen's filters and only the
@@ -35,7 +35,7 @@ test("project manager exports the BOQ, an item's allocations, the schedule and t
   // The seeded building BOQ has one slab item; the grid shows it under its parent (backlog F2), the file has only it.
   await expect(page.getByText(/^1 of [\d,]+ match$/)).toBeVisible();
   await expect(page.locator('.ag-row [col-id="code"]')).toHaveCount(2);
-  const boq = await download(page, () => exportButton(page).click());
+  const boq = await download(page, () => boqExcel(page, "Export Excel"));
   expect(boq.name).toBe("WFR-01-boq.xlsx");
   expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Rate", "Amount", "Budget quantity", "Budget rate", "Budget amount", "Allocated", "Done", "Status"]);
   expect(boq.rows.map((r) => r[1])).toEqual(["RCC M25 slabs and beams"]);
@@ -101,7 +101,7 @@ test("site engineer's exports have no money columns", async ({ page }) => {
   await pick(page, "Switch project", "Whitefield Residences");
   const nav = page.getByRole("complementary", { name: "Main navigation" });
   await nav.getByRole("link", { name: "BOQ", exact: true }).click();
-  const boq = await download(page, () => exportButton(page).click());
+  const boq = await download(page, () => boqExcel(page, "Export Excel"));
   expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Budget quantity", "Allocated", "Done", "Status"]);
   await nav.getByRole("link", { name: "Schedule", exact: true }).click();
   const schedule = await download(page, () => exportButton(page).click());

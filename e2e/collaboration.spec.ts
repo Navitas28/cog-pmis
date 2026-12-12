@@ -249,8 +249,8 @@ test("variations and activities have their comment threads too", async ({ page }
   const nav = page.getByRole("complementary", { name: "Main navigation" });
 
   await nav.getByRole("link", { name: "Schedule", exact: true }).click();
-  const comments = page.getByRole("button", { name: /^Comments on / }).first();
-  const label = (await comments.getAttribute("aria-label"))!.replace(/^Comments on /, "");
+  const comments = page.getByRole("button", { name: /^(Comments|\d+ comments?) on / }).first();
+  const label = (await comments.getAttribute("aria-label"))!.replace(/^(Comments|\d+ comments?) on /, "");
   await comments.click();
   await expect(page).toHaveURL(/thread=activity/);
   const drawer = page.getByRole("dialog");
@@ -262,6 +262,11 @@ test("variations and activities have their comment threads too", async ({ page }
   await page.screenshot({ path: "test-results/collaboration-activity-thread.png" });
   await drawer.getByRole("button", { name: "Close" }).click();
   await expect(page).not.toHaveURL(/thread=/);
+  // The row shows its count now.
+  const counted = page.getByRole("button", { name: new RegExp(`^\\d+ comments? on ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).first();
+  await counted.scrollIntoViewIfNeeded();
+  await expect(counted).toBeVisible();
+  await page.screenshot({ path: "test-results/collaboration-activity-counts.png" });
 
   await nav.getByRole("link", { name: "Variations", exact: true }).click();
   await page.getByRole("row").nth(1).getByRole("link").first().click();

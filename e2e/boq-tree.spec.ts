@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { decimal } from "@pmis/shared";
 import { buildLargeBoq, largeBoqRows } from "../apps/api/src/boq/large-boq";
-import { login, newProject, uniqueCode, watchConsole } from "./helpers";
+import { boqExcel, login, newProject, pick, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog F2: the BOQ as a tree grid on a 10,000-row BOQ. Expand, collapse and scroll stay within a time budget,
@@ -60,7 +60,7 @@ test("a 10,000-row BOQ expands, collapses, scrolls and searches smoothly, with t
   // The generated 10,000-row file, imported through the import wizard: the check and the import of more than 1,000
   // rows run as background jobs, which the wizard follows.
   await page.getByRole("link", { name: "BOQ", exact: true }).click();
-  await page.getByRole("button", { name: "Import Excel" }).first().click();
+  await boqExcel(page, "Import BOQ items");
   await page.locator('input[type="file"]').setInputFiles({ name: "large-boq.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: buildLargeBoq() });
   await expect(page.getByText("10,000 data rows.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Check rows" }).click();
@@ -164,5 +164,34 @@ test("a 10,000-row BOQ expands, collapses, scrolls and searches smoothly, with t
   await page.reload();
   await search.fill("9.6.7");
   await expect(amountOf("9")).toHaveText(money(sumOf("9", edits)));
+  noErrors();
+});
+
+test("the BOQ header keeps its title readable, with imports, export and the import log in one Excel menu", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  await pick(page, "Switch project", "Whitefield Residences");
+  await page.getByRole("complementary", { name: "Main navigation" }).getByRole("link", { name: "BOQ", exact: true }).click();
+  const subtitle = page.getByText(/^BOQ items with sub-items\./);
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(subtitle).toBeVisible();
+    // Not clamped: the whole sentence fits in the header.
+    expect(await subtitle.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await page.screenshot({ path: `test-results/boq-header-${width}.png` });
+  }
+  const excel = page.getByRole("button", { name: "Excel", exact: true });
+  await excel.click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Import BOQ items", "Import allocations", "Export Excel", "Import log"]);
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.screenshot({ path: "test-results/boq-header-menu.png" });
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("menuitem", { name: "Import log" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(excel).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
   noErrors();
 });
