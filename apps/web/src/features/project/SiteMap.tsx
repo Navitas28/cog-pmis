@@ -2,15 +2,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Feature, FeatureCollection, Geometry, Point, Polygon } from "geojson";
 import { MapPin, MapPinned, Pentagon, Trash2 } from "lucide-react";
 import type { GeoJSONSource, Map as MapLibre, MapMouseEvent } from "maplibre-gl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatArea, type Pos, ringArea } from "@/components/map/geo";
 import MapView, { type Bounds } from "@/components/map/MapView";
+import { ObservationLegend } from "@/components/map/ObservationLegend";
+import { addObservationLayers, bindObservations, observationFeatures, setObservations } from "@/components/map/observations";
 import { addPhotoLayers, bindPhotoPins, PHOTO_COLOR, type PhotoPins, setPhotoPins } from "@/components/map/photos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/media/PhotoViewer";
 import { useToast } from "@/components/overlay";
 import { Button, PageLoading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useLabels } from "@/lib/labels";
+import type { ObservationRow } from "@/lib/types";
+import { observationTone } from "@/features/observations/observed";
 
 export interface SpatialInfo {
   site: Point | Polygon | null;
@@ -23,14 +28,17 @@ const SITE = "#5b50e8";
 type Mode = "pin" | "boundary";
 
 /**
- * A building project's site on the map: its boundary or pin, and geotagged photos. Project managers set the location
- * by dropping a pin, drawing the boundary corner by corner, or typing coordinates.
+ * A building project's site on the map: its boundary or pin, geotagged photos, and AI observations where their frames
+ * were taken. Project managers set the location by dropping a pin, drawing the boundary corner by corner, or typing
+ * coordinates.
  */
 export default function SiteMap({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const spatial = useQuery({ queryKey: ["spatial", projectId], queryFn: () => api.get<SpatialInfo>(`/projects/${projectId}/spatial`) });
   const photos = useQuery({ queryKey: ["media-geo", projectId], queryFn: () => api.get<PhotoPins>(`/projects/${projectId}/media/geo`) });
+  const observations = useQuery({ queryKey: ["observations", projectId, "open"], queryFn: () => api.get<ObservationRow[]>(`/projects/${projectId}/observations?status=open`) });
+  const L = useLabels();
   const [map, setMap] = useState<MapLibre | null>(null);
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<Mode>("boundary");
@@ -40,9 +48,13 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ list: ViewerPhoto[]; index: number } | null>(null);
   const photosRef = useRef(photos.data ?? null);
+  const observationsRef = useRef(observations.data ?? []);
   useEffect(() => {
     photosRef.current = photos.data ?? null;
-  }, [photos.data]);
+    observationsRef.current = observations.data ?? [];
+  }, [photos.data, observations.data]);
+  // A building site has no chainage: only observations with the position of their frame are drawn.
+  const placed = useMemo(() => observationFeatures(observations.data ?? []), [observations.data]);
 
   const site = spatial.data?.site ?? null;
   const draft: Point | Polygon | null =
@@ -76,6 +88,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
       paint: { "circle-radius": 5, "circle-color": "#ffffff", "circle-stroke-color": "#d97706", "circle-stroke-width": 2.5 },
     });
     addPhotoLayers(m);
+    addObservationLayers(m);
     setMap(m);
   }, []);
 
@@ -89,14 +102,23 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
   }, [map, photos.data]);
 
   useEffect(() => {
+    if (map) setObservations(map, placed);
+  }, [map, placed]);
+
+  useEffect(() => {
     if (!map) return;
-    return bindPhotoPins(
+    const unbindPhotos = bindPhotoPins(
       map,
       projectId,
       () => photosRef.current,
       (list, index) => setViewing({ list, index }),
     );
-  }, [map, projectId]);
+    const unbindObservations = bindObservations(map, projectId, () => observationsRef.current, L);
+    return () => {
+      unbindPhotos();
+      unbindObservations();
+    };
+  }, [map, projectId, L]);
 
   // The drawing while editing.
   useEffect(() => {
@@ -311,6 +333,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
         <span className="inline-flex items-center gap-1.5">
           <span className="size-3 rounded-full border-2 border-white shadow" style={{ background: PHOTO_COLOR }} /> Photo ({photos.data?.features.length ?? 0})
         </span>
+        <ObservationLegend tones={(observations.data ?? []).filter((o) => o.position).map(observationTone)} />
       </div>
       {viewing && <PhotoViewer projectId={projectId} photos={viewing.list} index={viewing.index} onClose={() => setViewing(null)} />}
     </>

@@ -219,6 +219,49 @@ export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, 
       status: o.confidence >= DEFAULT_SETTINGS.aiConfidenceThreshold ? "shown" : "pending_review",
     })),
   );
+  await placeObservations(tx, ctx, projectId);
+}
+
+/**
+ * GPS positions of the frames, so the observation overlay on the site and road maps has something to show. Two in
+ * three observations get a position: on a road, on the centreline at the middle of the observed stretch (or at the
+ * structure), and on a building site, a point spread over the boundary. The newest road observation loses its
+ * chainage range, so the demo shows an observation placed by GPS alone; those without a position are drawn by chainage.
+ */
+async function placeObservations(tx: Tx, ctx: SeedCtx, projectId: string) {
+  const rows = (
+    await tx.execute(sql`
+      select o.id, coalesce((o.from_chainage + o.to_chainage) / 2, a.from_chainage) as chainage
+      from observations o join allocations a on a.id = o.allocation_id and a.tenant_id = o.tenant_id
+      where o.project_id = ${projectId} and o.tenant_id = ${ctx.tenantId}
+      order by o.captured_at desc, o.id
+    `)
+  ).rows as { id: string; chainage: string | null }[];
+  for (const [i, o] of rows.entries()) {
+    if (i % 3 === 2) continue;
+    const accuracy = 3 + ((i * 7) % 6);
+    if (o.chainage !== null) {
+      await tx.execute(sql`
+        update observations o set
+          position = ST_LineInterpolatePoint(al.geom, least(1, greatest(0, (${o.chainage}::numeric - al.start_chainage) / nullif(al.end_chainage - al.start_chainage, 0)))),
+          position_accuracy_m = ${accuracy}
+          ${i === 0 ? sql`, from_chainage = null, to_chainage = null` : sql``}
+        from alignments al
+        where o.id = ${o.id} and o.tenant_id = ${ctx.tenantId} and al.project_id = o.project_id and al.tenant_id = o.tenant_id and al.geom is not null
+      `);
+    } else {
+      // Spread over the site's extent (golden-ratio steps), pulled inside the boundary.
+      const u = 0.15 + ((i * 0.618) % 1) * 0.7;
+      const v = 0.15 + ((i * 0.382 + 0.5) % 1) * 0.7;
+      await tx.execute(sql`
+        update observations o set
+          position = ST_ClosestPoint(p.geom, ST_SetSRID(ST_MakePoint(ST_XMin(p.geom) + ${u} * (ST_XMax(p.geom) - ST_XMin(p.geom)), ST_YMin(p.geom) + ${v} * (ST_YMax(p.geom) - ST_YMin(p.geom))), 4326)),
+          position_accuracy_m = ${accuracy}
+        from projects p
+        where o.id = ${o.id} and o.tenant_id = ${ctx.tenantId} and p.id = o.project_id and p.tenant_id = o.tenant_id and p.geom is not null
+      `);
+    }
+  }
 }
 
 /**
