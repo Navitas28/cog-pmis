@@ -153,11 +153,55 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
   return draft[key as "period" | "scheduleDateOrder" | "notificationEmail" | "homeLayout"] as SettingsUpdateInput[K];
 }
 
+/** What the server holds for this scope: the level above, and what is set here. */
+interface Snapshot {
+  inherited: Settings;
+  overrides: SettingsOverrides;
+}
+
+/** One setting as the server holds it: whether it is set here, and its value as the form would send it. */
+function serverSide(snap: Snapshot, draft: Draft, key: SettingKey): string {
+  return JSON.stringify([key in snap.overrides, valueOf(draft, key)]);
+}
+
+/**
+ * Brings the form up to date with what the server now holds, keeping the edits in progress (ADR 0010).
+ * A setting the person has not touched takes the new saved state. A touched one keeps the edit; when the saved
+ * state under it changed too, and the edit is not already the same, it is reported as a clash.
+ */
+function rebase(
+  local: { own: Set<SettingKey>; draft: Draft; clashes: Set<SettingKey> },
+  before: Snapshot,
+  after: Snapshot,
+): { own: Set<SettingKey>; draft: Draft; clashes: Set<SettingKey> } {
+  const beforeDraft = toDraft({ ...before.inherited, ...before.overrides });
+  const afterDraft = toDraft({ ...after.inherited, ...after.overrides });
+  const own = new Set(local.own);
+  const draft = { ...local.draft };
+  const clashes = new Set(local.clashes);
+  for (const key of Object.keys(afterDraft) as SettingKey[]) {
+    const mine = JSON.stringify([local.own.has(key), local.own.has(key) ? valueOf(local.draft, key) : valueOf(beforeDraft, key)]);
+    const was = serverSide(before, beforeDraft, key);
+    const now = serverSide(after, afterDraft, key);
+    if (mine === was || mine === now) {
+      // Untouched, or the saved state now matches the edit: follow the server.
+      if (key in after.overrides) own.add(key);
+      else own.delete(key);
+      (draft as Record<SettingKey, unknown>)[key] = afterDraft[key];
+      clashes.delete(key);
+    } else if (was !== now) {
+      clashes.add(key);
+    }
+  }
+  return { own, draft, clashes };
+}
+
 /**
  * Settings form for one scope (ADR 0010). Each setting either follows the level above (the built-in default for
  * the company, the company setting for a project) or is set here. Saving sends only what changed: the settings set
  * here with a new value, and the ones that follow the level above again. So two people saving different settings at
- * the same time keep both changes.
+ * the same time keep both changes. When the saved settings change while the form is open, untouched settings follow
+ * them and edits in progress are kept (`rebase`).
  */
 export function SettingsForm({
   scope,
@@ -185,6 +229,32 @@ export function SettingsForm({
   const inheritLabel = scope === "tenant" ? "Built-in default" : `${L("tenant")} setting`;
   const [own, setOwn] = useState<Set<SettingKey>>(() => new Set(Object.keys(overrides) as SettingKey[]));
   const [draft, setDraft] = useState<Draft>(() => toDraft({ ...inherited, ...overrides }));
+  /** Settings edited here whose saved value someone else changed meanwhile. */
+  const [clashes, setClashes] = useState<Set<SettingKey>>(() => new Set());
+  // The saved settings the form last caught up with. Fresh ones are folded in during render, before anything shows.
+  const [base, setBase] = useState<Snapshot>({ inherited, overrides });
+  if (base.inherited !== inherited || base.overrides !== overrides) {
+    const after = { inherited, overrides };
+    if (JSON.stringify(base) !== JSON.stringify(after)) {
+      const next = rebase({ own, draft, clashes }, base, after);
+      setOwn(next.own);
+      setDraft(next.draft);
+      setClashes(next.clashes);
+    }
+    setBase(after);
+  }
+  /** Drops the edit of one setting and shows what is saved. */
+  const takeSaved = (key: SettingKey) => {
+    const saved = toDraft({ ...inherited, ...overrides });
+    setOwn((o) => {
+      const n = new Set(o);
+      if (key in overrides) n.add(key);
+      else n.delete(key);
+      return n;
+    });
+    setDraft((d) => ({ ...d, [key]: saved[key] }));
+    setClashes((c) => new Set([...c].filter((k) => k !== key)));
+  };
 
   const shown = (key: SettingKey) => own.has(key);
   const toggle = (key: SettingKey, setHere: boolean) => {
@@ -238,6 +308,8 @@ export function SettingsForm({
       description={description}
       // Shown on inherited rows too: a value set elsewhere can clash with one set here.
       error={errors[key]}
+      clash={clashes.has(key)}
+      onTakeSaved={() => takeSaved(key)}
       setHere={shown(key)}
       canEdit={canEdit}
       inheritLabel={inheritLabel}
@@ -447,6 +519,7 @@ export function SettingsForm({
             onClick={() => {
               setOwn(new Set(Object.keys(overrides) as SettingKey[]));
               setDraft(toDraft({ ...inherited, ...overrides }));
+              setClashes(new Set());
             }}
           >
             <RotateCcw className="size-4" /> Discard changes
@@ -464,6 +537,8 @@ function SettingRow({
   label,
   description,
   error,
+  clash,
+  onTakeSaved,
   setHere,
   canEdit,
   inheritLabel,
@@ -474,6 +549,9 @@ function SettingRow({
   label: string;
   description: string;
   error?: string;
+  /** Someone else saved this setting while it was being edited here. */
+  clash: boolean;
+  onTakeSaved: () => void;
   setHere: boolean;
   canEdit: boolean;
   inheritLabel: string;
@@ -493,6 +571,14 @@ function SettingRow({
       <div className="min-w-0">
         {children}
         {error && <p className="mt-1.5 text-[0.8125rem] text-bad">{error}</p>}
+        {clash && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-800">
+            <span>Someone else saved this setting while you were editing it. Saving replaces their value with yours.</span>
+            <button type="button" className="font-medium underline underline-offset-2 hover:text-amber-900" onClick={onTakeSaved}>
+              Use the saved value
+            </button>
+          </div>
+        )}
         {canEdit && (
           <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-[0.8125rem] text-muted">
             <input type="checkbox" className="size-4 accent-brand-600" checked={!setHere} onChange={(e) => onSetHere(!e.target.checked)} />

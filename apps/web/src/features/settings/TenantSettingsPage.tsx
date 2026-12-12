@@ -39,7 +39,6 @@ export function TenantSettingsPage() {
         <ErrorNote error={settings.error} />
       ) : (
         <SettingsForm
-          key={JSON.stringify(settings.data!.overrides)}
           scope="tenant"
           inherited={DEFAULT_SETTINGS}
           overrides={settings.data!.overrides}

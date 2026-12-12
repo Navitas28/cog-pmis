@@ -164,3 +164,71 @@ test("project manager sets month-first text dates; the schedule import reads the
   await save(page, "Project settings saved");
   noErrors();
 });
+
+test("a setting saved by someone else while the form is open keeps the edits in progress", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  const code = uniqueCode("SET");
+  await newProject(page, "Building", code, `Settings race ${code}`);
+  const projectId = /\/projects\/([^/]+)/.exec(page.url())![1]!;
+  const settingsUrl = `**/api/v1/projects/${projectId}/settings`;
+  /** Holds the next settings read until the returned function lets it through and waits for its answer. */
+  const holdSettings = async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(settingsUrl, async (route) => {
+      if (route.request().method() === "GET") await held;
+      await route.continue();
+    });
+    return async () => {
+      const answered = page.waitForResponse((r) => r.url().endsWith(`/projects/${projectId}/settings`) && r.request().method() === "GET");
+      release();
+      await answered;
+      await page.unroute(settingsUrl);
+    };
+  };
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  const delayed = page.getByRole("group", { name: "Delayed", exact: true });
+  const critical = page.getByRole("group", { name: "Critical", exact: true });
+  await expect(delayed.getByText("Company setting", { exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Locations", exact: true }).click();
+
+  // Someone else sets the critical threshold for this project.
+  const other = await page.request.patch(`/api/v1/projects/${projectId}/settings`, { data: { set: { statusCriticalPts: 31 }, reset: [] } });
+  expect(other.status()).toBe(200);
+
+  // Back on the form, the cached settings show at once and the fresh ones arrive while this person is typing.
+  const fresh = await holdSettings();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await delayed.getByLabel(/Use the company setting/).uncheck();
+  await delayed.getByLabel("statusDelayedPts").fill("12");
+  await fresh();
+
+  // The edit in progress stays, and the other person's change shows.
+  await expect(critical.getByLabel("statusCriticalPts")).toHaveValue("31");
+  await expect(critical.getByText("Set here", { exact: true })).toBeVisible();
+  await expect(delayed.getByLabel("statusDelayedPts")).toHaveValue("12");
+  await expect(delayed.getByText("Set here", { exact: true })).toBeVisible();
+  await save(page, "Project settings saved");
+  const saved = (await (await page.request.get(`/api/v1/projects/${projectId}/settings`)).json()) as { overrides: Record<string, unknown> };
+  expect(saved.overrides).toMatchObject({ statusDelayedPts: 12, statusCriticalPts: 31 });
+
+  // Both change the same setting: the edit stays, with a note, and the saved value is one click away.
+  await nav.getByRole("link", { name: "Locations", exact: true }).click();
+  expect((await page.request.patch(`/api/v1/projects/${projectId}/settings`, { data: { set: { statusCriticalPts: 33 }, reset: [] } })).status()).toBe(200);
+  const fresher = await holdSettings();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(critical.getByLabel("statusCriticalPts")).toHaveValue("31");
+  await critical.getByLabel("statusCriticalPts").fill("40");
+  await fresher();
+  await expect(critical.getByText(/Someone else saved this setting/)).toBeVisible();
+  await expect(critical.getByLabel("statusCriticalPts")).toHaveValue("40");
+  await critical.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await critical.screenshot({ path: test.info().outputPath("settings-clash.png") });
+  await critical.getByRole("button", { name: "Use the saved value" }).click();
+  await expect(critical.getByLabel("statusCriticalPts")).toHaveValue("33");
+  await expect(critical.getByText(/Someone else saved this setting/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save settings" })).toBeDisabled();
+  noErrors();
+});

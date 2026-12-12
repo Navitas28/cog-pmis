@@ -51,7 +51,7 @@ export function ProjectSettingsPage() {
         <ErrorNote error={settings.error} />
       ) : (
         <SettingsForm
-          key={JSON.stringify(settings.data!.overrides)}
+          key={projectId}
           scope="project"
           inherited={settings.data!.inherited}
           overrides={settings.data!.overrides}

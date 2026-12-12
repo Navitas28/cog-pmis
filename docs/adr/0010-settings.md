@@ -22,6 +22,7 @@ How settings are stored and inherited is expensive to change once tenants have c
   - `PATCH` on the same paths takes `{ set, reset }`: `set` overrides the settings it names, `reset` lists settings that follow the level above again, and every other override stays as stored. A setting cannot be in both.
   - Both read the stored overrides under the tenant lock (and the project row lock), apply the change, and check the result whole, for the tenant and every project, inside one transaction.
 - The settings screens send a patch with only what the user changed (a setting set to a new value, or a setting put back to the level above), so two people saving different settings at the same time keep both changes.
+  When fresh settings arrive while the form is open, settings the person has not touched take the saved state and edits in progress are kept; a setting someone else saved while it was being edited keeps the edit and shows a note with "Use the saved value".
   Two people changing the same setting still end with the last one saved; a list setting (variance reasons, calendars) is one setting.
   Admins change tenant settings, project managers change project settings, and every change is audited with the overrides before and after.
 - Variance reasons have a fixed key stored on reviews and an editable label.
