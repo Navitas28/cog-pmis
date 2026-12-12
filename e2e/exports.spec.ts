@@ -32,8 +32,9 @@ test("project manager exports the BOQ, an item's allocations, the schedule and t
 
   await nav.getByRole("link", { name: "BOQ", exact: true }).click();
   await page.getByPlaceholder("Search code or description").fill("slab");
-  // The seeded building BOQ has one slab item.
-  await expect(page.locator('.ag-row [col-id="code"]')).toHaveCount(1);
+  // The seeded building BOQ has one slab item; the grid shows it under its parent (backlog F2), the file has only it.
+  await expect(page.getByText(/^1 of [\d,]+ match$/)).toBeVisible();
+  await expect(page.locator('.ag-row [col-id="code"]')).toHaveCount(2);
   const boq = await download(page, () => exportButton(page).click());
   expect(boq.name).toBe("WFR-01-boq.xlsx");
   expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Rate", "Amount", "Budget quantity", "Budget rate", "Budget amount", "Allocated", "Done", "Status"]);
@@ -41,10 +42,13 @@ test("project manager exports the BOQ, an item's allocations, the schedule and t
 
   // One item's allocations, from its allocation drawer.
   await page.getByPlaceholder("Search code or description").fill("");
+  await expect(page.getByText(/^1 of [\d,]+ match$/)).toBeHidden();
   const assigned = page.locator('.ag-row [col-id="assigned"] button').first();
   await assigned.click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("Current assignments")).toBeVisible();
+  // The heading shows before the list has loaded.
+  await expect(drawer.getByRole("button", { name: "Remove assignment" }).first()).toBeVisible();
   const places = await drawer.getByRole("button", { name: "Remove assignment" }).count();
   await page.screenshot({ path: "test-results/exports-allocation-drawer.png" });
   const allocations = await download(page, () => drawer.getByRole("button", { name: "Export Excel" }).click());

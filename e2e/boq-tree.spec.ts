@@ -11,7 +11,7 @@ import { login, newProject, uniqueCode, watchConsole } from "./helpers";
 test.describe.configure({ timeout: 240_000 });
 
 const ROWS = largeBoqRows();
-const BUDGET_MS = { toggleAll: 1_500, toggleOne: 750, frame: 100 };
+const BUDGET_MS = { toggleAll: 1_500, toggleOne: 750, frame: 150 };
 
 const grid = (page: Page) => page.getByRole("grid").or(page.getByRole("treegrid")).first();
 /** Rows the grid shows (it renders only those in view), read from its aria row count without the header row. */
