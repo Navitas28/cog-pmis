@@ -21,6 +21,7 @@ const DEFAULT_STEPS: ApprovalStepDef[] = [{ name: "Project manager", approver: {
 export class BillApproval implements ApprovableRecordType, OnModuleInit {
   readonly recordType = RUNNING_BILL_RECORD;
   readonly labelKey = "running_bill";
+  readonly module = "bills" as const;
   readonly defaultSteps = DEFAULT_STEPS;
 
   constructor(
@@ -43,7 +44,8 @@ export class BillApproval implements ApprovableRecordType, OnModuleInit {
     await tx.update(runningBills).set({ status: "submitted", submittedAt: new Date() }).where(and(eq(runningBills.id, bill.id), eq(runningBills.tenantId, ctx.tenantId)));
     const L = await projectLabels(tx, ctx.tenantId, ref.projectId);
     const amount = decimal.sub(bill.claimedAmount, bill.previousAmount);
-    return { title: `${L.label("running_bill")} ${bill.number}: claim of ${decimal.round(amount, 2)}`, amount: decimal.abs(amount) };
+    // The title stays free of money: it is shown in task lists to people whose role may not see amounts (ADR 0019).
+    return { title: `${L.label("running_bill")} ${bill.number}`, amount: decimal.abs(amount) };
   }
 
   async onApproved(ctx: RequestContext, tx: Tx, request: ApprovalRequestRef) {

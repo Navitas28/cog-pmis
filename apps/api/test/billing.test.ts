@@ -6,6 +6,7 @@ import { BillsService } from "../src/billing/bills.service";
 import { measuredQuantities } from "../src/billing/measured";
 import { todayIn } from "../src/common/dates";
 import { createTestApp, loginAs } from "./helpers";
+import { systemAccess } from "../src/common/request-context";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Measurement {
@@ -280,7 +281,7 @@ describe("measurement book and running bills", () => {
 
   it("gives the cash forecast every bill with its copied terms, due date, retention, receipts and release dates", async () => {
     const tenantId = (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id as string;
-    const ledger = await app.get(BillsService).ledger({ tenantId, identityId: null, membershipId: null, role: "admin", source: "ui" }, projectId);
+    const ledger = await app.get(BillsService).ledger({ tenantId, identityId: null, membershipId: null, role: "admin", source: "ui", access: systemAccess("admin") }, projectId);
     expect(ledger.currentTerms).toMatchObject({ creditDays: 60 });
     expect(ledger.bills.map((b) => [b.number, b.terms.creditDays, b.dueDate, b.netPayable, b.received])).toEqual([
       [1, 30, day(15), "95000", "50000"],

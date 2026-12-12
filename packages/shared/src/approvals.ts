@@ -3,7 +3,6 @@
  * Shared by the API and the web app.
  */
 import { z } from "zod";
-import { ROLE_KEYS } from "./contracts.js";
 
 /** What an approver can do with a pending step. Hold and delegate come later (docs/shortcuts.md). */
 export const APPROVAL_ACTIONS = ["approve", "reject", "request_changes"] as const;
@@ -20,9 +19,12 @@ export type ApprovalStepStatus = (typeof APPROVAL_STEP_STATUSES)[number];
 /** Task entity type of the tasks the engine creates for approvers; the entity id is the approval request id. */
 export const APPROVAL_TASK_ENTITY = "approval_request";
 
-/** Who decides a step: anyone with the role on the project (admins: any admin of the tenant), or one person. */
+/**
+ * Who decides a step: anyone with the role on the project (a role that sees every project: anyone with it in the
+ * tenant), or one person. Either way only with approve on the record's module (ADR 0019).
+ */
 export const approverRule = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("role"), role: z.enum(ROLE_KEYS) }),
+  z.object({ kind: z.literal("role"), role: z.string().trim().min(1, "Choose a role").max(60) }),
   z.object({ kind: z.literal("person"), identityId: z.string().uuid("Choose a person") }),
 ]);
 export type ApproverRule = z.infer<typeof approverRule>;

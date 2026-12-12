@@ -1,9 +1,9 @@
 import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import type { RoleKey } from "@pmis/shared";
 import { InjectDb, type Db } from "../common/db.module";
-import type { RequestContext } from "../common/request-context";
+import type { Caller } from "../common/request-context";
+import { loadAccess } from "../roles/access";
 import { identities, memberships, tenants } from "../db/schema";
 
 @Injectable()
@@ -37,17 +37,21 @@ export class AuthService {
     }
     const m = matches[0]!;
     return {
-      ctx: { tenantId: m.tenant.id, identityId: m.identity.id, membershipId: m.membership.id, role: m.membership.role as RoleKey },
+      ctx: { tenantId: m.tenant.id, identityId: m.identity.id, membershipId: m.membership.id, role: m.membership.role },
     };
   }
 
-  async me(ctx: RequestContext) {
+  /** The signed-in person, their tenant, and what their role allows (ADR 0019), so screens show only what they can use. */
+  async me(ctx: Caller) {
     const tenant = await this.db.query.tenants.findFirst({ where: eq(tenants.id, ctx.tenantId) });
     const identity = ctx.identityId ? await this.db.query.identities.findFirst({ where: eq(identities.id, ctx.identityId) }) : null;
+    const access = await loadAccess(this.db, ctx.tenantId, ctx.membershipId);
+    if (!access) throw new UnauthorizedException("Your membership is no longer active");
     return {
       identity: identity ? { id: identity.id, name: identity.name, email: identity.email } : null,
       tenant: tenant ? { id: tenant.id, code: tenant.code, name: tenant.name, labelOverrides: tenant.labelOverrides, demo: tenant.demo } : null,
-      role: ctx.role,
+      role: access.role.key,
+      access,
     };
   }
 }

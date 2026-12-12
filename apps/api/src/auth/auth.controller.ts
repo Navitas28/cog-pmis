@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, Public, type RequestContext } from "../common/request-context";
+import { Ctx, Public, type RequestContext, SignedIn } from "../common/request-context";
 import { AuthService } from "./auth.service";
 import { cookieOptions, SESSION_COOKIE, signSession } from "./session";
 
@@ -30,6 +30,7 @@ export class AuthController {
   }
 
   @Get("me")
+  @SignedIn()
   me(@Ctx() ctx: RequestContext) {
     return this.auth.me(ctx);
   }

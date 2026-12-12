@@ -2,7 +2,8 @@ import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
 import { VERTICAL_KEYS } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { Redact } from "../common/redact";
+import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { SettingsService } from "../settings/settings.service";
 import { ProjectAccessService } from "./project-access.service";
 import { ProjectsService } from "./projects.service";
@@ -28,11 +29,13 @@ export class LookupsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get("parties")
+  @Permission("projects", "view")
   parties(@Ctx() ctx: RequestContext, @Query("role") role?: string) {
     return this.projects.parties(ctx, role);
   }
 
   @Get("portfolio-groups")
+  @Permission("projects", "view")
   groups(@Ctx() ctx: RequestContext) {
     return this.projects.portfolioGroups(ctx);
   }
@@ -47,17 +50,20 @@ export class ProjectsController {
   ) {}
 
   @Get()
+  @Permission("projects", "view")
+  @Redact({ "[]": "project_summary" })
   list(@Ctx() ctx: RequestContext) {
     return this.projects.list(ctx);
   }
 
   @Post()
-  @Roles("project_manager")
+  @Permission("projects", "create")
   create(@Ctx() ctx: RequestContext, @Body() body: unknown) {
     return this.projects.create(ctx, parseInput(createInput, body));
   }
 
   @Get(":projectId")
+  @Permission("projects", "view")
   async get(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     const { geom: _geom, settings: overrides, ...project } = await this.access.get(ctx, projectId);
     /** Effective settings, so every screen applies the same thresholds as the API. */
@@ -65,6 +71,7 @@ export class ProjectsController {
   }
 
   @Get(":projectId/members")
+  @Permission("projects", "view")
   async members(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     await this.access.get(ctx, projectId);
     return this.projects.members(ctx, projectId);

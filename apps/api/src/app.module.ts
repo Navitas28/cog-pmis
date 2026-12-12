@@ -15,11 +15,12 @@ import { ObservationsModule } from "./observations/observations.module";
 import { ItemPositionModule } from "./position/item-position.module";
 import { ProgressModule } from "./progress/progress.module";
 import { ProjectsModule } from "./projects/projects.module";
+import { RolesModule } from "./roles/roles.module";
 import { ScheduleModule } from "./schedule/schedule.module";
 import { SettingsModule } from "./settings/settings.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, HomeModule, BillingModule],
+  imports: [DbModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, HomeModule, BillingModule, RolesModule],
 })
 export class AppModule {}

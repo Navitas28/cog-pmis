@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, type SettingsUpdateInput, VERTICAL_PACKS } from "@pmi
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { ErrorNote, PageLoading } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { TenantSettings } from "@/lib/types";
@@ -18,7 +18,7 @@ export function TenantSettingsPage() {
   const L = useLabels();
   const toast = useToast();
   const qc = useQueryClient();
-  const { data: me } = useMe();
+  const { can } = useAccess();
   const settings = useQuery({ queryKey: ["tenant-settings"], queryFn: () => api.get<TenantSettings>("/settings") });
   const save = useMutation({
     mutationFn: (input: SettingsUpdateInput) => api.put<TenantSettings>("/settings", input),
@@ -29,9 +29,9 @@ export function TenantSettingsPage() {
     },
     onError: (e) => toast("error", e.message),
   });
-  const canEdit = me?.role === "admin";
+  const canEdit = can("settings", "edit");
   return (
-    <Page title={`${L("tenant")} settings`} subtitle={`Defaults for every ${inSentence(L("project"))}. A ${inSentence(L("project"))} can set its own.${canEdit ? "" : " Only admins can change these."}`}>
+    <Page title={`${L("tenant")} settings`} subtitle={`Defaults for every ${inSentence(L("project"))}. A ${inSentence(L("project"))} can set its own.${canEdit ? "" : " Your role cannot change these."}`}>
       <SettingsTabs />
       {settings.isLoading ? (
         <PageLoading />

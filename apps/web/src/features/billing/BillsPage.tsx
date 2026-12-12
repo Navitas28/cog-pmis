@@ -5,8 +5,8 @@ import { FileText, Pencil, Plus, ReceiptIndianRupee } from "lucide-react";
 import { useState } from "react";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, HiddenForRole, Input, PageLoading, StatTile } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -20,39 +20,37 @@ export function BillsPage() {
   const projectId = useProjectId();
   const L = useLabels();
   const billName = useBillName();
-  const { data: me } = useMe();
-  const canEdit = me?.role !== "site_engineer";
+  const { can, sees } = useAccess();
+  const canEdit = can("bills", "edit");
+  const canCreate = can("bills", "create");
+  // A bill is money through and through: without contract amounts the screen says so (ADR 0019).
+  const seesMoney = sees("contract_money");
   const bills = useQuery({
     queryKey: ["bills", projectId],
     queryFn: () => api.get<BillSummary[]>(`/projects/${projectId}/bills`),
-    enabled: canEdit,
+    enabled: seesMoney,
   });
   const terms = useQuery({
     queryKey: ["payment-terms", projectId],
     queryFn: () => api.get<{ contractId: string | null; terms: PaymentTerms | null }>(`/projects/${projectId}/payment-terms`),
-    enabled: canEdit,
+    enabled: seesMoney,
   });
   const receipts = useQuery({
     queryKey: ["receipts", projectId],
     queryFn: () => api.get<Receipt[]>(`/projects/${projectId}/receipts`),
-    enabled: canEdit,
+    enabled: seesMoney,
   });
   const [creating, setCreating] = useState(false);
   const [editingTerms, setEditingTerms] = useState(false);
   const [advance, setAdvance] = useState(false);
 
-  if (!canEdit) {
+  if (!seesMoney) {
     return (
       <Page title={L("running_bill", "many")}>
-        <Card>
-          <CardBody>
-            <EmptyState
-              icon={FileText}
-              title={`${L("running_bill", "many")} are kept by ${inSentence(L("project_manager", "many"))}`}
-              body={`Record ${inSentence(L("measurement", "many"))} in the ${inSentence(L("measurement_book"))}; bills are made from the approved ones.`}
-            />
-          </CardBody>
-        </Card>
+        <HiddenForRole
+          title={`${L("running_bill", "many")} are amounts your role does not see`}
+          body={`Record ${inSentence(L("measurement", "many"))} in the ${inSentence(L("measurement_book"))}; bills are made from the approved ones.`}
+        />
       </Page>
     );
   }
@@ -75,6 +73,7 @@ export function BillsPage() {
       title={L("running_bill", "many")}
       subtitle={`Cumulative bills from approved ${inSentence(L("measurement", "many"))}: up to the previous bill, this bill and up to date, claimed and certified.`}
       actions={
+        canCreate &&
         terms.data?.contractId && (
           <Button variant="primary" disabled={!!open} title={open ? `${billName(latest)} is not certified yet` : undefined} onClick={() => setCreating(true)}>
             <Plus className="size-4" /> New bill
@@ -111,6 +110,7 @@ export function BillsPage() {
           title={L("payment_terms")}
           subtitle="Copied to each bill when it is made; a change applies to bills made after it."
           actions={
+            canEdit &&
             terms.data?.terms && (
               <Button size="sm" onClick={() => setEditingTerms(true)}>
                 <Pencil className="size-4" /> Edit terms
@@ -187,9 +187,11 @@ export function BillsPage() {
           title={L("receipt", "many")}
           subtitle={`Money received from the ${inSentence(L("customer"))}, against the bill it settles.`}
           actions={
-            <Button size="sm" onClick={() => setAdvance(true)}>
-              <ReceiptIndianRupee className="size-4" /> {L("receipt")} without a bill
-            </Button>
+            canCreate && (
+              <Button size="sm" onClick={() => setAdvance(true)}>
+                <ReceiptIndianRupee className="size-4" /> {L("receipt")} without a bill
+              </Button>
+            )
           }
         />
         <CardBody className="pt-2">

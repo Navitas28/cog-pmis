@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { decimal, type MeasurementInput, measurementCode, measurementQuantity, type MeasurementRowInput, type MeasurementStatus } from "@pmis/shared";
+import { can, decimal, type MeasurementInput, measurementCode, measurementQuantity, type MeasurementRowInput, type MeasurementStatus } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "../approvals/approval-registry";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -163,7 +163,7 @@ export class MeasurementsService {
   async remove(ctx: RequestContext, projectId: string, id: string) {
     await this.access.get(ctx, projectId);
     await this.db.transaction(async (tx) => {
-      const m = await this.draft(ctx, tx, projectId, id);
+      const m = await this.draft(ctx, tx, projectId, id, "delete");
       await tx.delete(measurements).where(and(eq(measurements.id, m.id), eq(measurements.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete", entityType: "measurement", entityId: m.id, before: m }, tx);
     });
@@ -190,11 +190,11 @@ export class MeasurementsService {
     };
   }
 
-  /** A draft the caller may change: its author, or a project manager or admin. */
-  private async draft(ctx: RequestContext, tx: Tx, projectId: string, id: string) {
+  /** A draft the caller may change: its author, or a role with the action on other people's measurements (edit, or delete to remove). */
+  private async draft(ctx: RequestContext, tx: Tx, projectId: string, id: string, action: "edit" | "delete" = "edit") {
     const m = await findMeasurement(tx, ctx.tenantId, projectId, id, true);
     if (m.status !== "draft") throw new ConflictException("This measurement is no longer a draft, so it cannot change. Record a correction as a new measurement instead.");
-    if (m.createdBy !== ctx.identityId && ctx.role !== "project_manager" && ctx.role !== "admin") throw new ForbiddenException("Only the person who recorded this measurement or a project manager can change it");
+    if (m.createdBy !== ctx.identityId && !can(ctx.access, "measurements", action)) throw new ForbiddenException("Only the person who recorded this measurement, or someone whose role edits measurements, can change it");
     return m;
   }
 

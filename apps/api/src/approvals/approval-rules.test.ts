@@ -1,3 +1,4 @@
+import { SYSTEM_ROLES } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 import { compareAmounts, decisionRefusal, stepsForAmount } from "./approval-rules";
 
@@ -29,31 +30,52 @@ describe("stepsForAmount", () => {
 
 describe("decisionRefusal", () => {
   const step = { approverRole: "project_manager", approverId: null };
-  const actor = { identityId: "b", role: "project_manager", projectMember: true };
+  const access = (key: "admin" | "project_manager" | "site_engineer") => ({ role: { key, name: null, system: true }, ...SYSTEM_ROLES[key] });
+  const actor = { identityId: "b", access: access("project_manager"), projectMember: true };
+  const boq = { module: "boq" as const };
 
   it("lets someone with the step's role on the project decide", () => {
-    expect(decisionRefusal(step, actor, "a")).toBeNull();
+    expect(decisionRefusal(step, actor, "a", boq)).toBeNull();
   });
 
   it("never lets the submitter decide, even with the right role", () => {
-    expect(decisionRefusal(step, { ...actor, identityId: "a" }, "a")).toMatch(/You submitted this/);
+    expect(decisionRefusal(step, { ...actor, identityId: "a" }, "a", boq)).toMatch(/You submitted this/);
   });
 
   it("refuses other roles, and the role outside the project", () => {
-    expect(decisionRefusal(step, { ...actor, role: "site_engineer" }, "a")).toMatch(/project manager on this project/);
-    expect(decisionRefusal(step, { ...actor, role: "admin" }, "a")).toMatch(/project manager on this project/);
-    expect(decisionRefusal(step, { ...actor, projectMember: false }, "a")).toMatch(/project manager on this project/);
+    expect(decisionRefusal(step, { ...actor, access: access("site_engineer") }, "a", boq)).toMatch(/project manager on this project/);
+    expect(decisionRefusal(step, { ...actor, access: access("admin") }, "a", boq)).toMatch(/project manager on this project/);
+    expect(decisionRefusal(step, { ...actor, projectMember: false }, "a", boq)).toMatch(/project manager on this project/);
   });
 
   it("lets any admin decide an admin step, project member or not", () => {
-    expect(decisionRefusal({ approverRole: "admin", approverId: null }, { identityId: "b", role: "admin", projectMember: false }, "a")).toBeNull();
+    expect(decisionRefusal({ approverRole: "admin", approverId: null }, { identityId: "b", access: access("admin"), projectMember: false }, "a", boq)).toBeNull();
   });
 
   it("lets only the named person decide a person step, and only on a project they can open", () => {
     const personStep = { approverRole: null, approverId: "c" };
-    expect(decisionRefusal(personStep, { ...actor, identityId: "c" }, "a")).toBeNull();
-    expect(decisionRefusal(personStep, actor, "a")).toMatch(/named approver/);
-    expect(decisionRefusal(personStep, { ...actor, identityId: "c", projectMember: false }, "a")).toMatch(/not a member of this project/);
-    expect(decisionRefusal(personStep, { identityId: "c", role: "admin", projectMember: false }, "a")).toBeNull();
+    expect(decisionRefusal(personStep, { ...actor, identityId: "c" }, "a", boq)).toBeNull();
+    expect(decisionRefusal(personStep, actor, "a", boq)).toMatch(/named approver/);
+    expect(decisionRefusal(personStep, { ...actor, identityId: "c", projectMember: false }, "a", boq)).toMatch(/not a member of this project/);
+    expect(decisionRefusal(personStep, { identityId: "c", access: access("admin"), projectMember: false }, "a", boq)).toBeNull();
+  });
+
+  it("needs approve on the record's module, for role and person steps alike (ADR 0019)", () => {
+    const noApprove = { ...actor.access, permissions: { ...actor.access.permissions, boq: ["view" as const, "reject" as const] } };
+    expect(decisionRefusal(step, { ...actor, access: noApprove }, "a", boq)).toMatch(/does not allow approving/);
+    expect(decisionRefusal({ approverRole: null, approverId: "b" }, { ...actor, access: noApprove }, "a", boq)).toMatch(/does not allow approving/);
+    // The same role still approves variations.
+    expect(decisionRefusal(step, { ...actor, access: noApprove }, "a", { module: "variations" })).toBeNull();
+  });
+
+  it("needs reject to reject or ask for changes", () => {
+    const noReject = { ...actor.access, permissions: { ...actor.access.permissions, boq: ["view" as const, "approve" as const] } };
+    expect(decisionRefusal(step, { ...actor, access: noReject }, "a", { module: "boq", action: "approve" })).toBeNull();
+    expect(decisionRefusal(step, { ...actor, access: noReject }, "a", { module: "boq", action: "reject" })).toMatch(/does not allow rejecting/);
+    expect(decisionRefusal(step, { ...actor, access: noReject }, "a", { module: "boq", action: "request_changes" })).toMatch(/does not allow rejecting/);
+  });
+
+  it("names a custom role by its name", () => {
+    expect(decisionRefusal({ approverRole: "qs_lead", approverId: null }, actor, "a", { module: "boq", roleName: "QS lead" })).toMatch(/Only a qs lead on this project/);
   });
 });

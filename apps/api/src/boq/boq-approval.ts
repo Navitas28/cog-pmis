@@ -22,6 +22,7 @@ const DEFAULT_STEPS: ApprovalStepDef[] = [{ name: "Project manager", approver: {
 export class BoqApproval implements ApprovableRecordType, OnModuleInit {
   readonly recordType = BOQ_RECORD;
   readonly labelKey = "boq";
+  readonly module = "boq" as const;
   readonly defaultSteps = DEFAULT_STEPS;
 
   constructor(

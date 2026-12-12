@@ -1,15 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AllCommunityModule, type CellValueChangedEvent, type ColDef, type ICellRendererParams, ModuleRegistry, themeQuartz } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { Ban, ChevronDown, ChevronRight, FilePen, FileSpreadsheet, ListTree, Plus, Search, Send } from "lucide-react";
+import { Ban, ChevronDown, ChevronRight, Download, FilePen, FileSpreadsheet, ListTree, Plus, Search, Send } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
-import { api } from "@/lib/api";
+import { api, downloadFile } from "@/lib/api";
 import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
@@ -62,7 +62,7 @@ const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? n
 export function BoqPage() {
   const projectId = useProjectId();
   const project = useProject();
-  const { data: me } = useMe();
+  const { can, sees } = useAccess();
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
@@ -74,8 +74,16 @@ export function BoqPage() {
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);
   const [raise, setRaise] = useState<LineDraft | null>(null);
-  const canSeeCost = me?.role !== "site_engineer";
-  const canEdit = me?.role !== "site_engineer";
+  // Field visibility (ADR 0019): columns and tiles the role does not see are left out, not shown empty.
+  const seesContract = sees("contract_money");
+  const seesCost = sees("cost");
+  const canEdit = can("boq", "edit");
+  const canCreate = can("boq", "create");
+  const canRaise = can("variations", "create");
+  const exportBoq = useMutation({
+    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export`, "boq.xlsx"),
+    onError: (e) => toast("error", e.message),
+  });
 
   const refresh = useCallback(async () => {
     await qc.invalidateQueries({ queryKey: ["boq", projectId] });
@@ -108,7 +116,7 @@ export function BoqPage() {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
     const locked = (p: { data?: BoqRow }) => p.data?.status === "requested" || ON_CONTRACT.has(p.data?.status ?? "");
     // Quantity and rate of a confirmed item open "raise variation" instead of saving.
-    const viaVariation = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf && p.data.status === "confirmed";
+    const viaVariation = (p: { data?: BoqRow }) => canRaise && !!p.data?.isLeaf && p.data.status === "confirmed";
     const budgetEditable = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf;
     const leafEditable = (p: { data?: BoqRow }) => budgetEditable(p) && !locked(p);
     const cols: ColDef<BoqRow>[] = [
@@ -169,10 +177,14 @@ export function BoqPage() {
         cellClassRules: { "text-brand-700 font-medium": (p) => !!p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) },
       },
     ];
-    if (canSeeCost) {
+    if (seesContract) {
       cols.push(
         { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: (p) => leafEditable(p) || viaVariation(p), valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatMoney(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
         { headerName: "Amount", field: "amount", width: 150, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold") },
+      );
+    }
+    if (seesCost) {
+      cols.push(
         {
           headerName: "Budget rate",
           field: "budgetRate",
@@ -230,7 +242,7 @@ export function BoqPage() {
       },
     );
     return cols;
-  }, [canEdit, canSeeCost, collapsed, L]);
+  }, [canEdit, canRaise, seesContract, seesCost, collapsed, L]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;
@@ -259,40 +271,53 @@ export function BoqPage() {
   const history = approvals.data ?? [];
   const pending = history.find((a) => a.status === "pending") ?? null;
   const unassigned = leaves.filter((r) => Number(r.quantity) > 0 && Number(r.allocatedQuantity) < Number(r.quantity) - 1e-6).length;
+  // Without contract money the shares are of items, not of value.
+  const priced = leaves.filter((r) => Number(r.quantity) > 0);
+  const share = (n: number, of: number) => (of > 0 ? `${((n / of) * 100).toFixed(0)}%` : "-");
+  const confirmedShare = seesContract ? share(confirmedValue, total) : share(leaves.filter((r) => r.status === "confirmed").length, leaves.length);
+  const assignedShare = seesContract ? share(allocatedValue, total) : share(priced.length - unassigned, priced.length);
+  const selectable = canEdit || canCreate || canRaise;
 
   return (
     <Page
       title={L("boq")}
       subtitle="Bill of quantities with sub-items. Click a cell to edit; totals of parent items are calculated."
       actions={
-        canEdit && (
-          <>
-            {drafts.length > 0 && !pending && (
-              <Button onClick={() => setSubmitOpen(true)}>
-                <Send className="size-4" /> Submit for {inSentence(L("approval"))}
-              </Button>
-            )}
-            {contractConfirmed ? (
-              <Button onClick={() => setRaise(emptyLine("new_item"))}>
-                <Plus className="size-4" /> Add item
-              </Button>
-            ) : (
-              <Button onClick={() => setAddOpen({ parent: null })}>
-                <Plus className="size-4" /> Add item
-              </Button>
-            )}
+        <>
+          {canEdit && drafts.length > 0 && !pending && (
+            <Button onClick={() => setSubmitOpen(true)}>
+              <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+            </Button>
+          )}
+          {contractConfirmed
+            ? canRaise && (
+                <Button onClick={() => setRaise(emptyLine("new_item"))}>
+                  <Plus className="size-4" /> Add item
+                </Button>
+              )
+            : canCreate && (
+                <Button onClick={() => setAddOpen({ parent: null })}>
+                  <Plus className="size-4" /> Add item
+                </Button>
+              )}
+          {can("boq", "export") && rows.length > 0 && (
+            <Button loading={exportBoq.isPending} onClick={() => exportBoq.mutate()}>
+              <Download className="size-4" /> Export Excel
+            </Button>
+          )}
+          {canCreate && (
             <Button variant="primary" onClick={() => setImportOpen(true)}>
               <FileSpreadsheet className="size-4" /> Import Excel
             </Button>
-          </>
-        )
+          )}
+        </>
       }
       wide
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label={canSeeCost ? "BOQ value" : L("boq_item", "many")} value={canSeeCost ? formatMoneyShort(total) : leaves.length} sub={`${leaves.length} items, ${rows.length - leaves.length} groups`} />
-        <StatTile tone="mint" label="Confirmed" value={total > 0 ? `${((confirmedValue / total) * 100).toFixed(0)}%` : "-"} sub="Share of value approved" />
-        <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={total > 0 ? `${((allocatedValue / total) * 100).toFixed(0)}%` : "-"} sub="Share of value placed" />
+        <StatTile tone="lavender" label={seesContract ? "BOQ value" : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : leaves.length} sub={`${leaves.length} items, ${rows.length - leaves.length} groups`} />
+        <StatTile tone="mint" label="Confirmed" value={confirmedShare} sub={seesContract ? "Share of value approved" : "Share of items approved"} />
+        <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={assignedShare} sub={seesContract ? "Share of value placed" : "Share of items fully placed"} />
         <StatTile tone="peach" label="Items still to assign" value={unassigned} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
       </div>
 
@@ -310,19 +335,19 @@ export function BoqPage() {
               <Button size="sm" variant="ghost" onClick={() => setCollapsed(collapsed.size ? new Set() : new Set(rows.filter((r) => !r.isLeaf).map((r) => r.id)))}>
                 <ListTree className="size-4" /> {collapsed.size ? "Expand all" : "Collapse all"}
               </Button>
-              {canEdit && selected.length > 0 && (
+              {selected.length > 0 && (
                 <>
-                  {one && !contractConfirmed && (
+                  {one && !contractConfirmed && canCreate && (
                     <Button size="sm" onClick={() => setAddOpen({ parent: one })}>
                       <Plus className="size-4" /> Add sub-item
                     </Button>
                   )}
-                  {one && contractConfirmed && !one.isLeaf && (
+                  {one && contractConfirmed && !one.isLeaf && canRaise && (
                     <Button size="sm" onClick={() => setRaise(emptyLine("new_item", { parentItemId: one.id }))}>
                       <Plus className="size-4" /> Add item here
                     </Button>
                   )}
-                  {one?.isLeaf && one.status === "confirmed" && (
+                  {one?.isLeaf && one.status === "confirmed" && canRaise && (
                     <>
                       <Button size="sm" onClick={() => setRaise(emptyLine("quantity", { boqItemId: one.id }))}>
                         <FilePen className="size-4" /> Raise {inSentence(L("variation"))}
@@ -344,7 +369,7 @@ export function BoqPage() {
               title="No BOQ yet"
               body="Import your BOQ from Excel. Any layout works: you match the columns once and see every problem before anything is saved."
               action={
-                canEdit && (
+                canCreate && (
                   <Button variant="primary" onClick={() => setImportOpen(true)}>
                     Import Excel
                   </Button>
@@ -358,7 +383,7 @@ export function BoqPage() {
                 rowData={visible}
                 columnDefs={columns}
                 getRowId={(p) => p.data.id}
-                rowSelection={canEdit ? { mode: "multiRow", checkboxes: true, headerCheckbox: true, enableClickSelection: false } : undefined}
+                rowSelection={selectable ? { mode: "multiRow", checkboxes: true, headerCheckbox: true, enableClickSelection: false } : undefined}
                 selectionColumnDef={{ pinned: "left", width: 48 }}
                 onSelectionChanged={(e) => setSelected(e.api.getSelectedRows())}
                 onCellValueChanged={onCellValueChanged}
@@ -374,9 +399,9 @@ export function BoqPage() {
         </CardBody>
       </Card>
 
-      {rows.length > 0 && <ApprovalHistory requests={history} canSeeAmount={canSeeCost} />}
+      {rows.length > 0 && <ApprovalHistory requests={history} canSeeAmount={seesContract} />}
 
-      {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={canSeeCost} onClose={() => setSubmitOpen(false)} />}
+      {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={seesContract} onClose={() => setSubmitOpen(false)} />}
       {importOpen && <ImportWizard projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} onClose={() => setAddOpen(null)} onDone={refresh} />}
       {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise} onClose={() => setRaise(null)} />}

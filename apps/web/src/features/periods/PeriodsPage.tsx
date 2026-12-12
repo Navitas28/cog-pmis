@@ -6,12 +6,12 @@ import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Segmented, Select, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess, useMe } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
-import { inSentence, useLabels } from "@/lib/labels";
+import { inSentence, useLabels, useRoleLabel } from "@/lib/labels";
 import { describePeriodRule } from "@/lib/period-rule";
 import type { Member, PeriodItem, PeriodList, PeriodReview, PeriodReviewRow, TaskRef } from "@/lib/types";
 
@@ -36,11 +36,11 @@ const AFFECTED = ["periods", "period", "portfolio", "tasks"];
 export function PeriodsPage() {
   const projectId = useProjectId();
   const project = useProject();
-  const { data: me } = useMe();
+  const { can } = useAccess();
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
-  const canManage = me?.role === "admin" || me?.role === "project_manager";
+  const canManage = can("periods", "edit");
   const list = useQuery({ queryKey: ["periods", projectId], queryFn: () => api.get<PeriodList>(`/projects/${projectId}/periods`) });
   const [chosen, setChosen] = useState<string | null>(null);
   const periodId = chosen ?? list.data?.periods[0]?.id ?? null;
@@ -167,6 +167,8 @@ export function PeriodsPage() {
 function ReviewBody({ projectId, review, canManage, today, onChanged }: { projectId: string; review: PeriodReview; canManage: boolean; today: string; onChanged: () => Promise<unknown> }) {
   const L = useLabels();
   const toast = useToast();
+  const { sees } = useAccess();
+  const seesMoney = sees("contract_money");
   const { period, rows } = review;
   const isOpen = period.status === "open";
   const [filter, setFilter] = useState<"all" | "behind">(isOpen ? "all" : "behind");
@@ -193,18 +195,33 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
   });
 
   const ofTarget = share(s.achievedValue, s.targetValue);
+  // Without contract money (ADR 0019) the tiles count items instead of adding up their value.
+  const items = (n: number) => `${n} ${n === 1 ? inSentence(L("boq_item")) : inSentence(L("boq_item", "many"))}`;
+  const planned = rows.filter((r) => r.plan > 0).length;
+  const targeted = rows.filter((r) => (r.target ?? 0) > 0).length;
+  const worked = rows.filter((r) => r.achieved !== 0).length;
   return (
     <>
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label="Plan" value={formatMoneyShort(s.planValue)} sub={`${formatDate(period.start)} to ${formatDate(period.end)}`} />
-        <StatTile tone="blue" label={L("target")} value={formatMoneyShort(s.targetValue)} sub={s.planValue > 0 ? `${formatPercent(share(s.targetValue, s.planValue), 0)} of plan` : "Nothing planned"} />
-        <StatTile
-          tone="mint"
-          label="Achieved"
-          value={formatMoneyShort(s.achievedValue)}
-          valueTone={ofTarget === null ? undefined : ofTarget >= 100 - review.thresholdPct ? "ok" : "bad"}
-          sub={ofTarget === null ? (isOpen ? "So far" : "No target set") : `${formatPercent(ofTarget, 0)} of ${inSentence(L("target"))}${isOpen ? " so far" : ""}`}
-        />
+        {seesMoney ? (
+          <>
+            <StatTile tone="lavender" label="Plan" value={formatMoneyShort(s.planValue)} sub={`${formatDate(period.start)} to ${formatDate(period.end)}`} />
+            <StatTile tone="blue" label={L("target")} value={formatMoneyShort(s.targetValue)} sub={s.planValue > 0 ? `${formatPercent(share(s.targetValue, s.planValue), 0)} of plan` : "Nothing planned"} />
+            <StatTile
+              tone="mint"
+              label="Achieved"
+              value={formatMoneyShort(s.achievedValue)}
+              valueTone={ofTarget === null ? undefined : ofTarget >= 100 - review.thresholdPct ? "ok" : "bad"}
+              sub={ofTarget === null ? (isOpen ? "So far" : "No target set") : `${formatPercent(ofTarget, 0)} of ${inSentence(L("target"))}${isOpen ? " so far" : ""}`}
+            />
+          </>
+        ) : (
+          <>
+            <StatTile tone="lavender" label="Plan" value={items(planned)} sub={`${formatDate(period.start)} to ${formatDate(period.end)}`} />
+            <StatTile tone="blue" label={L("target")} value={items(targeted)} sub={`With a ${inSentence(L("target"))} in this ${inSentence(L("period"))}`} />
+            <StatTile tone="mint" label="Achieved" value={items(worked)} sub={isOpen ? "With work recorded so far" : "With work recorded"} />
+          </>
+        )}
         <StatTile
           tone="peach"
           label={`Behind ${inSentence(L("target"))}`}
@@ -214,7 +231,7 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
         />
       </div>
 
-      {!isOpen && <ReportDownloads projectId={projectId} periodId={period.id} canManage={canManage} />}
+      {!isOpen && <ReportDownloads projectId={projectId} periodId={period.id} internal={seesMoney} />}
 
       {review.carriedActions.length > 0 && <CarriedActions actions={review.carriedActions} canManage={canManage} today={today} onChanged={onChanged} />}
 
@@ -472,6 +489,7 @@ function VarianceModal({
   const [owner, setOwner] = useState<string>("");
   const [due, setDue] = useState(row.task?.dueDate ?? addDays(today, 7));
   const { data: me } = useMe();
+  const roleLabel = useRoleLabel();
   // Default owner: the current owner, else a site engineer, else the person reviewing, else the first member.
   const list = members.data ?? [];
   const ownerId =
@@ -535,7 +553,7 @@ function VarianceModal({
             <Select value={ownerId} onChange={(e) => setOwner(e.target.value)} disabled={members.isLoading}>
               {list.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} ({L(m.role)})
+                  {m.name} ({roleLabel(m.role, m.roleName)})
                 </option>
               ))}
             </Select>
@@ -549,8 +567,11 @@ function VarianceModal({
   );
 }
 
-/** Downloads of a closed period's report (ADR 0017): the customer version for everyone, the internal one for project managers. */
-function ReportDownloads({ projectId, periodId, canManage }: { projectId: string; periodId: string; canManage: boolean }) {
+/**
+ * Downloads of a closed period's report (ADR 0017): the customer version for everyone, the internal one for roles that
+ * see contract rates and amounts (ADR 0019); it carries only the money the role sees.
+ */
+function ReportDownloads({ projectId, periodId, internal }: { projectId: string; periodId: string; internal: boolean }) {
   const L = useLabels();
   const toast = useToast();
   const report = useMutation({
@@ -575,7 +596,7 @@ function ReportDownloads({ projectId, periodId, canManage }: { projectId: string
           <Button loading={report.isPending && report.variables === "customer"} onClick={() => report.mutate("customer")}>
             <FileDown className="size-4" /> {L("customer")} report
           </Button>
-          {canManage && (
+          {internal && (
             <Button loading={report.isPending && report.variables === "internal"} onClick={() => report.mutate("internal")}>
               <FileDown className="size-4" /> Internal report
             </Button>

@@ -10,6 +10,7 @@ import ReactEChartsCore from "echarts-for-react/lib/core";
 import { Fragment, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { Card, CardBody, CardHeader, ErrorNote, PageLoading, Segmented } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
@@ -44,9 +45,12 @@ function axisMoney(v: number): string {
 /**
  * Cash flow vs baseline (domain model 13.1): monthly, quarterly or yearly (April to March), with a chart
  * (period bars, cumulative lines) and a table of baseline, actual and forecast for inflow, outflow and net cash.
+ * Shown to roles that see contract money; outflow needs the cost tag and net cash the margin tag (ADR 0019).
  */
 export function CashFlowCard({ projectId }: { projectId: string }) {
   const L = useLabels();
+  const { sees } = useAccess();
+  const flows = { outflow: sees("cost"), net: sees("margin") };
   const [granularity, setGranularity] = useState<CashFlow["granularity"]>("month");
   const [inflowBasis, setInflowBasis] = useState<CashFlow["inflowBasis"]>("received");
   const [outflowBasis, setOutflowBasis] = useState<CashFlow["outflowBasis"]>("paid");
@@ -84,10 +88,12 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
             <span className="mb-1 block text-[0.8125rem] text-muted">Inflow actual</span>
             <Dropdown ariaLabel="Inflow actual basis" value={inflowBasis} onChange={setInflowBasis} options={INFLOW} />
           </div>
-          <div className="w-44">
-            <span className="mb-1 block text-[0.8125rem] text-muted">Outflow actual</span>
-            <Dropdown ariaLabel="Outflow actual basis" value={outflowBasis} onChange={setOutflowBasis} options={OUTFLOW} />
-          </div>
+          {flows.outflow && (
+            <div className="w-44">
+              <span className="mb-1 block text-[0.8125rem] text-muted">Outflow actual</span>
+              <Dropdown ariaLabel="Outflow actual basis" value={outflowBasis} onChange={setOutflowBasis} options={OUTFLOW} />
+            </div>
+          )}
           <span className="pb-2.5 text-[0.8125rem] text-muted">{granularity === "month" ? "Calendar months" : "Financial year April to March"}</span>
         </div>
         {cf.data && <ForecastStrip data={cf.data} projectId={projectId} />}
@@ -99,7 +105,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
           <p className="py-10 text-center text-sm text-muted">{`No ${inSentence(L("baseline"))} and no recorded money movements yet.`}</p>
         ) : (
           <>
-            <CashFlowChart data={cf.data!} baselineLabel={L("baseline")} />
+            <CashFlowChart data={cf.data!} baselineLabel={L("baseline")} showNet={flows.net} />
             <div className="mb-3 mt-6 flex items-center justify-between gap-4">
               <h3 className="text-[0.9375rem] font-semibold">Table</h3>
               <Segmented
@@ -111,7 +117,7 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
                 ]}
               />
             </div>
-            <CashFlowTable data={cf.data!} cumulative={cumulative === "cumulative"} />
+            <CashFlowTable data={cf.data!} cumulative={cumulative === "cumulative"} flows={flows} />
           </>
         )}
       </CardBody>
@@ -143,7 +149,7 @@ function ForecastStrip({ data, projectId }: { data: CashFlow; projectId: string 
   );
 }
 
-function CashFlowChart({ data, baselineLabel }: { data: CashFlow; baselineLabel: string }) {
+function CashFlowChart({ data, baselineLabel, showNet }: { data: CashFlow; baselineLabel: string; showNet: boolean }) {
   const option = useMemo(() => {
     const p = data.periods;
     const current = p.find((x) => x.firstMonth <= data.currentMonth && data.currentMonth <= x.lastMonth)?.label;
@@ -182,10 +188,12 @@ function CashFlowChart({ data, baselineLabel }: { data: CashFlow; baselineLabel:
         },
         { name: "Actual cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.inflow.actualCum)), symbol: "circle", symbolSize: 5, lineStyle: { color: C.actual, width: 2.5 }, itemStyle: { color: C.actual } },
         { name: "Forecast cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.inflow.forecastCum)), symbol: "none", lineStyle: { color: C.forecast, width: 2, type: "dashed" }, itemStyle: { color: C.forecast } },
-        { name: "Net cash cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.net.actualCum)), symbol: "none", lineStyle: { color: C.net, width: 2 }, itemStyle: { color: C.net } },
+        ...(showNet
+          ? [{ name: "Net cash cumulative", type: "line", yAxisIndex: 1, data: p.map((x) => num(x.net.actualCum)), symbol: "none", lineStyle: { color: C.net, width: 2 }, itemStyle: { color: C.net } }]
+          : []),
       ],
     };
-  }, [data, baselineLabel]);
+  }, [data, baselineLabel, showNet]);
   return <ReactEChartsCore echarts={echarts} option={option} style={{ height: 340 }} notMerge lazyUpdate />;
 }
 
@@ -209,8 +217,9 @@ function cell(p: CashFlowPeriod, flow: "inflow" | "outflow" | "net", key: "basel
 /** Under the inflow forecast, per period: what was received and what each basis adds. */
 const BASIS_ROWS: { key: "actual" | ForecastBasis; label: string }[] = [{ key: "actual", label: "Received" }, ...FORECAST_BASES.map((b) => ({ key: b, label: FORECAST_BASIS_LABELS[b] }))];
 
-function CashFlowTable({ data, cumulative }: { data: CashFlow; cumulative: boolean }) {
+function CashFlowTable({ data, cumulative, flows }: { data: CashFlow; cumulative: boolean; flows: { outflow: boolean; net: boolean } }) {
   const L = useLabels();
+  const rows = TABLE_ROWS.filter((r) => r.flow === "inflow" || flows[r.flow]);
   const isCurrent = (p: CashFlowPeriod) => p.firstMonth <= data.currentMonth && data.currentMonth <= p.lastMonth;
   return (
     <div className="overflow-x-auto rounded-xl border border-line">
@@ -226,9 +235,9 @@ function CashFlowTable({ data, cumulative }: { data: CashFlow; cumulative: boole
           </tr>
         </thead>
         <tbody>
-          {TABLE_ROWS.map((r, i) => (
+          {rows.map((r, i) => (
             <Fragment key={`${r.flow}-${r.key}`}>
-              <tr className={cn(r.key === "forecast" && i < TABLE_ROWS.length - 1 && !(r.flow === "inflow" && !cumulative) && "border-b-2 border-line", r.flow === "net" && "font-medium")}>
+              <tr className={cn(r.key === "forecast" && i < rows.length - 1 && !(r.flow === "inflow" && !cumulative) && "border-b-2 border-line", r.flow === "net" && "font-medium")}>
                 <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap border-b border-line bg-white px-4 py-2 text-left font-normal">
                   {r.key === "baseline" ? <span className="font-semibold">{r.group}</span> : <span className="pl-3 text-muted" />} <span className={r.key === "baseline" ? "text-muted" : ""}>{r.key === "baseline" ? L("baseline") : r.label}</span>
                 </th>

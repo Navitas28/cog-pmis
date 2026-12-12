@@ -6,7 +6,7 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoney, formatQty } from "@/lib/format";
@@ -30,9 +30,9 @@ export function VariationPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
-  const { data: me } = useMe();
-  const canSeeCost = me?.role !== "site_engineer";
-  const canEdit = me?.role !== "site_engineer";
+  const { can, sees } = useAccess();
+  const canSeeCost = sees("contract_money");
+  const canEdit = can("variations", "edit");
   const v = useQuery({ queryKey: ["variation", variationId], queryFn: () => api.get<VariationDetail>(`/projects/${projectId}/variations/${variationId}`) });
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
   const approvals = useQuery({
@@ -164,7 +164,7 @@ export function VariationPage() {
                         {l.problem && <p className="text-[0.8125rem] text-bad">{l.problem}</p>}
                       </td>
                       <td className="tabular whitespace-nowrap px-4 py-3 text-right text-muted">
-                        {l.kind === "new_item" ? "-" : `${formatQty(l.beforeQuantity, 4)} @ ${formatMoney(l.beforeRate ?? 0)}`}
+                        {l.kind === "new_item" ? "-" : l.beforeRate === null ? formatQty(l.beforeQuantity, 4) : `${formatQty(l.beforeQuantity, 4)} @ ${formatMoney(l.beforeRate)}`}
                       </td>
                       <td className="tabular whitespace-nowrap px-4 py-3 text-right">{lineChangeText(l)}</td>
                       {showApproved && (

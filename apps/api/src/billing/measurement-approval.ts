@@ -20,6 +20,7 @@ const DEFAULT_STEPS: ApprovalStepDef[] = [{ name: "Project manager", approver: {
 export class MeasurementApproval implements ApprovableRecordType, OnModuleInit {
   readonly recordType = MEASUREMENT_RECORD;
   readonly labelKey = "measurement";
+  readonly module = "measurements" as const;
   readonly defaultSteps = DEFAULT_STEPS;
 
   constructor(

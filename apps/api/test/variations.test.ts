@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VariationsService } from "../src/variations/variations.service";
 import { createTestApp, loginAs } from "./helpers";
+import { systemAccess } from "../src/common/request-context";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface BoqRow {
@@ -182,7 +183,7 @@ describe("variations", () => {
     expect(pos.items.find((i) => i.code === "1.3")).toMatchObject({ currentQuantity: 0, pendingQuantity: 40, aheadOfApproval: true });
 
     // Nothing on a pending line is billable: approved terms show the current values only.
-    const terms = await app.get(VariationsService).itemTerms({ tenantId: (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id, identityId: null, membershipId: null, role: "admin", source: "ui" }, projectId);
+    const terms = await app.get(VariationsService).itemTerms({ tenantId: (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id, identityId: null, membershipId: null, role: "admin", source: "ui", access: systemAccess("admin") }, projectId);
     expect(terms.find((t) => t.boqItemId === slabs)).toMatchObject({ approvedQuantity: "100", rate: "1000", pendingQuantity: "20", billable: true });
     expect(terms.find((t) => t.boqItemId === parapet.id)).toMatchObject({ approvedQuantity: "0", rate: null, billable: false });
 
@@ -231,7 +232,7 @@ describe("variations", () => {
     const v2 = await raise([{ kind: "rate", boqItemId: columns, rate: "2200", effectiveDate: "2026-11-01" }]);
     await decide(qs, (await submit(v2.id)).id, "approve").expect(200);
     expect(await item("1.2")).toMatchObject({ rate: "2200.00", originalRate: "2000.00" });
-    const ctx = { tenantId: (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id, identityId: null, membershipId: null, role: "admin" as const, source: "ui" as const };
+    const ctx = { tenantId: (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id, identityId: null, membershipId: null, role: "admin", source: "ui" as const, access: systemAccess("admin") };
     const service = app.get(VariationsService);
     const terms = (await service.itemTerms(ctx, projectId)).find((t) => t.boqItemId === columns)!;
     expect(service.rateOn(terms, "2026-10-31")).toBe("2000");

@@ -1,4 +1,4 @@
-import { type ApprovalStepDef, ROLE_KEYS, type RoleKey } from "@pmis/shared";
+import { type ApprovalStepDef, can, type RoleKey } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -6,11 +6,11 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Input, PageLoading, Select } from "@/components/ui";
 import { useApproverText } from "@/features/approvals/approval-ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatMoneyShort } from "@/lib/format";
-import { inSentence, useLabels } from "@/lib/labels";
-import type { ApprovalWorkflowRow } from "@/lib/types";
+import { inSentence, useLabels, useRoleLabel } from "@/lib/labels";
+import type { ApprovalWorkflowRow, RoleView } from "@/lib/types";
 import { SettingsTabs } from "./SettingsTabs";
 
 const WORKFLOWS = ["approval-workflows"];
@@ -19,28 +19,32 @@ interface Person {
   id: string;
   name: string;
   role: RoleKey;
+  roleName: string | null;
 }
 
-/** Approvals section of the company settings (ADR 0011): the steps each kind of record goes through. Admins change them. */
+/**
+ * Approvals section of the company settings (ADR 0011): the steps each kind of record goes through. Roles with edit
+ * on company settings change them.
+ */
 export function ApprovalWorkflowsPage() {
   const L = useLabels();
-  const { data: me } = useMe();
-  const isAdmin = me?.role === "admin";
+  const isAdmin = useAccess().can("settings", "edit");
   const workflows = useQuery({ queryKey: WORKFLOWS, queryFn: () => api.get<ApprovalWorkflowRow[]>("/approval-workflows") });
   const people = useQuery({ queryKey: ["approval-people"], queryFn: () => api.get<Person[]>("/approval-workflows/people"), enabled: isAdmin });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.get<RoleView[]>("/roles"), enabled: isAdmin });
 
   return (
     <Page
       title={`${L("tenant")} settings`}
-      subtitle={`Who approves each kind of record, in which order, and from which amount.${isAdmin ? "" : " Only admins can change these."}`}
+      subtitle={`Who approves each kind of record, in which order, and from which amount.${isAdmin ? "" : " Your role cannot change these."}`}
     >
       <SettingsTabs />
-      {workflows.isLoading || (isAdmin && people.isLoading) ? (
+      {workflows.isLoading || (isAdmin && (people.isLoading || roles.isLoading)) ? (
         <PageLoading />
       ) : workflows.error ? (
         <ErrorNote error={workflows.error} />
       ) : (
-        workflows.data!.map((w) => <WorkflowCard key={`${w.recordType}-${JSON.stringify(w.steps)}`} workflow={w} people={people.data ?? []} canEdit={isAdmin} />)
+        workflows.data!.map((w) => <WorkflowCard key={`${w.recordType}-${JSON.stringify(w.steps)}`} workflow={w} people={people.data ?? []} roles={roles.data ?? []} canEdit={isAdmin} />)
       )}
     </Page>
   );
@@ -49,15 +53,20 @@ export function ApprovalWorkflowsPage() {
 const approverValue = (a: ApprovalStepDef["approver"]) => (a.kind === "role" ? `role:${a.role}` : `person:${a.identityId}`);
 const parseApprover = (v: string): ApprovalStepDef["approver"] => {
   const [kind, id] = v.split(":") as [string, string];
-  return kind === "role" ? { kind: "role", role: id as RoleKey } : { kind: "person", identityId: id };
+  return kind === "role" ? { kind: "role", role: id } : { kind: "person", identityId: id };
 };
 
-function WorkflowCard({ workflow, people, canEdit }: { workflow: ApprovalWorkflowRow; people: Person[]; canEdit: boolean }) {
+function WorkflowCard({ workflow, people, roles, canEdit }: { workflow: ApprovalWorkflowRow; people: Person[]; roles: RoleView[]; canEdit: boolean }) {
   const L = useLabels();
+  const roleLabel = useRoleLabel();
+  // Only roles with approve on the record's module are asked (ADR 0019); the others are listed but marked.
+  const mayApprove = (r: RoleView) => r.locked || can(r, workflow.module, "approve");
   const qc = useQueryClient();
   const toast = useToast();
   const approverText = useApproverText();
-  const [steps, setSteps] = useState<ApprovalStepDef[]>(() => workflow.steps.map((s) => ({ name: s.name, approver: s.approver.kind === "role" ? s.approver : { kind: "person", identityId: s.approver.identityId }, minAmount: s.minAmount })));
+  const [steps, setSteps] = useState<ApprovalStepDef[]>(() =>
+    workflow.steps.map((s) => ({ name: s.name, approver: s.approver.kind === "role" ? { kind: "role", role: s.approver.role } : { kind: "person", identityId: s.approver.identityId }, minAmount: s.minAmount })),
+  );
   const label = L(workflow.labelKey);
   const done = async (message: string) => {
     toast("ok", message);
@@ -122,16 +131,17 @@ function WorkflowCard({ workflow, people, canEdit }: { workflow: ApprovalWorkflo
                       <td className="py-3 pr-3">
                         <Select aria-label="Approver" value={approverValue(s.approver)} onChange={(e) => update(i, { approver: parseApprover(e.target.value) })}>
                           <optgroup label="By role">
-                            {ROLE_KEYS.map((r) => (
-                              <option key={r} value={`role:${r}`}>
-                                {approverText({ kind: "role", role: r })}
+                            {roles.map((r) => (
+                              <option key={r.key} value={`role:${r.key}`}>
+                                {approverText({ kind: "role", role: r.key, name: r.name ?? undefined })}
+                                {mayApprove(r) ? "" : " (role cannot approve)"}
                               </option>
                             ))}
                           </optgroup>
                           <optgroup label="A named person">
                             {people.map((p) => (
                               <option key={p.id} value={`person:${p.id}`}>
-                                {p.name} ({L(p.role)})
+                                {p.name} ({roleLabel(p.role, p.roleName)})
                               </option>
                             ))}
                           </optgroup>

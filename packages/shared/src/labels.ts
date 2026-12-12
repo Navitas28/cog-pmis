@@ -92,6 +92,16 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   admin: { one: "Admin", many: "Admins" },
   project_manager: { one: "Project manager", many: "Project managers" },
   site_engineer: { one: "Site engineer", many: "Site engineers" },
+
+  // Access control (ADR 0019)
+  role: { one: "Role", many: "Roles" },
+  user: { one: "User", many: "Users" },
+  schedule: { one: "Schedule", many: "Schedules" },
+  company_settings: { one: "Company settings", many: "Company settings" },
+  integration: { one: "Integration", many: "Integrations" },
+  contract_money: { one: "Contract rates and amounts", many: "Contract rates and amounts" },
+  cost: { one: "Budget and cost", many: "Budget and cost" },
+  margin: { one: "Margin", many: "Margins" },
 };
 
 export type LabelOverrides = Record<string, Partial<LabelForms>>;

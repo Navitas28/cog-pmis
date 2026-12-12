@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import { connectDb } from "../client";
 import * as s from "../schema";
 import { childPath, newId } from "../../common/tree";
+import { systemRoleRows } from "../../roles/access";
 import { BUILDING_REVIEWS, seedBuilding } from "./building";
 import { seedPeriods } from "./history";
 import { seedBilling } from "./billing";
@@ -30,6 +31,29 @@ async function main() {
     // Main tenant: a contractor.
     const tenantId = newId();
     await tx.insert(s.tenants).values({ id: tenantId, code: "navkar", name: "Navkar Infra Builders", demo: true });
+    await tx.insert(s.roles).values(systemRoleRows(tenantId));
+    // A custom role (ADR 0019): plans and follows work, never sees money.
+    await tx.insert(s.roles).values({
+      tenantId,
+      key: "planning_engineer",
+      name: "Planning engineer",
+      description: "Plans the schedule and follows progress. Sees quantities and dates, no rates or amounts.",
+      allProjects: false,
+      permissions: {
+        projects: ["view"],
+        locations: ["view"],
+        boq: ["view", "export"],
+        variations: ["view"],
+        schedule: ["view", "create", "edit"],
+        progress: ["view"],
+        observations: ["view"],
+        measurements: ["view"],
+        periods: ["view", "export"],
+        tasks: ["view"],
+        settings: ["view"],
+      },
+      fields: [],
+    });
 
     const own = newId();
     const customerB = newId();
@@ -48,6 +72,8 @@ async function main() {
       { email: "site@navkar.demo", name: "Ravi Kumar", role: "site_engineer" },
       // Quantity surveyor with the project manager role on the building project: submits the BOQ for approval.
       { email: "qs@navkar.demo", name: "Meera Iyer", role: "project_manager", key: "qs" },
+      // Planning engineer on both projects: the custom role without money (ADR 0019).
+      { email: "planner@navkar.demo", name: "Kavya Nair", role: "planning_engineer", key: "planner" },
     ];
     const membershipIds: Record<string, string> = {};
     const identityIds: Record<string, string> = {};
@@ -75,10 +101,10 @@ async function main() {
     await addGroup("Mysuru", ka);
 
     const members = [membershipIds.project_manager!, membershipIds.site_engineer!];
-    const buildingCtx = { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, extraMembers: [membershipIds.qs!], actorId: identityIds.site_engineer! };
+    const buildingCtx = { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, extraMembers: [membershipIds.qs!, membershipIds.planner!], actorId: identityIds.site_engineer! };
     const buildingId = await seedBuilding(tx, buildingCtx);
     await seedVariations(tx, { tenantId, projectCode: "WFR-01", qs: identityIds.qs!, pm: identityIds.project_manager! });
-    const roadCtx = { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, extraMembers: [membershipIds.qs!], actorId: identityIds.site_engineer! };
+    const roadCtx = { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, extraMembers: [membershipIds.qs!, membershipIds.planner!], actorId: identityIds.site_engineer! };
     const roadId = await seedRoad(tx, roadCtx);
     // Measurement book, bills and receipts (backlog C3): the quantity surveyor prepares bills, the project manager approves.
     const billing = { tenantId, site: identityIds.site_engineer!, qs: identityIds.qs!, pm: identityIds.project_manager! };
@@ -91,6 +117,7 @@ async function main() {
     // Second tenant, to prove tenant isolation. Same email as the main admin on purpose (ADR 0002).
     const otherTenant = newId();
     await tx.insert(s.tenants).values({ id: otherTenant, code: "otherco", name: "Other Construction Co" });
+    await tx.insert(s.roles).values(systemRoleRows(otherTenant));
     const otherIdentity = newId();
     await tx.insert(s.identities).values({ id: otherIdentity, homeTenantId: otherTenant, email: "owner@otherco.demo", name: "Other Owner", passwordHash });
     await tx.insert(s.memberships).values({ tenantId: otherTenant, identityId: otherIdentity, role: "admin" });

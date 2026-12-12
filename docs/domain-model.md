@@ -86,6 +86,12 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator; the flag is set by the seed or by hand in the database, never through the API. |
 | Identity | A person's login: phone or email plus credentials. |
 | Membership | The link between an identity and one tenant, with roles. |
+| Role | Tenant data that says what its members may do: module actions and field visibility, plus whether they see every project without being added to it. Each membership has one role. Every tenant starts with three system roles (admin, project manager, site engineer); admins edit them and add their own (ADR 0019). |
+| System role | One of the three roles every tenant gets, with a fixed key. Its permissions can be edited (except the admin role's, which always has every permission), but it cannot be deleted. |
+| Module | An area of the product that permissions are given on, such as the BOQ, variations or running bills. Each module offers some of the seven actions. |
+| Module action | One of view, create, edit, delete, approve, reject and export on one module. A role either has it or not; the API checks it on every request. |
+| Sensitivity tag | A tag on fields that hold sensitive money: contract rates and amounts, budget and cost, or margin. A role sees a tagged field only when it has the tag (field visibility). |
+| Field visibility | The sensitivity tags a role has. Fields with any other tag are left out (null) in every API response, Excel export and report for its members, so screens follow automatically. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
 | Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |
@@ -167,7 +173,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
-| Approver | Who may decide a step: the named person, or anyone with the named role on the project. Never the person who submitted the request. |
+| Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module. Never the person who submitted the request. |
 
 ## 4. Tenancy and identity
 

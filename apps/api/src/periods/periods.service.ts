@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { formatChainage, type PeriodOpenInput, type PeriodTargetsInput, scheduleCalendarOf, type Settings, varianceReasonLabel, type VarianceReviewInput } from "@pmis/shared";
+import { formatChainage, type PeriodOpenInput, type PeriodTargetsInput, scheduleCalendarOf, sees, type Settings, varianceReasonLabel, type VarianceReviewInput } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -244,11 +244,12 @@ export class PeriodsService {
 
   /**
    * The period report of a closed period as PDF (ADR 0017), generated from its snapshots on every request. The
-   * internal version carries rates, amounts, budget cost and margin, so it is for project managers only.
+   * internal version carries rates and amounts, so it needs a role that sees them; budget cost and margin appear only
+   * for roles with those tags too (ADR 0019).
    */
   async report(ctx: RequestContext, projectId: string, periodId: string, version: ReportVersion) {
-    if (version === "internal" && ctx.role !== "admin" && ctx.role !== "project_manager") {
-      throw new ForbiddenException("The internal version of the period report is for project managers");
+    if (version === "internal" && !sees(ctx.access, "contract_money")) {
+      throw new ForbiddenException("Your role does not show contract rates and amounts, so the internal version is not available. Download the customer version.");
     }
     const project = await this.access.get(ctx, projectId);
     const settings = await this.settings.forProject(ctx, project);
@@ -308,7 +309,7 @@ export class PeriodsService {
       items,
       activities,
     };
-    const pdf = await renderPeriodReport(model, version);
+    const pdf = await renderPeriodReport(model, version, ctx.access.fields);
     return { pdf, fileName: `${project.code}-period-${period.start}-to-${period.end}-${version}.pdf`.replace(/[^\w.-]+/g, "_") };
   }
 

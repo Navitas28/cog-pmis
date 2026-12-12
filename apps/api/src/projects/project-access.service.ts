@@ -4,7 +4,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import { projectMembers, projects } from "../db/schema";
 
-/** Loads a project the caller may access: same tenant, and project member unless admin or adapter. */
+/** Loads a project the caller may access: same tenant, and project member unless their role sees every project (or an adapter calls). */
 @Injectable()
 export class ProjectAccessService {
   constructor(@InjectDb() private readonly db: Db) {}
@@ -15,7 +15,7 @@ export class ProjectAccessService {
       where: and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)),
     });
     if (!project) throw new NotFoundException("Project not found");
-    if (ctx.role !== "admin" && ctx.role !== "adapter") {
+    if (!ctx.access.allProjects) {
       const member = await this.db.query.projectMembers.findFirst({
         where: and(eq(projectMembers.projectId, projectId), eq(projectMembers.membershipId, ctx.membershipId ?? "")),
       });

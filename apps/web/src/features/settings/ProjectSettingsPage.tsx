@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { ErrorNote, PageLoading } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
@@ -19,7 +19,7 @@ export function ProjectSettingsPage() {
   const L = useLabels();
   const toast = useToast();
   const qc = useQueryClient();
-  const { data: me } = useMe();
+  const { can } = useAccess();
   const settings = useQuery({ queryKey: ["project-settings", projectId], queryFn: () => api.get<ProjectSettings>(`/projects/${projectId}/settings`) });
   const periods = useQuery({ queryKey: ["periods", projectId], queryFn: () => api.get<PeriodList>(`/projects/${projectId}/periods`) });
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
@@ -38,12 +38,12 @@ export function ProjectSettingsPage() {
     },
     onError: (e) => toast("error", e.message),
   });
-  const canEdit = me?.role === "admin" || me?.role === "project_manager";
+  const canEdit = can("projects", "edit");
   const next = periods.data?.next;
   return (
     <Page
       title="Settings"
-      subtitle={`${project.data?.name ?? ""}. Settings not set here follow the ${inSentence(L("tenant"))} settings.${canEdit ? "" : " Only project managers can change these."}`}
+      subtitle={`${project.data?.name ?? ""}. Settings not set here follow the ${inSentence(L("tenant"))} settings.${canEdit ? "" : " Your role cannot change these."}`}
     >
       {settings.isLoading ? (
         <PageLoading />

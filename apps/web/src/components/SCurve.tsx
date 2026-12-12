@@ -24,15 +24,30 @@ const C = { planned: "#b9b3f6", plannedLine: "#8f87ee", achieved: "#5b50e8", gri
 /**
  * Physical S-curve: monthly planned and achieved value as bars, cumulative percent as lines (domain model 13.1 chart style).
  * Planned comes from the cost-loaded active baseline; achieved from progress entries.
+ * For a role that does not see contract money the API leaves the values out (ADR 0019), and the chart shows the
+ * cumulative percent lines only.
  */
 export function SCurve({ curve, height = 340 }: { curve: ProgressCurve; height?: number }) {
   const option = useMemo(() => {
     const labels = curve.months.map((m) => monthLabel(m.month));
     const current = curve.currentMonth ? monthLabel(curve.currentMonth) : null;
+    const showValue = curve.totalAllocated !== null;
+    const percentAxis = showValue ? 1 : 0;
+    const bars = [
+      { name: "Planned (month)", type: "bar", data: curve.months.map((m) => Number(m.planned)), itemStyle: { color: C.planned, borderRadius: [3, 3, 0, 0] }, barGap: "10%", barMaxWidth: 18 },
+      {
+        name: "Achieved (month)",
+        type: "bar",
+        data: curve.months.map((m) => (m.achieved === null ? null : Number(m.achieved))),
+        itemStyle: { color: C.achieved, borderRadius: [3, 3, 0, 0] },
+        barMaxWidth: 18,
+      },
+    ];
+    const percentY = { type: "value", min: 0, max: 100, axisLabel: { color: C.text, formatter: "{value}%" }, splitLine: { show: !showValue, lineStyle: { color: C.grid } } };
     return {
       animation: false,
       textStyle: { fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", color: C.text, fontSize: 11 },
-      grid: { left: 64, right: 52, top: 48, bottom: 36 },
+      grid: { left: showValue ? 64 : 48, right: showValue ? 52 : 24, top: 48, bottom: 36 },
       legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 12, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" } },
       tooltip: {
         trigger: "axis",
@@ -47,23 +62,13 @@ export function SCurve({ curve, height = 340 }: { curve: ProgressCurve; height?:
         },
       },
       xAxis: { type: "category", data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: C.grid } }, axisLabel: { color: C.text } },
-      yAxis: [
-        { type: "value", axisLabel: { color: C.text, formatter: axisMoney }, splitLine: { lineStyle: { color: C.grid } } },
-        { type: "value", min: 0, max: 100, axisLabel: { color: C.text, formatter: "{value}%" }, splitLine: { show: false } },
-      ],
+      yAxis: showValue ? [{ type: "value", axisLabel: { color: C.text, formatter: axisMoney }, splitLine: { lineStyle: { color: C.grid } } }, percentY] : [percentY],
       series: [
-        { name: "Planned (month)", type: "bar", data: curve.months.map((m) => Number(m.planned)), itemStyle: { color: C.planned, borderRadius: [3, 3, 0, 0] }, barGap: "10%", barMaxWidth: 18 },
-        {
-          name: "Achieved (month)",
-          type: "bar",
-          data: curve.months.map((m) => (m.achieved === null ? null : Number(m.achieved))),
-          itemStyle: { color: C.achieved, borderRadius: [3, 3, 0, 0] },
-          barMaxWidth: 18,
-        },
+        ...(showValue ? bars : []),
         {
           name: "Planned cumulative %",
           type: "line",
-          yAxisIndex: 1,
+          yAxisIndex: percentAxis,
           data: curve.months.map((m) => m.plannedPercent),
           symbol: "none",
           lineStyle: { color: C.plannedLine, width: 2.5, type: "dashed" },
@@ -75,7 +80,7 @@ export function SCurve({ curve, height = 340 }: { curve: ProgressCurve; height?:
         {
           name: "Achieved cumulative %",
           type: "line",
-          yAxisIndex: 1,
+          yAxisIndex: percentAxis,
           data: curve.months.map((m) => m.achievedPercent),
           symbol: "circle",
           symbolSize: 5,

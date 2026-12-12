@@ -5,9 +5,9 @@ import { ArrowUpRight, BadgeCheck, Clock, ReceiptIndianRupee, Save, Send, Trash2
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
-import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, PageLoading, Select, StatTile } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, HiddenForRole, Input, PageLoading, Select, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { useProject } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -48,8 +48,9 @@ export function BillPage() {
   const navigate = useNavigate();
   const billName = useBillName();
   const project = useProject();
-  const { data: me } = useMe();
-  const canEdit = me?.role !== "site_engineer";
+  const { can, sees } = useAccess();
+  const canEdit = can("bills", "edit");
+  const seesMoney = sees("contract_money");
   const bill = useQuery({
     queryKey: ["bill", billId],
     queryFn: () => api.get<BillDetail>(`/projects/${projectId}/bills/${billId}`),
@@ -140,6 +141,13 @@ export function BillPage() {
     return null;
   }, [d, cert, reasons]);
 
+  if (!seesMoney) {
+    return (
+      <Page title={L("running_bill")}>
+        <HiddenForRole title={`${L("running_bill", "many")} are amounts your role does not see`} />
+      </Page>
+    );
+  }
   if (bill.isLoading || project.isLoading) return <PageLoading />;
   if (bill.error) return <ErrorNote error={bill.error} />;
   const b = d!;
@@ -185,7 +193,7 @@ export function BillPage() {
                 <BadgeCheck className="size-4" /> Record certification
               </Button>
             )}
-            {certified && decimal.cmp(b.outstanding, "0") > 0 && (
+            {certified && can("bills", "create") && decimal.cmp(b.outstanding, "0") > 0 && (
               <Button variant="primary" onClick={() => setReceipt(true)}>
                 <ReceiptIndianRupee className="size-4" /> Record receipt
               </Button>

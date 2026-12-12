@@ -3,7 +3,7 @@ import { Check, Clock, MessageSquareWarning, X } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatMoneyShort } from "@/lib/format";
-import { inSentence, useLabels } from "@/lib/labels";
+import { inSentence, useLabels, useRoleLabel } from "@/lib/labels";
 import type { ApprovalStepRow, ApproverView } from "@/lib/types";
 
 export const textareaClass = "w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100";
@@ -34,11 +34,12 @@ const STEP_STATUS: Record<ApprovalStepStatus, { label: string; tone: "neutral" |
   changes_requested: { label: "Changes requested", tone: "warn" },
 };
 
-/** "Any project manager on the project", "Any admin" or the person's name. */
+/** "Any project manager on the project", "Any admin" or the person's name. Custom roles carry their name. */
 export function useApproverText() {
   const L = useLabels();
+  const roleLabel = useRoleLabel();
   return (a: ApproverView) =>
-    a.kind === "person" ? (a.name ?? "A named person") : a.role === "admin" ? `Any ${inSentence(L("admin"))}` : `Any ${inSentence(L(a.role))} on the ${inSentence(L("project"))}`;
+    a.kind === "person" ? (a.name ?? "A named person") : a.role === "admin" ? `Any ${inSentence(L("admin"))}` : `Any ${inSentence(roleLabel(a.role, a.name))} on the ${inSentence(L("project"))}`;
 }
 
 const DOT: Record<ApprovalStepStatus, string> = {

@@ -7,7 +7,7 @@ import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, ProgressBar, Segmented, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -20,8 +20,10 @@ import { ScheduleImport } from "./ScheduleImport";
 export function SchedulePage() {
   const projectId = useProjectId();
   const L = useLabels();
-  const { data: me } = useMe();
-  const canEdit = me?.role !== "site_engineer";
+  const { can, sees } = useAccess();
+  const canEdit = can("schedule", "edit");
+  const canImport = can("schedule", "create");
+  const seesValue = sees("contract_money");
   const qc = useQueryClient();
   const activities = useQuery({ queryKey: ["activities", projectId], queryFn: () => api.get<ActivityRow[]>(`/projects/${projectId}/activities`) });
   const baselines = useQuery({ queryKey: ["baselines", projectId], queryFn: () => api.get<Baseline[]>(`/projects/${projectId}/baselines`) });
@@ -60,16 +62,18 @@ export function SchedulePage() {
       title="Schedule"
       subtitle={`${L("activity", "many")}, ${inSentence(L("baseline"))} and planned progress`}
       actions={
-        canEdit && (
-          <>
+        <>
+          {canImport && (
             <Button onClick={() => setImportOpen(true)}>
               <Upload className="size-4" /> Import schedule
             </Button>
+          )}
+          {canEdit && (
             <Button variant="primary" disabled={!tasks.length} onClick={() => setFreezeOpen(true)}>
               <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
             </Button>
-          </>
-        )
+          )}
+        </>
       }
     >
       {rows.length === 0 ? (
@@ -78,7 +82,7 @@ export function SchedulePage() {
           title="No schedule yet"
           body="Import the programme from Excel or MS Project (XML). Location and BOQ item columns link each activity to the work it covers."
           action={
-            canEdit && (
+            canImport && (
               <Button variant="primary" onClick={() => setImportOpen(true)}>
                 Import schedule
               </Button>
@@ -105,7 +109,7 @@ export function SchedulePage() {
               title="Planned S-curve"
               subtitle={
                 shownBaseline
-                  ? `${shownBaseline.name}: value of linked work spread over planned dates, by month, along the cost loading curves it was frozen with. Percent of all allocated value${shown.data && Number(shown.data.unplannedValue) > 0 ? `; ${formatMoneyShort(shown.data.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
+                  ? `${shownBaseline.name}: value of linked work spread over planned dates, by month, along the cost loading curves it was frozen with. Percent of all allocated value${seesValue && shown.data && Number(shown.data.unplannedValue) > 0 ? `; ${formatMoneyShort(shown.data.unplannedValue!)} is not in the ${inSentence(L("baseline"))} yet` : ""}.`
                   : undefined
               }
             />
@@ -153,7 +157,7 @@ export function SchedulePage() {
               }
             />
             <CardBody className="px-0 pb-2">
-              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} canEdit={canEdit} onLink={setLinkFor} />
+              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} />
             </CardBody>
           </Card>
         </>
@@ -182,12 +186,14 @@ function ActivityTable({
   today,
   criticalOnly,
   canEdit,
+  seesValue,
   onLink,
 }: {
   rows: ActivityRow[];
   today: string | null;
   criticalOnly: boolean;
   canEdit: boolean;
+  seesValue: boolean;
   onLink: (a: ActivityRow) => void;
 }) {
   const L = useLabels();
@@ -310,7 +316,7 @@ function ActivityTable({
                         <ProgressBar value={r.donePercent} planned={r.plannedPercent ?? undefined} className="flex-1" />
                         <span className={cn("tabular w-10 text-right text-[0.8125rem]", behind ? "text-warn" : "text-muted")}>{r.donePercent.toFixed(0)}%</span>
                       </div>
-                      <p className="tabular mt-1 text-xs text-muted">of {formatMoneyShort(r.value)}</p>
+                      {seesValue && <p className="tabular mt-1 text-xs text-muted">of {formatMoneyShort(r.value)}</p>}
                     </>
                   ) : (
                     <span className="text-[0.8125rem] text-muted">
@@ -360,9 +366,9 @@ function FreezeDialog({ projectId, baselines, unlinked, onClose, onDone }: { pro
   const toast = useToast();
   const [name, setName] = useState(baselines.length ? `Revised baseline ${baselines.length}` : "Contract baseline");
   const freeze = useMutation({
-    mutationFn: () => api.post<{ name: string; plannedValue: string; activitiesWithoutValue: number }>(`/projects/${projectId}/baselines`, { name }),
+    mutationFn: () => api.post<{ name: string; plannedValue: string | null; activitiesWithoutValue: number }>(`/projects/${projectId}/baselines`, { name }),
     onSuccess: async (b) => {
-      toast("ok", `${b.name} frozen: ${formatMoneyShort(b.plannedValue)} planned`);
+      toast("ok", b.plannedValue === null ? `${b.name} frozen` : `${b.name} frozen: ${formatMoneyShort(b.plannedValue)} planned`);
       await onDone();
       onClose();
     },
@@ -404,7 +410,8 @@ function FreezeDialog({ projectId, baselines, unlinked, onClose, onDone }: { pro
                 <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <span className="font-medium">{b.name}</span>
                   <span className="flex items-center gap-2 text-muted">
-                    {formatDate(b.frozenAt)} · {formatMoneyShort(b.plannedValue)}
+                    {formatDate(b.frozenAt)}
+                    {b.plannedValue !== null && ` · ${formatMoneyShort(b.plannedValue)}`}
                     {b.active && <Badge tone="ok">Active</Badge>}
                   </span>
                 </li>

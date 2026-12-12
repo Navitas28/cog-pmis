@@ -4,7 +4,7 @@ import { FilePen, Plus } from "lucide-react";
 import { useState } from "react";
 import { Page } from "@/components/Page";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort } from "@/lib/format";
@@ -16,9 +16,9 @@ import { emptyLine, RaiseVariationModal, reasonLabel, signedMoney, signedMoneySh
 export function VariationsPage() {
   const projectId = useProjectId();
   const L = useLabels();
-  const { data: me } = useMe();
-  const canSeeCost = me?.role !== "site_engineer";
-  const canEdit = me?.role !== "site_engineer";
+  const { can, sees } = useAccess();
+  const canSeeCost = sees("contract_money");
+  const canEdit = can("variations", "create");
   const list = useQuery({ queryKey: ["variations", projectId], queryFn: () => api.get<{ summary: ContractValues; variations: VariationSummaryRow[] }>(`/projects/${projectId}/variations`) });
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
   const [raising, setRaising] = useState(false);

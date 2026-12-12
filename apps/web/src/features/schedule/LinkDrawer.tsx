@@ -7,6 +7,7 @@ import { Button, EmptyState, Field, Input, PageLoading, Select } from "@/compone
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatMoneyShort, formatQty } from "@/lib/format";
+import { useAccess } from "@/features/auth/session";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityLinks, ActivityRow, AllocationRow } from "@/lib/types";
 
@@ -23,6 +24,7 @@ const parseWeight = (text: string) => {
  */
 export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId: string; activity: ActivityRow; onClose: () => void; onDone: () => Promise<void> }) {
   const L = useLabels();
+  const seesValue = useAccess().sees("contract_money");
   const toast = useToast();
   const allocations = useQuery({ queryKey: ["allocations", projectId], queryFn: () => api.get<AllocationRow[]>(`/projects/${projectId}/allocations`) });
   const current = useQuery({ queryKey: ["activity-links", activity.id], queryFn: () => api.get<ActivityLinks>(`/projects/${projectId}/activities/${activity.id}/allocations`) });
@@ -85,7 +87,7 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
       open
       onClose={onClose}
       title={`Link work to ${activity.name}`}
-      subtitle={`${activity.wbs} · ${selected?.size ?? 0} selected · ${formatMoneyShort(value)}`}
+      subtitle={`${activity.wbs} · ${selected?.size ?? 0} selected${seesValue ? ` · ${formatMoneyShort(value)}` : ""}`}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -139,8 +141,12 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
                         </span>
                         <span className="tabular whitespace-nowrap text-right text-[0.8125rem] text-muted">
                           {formatQty(a.quantity)} {a.unit}
-                          <br />
-                          {formatMoneyShort(Number(a.quantity) * Number(a.rate ?? 0))}
+                          {seesValue && (
+                            <>
+                              <br />
+                              {formatMoneyShort(Number(a.quantity) * Number(a.rate ?? 0))}
+                            </>
+                          )}
                         </span>
                       </label>
                       {on && other && (

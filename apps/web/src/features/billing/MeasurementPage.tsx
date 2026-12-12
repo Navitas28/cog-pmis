@@ -7,7 +7,7 @@ import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, PageLoading, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
-import { useMe } from "@/features/auth/session";
+import { useAccess, useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -25,7 +25,8 @@ export function MeasurementPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const { data: me } = useMe();
-  const canSeeCost = me?.role !== "site_engineer";
+  const { can, sees } = useAccess();
+  const canSeeCost = sees("contract_money");
   const m = useQuery({
     queryKey: ["measurement", measurementId],
     queryFn: () => api.get<Measurement>(`/projects/${projectId}/measurements/${measurementId}`),
@@ -61,7 +62,7 @@ export function MeasurementPage() {
   if (m.error) return <ErrorNote error={m.error} />;
   const d = m.data!;
   const draft = d.status === "draft";
-  const canEdit = draft && (d.createdBy?.id === me?.identity?.id || me?.role !== "site_engineer");
+  const canEdit = draft && can("measurements", "create") && (d.createdBy?.id === me?.identity?.id || can("measurements", "edit"));
   const history = approvals.data ?? [];
   const pending = history.find((a) => a.status === "pending") ?? null;
   const correction = Number(d.quantity) < 0;

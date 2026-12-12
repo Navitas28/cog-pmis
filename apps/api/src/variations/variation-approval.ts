@@ -36,6 +36,7 @@ interface ItemRow {
 export class VariationApproval implements ApprovableRecordType, OnModuleInit {
   readonly recordType = VARIATION_RECORD;
   readonly labelKey = "variation";
+  readonly module = "variations" as const;
   readonly defaultSteps = DEFAULT_STEPS;
 
   constructor(
