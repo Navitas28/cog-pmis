@@ -123,3 +123,105 @@ test("building: draw the site boundary, see it on the portfolio map", async ({ p
   await mapReady(page.locator(".pmis-map").first());
   noErrors();
 });
+
+type LngLat = [number, number];
+/** Middle of a box the way a web map centres it (Web Mercator), so a click at the map's centre lands on it. */
+function mercatorMiddle(coords: LngLat[]): LngLat {
+  const xs = coords.map((c) => c[0]);
+  const ys = coords.map((c) => Math.log(Math.tan(Math.PI / 4 + (c[1] * Math.PI) / 360)));
+  const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.atan(Math.sinh(y)) * 180) / Math.PI];
+}
+
+/** Clicks the middle of the map's canvas, where the map was centred on the project. */
+async function clickMiddle(page: Page, map: Locator) {
+  const box = (await map.locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/**
+ * Backlog D2: Photon sends the GPS position of the frame. An observation with a position and no chainage range is drawn
+ * where the frame was taken, on a road map and on a building site map alike.
+ */
+test("an AI observation with GPS and no chainage shows on the road map and the building site map", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page, "admin@navkar.demo");
+  const api = async <T>(method: "post" | "put", url: string, data: object) => {
+    const r = await page.request[method](`/api/v1${url}`, { data });
+    expect(r.ok(), `${method} ${url}: ${await r.text()}`).toBe(true);
+    return (await r.json()) as T;
+  };
+  const key = (await api<{ key: string }>("post", "/api-keys", { name: `Photon GPS ${uniqueCode("K")}` })).key;
+  /** A project with one piece of work, and Photon's observation of it seen at `at`. */
+  const observeAt = async (projectId: string, nodeId: string, itemName: string, at: LngLat, allocation: object = {}) => {
+    const item = await api<{ id: string }>("post", `/projects/${projectId}/boq/items`, { name: itemName, unit: "m3", quantity: 100, rate: 1000 });
+    const alloc = await api<{ id: string }>("post", `/projects/${projectId}/allocations`, { boqItemId: item.id, locationNodeId: nodeId, quantity: 100, ...allocation });
+    const r = await page.request.post("/api/v1/observations", {
+      headers: { authorization: `Bearer ${key}` },
+      data: {
+        idempotencyKey: uniqueCode("GPS"),
+        projectId,
+        locationNodeId: nodeId,
+        allocationId: alloc.id,
+        estimatedPercent: 35,
+        confidence: 0.9,
+        modelName: "photon-structure",
+        modelVersion: "2.3.1",
+        capturedAt: new Date(Date.now() - 60_000).toISOString(),
+        position: { lng: at[0], lat: at[1], accuracyM: 5 },
+      },
+    });
+    expect(r.status(), await r.text()).toBe(201);
+  };
+
+  // Road: a centreline that bends, so the middle of the map is off the road, where the camera stood.
+  const roadCode = uniqueCode("RD");
+  const road = await api<{ id: string }>("post", "/projects", { code: roadCode, name: `E2E GPS Road ${roadCode}`, vertical: "road", lengthM: 5000 });
+  const line: LngLat[] = [];
+  for (let m = 0; m <= 2500; m += 100) line.push([76.6 + m / 108_900, 12.3]);
+  for (let m = 100; m <= 2500; m += 100) line.push([76.6 + 2500 / 108_900, 12.3 + m / 110_600]);
+  await api("put", `/projects/${road.id}/spatial/alignment`, { geometry: { type: "LineString", coordinates: line } });
+  const pkg = await api<{ id: string }>("post", `/projects/${road.id}/locations`, { nodeType: "package", name: "Package 1" });
+  const stretch = await api<{ id: string }>("post", `/projects/${road.id}/locations`, { parentId: pkg.id, nodeType: "stretch", name: "Stretch 1", fromChainage: 0, toChainage: 5000 });
+  await observeAt(road.id, stretch.id, "Embankment", mercatorMiddle(line), { fromChainage: 0, toChainage: 5000 });
+
+  await page.goto(`/projects/${road.id}`);
+  const roadMap = page.locator(".pmis-map").filter({ has: page.getByRole("region", { name: "Road map" }) });
+  await mapReady(roadMap);
+  await roadMap.scrollIntoViewIfNeeded();
+  await roadMap.getByRole("button", { name: "Layers" }).click();
+  await expect(roadMap.getByRole("group", { name: "Map layers" }).getByLabel("AI observations (1)")).toBeChecked();
+  await roadMap.getByRole("button", { name: "Layers" }).click();
+  await expect(page.getByText("AI observation", { exact: true })).toBeVisible();
+  await clickMiddle(page, roadMap);
+  const roadPopup = roadMap.locator(".maplibregl-popup");
+  await expect(roadPopup).toContainText(/AI: [\d.]+ Embankment/);
+  await expect(roadPopup).toContainText("Placed by GPS ± 5 m");
+  await expect(roadPopup.getByRole("link", { name: "Review AI observations" })).toBeVisible();
+
+  // Building: the frame was taken in the middle of the site boundary.
+  const bldCode = uniqueCode("BLD");
+  const building = await api<{ id: string }>("post", "/projects", { code: bldCode, name: `E2E GPS Site ${bldCode}`, vertical: "building" });
+  const ring: LngLat[] = [
+    [77.594, 12.971],
+    [77.5952, 12.971],
+    [77.5952, 12.972],
+    [77.594, 12.972],
+    [77.594, 12.971],
+  ];
+  await api("put", `/projects/${building.id}/spatial/site`, { geometry: { type: "Polygon", coordinates: [ring] } });
+  const site = await api<{ id: string }>("post", `/projects/${building.id}/locations`, { nodeType: "site", name: "Main site" });
+  await observeAt(building.id, site.id, "Excavation", mercatorMiddle(ring));
+
+  await page.goto(`/projects/${building.id}`);
+  const siteMap = page.locator(".pmis-map").filter({ has: page.getByRole("region", { name: "Site map" }) });
+  await mapReady(siteMap);
+  await siteMap.scrollIntoViewIfNeeded();
+  await expect(page.getByText("AI observation", { exact: true })).toBeVisible();
+  await clickMiddle(page, siteMap);
+  const sitePopup = siteMap.locator(".maplibregl-popup");
+  await expect(sitePopup).toContainText(/AI: [\d.]+ Excavation/);
+  await expect(sitePopup).toContainText("Main site");
+  await expect(sitePopup).toContainText("AI 35.0% · site 0.0% · confidence 90%");
+  noErrors();
+});

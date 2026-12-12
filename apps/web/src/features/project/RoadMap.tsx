@@ -7,11 +7,14 @@ import { Popup } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { esc, lineLength, metresPerPixel, nearestOnLine, pointAlong, type Pos, sideOf, sliceLine } from "@/components/map/geo";
 import MapView from "@/components/map/MapView";
+import { ObservationLegend } from "@/components/map/ObservationLegend";
+import { addObservationLayers, AI_COLOR, bindObservations, OBSERVATION_LAYERS, observationFeatures, setObservations } from "@/components/map/observations";
 import { addPhotoLayers, bindPhotoPins, PHOTO_COLOR, PHOTO_LAYERS, type PhotoPins, setPhotoPins } from "@/components/map/photos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/media/PhotoViewer";
 import { ErrorNote, PageLoading, Segmented } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatDate, formatPercent } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
+import { observationTone } from "@/features/observations/observed";
 import { useLabels } from "@/lib/labels";
 import type { LinearFeatureProps, LinearMap, ObservationRow } from "@/lib/types";
 import { progressColor } from "./progress-colors";
@@ -20,7 +23,6 @@ import { Legend } from "./StackView";
 type F = Feature<Geometry, LinearFeatureProps>;
 const DONE = "#4a3fd6";
 const WORK = "#dcd9fc";
-const AI = "#7a3ec8";
 const STRUCTURES = "__structures";
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -44,10 +46,19 @@ const byZoom = (a: number, b: number) => ["interpolate", ["linear"], ["zoom"], 1
 
 type Overlay = "progress" | "photos" | "observations" | "km";
 
+/** The chainage range of an observation without a position, drawn as a dashed line along it; null otherwise. */
+function observedStretch(o: ObservationRow): [number, number] | null {
+  if (o.position || o.fromChainage === null || o.toChainage === null) return null;
+  const from = Number(o.fromChainage);
+  const to = Number(o.toChainage);
+  return to > from ? [from, to] : null;
+}
+
 /**
  * Road map view (domain model 18): the alignment on a base map, the selected layer's stretches in light violet and the
  * done stretches drawn exactly, per carriageway side; point structures coloured by progress; km posts; geotagged photos
- * in clusters; AI observations over the stretch they cover. Hovering near the alignment reads out the chainage.
+ * in clusters; AI observations where the frame was taken, else over the stretch they cover. Hovering near the
+ * alignment reads out the chainage.
  */
 export default function RoadMap({ projectId }: { projectId: string }) {
   const L = useLabels();
@@ -68,6 +79,9 @@ export default function RoadMap({ projectId }: { projectId: string }) {
     return out;
   }, [map.data]);
   const selected = layer ?? map.data?.layers.find((l) => stats.has(l)) ?? null;
+  const obs = observations.data ?? [];
+  const pinTones = obs.filter((o) => o.position || (o.fromChainage !== null && !observedStretch(o))).map(observationTone);
+  const stretches = obs.some((o) => observedStretch(o));
 
   if (map.isLoading) return <PageLoading />;
   if (map.error) return <ErrorNote error={map.error} />;
@@ -82,7 +96,7 @@ export default function RoadMap({ projectId }: { projectId: string }) {
           <Segmented value={selected ?? ""} onChange={setLayer} options={options} />
         </div>
       )}
-      <RoadCanvas projectId={projectId} data={map.data!} layer={selected} photos={photos.data ?? null} observations={observations.data ?? []} />
+      <RoadCanvas projectId={projectId} data={map.data!} layer={selected} photos={photos.data ?? null} observations={obs} />
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-1.5 w-6 rounded-full" style={{ background: WORK }} /> {selected === STRUCTURES ? "Alignment" : `${L("layer")} to do`}
@@ -90,9 +104,12 @@ export default function RoadMap({ projectId }: { projectId: string }) {
         <span className="inline-flex items-center gap-1.5">
           <span className="h-1.5 w-6 rounded-full" style={{ background: DONE }} /> Done (left and right side drawn apart)
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-1 w-6 rounded-full border-t-2 border-dashed" style={{ borderColor: AI }} /> AI observation
-        </span>
+        <ObservationLegend tones={pinTones} />
+        {stretches && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0 w-6 border-t-2 border-dashed" style={{ borderColor: AI_COLOR }} /> AI observed stretch
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className="size-3 rounded-full border-2 border-white shadow" style={{ background: PHOTO_COLOR }} /> Photo
         </span>
@@ -110,9 +127,11 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
   const [readout, setReadout] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ list: ViewerPhoto[]; index: number } | null>(null);
   const photosRef = useRef(photos);
+  const observationsRef = useRef(observations);
   useEffect(() => {
     photosRef.current = photos;
-  }, [photos]);
+    observationsRef.current = observations;
+  }, [photos, observations]);
   const alignment = data.alignment!;
   const coords = alignment.geometry.coordinates as Pos[];
   const total = useMemo(() => lineLength(coords), [coords]);
@@ -131,7 +150,6 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
     m.addSource("pmis-work", { type: "geojson", data: EMPTY });
     m.addSource("pmis-done", { type: "geojson", data: EMPTY });
     m.addSource("pmis-km", { type: "geojson", data: EMPTY });
-    m.addSource("pmis-obs", { type: "geojson", data: EMPTY });
     m.addLayer({
       id: "pmis-alignment-casing",
       type: "line",
@@ -177,20 +195,6 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
       filter: ["==", ["geometry-type"], "Point"],
       paint: { "circle-radius": byZoom(6, 10), "circle-color": percentColor as never, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
     });
-    m.addLayer({
-      id: "pmis-obs-line",
-      type: "line",
-      source: "pmis-obs",
-      filter: ["==", ["geometry-type"], "LineString"],
-      paint: { "line-color": AI, "line-width": byZoom(2.5, 4), "line-dasharray": [1.5, 1.2], "line-offset": byZoom(9, 20) },
-    });
-    m.addLayer({
-      id: "pmis-obs-point",
-      type: "circle",
-      source: "pmis-obs",
-      filter: ["==", ["geometry-type"], "Point"],
-      paint: { "circle-radius": 6, "circle-color": AI, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
-    });
     m.addLayer({ id: "pmis-km-dot", type: "circle", source: "pmis-km", paint: { "circle-radius": 3, "circle-color": "#ffffff", "circle-stroke-color": "#334155", "circle-stroke-width": 1.5 } });
     m.addLayer({
       id: "pmis-km-label",
@@ -201,6 +205,7 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
       minzoom: 10,
     });
     addPhotoLayers(m);
+    addObservationLayers(m, { lineOffset: byZoom(9, 20) });
     setMap(m);
   }, []);
 
@@ -230,32 +235,20 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
     setPhotoPins(map, photos);
   }, [map, photos]);
 
+  /** Observations without a position are drawn along the stretch they cover. */
+  const byChainage = useCallback(
+    (o: ObservationRow): Geometry | null => {
+      const stretch = observedStretch(o);
+      if (stretch) return { type: "LineString", coordinates: sliceLine(coords, alongOf(stretch[0]), alongOf(stretch[1])) };
+      if (o.fromChainage !== null) return { type: "Point", coordinates: pointAlong(coords, alongOf(Number(o.fromChainage))) };
+      return null;
+    },
+    [coords, alongOf],
+  );
+  const placed = useMemo(() => observationFeatures(observations, byChainage), [observations, byChainage]);
   useEffect(() => {
-    if (!map) return;
-    const features: Feature[] = [];
-    for (const o of observations) {
-      const props = {
-        id: o.id,
-        itemCode: o.itemCode,
-        itemName: o.itemName,
-        layer: o.layer,
-        estimated: o.estimatedPercent,
-        reported: o.reportedPercent,
-        confidence: o.confidence,
-        status: o.status,
-        stale: o.stale,
-        capturedAt: o.capturedAt,
-      };
-      const from = o.fromChainage === null ? null : Number(o.fromChainage);
-      const to = o.toChainage === null ? null : Number(o.toChainage);
-      if (from !== null && to !== null && to > from) {
-        features.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: sliceLine(coords, alongOf(from), alongOf(to)) } });
-      } else if (from !== null) {
-        features.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: pointAlong(coords, alongOf(from)) } });
-      }
-    }
-    (map.getSource("pmis-obs") as GeoJSONSource).setData({ type: "FeatureCollection", features });
-  }, [map, observations, coords, alongOf]);
+    if (map) setObservations(map, placed);
+  }, [map, placed]);
 
   // Overlay visibility.
   useEffect(() => {
@@ -263,7 +256,7 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
     const groups: Record<Overlay, string[]> = {
       progress: ["pmis-work-line", "pmis-done-lhs", "pmis-done-rhs", "pmis-work-point"],
       photos: PHOTO_LAYERS,
-      observations: ["pmis-obs-line", "pmis-obs-point"],
+      observations: OBSERVATION_LAYERS,
       km: ["pmis-km-dot", "pmis-km-label"],
     };
     for (const [k, ids] of Object.entries(groups)) for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", shown[k as Overlay] ? "visible" : "none");
@@ -283,15 +276,6 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
         `<div class="pmis-popup-title">${esc(p.itemCode)} ${esc(p.itemName)}</div><div class="pmis-popup-muted">${esc(p.locationName)}${p.layer ? ` · ${esc(L(p.layer))}` : ""}</div><div>${esc(range)}</div><div>Done <b>${formatPercent(p.percent ?? 0)}</b>${esc(ai)}</div>`,
       );
     };
-    const onObs = (e: MapLayerMouseEvent) => {
-      const p = e.features?.[0]?.properties as Record<string, unknown> | undefined;
-      if (!p) return;
-      const status = p.stale === true || p.stale === "true" ? "Out of date" : p.status === "shown" ? "Shown" : "Waiting for review";
-      popup(
-        e,
-        `<div class="pmis-popup-title">AI: ${esc(p.itemCode)} ${esc(p.itemName)}</div><div class="pmis-popup-muted">${p.layer ? `${esc(L(String(p.layer)))} · ` : ""}${esc(formatDate(String(p.capturedAt)))}</div><div>AI <b>${formatPercent(Number(p.estimated))}</b> · site ${formatPercent(Number(p.reported))} · confidence ${Math.round(Number(p.confidence) * 100)}%</div><div class="pmis-popup-muted">${status}</div><a class="pmis-popup-link" href="/projects/${esc(projectId)}/observations">Review AI observations</a>`,
-      );
-    };
     const pointer = () => (map.getCanvas().style.cursor = "pointer");
     const unpointer = () => (map.getCanvas().style.cursor = "");
     const onMove = (e: { lngLat: { lng: number; lat: number }; point: { x: number; y: number } }) => {
@@ -305,11 +289,9 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
     const bindings: [string, string, (e: MapLayerMouseEvent) => void][] = [
       ["click", "pmis-work-line", onWork],
       ["click", "pmis-work-point", onWork],
-      ["click", "pmis-obs-line", onObs],
-      ["click", "pmis-obs-point", onObs],
     ];
     for (const [ev, id, fn] of bindings) map.on(ev as "click", id, fn);
-    const hoverable = ["pmis-work-line", "pmis-work-point", "pmis-obs-line", "pmis-obs-point"];
+    const hoverable = ["pmis-work-line", "pmis-work-point"];
     for (const id of hoverable) {
       map.on("mouseenter", id, pointer);
       map.on("mouseleave", id, unpointer);
@@ -321,8 +303,10 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
       () => photosRef.current,
       (list, index) => setViewing({ list, index }),
     );
+    const unbindObservations = bindObservations(map, projectId, () => observationsRef.current, L);
     return () => {
       unbindPhotos();
+      unbindObservations();
       for (const [ev, id, fn] of bindings) map.off(ev as "click", id, fn);
       for (const id of hoverable) {
         map.off("mouseenter", id, pointer);
@@ -332,7 +316,7 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
     };
   }, [map, L, projectId, coords, total, span, alignment.startChainage]);
 
-  const counts = { photos: photos?.features.length ?? 0, observations: observations.filter((o) => o.fromChainage !== null).length };
+  const counts = { photos: photos?.features.length ?? 0, observations: placed.length };
   return (
     <>
       <MapView bounds={bounds} onReady={onReady} className="h-[32rem] w-full" label="Road map">

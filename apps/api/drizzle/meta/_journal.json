@@ -169,6 +169,13 @@
       "when": 1797057920053,
       "tag": "0023_range_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797058744774,
+      "tag": "0024_observation_position_activity",
+      "breakpoints": true
     }
   ]
 }

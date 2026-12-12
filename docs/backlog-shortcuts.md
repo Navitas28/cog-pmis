@@ -249,6 +249,7 @@ Acceptance:
 
 ### D2. Range-aware and placed AI observations
 
+Part A done (contract fields, map overlay; ADR 0006 revision 1); part B (range-aware acceptance) remains.
 Pays back 19 and 31.
 
 - Observation contract (ADR 0006 revised): optional observed range, optional `activityId`, optional GPS position of the frame.

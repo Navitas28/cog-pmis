@@ -22,9 +22,13 @@ export const observationInput = z
     idempotencyKey: z.string().min(1).max(200),
     projectId: z.string().uuid(),
     locationNodeId: z.string().uuid(),
-    /** The work observed. Estimated percent is the share of this allocation done. Activity observations come later. */
-    allocationId: z.string().uuid(),
-    /** Stage key from the project's vertical pack stage list. */
+    /**
+     * The work observed: an allocation, an activity, or an allocation of that activity (ADR 0006 revision 1).
+     * Estimated percent is the share done of the allocation when one is given, else of the activity.
+     */
+    allocationId: z.string().uuid().optional(),
+    activityId: z.string().uuid().optional(),
+    /** Stage key from the stage list of the allocation's item; needs an allocation. */
     stage: z.string().optional(),
     estimatedPercent: z.number().min(0).max(100),
     /** Optional chainage range in metres, for linear work. */
@@ -35,12 +39,19 @@ export const observationInput = z
     modelName: z.string().min(1),
     modelVersion: z.string().min(1),
     captureDeviceId: z.string().optional(),
+    /** Where the frame was taken (WGS84), with the GPS accuracy in metres when known. */
+    position: z
+      .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracyM: z.number().nonnegative().max(100_000).optional() })
+      .optional(),
     capturedAt: z.string().datetime(),
     processedAt: z.string().datetime().optional(),
     evidence: z
       .array(z.object({ kind: z.enum(["frame", "mask", "render", "other"]), url: z.string().url() }))
       .default([]),
     note: z.string().max(2000).optional(),
+  })
+  .refine((o) => o.allocationId !== undefined || o.activityId !== undefined, {
+    message: "Give allocationId or activityId, or both",
   })
   .refine((o) => (o.fromChainage === undefined) === (o.toChainage === undefined), {
     message: "fromChainage and toChainage must be given together",

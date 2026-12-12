@@ -248,27 +248,32 @@ export interface ObservationRow {
   status: "pending_review" | "shown" | "accepted" | "rejected";
   /** Open but overtaken by later site progress or a newer observation: can only be rejected. */
   stale: boolean;
-  allocationId: string;
-  itemCode: string;
-  itemName: string;
+  /** The work observed: an allocation, an activity, or an allocation of that activity. */
+  allocationId: string | null;
+  activityId: string | null;
+  activityWbs: string | null;
+  activityName: string | null;
+  itemCode: string | null;
+  itemName: string | null;
   unit: string | null;
   locationId: string;
   locationName: string;
-  /** Parent of the location, to tell apart places with the same name. */
-  locationParent: string | null;
   locationCode: string;
-  allocationLocationName: string;
+  allocationLocationName: string | null;
   layer: string | null;
   stage: string | null;
   fromChainage: string | null;
   toChainage: string | null;
   estimatedPercent: number;
-  reportedPercent: number;
-  variance: number;
+  /** Null for an observation of an activity alone: there is no site figure for it to compare. */
+  reportedPercent: number | null;
+  variance: number | null;
   confidence: number;
   modelName: string;
   modelVersion: string;
   captureDeviceId: string | null;
+  /** Where the frame was taken (WGS84), when Photon sent it. */
+  position: { lat: number; lng: number; accuracyM: number | null } | null;
   capturedAt: string;
   evidence: { kind: string; url: string }[];
   note: string | null;
