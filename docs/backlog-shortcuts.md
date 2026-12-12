@@ -159,7 +159,9 @@ Acceptance:
 
 ### C3. Measurement book and running bills
 
-Pays back 13 and part of 27 (measured quantity).
+Done (ADR 0013).
+Pays back 13 and part of 27 (measured quantity); adds shortcuts 50 to 53 for tax on bills, vendor bills, photos on measurements and lump-sum billing.
+Decisions taken: the default certification reasons list (a tenant setting), and received for inflow and paid for outflow as the default actual cash basis (open question 9).
 
 - Measurement book entries per allocation with dimensions, maker-checker approval through the engine.
 - Payment terms on contracts (credit days, retention and release, advance and recovery), copied to each bill.

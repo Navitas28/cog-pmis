@@ -14,7 +14,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Portfolio: two projects, one building and one road, each with a status (on track, delayed, critical) from progress against the baseline plan.
 - Point at the marker on each progress bar: where the baseline says the project should be today.
-- Money position: contract value, billed, certified, due from customers, received, paid to vendors and net cash, from the same records as each project's cash flow.
+- Money position: contract value, billed, certified, due from customers, retention held, received, paid to vendors and net cash, from the running bills and receipts behind each project's cash flow.
 - Needs attention, grouped by project: overdue recovery actions, periods waiting to close, delays, and places where the site reports more than the AI sees.
 
 ## 2. Building setup (4 minutes) - `pm@navkar.demo`, Whitefield Residences
@@ -69,6 +69,21 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Optional: Settings in the project menu.
   Each threshold, the period and its close day (for example the 25th), and the reason list follow the company settings unless the project sets its own.
   A new close day applies from the next period; closed periods never change.
+
+## 5a. Measurement and billing (5 minutes)
+
+- Measurement book, as `site@navkar.demo`: record a measurement on a floor with dimension rows (nos, length, breadth, height) and a deduction row with negative nos for an opening; the total is computed.
+  Submit it for checking: it counts as measured only once someone else approves it.
+  As `pm@navkar.demo`, three measurements already wait in "My tasks"; approve one.
+- Running bills: every month's work was measured and billed; the tiles show claimed, certified, received, due from the customer and retention held.
+  Payment terms (credit days, retention and its release, mobilisation advance on the road) are copied to each bill, so editing them changes only later bills.
+- Open the bill before last: one line was certified short ("Not jointly measured"), and the last bill claims that quantity again.
+- Open the last bill ("Sent"): "Record certification", lower one line, pick a reason ("Other" asks for a comment), save.
+  The net payable, due date (certification plus credit days) and the short quantity show; record a receipt against it.
+- "New bill": the next bill claims what is measured up to the date, carries the uncertified quantity forward, and never claims quantity waiting on a variation (plaster, V-002).
+  Submit it; `qs@navkar.demo` approves it before it goes to the customer.
+- Item position: measured, claimed and certified columns; slabs at Tower 1, Floor 1 were re-measured after certification and show "Above measured".
+- Director home: billed, certified, due from customers and retention held now come from the bills; the cash flow's actual inflow defaults to money received.
 
 ## 6. Road (4 minutes) - SH-17 Widening
 

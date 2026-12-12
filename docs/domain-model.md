@@ -144,6 +144,12 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
 | Claimed quantity | The quantity the tenant asks the customer to pay for on a running bill line. |
 | Certified quantity | The quantity the customer accepts for payment on a running bill line. May be lower than claimed, with a reason. |
+| Certification reason | Why the customer certified less than claimed on a running bill line, from a configured list (not jointly measured, quality issue or rework, exceeds approved quantity, rate under dispute, documents pending, other). A tenant setting; "Other" needs a comment. |
+| Up-to-previous, this bill, up-to-date | The three columns of a cumulative bill. Up-to-previous is what the previous bill certified; up-to-date is the cumulative quantity and amount of this bill; this bill is up-to-date minus up-to-previous, so uncertified quantity is claimed again on the next bill. |
+| Retention | The share of each bill's amount the customer holds back as security, released on the contract's release terms (for example half at completion, half after the defect liability period). |
+| Mobilisation advance | Money the customer pays before work, recovered as a percentage deduction from each bill until repaid. |
+| Receipt | Money received from the customer, linked to the bill it settles (or recorded with a note, such as a mobilisation advance). |
+| Receivable | Net amount payable on certified bills that has not been received yet. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
 | Snag | A defect found near or after completion, assigned to a party for fixing. |
@@ -517,9 +523,9 @@ Progress is reviewed every period, not only at completion.
   - Bills are **cumulative**: each line shows up-to-previous, this bill and up-to-date quantity and amount.
     The amount payable is up-to-date minus up-to-previous, so a customer correction on an earlier bill flows through automatically.
   - Each line holds **claimed quantity** and **certified quantity**.
-    When the customer certifies less than claimed, the line records a reason (from a configured list: not measured jointly, quality hold, beyond contract quantity, awaiting variation, other).
+    When the customer certifies less than claimed, the line records a reason from the certification reasons setting (default: not jointly measured, quality issue or rework, exceeds approved quantity, rate under dispute, documents pending, other with a comment; ADR 0013).
     Uncertified quantity carries forward and can be claimed again on the next bill.
-  - Lines may reference approved variation items; lines on submitted variations are blocked or flagged by tenant setting.
+  - Lines bill approved quantity only, at the rate in force on each measurement's date; quantity on submitted variations is never claimed or certified (ADR 0012, ADR 0013).
   - Customer certification sets certified quantities per allocation.
 - **Vendor bill (downstream):** vendor invoice checked against order, goods receipt and measured work (three-way match).
   This is a deterministic rule check, with AI only assisting data extraction from invoice documents.
@@ -536,7 +542,7 @@ Progress is reviewed every period, not only at completion.
 - **Baseline cash flow:** planned amount per month, from the cost-loaded baseline schedule or uploaded from Excel.
   Kept for inflow (from the customer) and outflow (to vendors and own costs).
 - **Actual cash flow:** filled from records.
-  The basis is selectable per report: billed, certified, received (inflow) or committed, invoiced, paid (outflow).
+  The basis is selectable per report: billed, certified, received (inflow) or committed, invoiced, paid (outflow); received and paid are the defaults.
 - **Forecast:** actual to date plus remaining planned amounts re-spread over projected dates from the schedule, then shifted by payment terms:
   - Inflow: work billed but not yet received is expected at certification date plus credit days; future work is expected at its projected billing date plus certification lag plus credit days.
     Retention and advance recovery are deducted per bill and retention release is added on its release dates.
@@ -789,7 +795,7 @@ Cognecto defines this contract; Photon produces data in this format.
 6. Which coordinate reference system and survey formats do the first road customers use?
 7. Who are the pilot customers for buildings and for roads, and what do they need first?
 8. For "sub-items", do customers mean a scope breakdown (billed per sub-item), a rate analysis (internal cost), or both? This draft supports both.
-9. Which basis should be the default "actual" in cash flow: billed, certified, received or paid?
+9. Answered (backlog C3): the default "actual" in cash flow is received for inflow and paid for outflow; billed, certified, committed and invoiced stay selectable.
 10. Weekly or monthly as the default review period, and which close day?
 11. Answered (backlog C2): work may run ahead of a submitted variation, flagged, but is never billed before approval.
 12. What is the default back-to-back basis for subcontractor bills: reported, measured or certified quantity?
