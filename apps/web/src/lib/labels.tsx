@@ -21,6 +21,12 @@ export function useLabels() {
   return useCallback((key: string, form: "one" | "many" | "short" = "one") => resolveLabel(key, ctx, form), [ctx]);
 }
 
+/** Names a role: a custom role by its name, a system role by the label of its key (ADR 0019). */
+export function useRoleLabel() {
+  const L = useLabels();
+  return useCallback((key: string, name?: string | null) => name || L(key), [L]);
+}
+
 /** A label for use inside a sentence: "Location" becomes "location", but "AI estimate" and "BOQ item" keep their acronym. */
 export function inSentence(label: string): string {
   const first = label.split(" ")[0] ?? "";

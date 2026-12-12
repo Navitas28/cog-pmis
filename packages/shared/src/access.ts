@@ -1,0 +1,183 @@
+/**
+ * Access control (domain model 5, ADR 0019): roles are tenant data with module actions and field visibility.
+ * Shared by the API (permission checks, redaction) and the web app (role settings, hiding what a role cannot use).
+ */
+import { z } from "zod";
+import { SENSITIVITY_TAGS, type SensitivityTag } from "./sensitivity.js";
+
+/** The seven actions a role can have on a module. */
+export const ACTIONS = ["view", "create", "edit", "delete", "approve", "reject", "export"] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export interface ModuleDef {
+  key: string;
+  /** Label key of the module's name, resolved through the label helper. */
+  labelKey: string;
+  labelForm: "one" | "many";
+  /** The actions that mean something on this module, in ACTIONS order. */
+  actions: readonly Action[];
+  /** One line for the role screen: what the module covers. */
+  help: string;
+}
+
+/**
+ * Modules permissions are given on. Each lists only the actions that mean something there.
+ * Approve and reject on a module decide approval steps of its records (and accept or reject AI observations).
+ * On records with an author (measurements, tasks), the author manages their own drafts with create; edit and delete cover other people's.
+ */
+export const MODULES = [
+  { key: "projects", labelKey: "project", labelForm: "many", actions: ["view", "create", "edit"], help: "Project list, project details, team and project settings" },
+  { key: "locations", labelKey: "location", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "Location tree, site boundary and alignment" },
+  { key: "boq", labelKey: "boq", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject", "export"], help: "BOQ items, allocations, imports, confirmation and the item position view" },
+  { key: "variations", labelKey: "variation", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "Variations and their lines" },
+  { key: "schedule", labelKey: "schedule", labelForm: "one", actions: ["view", "create", "edit"], help: "Activities, imports, links to work and baselines" },
+  { key: "progress", labelKey: "progress_entry", labelForm: "many", actions: ["view", "create"], help: "Progress updates, photos and progress maps" },
+  { key: "observations", labelKey: "observation", labelForm: "many", actions: ["view", "create", "approve", "reject"], help: "AI review queue: approve accepts an observation" },
+  { key: "measurements", labelKey: "measurement_book", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "Measurements; create covers your own drafts" },
+  { key: "bills", labelKey: "running_bill", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "Running bills, certification, receipts and payment terms" },
+  { key: "cash", labelKey: "cash_flow", labelForm: "one", actions: ["view"], help: "Cash flow and cash forecast" },
+  { key: "periods", labelKey: "period_review", labelForm: "many", actions: ["view", "create", "edit", "export"], help: "Periods, targets, reviews and period reports" },
+  { key: "tasks", labelKey: "task", labelForm: "many", actions: ["view", "edit"], help: "Everyone changes their own tasks; edit covers other people's" },
+  { key: "settings", labelKey: "company_settings", labelForm: "one", actions: ["view", "edit"], help: "Company settings and approval workflows" },
+  { key: "integrations", labelKey: "integration", labelForm: "many", actions: ["view", "create", "delete"], help: "API keys for other systems" },
+  { key: "users", labelKey: "user", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "Users, their roles, and the roles themselves" },
+] as const satisfies readonly ModuleDef[];
+
+export type ModuleKey = (typeof MODULES)[number]["key"];
+export const MODULE_KEYS = MODULES.map((m) => m.key) as [ModuleKey, ...ModuleKey[]];
+export const moduleDef = (key: ModuleKey): ModuleDef => MODULES.find((m) => m.key === key)!;
+
+/** Module actions a role has: module key to its actions. A module left out has none. */
+export type Permissions = Partial<Record<ModuleKey, Action[]>>;
+
+/** What the API resolved for the caller: their role, its permissions and field visibility. */
+export interface Access {
+  role: { key: string; name: string | null; system: boolean };
+  /** Sees every project of the tenant without being added to it (domain model 5, layer 2). */
+  allProjects: boolean;
+  permissions: Permissions;
+  fields: SensitivityTag[];
+}
+
+export const can = (access: Pick<Access, "permissions"> | null | undefined, module: ModuleKey, action: Action) => !!access?.permissions[module]?.includes(action);
+export const sees = (access: Pick<Access, "fields"> | null | undefined, tag: SensitivityTag) => !!access?.fields.includes(tag);
+
+/**
+ * A tenant admin manages the tenant's people and roles (edit on the users module). Such members may sign in with a
+ * password as well as a phone code (ADR 0016).
+ */
+export const isTenantAdmin = (access: Pick<Access, "permissions"> | null | undefined) => can(access, "users", "edit");
+
+// ---------- System roles ----------
+
+export const SYSTEM_ROLE_KEYS = ["admin", "project_manager", "site_engineer"] as const;
+export type SystemRoleKey = (typeof SYSTEM_ROLE_KEYS)[number];
+/** Role keys are fixed internal keys: system role keys, or a key made from a custom role's name. */
+export type RoleKey = string;
+/** The role whose permissions cannot change: it always has every action, every field and every project. */
+export const ADMIN_ROLE = "admin";
+
+const every = (m: ModuleKey) => [...moduleDef(m).actions];
+const allPermissions = (): Permissions => Object.fromEntries(MODULES.map((m) => [m.key, [...m.actions]]));
+
+export interface RoleDefinition {
+  allProjects: boolean;
+  permissions: Permissions;
+  fields: SensitivityTag[];
+}
+
+/**
+ * The three roles every tenant starts with. They reproduce the fixed roles that were checked in code before ADR 0019
+ * (test/roles-equivalence.test.ts runs the old permission matrix against them).
+ * Approve and reject on approvable modules go to every role, as before: the approval workflow names who is asked.
+ */
+export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
+  admin: { allProjects: true, permissions: allPermissions(), fields: [...SENSITIVITY_TAGS] },
+  project_manager: {
+    allProjects: false,
+    permissions: {
+      projects: ["view", "create", "edit"],
+      locations: every("locations"),
+      boq: every("boq"),
+      variations: every("variations"),
+      schedule: every("schedule"),
+      progress: every("progress"),
+      observations: every("observations"),
+      measurements: every("measurements"),
+      bills: every("bills"),
+      cash: ["view"],
+      periods: every("periods"),
+      tasks: ["view", "edit"],
+      settings: ["view"],
+    },
+    fields: [...SENSITIVITY_TAGS],
+  },
+  site_engineer: {
+    allProjects: false,
+    permissions: {
+      projects: ["view"],
+      locations: ["view"],
+      boq: ["view", "approve", "reject", "export"],
+      variations: ["view", "approve", "reject"],
+      schedule: ["view"],
+      progress: ["view", "create"],
+      observations: ["view", "approve", "reject"],
+      measurements: ["view", "create", "approve", "reject"],
+      bills: ["view", "approve", "reject"],
+      cash: ["view"],
+      periods: ["view", "export"],
+      tasks: ["view"],
+      settings: ["view"],
+    },
+    fields: [],
+  },
+};
+
+export const isSystemRole = (key: string): key is SystemRoleKey => (SYSTEM_ROLE_KEYS as readonly string[]).includes(key);
+
+/** Puts permissions in module and action order, dropping actions a module does not offer and empty modules. */
+export function normalizePermissions(p: Permissions): Permissions {
+  const out: Permissions = {};
+  for (const m of MODULES) {
+    const actions = (m.actions as readonly Action[]).filter((a) => p[m.key]?.includes(a));
+    if (actions.length) out[m.key] = actions;
+  }
+  return out;
+}
+
+// ---------- Role input ----------
+
+/** A role as an admin saves it. Any action on a module needs view on it; margin needs both money tags it is made of. */
+export const roleInput = z
+  .object({
+    name: z.string().trim().min(1, "Give the role a name").max(60),
+    description: z.string().trim().max(300).nullable().optional(),
+    allProjects: z.boolean(),
+    permissions: z.partialRecord(z.enum(MODULE_KEYS), z.array(z.enum(ACTIONS))),
+    fields: z.array(z.enum(SENSITIVITY_TAGS)),
+  })
+  .superRefine((r, ctx) => {
+    for (const [key, actions] of Object.entries(r.permissions) as [ModuleKey, Action[]][]) {
+      const def = moduleDef(key);
+      const unknown = actions.filter((a) => !(def.actions as readonly Action[]).includes(a));
+      if (unknown.length) ctx.addIssue({ code: "custom", path: ["permissions", key], message: `${key} has no ${unknown.join(", ")} action` });
+      if (actions.length && !actions.includes("view")) ctx.addIssue({ code: "custom", path: ["permissions", key], message: `Give view on ${key} too: every other action needs it` });
+    }
+    if (r.fields.includes("margin") && !(r.fields.includes("contract_money") && r.fields.includes("cost"))) {
+      ctx.addIssue({ code: "custom", path: ["fields"], message: "Margin is contract value minus cost, so it needs both of those too" });
+    }
+  });
+export type RoleInput = z.infer<typeof roleInput>;
+
+/** Assigns a role to a member. */
+export const memberRoleInput = z.object({ role: z.string().min(1).max(60) });
+
+/** A role key from a name: lower case words joined by underscores, as for variance reasons (ADR 0010). */
+export function roleKeyFrom(name: string): string {
+  const key = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+  return key || "role";
+}

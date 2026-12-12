@@ -7,6 +7,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import pdfmake from "pdfmake";
+import { SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { clamp01, weightedPercent } from "./activity-figures";
 import type { ActivityFigures } from "./periods";
@@ -135,10 +136,17 @@ function figuresBlock(title: string, note: string, rows: [string, string][]): Co
   return { stack: [{ text: title, style: "h2" }, { text: note, style: "note" }, keyFigures(rows)], unbreakable: true };
 }
 
-/** Builds the document of a period report. The customer version is built from a copy without rates, so it cannot show money. */
-export function periodReportDocument(input: PeriodReportModel, version: ReportVersion): TDocumentDefinitions {
-  const internal = version === "internal";
-  const m: PeriodReportModel = internal ? input : { ...input, items: input.items.map((i) => ({ ...i, rate: null, budgetRate: null })) };
+/**
+ * Builds the document of a period report. The customer version is built from a copy without rates, so it cannot show
+ * money. The internal version shows only the money the reader's role sees (ADR 0019): it needs contract rates and
+ * amounts; budget cost and margin appear only with those tags, and the copy it is built from has no budget rates
+ * without the cost tag.
+ */
+export function periodReportDocument(input: PeriodReportModel, version: ReportVersion, fields: readonly SensitivityTag[] = SENSITIVITY_TAGS): TDocumentDefinitions {
+  const internal = version === "internal" && fields.includes("contract_money");
+  const showCost = internal && fields.includes("cost");
+  const showMargin = showCost && fields.includes("margin");
+  const m: PeriodReportModel = { ...input, items: input.items.map((i) => ({ ...i, rate: internal ? i.rate : null, budgetRate: showCost ? i.budgetRate : null })) };
   const L = m.label;
   // Progress shares are weighted by contract value in both versions; the weights never appear in the document.
   const weightOf = input.items;
@@ -161,8 +169,8 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     ["Plan amount in period", money(sum(m.items, (i) => at(i, i.plan, i.rate)))],
     [`${L("target")} amount`, money(sum(m.items, (i) => at(i, i.target, i.rate)))],
     ["Achieved amount", money(achievedAmount)],
-    ["Budget cost of achieved", money(achievedCost)],
-    ["Margin on achieved", money(achievedAmount - achievedCost)],
+    ...(showCost ? [["Budget cost of achieved", money(achievedCost)] as [string, string]] : []),
+    ...(showMargin ? [["Margin on achieved", money(achievedAmount - achievedCost)] as [string, string]] : []),
     [`Measured amount by ${reportDate(m.end)}`, m.items.some((i) => i.measured !== null) ? money(sum(m.items, (i) => at(i, i.measured, i.rate))) : "-"],
   ];
 
@@ -210,20 +218,26 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     ? {
         table: {
           headerRows: 1,
-          widths: [30, "*", 80, 26, 42, 42, 42, 46, 46, 44, 58, 58, 54],
+          widths: [30, "*", 80, 26, 42, 42, 42, 46, 46, 44, 58, ...(showCost ? [58] : []), ...(showMargin ? [54] : [])],
           body: [
-            [...itemHead, th("Rate", true), th("Achieved amount", true), th("Budget cost", true), th("Margin", true)],
+            [...itemHead, th("Rate", true), th("Achieved amount", true), ...(showCost ? [th("Budget cost", true)] : []), ...(showMargin ? [th("Margin", true)] : [])],
             ...listed.map((i) => {
               const amount = at(i, i.achieved, i.rate);
               const cost = at(i, i.achieved, i.budgetRate);
-              return [...itemCells(i), td(money(i.rate), true), td(money(amount), true), td(i.budgetRate === null ? "-" : money(cost), true), td(i.budgetRate === null ? "-" : money(amount - cost), true)];
+              return [
+                ...itemCells(i),
+                td(money(i.rate), true),
+                td(money(amount), true),
+                ...(showCost ? [td(i.budgetRate === null ? "-" : money(cost), true)] : []),
+                ...(showMargin ? [td(i.budgetRate === null ? "-" : money(amount - cost), true)] : []),
+              ];
             }),
             [
               { text: "Total", colSpan: 10, bold: true },
               ...Array.from({ length: 9 }, () => ({ text: "" })),
               td(money(achievedAmount), true, { bold: true }),
-              td(money(achievedCost), true, { bold: true }),
-              td(money(achievedAmount - achievedCost), true, { bold: true }),
+              ...(showCost ? [td(money(achievedCost), true, { bold: true })] : []),
+              ...(showMargin ? [td(money(achievedAmount - achievedCost), true, { bold: true })] : []),
             ] as TableCell[],
           ],
         },
@@ -269,7 +283,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     {
       columns: [
         figuresBlock("Progress", `Shares of all allocated work, weighted across ${lower(L("boq_item", "many"))}. Measured is from the approved ${lower(L("measurement_book"))}.`, progress),
-        internal ? figuresBlock("Money", "At the rates and budget rates frozen at close.", moneyFigures) : { text: "" },
+        internal ? figuresBlock("Money", showCost ? "At the rates and budget rates frozen at close." : "At the rates frozen at close.", moneyFigures) : { text: "" },
       ],
       columnGap: 40,
     },
@@ -318,6 +332,6 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
 }
 
 /** Renders a period report to PDF bytes. */
-export async function renderPeriodReport(model: PeriodReportModel, version: ReportVersion): Promise<Buffer> {
-  return pdfmake.createPdf(periodReportDocument(model, version)).getBuffer();
+export async function renderPeriodReport(model: PeriodReportModel, version: ReportVersion, fields: readonly SensitivityTag[] = SENSITIVITY_TAGS): Promise<Buffer> {
+  return pdfmake.createPdf(periodReportDocument(model, version, fields)).getBuffer();
 }

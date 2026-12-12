@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { normalizePhone, OTP_LENGTH } from "@pmis/shared";
 import { parseInput } from "../common/errors";
-import { Ctx, Public, type RequestContext } from "../common/request-context";
+import { Ctx, Public, type RequestContext, SignedIn } from "../common/request-context";
 import { AuthService } from "./auth.service";
 import { OtpService } from "./otp.service";
 import { cookieOptions, SESSION_COOKIE, signSession } from "./session";
@@ -63,6 +63,7 @@ export class AuthController {
   }
 
   @Get("me")
+  @SignedIn()
   me(@Ctx() ctx: RequestContext) {
     return this.auth.me(ctx);
   }

@@ -3,7 +3,7 @@ import { MEDIA_VARIANTS, mediaCompleteInput, mediaUploadInput } from "@pmis/shar
 import type { Response } from "express";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { DOWNLOAD_URL_TTL_S } from "../storage/storage.service";
 import { MediaService } from "./media.service";
 
@@ -13,20 +13,21 @@ export class MediaController {
 
   /** Step 1 of an upload: signed links to PUT each file straight to storage. */
   @Post("uploads")
-  @Roles("project_manager", "site_engineer", "adapter")
+  @Permission("progress", "create", { adapter: true })
   uploads(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.media.createUploads(ctx, projectId, parseInput(mediaUploadInput, body));
   }
 
   /** Step 2: check the uploaded bytes, read EXIF, render thumbnails and attach the files. */
   @Post("complete")
-  @Roles("project_manager", "site_engineer", "adapter")
+  @Permission("progress", "create", { adapter: true })
   complete(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.media.complete(ctx, projectId, parseInput(mediaCompleteInput, body).mediaIds);
   }
 
   /** Geotagged photos as GeoJSON points for the map. */
   @Get("geo")
+  @Permission("progress", "view")
   geo(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.media.geo(ctx, projectId);
   }
@@ -37,6 +38,7 @@ export class MediaController {
    */
   @Get(":mediaId")
   @Header("Vary", "Cookie")
+  @Permission("progress", "view")
   async file(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("mediaId") mediaId: string, @Query("variant") variant: unknown, @Res() res: Response) {
     const v = parseInput(z.enum(MEDIA_VARIANTS).default("preview"), variant);
     const url = await this.media.url(ctx, projectId, mediaId, v);

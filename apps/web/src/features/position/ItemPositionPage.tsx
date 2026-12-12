@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { gridTheme } from "@/features/boq/BoqPage";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
@@ -29,8 +29,7 @@ export function ItemPositionPage() {
   const project = useProject();
   const settings = project.data?.settings;
   const L = useLabels();
-  const { data: me } = useMe();
-  const canSeeCost = me?.role !== "site_engineer";
+  const canSeeCost = useAccess().sees("contract_money");
   const pos = useQuery({ queryKey: ["item-position", projectId], queryFn: () => api.get<ItemPosition>(`/projects/${projectId}/item-position`) });
   const [view, setView] = useState<"item" | "location">("item");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());

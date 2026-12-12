@@ -7,7 +7,7 @@ import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -26,27 +26,30 @@ const healthTone: Record<ProjectHealth, "ok" | "warn" | "bad" | "neutral"> = { o
 export function PortfolioPage() {
   const home = useQuery({ queryKey: ["portfolio"], queryFn: () => api.get<Home>("/portfolio") });
   const navigate = useNavigate();
-  const { data: me } = useMe();
+  const { can, allProjects } = useAccess();
 
   return (
     <Page
       title="Portfolio"
-      subtitle={me?.role === "admin" ? "Every project in the company" : "Your projects"}
+      subtitle={allProjects ? "Every project in the company" : "Your projects"}
       actions={
-        me?.role !== "site_engineer" && (
+        can("projects", "create") && (
           <Button variant="primary" onClick={() => navigate({ to: "/projects/new" })}>
             <Plus className="size-4" /> New project
           </Button>
         )
       }
     >
-      {home.isLoading ? <PageLoading /> : home.error ? <ErrorNote error={home.error} /> : <HomeBody home={home.data!} director={me?.role === "admin"} />}
+      {home.isLoading ? <PageLoading /> : home.error ? <ErrorNote error={home.error} /> : <HomeBody home={home.data!} director={allProjects} />}
     </Page>
   );
 }
 
+/** The director view is for roles that see every project; its money follows the role's field visibility (ADR 0019). */
 function HomeBody({ home, director }: { home: Home; director: boolean }) {
   const L = useLabels();
+  const { sees } = useAccess();
+  const seesMoney = sees("contract_money");
   const list = home.projects;
   const achieved = list.reduce((a, p) => a + Number(p.achievedValue), 0);
   const allocated = list.reduce((a, p) => a + Number(p.allocatedValue), 0);
@@ -61,9 +64,18 @@ function HomeBody({ home, director }: { home: Home; director: boolean }) {
           value={list.length}
           sub={[`${count("on_track")} ${inSentence(L("on_track"))}`, `${count("delayed")} ${inSentence(L("delayed"))}`, `${count("critical")} ${inSentence(L("critical"))}`].join(" · ")}
         />
-        <StatTile tone="blue" label="Contract value" value={formatMoneyShort(m.contractValue)} />
-        <StatTile tone="mint" label="Work done (value)" value={formatMoneyShort(m.workDone)} sub={`${allocated > 0 ? ((achieved / allocated) * 100).toFixed(1) : "0.0"}% overall, weighted by value`} />
-        {director ? (
+        {seesMoney ? (
+          <>
+            <StatTile tone="blue" label="Contract value" value={formatMoneyShort(m.contractValue)} />
+            <StatTile tone="mint" label="Work done (value)" value={formatMoneyShort(m.workDone)} sub={`${allocated > 0 ? ((achieved / allocated) * 100).toFixed(1) : "0.0"}% overall, weighted by value`} />
+          </>
+        ) : (
+          <>
+            <StatTile tone="blue" label={L("on_track")} value={count("on_track")} sub={`Of ${list.length} ${inSentence(L("project", list.length === 1 ? "one" : "many"))}`} valueTone={count("on_track") === list.length ? "ok" : undefined} />
+            <StatTile tone="mint" label="Behind plan" value={count("delayed") + count("critical")} sub={`${count("critical")} ${inSentence(L("critical"))}`} valueTone={count("critical") ? "bad" : count("delayed") ? "warn" : "ok"} />
+          </>
+        )}
+        {director && sees("margin") ? (
           <StatTile tone="peach" label="Net cash" value={formatMoneyShort(m.netCash)} valueTone={m.netCash < 0 ? "bad" : undefined} sub={`Received minus paid to ${inSentence(L("vendor", "many"))}`} />
         ) : (
           <StatTile tone="peach" label="Needs attention" value={home.attention.length} valueTone={home.attention.length ? "warn" : "ok"} sub="Items listed below" />
@@ -101,7 +113,7 @@ function HomeBody({ home, director }: { home: Home; director: boolean }) {
         </div>
         <div className="space-y-6">
           <Attention home={home} />
-          {director && <MoneyPosition money={m} />}
+          {director && seesMoney && <MoneyPosition money={m} cost={sees("cost")} margin={sees("margin")} />}
           <MyTasks />
         </div>
       </div>
@@ -111,6 +123,7 @@ function HomeBody({ home, director }: { home: Home; director: boolean }) {
 
 function ProjectCard({ p }: { p: HomeProject }) {
   const L = useLabels();
+  const seesMoney = useAccess().sees("contract_money");
   const gap = p.plannedPercent === null ? null : p.progressPercent - p.plannedPercent;
   return (
     <Link to="/projects/$projectId" params={{ projectId: p.id }} className="group block rounded-xl border border-line bg-white p-6 transition-shadow hover:shadow-md" aria-label={p.name}>
@@ -150,15 +163,22 @@ function ProjectCard({ p }: { p: HomeProject }) {
             {gap !== null && <span className={cn("ml-1.5 text-sm font-medium", gap < 0 ? "text-bad" : "text-ok")}>({`${gap >= 0 ? "+" : ""}${gap.toFixed(1)} pts`})</span>}
           </p>
         </div>
-        <div className="text-right">
-          <p className="text-sm text-muted">Contract value</p>
-          <p className="tabular text-[1.0625rem] font-semibold">{formatMoneyShort(p.boqValue)}</p>
-        </div>
+        {seesMoney ? (
+          <div className="text-right">
+            <p className="text-sm text-muted">Contract value</p>
+            <p className="tabular text-[1.0625rem] font-semibold">{formatMoneyShort(p.boqValue)}</p>
+          </div>
+        ) : (
+          <div className="text-right">
+            <p className="text-sm text-muted">{L("period")}</p>
+            <p className="text-[1.0625rem] font-semibold">{p.period ? periodLabel(p.period) : "-"}</p>
+          </div>
+        )}
       </div>
       <ProgressBar value={p.progressPercent} planned={p.plannedPercent ?? undefined} className="mt-3" />
       <div className="mt-3 flex justify-between text-[0.8125rem] text-muted">
         <span>Start {formatDate(p.startDate)}</span>
-        {p.period && (
+        {p.period && seesMoney && (
           <span>
             {periodLabel(p.period)}: achieved {formatMoneyShort(p.period.achievedValue)} of {formatMoneyShort(p.period.targetValue)} {inSentence(L("target"))}
           </span>
@@ -239,7 +259,7 @@ function AttentionItem({ a }: { a: Home["attention"][number] }) {
   );
 }
 
-function MoneyPosition({ money }: { money: Home["money"] }) {
+function MoneyPosition({ money, cost, margin }: { money: Home["money"]; cost: boolean; margin: boolean }) {
   const L = useLabels();
   const row = (label: string, value: number, note?: string, tone?: string) => (
     <div className="flex items-baseline justify-between py-2.5">
@@ -260,8 +280,8 @@ function MoneyPosition({ money }: { money: Home["money"] }) {
         {row(`Due from ${inSentence(L("customer", "many"))}`, money.receivable, "certified, not received")}
         {row(`${L("retention")} held`, money.retentionHeld, "on certified bills")}
         {row("Received", money.received)}
-        {row(`Paid to ${inSentence(L("vendor", "many"))}`, money.paid)}
-        {row("Net cash", money.netCash, "received minus paid", money.netCash < 0 ? "text-bad" : "text-ok")}
+        {cost && row(`Paid to ${inSentence(L("vendor", "many"))}`, money.paid)}
+        {margin && row("Net cash", money.netCash, "received minus paid", money.netCash < 0 ? "text-bad" : "text-ok")}
       </CardBody>
     </Card>
   );

@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { InjectDb, type Db } from "../common/db.module";
-import type { RequestContext } from "../common/request-context";
+import type { Caller } from "../common/request-context";
 import { apiKeys } from "../db/schema";
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
@@ -42,7 +42,7 @@ export class ApiKeyService {
     if (!row) throw new NotFoundException("API key not found");
   }
 
-  async verify(key: string): Promise<RequestContext | null> {
+  async verify(key: string): Promise<Caller | null> {
     const row = await this.db.query.apiKeys.findFirst({ where: and(eq(apiKeys.keyHash, hash(key)), isNull(apiKeys.revokedAt)) });
     if (!row) return null;
     const now = new Date();

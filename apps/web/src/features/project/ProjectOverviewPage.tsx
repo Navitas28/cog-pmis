@@ -4,10 +4,11 @@ import { APPROVAL_TASK_ENTITY, getPack } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, PillAction, ProgressBar, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, ScheduleForecast, TaskRow, VariationSummaryRow } from "@/lib/types";
@@ -33,6 +34,8 @@ export function ProjectOverviewPage() {
   const variations = useQuery({ queryKey: ["variations", projectId], queryFn: () => api.get<{ summary: ContractValues; variations: VariationSummaryRow[] }>(`/projects/${projectId}/variations`) });
   const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
   const contract = variations.data?.summary ?? null;
+  const { sees } = useAccess();
+  const seesMoney = sees("contract_money");
   const projectedFinish = forecast.data?.projectedFinish ?? null;
 
   return (
@@ -46,13 +49,28 @@ export function ProjectOverviewPage() {
           <CardHeader title="Project status" />
           <CardBody>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              <StatTile
-                tone="lavender"
-                label="Contract value"
-                value={formatMoneyShort(contract?.revised ?? p.boqValue)}
-                sub={contract && Number(contract.revised) !== Number(p.boqValue) ? `${L("boq")} ${formatMoneyShort(p.boqValue)} with items not confirmed` : "Original plus approved variations"}
-              />
-              <StatTile tone="blue" label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
+              {seesMoney ? (
+                <>
+                  <StatTile
+                    tone="lavender"
+                    label="Contract value"
+                    value={formatMoneyShort(contract?.revised ?? p.boqValue)}
+                    sub={contract && Number(contract.revised) !== Number(p.boqValue) ? `${L("boq")} ${formatMoneyShort(p.boqValue)} with items not confirmed` : "Original plus approved variations"}
+                  />
+                  <StatTile tone="blue" label="Work done (value)" value={formatMoneyShort(p.achievedValue)} />
+                </>
+              ) : (
+                <>
+                  <StatTile
+                    tone="lavender"
+                    label="Delay"
+                    value={forecast.data?.delayDays == null ? "-" : forecast.data.delayDays > 0 ? `${forecast.data.delayDays} days` : "On time"}
+                    valueTone={forecast.data?.delayDays ? (forecast.data.delayDays > 0 ? "warn" : "ok") : undefined}
+                    sub="Projected finish against the baseline"
+                  />
+                  <StatTile tone="blue" label="Planned by today" value={planned === null ? "-" : `${planned.toFixed(1)}%`} sub={curve.data && !curve.data.baseline ? "No baseline yet" : "From the active baseline"} />
+                </>
+              )}
               <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
               <StatTile
                 tone="peach"
@@ -86,7 +104,7 @@ export function ProjectOverviewPage() {
           </CardBody>
         </Card>
       )}
-      {p && <CashFlowCard projectId={projectId} />}
+      {p && seesMoney && <CashFlowCard projectId={projectId} />}
     </Page>
   );
 }
@@ -97,8 +115,7 @@ export function ProjectOverviewPage() {
  */
 function SpatialCard({ projectId, vertical }: { projectId: string; vertical: string }) {
   const L = useLabels();
-  const me = useMe();
-  const canEdit = me.data?.role === "admin" || me.data?.role === "project_manager";
+  const canEdit = useAccess().can("locations", "edit");
   const overview = getPack(vertical).overview;
   const [importing, setImporting] = useState(false);
   const project = useProject();
@@ -130,7 +147,7 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
           ) : (
             <EmptyState
               title="No alignment yet"
-              body={`Import the road centreline as KML, KMZ, GPX or GeoJSON to see work along it on the map.${canEdit ? "" : " A project manager can import it."}`}
+              body={`Import the road centreline as KML, KMZ, GPX or GeoJSON to see work along it on the map.${canEdit ? "" : " Ask someone whose role edits locations to import it."}`}
               action={
                 canEdit && a ? (
                   <Button variant="primary" onClick={() => setImporting(true)}>
@@ -179,6 +196,7 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
 function ThisPeriodCard({ projectId }: { projectId: string }) {
   const L = useLabels();
   const navigate = useNavigate();
+  const seesMoney = useAccess().sees("contract_money");
   const list = useQuery({ queryKey: ["periods", projectId], queryFn: () => api.get<PeriodList>(`/projects/${projectId}/periods`) });
   const p = list.data?.periods[0];
   const s = p?.summary;
@@ -198,16 +216,20 @@ function ThisPeriodCard({ projectId }: { projectId: string }) {
           <p className="text-sm text-muted">Open a {inSentence(L("period"))} to set {inSentence(L("target", "many"))} from the baseline plan.</p>
         ) : (
           <>
-            <div className="mb-2 flex justify-between text-sm">
-              <span className="font-medium">
-                Achieved {formatMoneyShort(s.achievedValue)} of {formatMoneyShort(s.targetValue)} {inSentence(L("target"))}
-              </span>
-              <span className="tabular text-muted">{pct === null ? "-" : `${pct.toFixed(0)}%`}</span>
-            </div>
-            <ProgressBar value={pct ?? 0} />
-            <div className="mt-4 flex flex-wrap gap-2 text-sm">
+            {seesMoney && (
+              <>
+                <div className="mb-2 flex justify-between text-sm">
+                  <span className="font-medium">
+                    Achieved {formatMoneyShort(s.achievedValue)} of {formatMoneyShort(s.targetValue)} {inSentence(L("target"))}
+                  </span>
+                  <span className="tabular text-muted">{pct === null ? "-" : `${pct.toFixed(0)}%`}</span>
+                </div>
+                <ProgressBar value={pct ?? 0} />
+              </>
+            )}
+            <div className={cn("flex flex-wrap gap-2 text-sm", seesMoney && "mt-4")}>
               <Badge tone={s.behind ? "warn" : "ok"}>{s.behind} behind {inSentence(L("target"))}</Badge>
-              <Badge tone="neutral">Plan {formatMoneyShort(s.planValue)}</Badge>
+              {seesMoney && <Badge tone="neutral">Plan {formatMoneyShort(s.planValue)}</Badge>}
               {ended && <Badge tone="brand">Waiting to close</Badge>}
             </div>
           </>

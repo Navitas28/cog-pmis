@@ -7,6 +7,7 @@ import { Button, Field, Segmented, Select, StatTile } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort } from "@/lib/format";
+import { useAccess } from "@/features/auth/session";
 import { inSentence, useLabels } from "@/lib/labels";
 
 type ScheduleField = "wbs" | "name" | "start" | "finish" | "duration" | "predecessors" | "owner" | "location" | "items";
@@ -71,6 +72,7 @@ const colLetter = (i: number) => {
 export function ScheduleImport({ projectId, onClose, onDone }: { projectId: string; onClose: () => void; onDone: () => Promise<void> }) {
   const toast = useToast();
   const L = useLabels();
+  const seesValue = useAccess().sees("contract_money");
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -229,7 +231,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
 
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatTile tone="lavender" label={`${L("activity", "many")} found`} value={preview.activities.length} sub={`${preview.newCount} new, ${preview.updateCount} update existing`} />
-            <StatTile tone="blue" label="Linked work" value={formatMoneyShort(linkedValue)} sub={`${tasks.filter((a) => a.linkCount).length} of ${tasks.length} linked to ${L("boq")} work`} />
+            <StatTile tone="blue" label="Linked work" value={seesValue ? formatMoneyShort(linkedValue) : tasks.filter((a) => a.linkCount).length} sub={`${tasks.filter((a) => a.linkCount).length} of ${tasks.length} linked to ${L("boq")} work`} />
             <StatTile tone={preview.errorCount ? "peach" : "mint"} label="Errors" value={preview.errorCount} valueTone={preview.errorCount ? "bad" : "ok"} sub={preview.errorCount ? "Fix in the file, then upload again" : "Ready to import"} />
             <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub="Do not block the import" />
           </div>
@@ -277,7 +279,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
                   </thead>
                   <tbody>
                     {shown.map((a) => (
-                      <PreviewRow key={`${a.row}-${a.wbs}`} a={a} issues={issuesByRow.get(a.row) ?? []} />
+                      <PreviewRow key={`${a.row}-${a.wbs}`} a={a} issues={issuesByRow.get(a.row) ?? []} seesValue={seesValue} />
                     ))}
                     {shown.length === 0 && (
                       <tr>
@@ -297,7 +299,7 @@ export function ScheduleImport({ projectId, onClose, onDone }: { projectId: stri
   );
 }
 
-function PreviewRow({ a, issues }: { a: PreviewActivity; issues: Issue[] }) {
+function PreviewRow({ a, issues, seesValue }: { a: PreviewActivity; issues: Issue[]; seesValue: boolean }) {
   return (
     <>
       <tr className={cn("border-t border-line", a.isSummary && "font-semibold")}>
@@ -308,7 +310,7 @@ function PreviewRow({ a, issues }: { a: PreviewActivity; issues: Issue[] }) {
         <DateCell iso={a.finish} text={a.finishText} />
         <td className="max-w-[11.25rem] truncate px-3 py-2 text-muted">{a.location ?? ""}</td>
         <td className="max-w-[8.75rem] truncate px-3 py-2 text-muted">{a.itemCodes.join(", ")}</td>
-        <td className="tabular whitespace-nowrap px-3 py-2 text-right">{a.linkCount ? `${formatMoneyShort(a.linkedValue)} (${a.linkCount})` : ""}</td>
+        <td className="tabular whitespace-nowrap px-3 py-2 text-right">{a.linkCount ? (seesValue ? `${formatMoneyShort(a.linkedValue)} (${a.linkCount})` : `${a.linkCount} linked`) : ""}</td>
       </tr>
       {issues.map((i, n) => (
         <tr key={n}>

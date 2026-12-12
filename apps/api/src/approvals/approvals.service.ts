@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import {
+  ADMIN_ROLE,
   APPROVAL_TASK_ENTITY,
   type ApprovalDecisionInput,
   type ApprovalRequestStatus,
@@ -7,7 +8,7 @@ import {
   type ApprovalStepStatus,
   type ApprovalWorkflowInput,
   type ApproverRule,
-  type RoleKey,
+  type ModuleKey,
 } from "@pmis/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
@@ -53,6 +54,9 @@ export interface ApprovalRequestView {
 export interface WorkflowView {
   recordType: string;
   labelKey: string;
+  /** Module whose approve action makes a role an approver of these records (ADR 0019). */
+  module: ModuleKey;
+  /** A role approver carries the role's name when it is a custom role; system roles are named by their label. */
   steps: (ApprovalStepDef & { approver: ApproverRule & { name?: string } })[];
   /** True when the tenant has no workflow of its own and the record type's default applies. */
   isDefault: boolean;
@@ -107,10 +111,18 @@ export class ApprovalsService {
     const steps = own ?? type.defaultSteps;
     const ids = steps.flatMap((s) => (s.approver.kind === "person" ? [s.approver.identityId] : []));
     const names = await this.identityNames(ctx.tenantId, ids);
+    const roles = await this.roleNames(ctx.tenantId);
     return {
       recordType,
       labelKey: type.labelKey,
-      steps: steps.map((s) => ({ ...s, approver: s.approver.kind === "person" ? { ...s.approver, name: names.get(s.approver.identityId) ?? "Former member" } : s.approver })),
+      module: type.module,
+      steps: steps.map((s) => ({
+        ...s,
+        approver:
+          s.approver.kind === "person"
+            ? { ...s.approver, name: names.get(s.approver.identityId) ?? "Former member" }
+            : { ...s.approver, ...(roles.get(s.approver.role) ? { name: roles.get(s.approver.role)! } : {}) },
+      })),
       isDefault: !own,
       defaultSteps: type.defaultSteps,
     };
@@ -122,6 +134,8 @@ export class ApprovalsService {
     const ids = [...new Set(input.steps.flatMap((s) => (s.approver.kind === "person" ? [s.approver.identityId] : [])))];
     const names = await this.identityNames(ctx.tenantId, ids);
     if (ids.some((id) => !names.has(id))) throw new BadRequestException("An approver is not an active member of this company");
+    const roles = await this.roleNames(ctx.tenantId);
+    if (input.steps.some((s) => s.approver.kind === "role" && !roles.has(s.approver.role))) throw new BadRequestException("An approver role does not exist in this company");
     await this.db.transaction(async (tx) => {
       const before = await this.tenantSteps(ctx.tenantId, recordType, tx);
       await tx
@@ -147,10 +161,17 @@ export class ApprovalsService {
   /** Active members of the tenant, who can be named as approvers. */
   async people(ctx: RequestContext) {
     const res = await this.db.execute(sql`
-      select i.id, i.name, m.role from memberships m join identities i on i.id = m.identity_id
+      select i.id, i.name, m.role, r.name as role_name
+      from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
       where m.tenant_id = ${ctx.tenantId} and m.active order by i.name
     `);
-    return (res.rows as { id: string; name: string; role: RoleKey }[]).map((r) => ({ id: r.id, name: r.name, role: r.role }));
+    return (res.rows as { id: string; name: string; role: string; role_name: string | null }[]).map((r) => ({ id: r.id, name: r.name, role: r.role, roleName: r.role_name }));
+  }
+
+  /** Role key to name for the tenant's roles; system roles have no name (their label names them). */
+  private async roleNames(tenantId: string, tx: Tx | Db = this.db) {
+    const res = await tx.execute(sql`select key, name from roles where tenant_id = ${tenantId}`);
+    return new Map((res.rows as { key: string; name: string | null }[]).map((r) => [r.key, r.name]));
   }
 
   private async identityNames(tenantId: string, ids: string[], tx: Tx | Db = this.db) {
@@ -184,7 +205,7 @@ export class ApprovalsService {
         const described = await type.prepareSubmission(ctx, tx, { projectId: project.id, recordId: input.recordId });
         const steps = stepsForAmount((await this.tenantSteps(ctx.tenantId, input.recordType, tx)) ?? type.defaultSteps, described.amount);
         for (const step of steps) {
-          const approvers = await this.approvers(tx, ctx.tenantId, project.id, toStepApprover(step), ctx.identityId!);
+          const approvers = await this.approvers(tx, ctx.tenantId, project.id, toStepApprover(step), ctx.identityId!, type.module);
           if (!approvers.length) {
             throw new ConflictException(`No one other than you can approve the step "${step.name}" on this project. Add an approver to the project or change the approval workflow.`);
           }
@@ -234,7 +255,13 @@ export class ApprovalsService {
       const steps = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.tenantId, ctx.tenantId))).orderBy(asc(approvalSteps.position));
       const step = steps.find((s) => s.status === "pending");
       if (!step) throw new ConflictException("This approval has no step waiting for a decision");
-      const refusal = decisionRefusal(step, { identityId: ctx.identityId, role: ctx.role, projectMember: await this.isMember(tx, ctx, req.projectId) }, req.submittedBy);
+      const type = this.registry.get(req.recordType);
+      const roleName = step.approverRole ? ((await this.roleNames(ctx.tenantId, tx)).get(step.approverRole) ?? null) : null;
+      const refusal = decisionRefusal(step, { identityId: ctx.identityId, access: ctx.access, projectMember: await this.isMember(tx, ctx, req.projectId) }, req.submittedBy, {
+        module: type.module,
+        action: input.action,
+        roleName,
+      });
       if (refusal) throw new ForbiddenException(refusal);
 
       const outcome = OUTCOME[input.action];
@@ -245,7 +272,6 @@ export class ApprovalsService {
         update tasks set status = 'done', done_at = now()
         where tenant_id = ${ctx.tenantId} and entity_type = ${APPROVAL_TASK_ENTITY} and entity_id = ${req.id} and status = 'open'
       `);
-      const type = this.registry.get(req.recordType);
       const next = steps.find((s) => s.position === step.position + 1);
       if (outcome === "approved" && next) {
         await tx.update(approvalSteps).set({ status: "pending" }).where(and(eq(approvalSteps.id, next.id), eq(approvalSteps.tenantId, ctx.tenantId)));
@@ -264,7 +290,7 @@ export class ApprovalsService {
   /** Creates one task per approver of a step that has become pending. The submitter never gets one. */
   private async openTasks(tx: Tx, ctx: RequestContext, req: typeof approvalRequests.$inferSelect, position: number, stepCount: number) {
     const [step] = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.position, position), eq(approvalSteps.tenantId, ctx.tenantId)));
-    const people = await this.approvers(tx, ctx.tenantId, req.projectId, step!, req.submittedBy);
+    const people = await this.approvers(tx, ctx.tenantId, req.projectId, step!, req.submittedBy, this.registry.get(req.recordType).module);
     // Checked at submission too, but people can leave the project while earlier steps decide.
     if (!people.length) throw new ConflictException(`No one can approve the next step, "${step!.name}", on this project. Add an approver to the project, then decide again.`);
     const title = stepCount > 1 ? `Approve: ${req.title} - step ${position} of ${stepCount}, ${step!.name}` : `Approve: ${req.title}`;
@@ -273,14 +299,18 @@ export class ApprovalsService {
     );
   }
 
-  /** Identity ids of the people who may decide a step, without the submitter. */
-  private async approvers(tx: Tx, tenantId: string, projectId: string, step: StepApprover, submittedBy: string): Promise<string[]> {
-    // Same rule as isApprover: the named person or the role, and only people who can open the project.
+  /**
+   * Identity ids of the people who may decide a step, without the submitter. Same rule as isApprover: the named person
+   * or the role, only people who can open the project, and only roles with approve on the record's module (ADR 0019).
+   * The admin role always has every action and every project, whatever its stored row says (roles/access.ts).
+   */
+  private async approvers(tx: Tx, tenantId: string, projectId: string, step: StepApprover, submittedBy: string, module: ModuleKey): Promise<string[]> {
     const who = step.approverId ? sql`i.id = ${step.approverId}` : sql`m.role = ${step.approverRole}`;
-    const onProject = sql`(m.role = 'admin' or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
+    const onProject = sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
+    const mayApprove = sql`(r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> ${module}, '[]'::jsonb) @> '["approve"]'::jsonb)`;
     const res = await tx.execute(sql`
-      select i.id from memberships m join identities i on i.id = m.identity_id
-      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ${who} and ${onProject}
+      select i.id from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
+      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ${who} and ${onProject} and ${mayApprove}
     `);
     return (res.rows as { id: string }[]).map((r) => r.id);
   }
@@ -327,9 +357,10 @@ export class ApprovalsService {
     if (!reqs.length) return [];
     const steps = (
       await this.db.execute(sql`
-        select st.request_id, st.position, st.name, st.approver_role, st.approver_id, a.name as approver_name, st.min_amount::text as min_amount,
+        select st.request_id, st.position, st.name, st.approver_role, ar.name as approver_role_name, st.approver_id, a.name as approver_name, st.min_amount::text as min_amount,
                st.status, st.decided_by, d.name as decider_name, st.decided_at, st.comment
         from approval_steps st left join identities a on a.id = st.approver_id left join identities d on d.id = st.decided_by
+          left join roles ar on ar.tenant_id = st.tenant_id and ar.key = st.approver_role
         where st.tenant_id = ${ctx.tenantId} and st.request_id in (${sql.join(reqs.map((r) => sql`${r.id}`), sql`, `)})
         order by st.position
       `)
@@ -342,11 +373,16 @@ export class ApprovalsService {
     return reqs.map((r) => {
       const own = steps.filter((s) => s.request_id === r.id);
       const pending = own.find((s) => s.status === "pending");
+      const type = this.registry.get(String(r.record_type));
       const reason =
         r.status !== "pending" || !pending
           ? "This approval has already been decided."
-          : decisionRefusal({ approverRole: (pending.approver_role as string) ?? null, approverId: (pending.approver_id as string) ?? null }, { identityId: ctx.identityId, role: ctx.role, projectMember: memberOf.has(String(r.project_id)) }, String(r.submitted_by));
-      const type = this.registry.get(String(r.record_type));
+          : decisionRefusal(
+              { approverRole: (pending.approver_role as string) ?? null, approverId: (pending.approver_id as string) ?? null },
+              { identityId: ctx.identityId, access: ctx.access, projectMember: memberOf.has(String(r.project_id)) },
+              String(r.submitted_by),
+              { module: type.module, roleName: (pending.approver_role_name as string) ?? null },
+            );
       return {
         id: String(r.id),
         projectId: String(r.project_id),
@@ -364,7 +400,9 @@ export class ApprovalsService {
         steps: own.map((s) => ({
           position: Number(s.position),
           name: String(s.name),
-          approver: s.approver_id ? { kind: "person" as const, identityId: String(s.approver_id), name: (s.approver_name as string) ?? undefined } : { kind: "role" as const, role: s.approver_role as RoleKey },
+          approver: s.approver_id
+            ? { kind: "person" as const, identityId: String(s.approver_id), name: (s.approver_name as string) ?? undefined }
+            : { kind: "role" as const, role: String(s.approver_role), ...(s.approver_role_name ? { name: String(s.approver_role_name) } : {}) },
           minAmount: (s.min_amount as string) ?? null,
           status: s.status as ApprovalStepStatus,
           decidedBy: s.decided_by ? { id: String(s.decided_by), name: String(s.decider_name) } : null,

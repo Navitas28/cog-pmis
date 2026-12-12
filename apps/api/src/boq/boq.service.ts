@@ -12,7 +12,9 @@ import { ProjectAccessService } from "../projects/project-access.service";
 import { isContractConfirmed, pendingQuantities } from "../variations/variation-store";
 import { decimal } from "../variations/variation-values";
 import { VariationsService } from "../variations/variations.service";
+import { projectLabels } from "../common/labels";
 import { BOQ_RECORD } from "./boq-approval";
+import { boqWorkbook } from "./boq-export";
 import { type ColumnMapping, detectHeader, interpretRows, type ParsedItem, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
 import { type VariationLineInput, variationCode } from "@pmis/shared";
 
@@ -154,6 +156,15 @@ export class BoqService {
     };
     walk(null);
     return ordered;
+  }
+
+  /** The BOQ as an Excel file, with the money columns the caller's role sees (ADR 0019). */
+  async exportWorkbook(ctx: RequestContext, projectId: string): Promise<{ file: Buffer; fileName: string }> {
+    const project = await this.access.get(ctx, projectId);
+    const rows = await this.list(ctx, projectId);
+    const L = await projectLabels(this.db, ctx.tenantId, projectId);
+    const file = await boqWorkbook(rows, { projectName: project.name, label: L.label, visible: ctx.access.fields });
+    return { file, fileName: `${project.code}-boq.xlsx`.replace(/[^\w.-]+/g, "_") };
   }
 
   /** Step 1 of import: read the file, detect the header and suggest a column mapping. Nothing is saved. */

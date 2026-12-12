@@ -5,6 +5,7 @@ import { AppModule } from "../src/app.module";
 import { SMS_SENDER, type SmsSender } from "../src/auth/sms/sms-sender";
 import { DEMO_PASSWORD, demoUser } from "../src/db/seed/users";
 import { configureApp } from "../src/main";
+import { systemRoleRows } from "../src/roles/access";
 
 /** The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise. */
 export async function createTestApp(options: { sms?: SmsSender } = {}): Promise<INestApplication> {
@@ -35,4 +36,17 @@ export async function loginAs(app: INestApplication, email: string) {
   const res = await agent.post("/api/v1/auth/otp/verify").send({ phone: user.phone, code: sent.body.devCode });
   if (res.status !== 200) throw new Error(`Login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   return agent;
+}
+
+/** Gives a tenant created by a test the three system roles, as the seed and the roles migration do (ADR 0019). */
+export async function addSystemRoles(db: { query: (sql: string, params: unknown[]) => Promise<unknown> }, tenantId: string) {
+  for (const r of systemRoleRows(tenantId)) {
+    await db.query(`insert into roles (tenant_id, key, system, all_projects, permissions, fields) values ($1, $2, true, $3, $4, $5)`, [
+      r.tenantId,
+      r.key,
+      r.allProjects,
+      JSON.stringify(r.permissions),
+      JSON.stringify(r.fields),
+    ]);
+  }
 }

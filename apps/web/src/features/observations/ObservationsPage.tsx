@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Segmented, StatTile } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess, useMe } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -32,6 +32,7 @@ export function ObservationsPage() {
   const projectId = useProjectId();
   const project = useProject();
   const { data: me } = useMe();
+  const { can } = useAccess();
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
@@ -64,8 +65,9 @@ export function ObservationsPage() {
   const settings = project.data!.settings;
   const flagged = withAi.filter((l) => aiVarianceLevel(l.ai!.variance, settings) === "flag" && !locations.data!.locations.some((c) => c.parentId === l.id && c.ai));
   // The Photon simulator is a demo tool: only demo tenants have it (the API answers 404 for others).
-  const canSimulate = me?.tenant?.demo === true && (me.role === "admin" || me.role === "project_manager");
-  const canReview = me?.role !== undefined;
+  const canSimulate = me?.tenant?.demo === true && can("observations", "create");
+  // Approve accepts an observation, reject rejects it (ADR 0019).
+  const canReview = { accept: can("observations", "approve"), reject: can("observations", "reject") };
 
   return (
     <Page
@@ -196,7 +198,7 @@ function VarianceTable({ rows, all, ai }: { rows: LocationProgress[]; all: Locat
   );
 }
 
-function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: ObservationRow; ai: AiThreshold; canReview: boolean; onAccept: () => void; onReject: () => void }) {
+function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: ObservationRow; ai: AiThreshold; canReview: { accept: boolean; reject: boolean }; onAccept: () => void; onReject: () => void }) {
   const L = useLabels();
   const where = [
     o.locationName,
@@ -274,26 +276,30 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
               )}
             </span>
           )}
-          {isOpen && canReview && (
+          {isOpen && (canReview.accept || canReview.reject) && (
             <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={onAccept}
-                disabled={o.stale || activityOnly}
-                title={
-                  activityOnly
-                    ? activityOnlyNote(L)
-                    : o.stale
-                      ? "Progress was recorded after this was captured, or a newer observation exists. Reject it as out of date."
-                      : undefined
-                }
-              >
-                <Check className="size-4" /> Accept
-              </Button>
-              <Button size="sm" onClick={onReject}>
-                <X className="size-4" /> Reject
-              </Button>
+              {canReview.accept && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={onAccept}
+                  disabled={o.stale || activityOnly}
+                  title={
+                    activityOnly
+                      ? activityOnlyNote(L)
+                      : o.stale
+                        ? "Progress was recorded after this was captured, or a newer observation exists. Reject it as out of date."
+                        : undefined
+                  }
+                >
+                  <Check className="size-4" /> Accept
+                </Button>
+              )}
+              {canReview.reject && (
+                <Button size="sm" onClick={onReject}>
+                  <X className="size-4" /> Reject
+                </Button>
+              )}
             </div>
           )}
         </div>

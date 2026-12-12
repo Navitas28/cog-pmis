@@ -287,11 +287,13 @@ Pays back 2.
 - Seeded roles reproduce today's three roles exactly.
 - Field visibility is enforced in the API, so screens, exports and reports follow it.
 
-Depends on F1 for field sensitivity tags.
+Depended on F1 for field sensitivity tags; built ahead of it with a small sensitivity registry in `packages/shared` that F1's entity definitions absorb (ADR 0019).
 
 Acceptance:
 - Create a role without cost access; a user with it sees no rates or amounts in screens, Excel exports or reports.
 - Remove "approve" from the project manager role; that user no longer gets BOQ approvals.
+
+Done (ADR 0019).
 
 ## Phase F - Breadth
 
@@ -302,6 +304,7 @@ Pays back 5.
 - Entity definitions (domain model 20.1) drive import, export and templates for BOQ items, allocations, activities, locations and parties.
 - Business-key matching, dry-run summary, background jobs for large files, import log with batch revert.
 - The current BOQ and schedule importers are rebuilt on it, with no behaviour lost.
+- Field sensitivity tags move onto the entity definitions, replacing the registry E2 built (`packages/shared/src/sensitivity.ts`, ADR 0019), and every export, including the E2 BOQ export, is built from them (pays back 70).
 
 Acceptance:
 - Import, re-import (updates, no duplicates) and export each entity; a batch revert removes an unused import.

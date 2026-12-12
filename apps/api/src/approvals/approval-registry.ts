@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import type { ApprovalStepDef } from "@pmis/shared";
+import type { ApprovalStepDef, ModuleKey } from "@pmis/shared";
 import type { Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 
@@ -27,6 +27,8 @@ export interface ApprovableRecordType {
   readonly recordType: string;
   /** Label key of the record type (packages/shared labels), shown in screens. */
   readonly labelKey: string;
+  /** Module whose approve and reject actions let a role decide steps of this record type (ADR 0019). */
+  readonly module: ModuleKey;
   /** Workflow used by tenants that have not defined their own. */
   readonly defaultSteps: ApprovalStepDef[];
   /**

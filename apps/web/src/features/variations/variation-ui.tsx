@@ -33,7 +33,7 @@ export const signedMoney = (v: string | number | null) => (v === null ? "-" : `$
 export const signedMoneyShort = (v: string | number) => `${Number(v) > 0 ? "+" : ""}${formatMoneyShort(v)}`;
 const signedQty = (v: string | number) => `${Number(v) > 0 ? "+" : ""}${formatQty(v, 4)}`;
 
-/** What a line changes, in words: "120 to 140 m3", "₹1,000 to ₹1,100 from 1 Nov 2026". */
+/** What a line changes, in words: "120 to 140 m3", "₹1,000 to ₹1,100 from 1 Nov 2026". Rates the role does not see arrive as null (ADR 0019) and are left out. */
 export function lineChangeText(l: VariationLine, approved = false) {
   const q = approved ? (l.approvedQuantity ?? l.proposedQuantity) : l.proposedQuantity;
   const r = approved ? (l.approvedRate ?? l.proposedRate) : l.proposedRate;
@@ -42,9 +42,9 @@ export function lineChangeText(l: VariationLine, approved = false) {
     case "quantity":
       return `${signedQty(q ?? 0)}${unit}`;
     case "rate":
-      return `${formatMoney(r ?? 0)} per ${l.unit ?? "unit"}`;
+      return r === null ? "New rate" : `${formatMoney(r)} per ${l.unit ?? "unit"}`;
     case "new_item":
-      return `${formatQty(q, 4)}${unit} at ${formatMoney(r ?? 0)}`;
+      return r === null ? `${formatQty(q, 4)}${unit}` : `${formatQty(q, 4)}${unit} at ${formatMoney(r)}`;
     case "cancel":
       return "Cancelled";
   }
@@ -424,7 +424,7 @@ export function ApprovedValuesModal({ projectId, variationId, line, onClose }: {
               </Field>
             )}
             {hasRate && (
-              <Field label="Approved rate" hint={`Proposed ${formatMoney(line.proposedRate ?? 0)}`}>
+              <Field label="Approved rate" hint={line.proposedRate === null ? undefined : `Proposed ${formatMoney(line.proposedRate)}`}>
                 <Input type="number" min="0" step="any" value={rate} onChange={(e) => setRate(e.target.value)} />
               </Field>
             )}

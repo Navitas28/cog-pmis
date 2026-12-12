@@ -86,6 +86,12 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator, and their sign-in codes are shown on the login screen instead of sent by SMS; the flag is set by the seed or by hand in the database, never through the API. |
 | Identity | A person's login: a phone that receives one-time codes, an email, and for tenant admins a password (ADR 0016). |
 | Membership | The link between an identity and one tenant, with roles. |
+| Role | Tenant data that says what its members may do: module actions and field visibility, plus whether they see every project without being added to it. Each membership has one role. Every tenant starts with three system roles (admin, project manager, site engineer); admins edit them and add their own (ADR 0019). |
+| System role | One of the three roles every tenant gets, with a fixed key. Its permissions can be edited (except the admin role's, which always has every permission), but it cannot be deleted. |
+| Module | An area of the product that permissions are given on, such as the BOQ, variations or running bills. Each module offers some of the seven actions. |
+| Module action | One of view, create, edit, delete, approve, reject and export on one module. A role either has it or not; the API checks it on every request. |
+| Sensitivity tag | A tag on fields that hold sensitive money: contract rates and amounts, budget and cost, or margin. A role sees a tagged field only when it has the tag (field visibility). |
+| Field visibility | The sensitivity tags a role has. Fields with any other tag are left out (null) in every API response, Excel export and report for its members, so screens follow automatically. |
 | One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it (ADR 0016). |
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
 | SMS adapter | The component that delivers one-time codes through an SMS provider (MSG91 in India). Holds no rules; a development adapter shows the code instead of sending it. |
@@ -170,7 +176,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
-| Approver | Who may decide a step: the named person, or anyone with the named role on the project. Never the person who submitted the request. |
+| Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module. Never the person who submitted the request. |
 
 ## 4. Tenancy and identity
 
@@ -201,9 +207,12 @@ Access is evaluated in three layers, the same three RDash describes:
 
 Rules:
 
-- **Actions** per module: view, create, edit, delete, approve, reject, export.
-- **Field visibility:** sensitive fields (budget rate, order rate, margins) are tagged in metadata.
-  A role either sees them or does not, consistently across screens, grid editor, Excel export, reports and AI answers.
+- **Roles** are tenant data (ADR 0019): every tenant has the system roles admin, project manager and site engineer, and admins add their own.
+  A role may see every project without being added to it (the admin role does).
+- **Actions** per module: view, create, edit, delete, approve, reject, export. Each module offers the ones that mean something on it.
+  Approve and reject on a module decide approval steps of its records; a role without approve is never asked.
+- **Field visibility:** sensitive fields are tagged contract money (rates and amounts the customer pays), cost (budget rates and amounts, payments) or margin.
+  A role either sees a tag or does not, consistently across screens, grid editor, Excel export, reports and AI answers: the API leaves hidden fields out of every response.
 - **Party scoping:** a vendor user sees only the items, orders, snags and progress tied to their own party.
   A customer user sees only what is shared with the customer.
 - **Location scoping (optional):** a site engineer can be limited to a subtree, for example Tower 2 only.
@@ -708,7 +717,7 @@ For each bulk-editable entity (BOQ items, allocations, activities, measurements,
 - Fields: name, label, type, unit, required, allowed values, validation rules.
 - Business key used for matching existing rows (for example item code, WBS code, node path).
 - Computed fields with their formula, defined in metadata (for example quantity = L x B x H x N).
-- Field sensitivity tags for permission checks.
+- Field sensitivity tags for permission checks (until then, the registry in `packages/shared/src/sensitivity.ts`, ADR 0019).
 - Vertical packs and tenants can add custom fields.
 
 ### 20.2 Excel import

@@ -3,7 +3,7 @@ import { Client } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SmsSender } from "../src/auth/sms/sms-sender";
-import { createTestApp } from "./helpers";
+import { addSystemRoles, createTestApp } from "./helpers";
 
 /** Tenants that are not demo tenants get a real SMS through the adapter, and the code never comes back. */
 describe("phone login with an SMS provider", () => {
@@ -30,6 +30,7 @@ describe("phone login with an SMS provider", () => {
     db = new Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
     tenantId = (await db.query(`insert into tenants (code, name) values ('phone-real', 'Phone Real Builders') returning id`)).rows[0].id;
+    await addSystemRoles(db, tenantId);
     const identity = (await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, 'eng@phone-real.test', '+918000000101', 'Real Engineer') returning id`, [tenantId])).rows[0].id;
     await db.query(`insert into memberships (tenant_id, identity_id, role) values ($1, $2, 'site_engineer')`, [tenantId, identity]);
   });

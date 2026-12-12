@@ -7,6 +7,7 @@ import { PhotoViewer } from "@/components/media/PhotoViewer";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -20,6 +21,8 @@ export function ProgressPage() {
   const projectId = useProjectId();
   const project = useProject();
   const L = useLabels();
+  const { can, sees } = useAccess();
+  const seesValue = sees("contract_money");
   const locations = useQuery({ queryKey: ["progress-locations", projectId], queryFn: () => api.get<LocationProgressResponse>(`/projects/${projectId}/progress/locations`) });
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
   const [selected, setSelected] = useState<LocationProgress | null>(null);
@@ -36,8 +39,9 @@ export function ProgressPage() {
   const value = roots.reduce((s, l) => s + Number(l.value), 0);
   const achieved = roots.reduce((s, l) => s + Number(l.achievedValue), 0);
   const planned = roots.reduce((s, l) => s + Number(l.plannedValue), 0);
-  const achievedPct = value > 0 ? (achieved / value) * 100 : null;
-  const plannedPct = data.hasPlan && value > 0 ? (planned / value) * 100 : null;
+  // Without contract money (ADR 0019) the values are left out; the curve's shares are of the same allocated value.
+  const achievedPct = seesValue ? (value > 0 ? (achieved / value) * 100 : null) : (curve.data?.achievedPercentToDate ?? null);
+  const plannedPct = !data.hasPlan ? null : seesValue ? (value > 0 ? (planned / value) * 100 : null) : (curve.data?.plannedPercentToDate ?? null);
   const gap = achievedPct !== null && plannedPct !== null ? achievedPct - plannedPct : null;
 
   return (
@@ -45,13 +49,15 @@ export function ProgressPage() {
       title="Progress"
       subtitle={`Weighted by value, as of ${formatDate(data.asOf)}`}
       actions={
-        <Button variant="primary" onClick={() => setRecord({ locationId: selected?.id ?? null })}>
-          <Plus className="size-4" /> Record {inSentence(L("progress_entry"))}
-        </Button>
+        can("progress", "create") && (
+          <Button variant="primary" onClick={() => setRecord({ locationId: selected?.id ?? null })}>
+            <Plus className="size-4" /> Record {inSentence(L("progress_entry"))}
+          </Button>
+        )
       }
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label="Achieved" value={formatPercent(achievedPct)} sub={`${formatMoneyShort(achieved)} of ${formatMoneyShort(value)}`} />
+        <StatTile tone="lavender" label="Achieved" value={formatPercent(achievedPct)} sub={seesValue ? `${formatMoneyShort(achieved)} of ${formatMoneyShort(value)}` : "Share of all allocated work"} />
         <StatTile tone="blue" label="Planned by today" value={formatPercent(plannedPct)} sub={data.hasPlan ? "From the active baseline" : "Freeze a baseline to compare"} />
         <StatTile tone="mint" label="Ahead or behind" value={gap === null ? "-" : `${gap >= 0 ? "+" : ""}${gap.toFixed(1)} pts`} valueTone={gap === null ? undefined : gap < -5 ? "bad" : gap < 0 ? "warn" : "ok"} sub="Achieved minus planned" />
         <StatTile tone="peach" label="Latest update" value={formatDate(entries.data?.[0]?.workDate)} sub={entries.data?.[0] ? `${entries.data[0].author ?? ""} · ${entries.data[0].locationName}` : "No updates yet"} />
@@ -75,7 +81,7 @@ export function ProgressPage() {
                 <EmptyState title={`No ${inSentence(L("location", "many"))} yet`} />
               </div>
             ) : (
-              <LocationProgressTree rows={data.locations} selectedId={selected?.id ?? null} onSelect={(l) => setSelected((s) => (s?.id === l.id ? null : l))} onRecord={(l) => setRecord({ locationId: l.id })} />
+              <LocationProgressTree rows={data.locations} selectedId={selected?.id ?? null} onSelect={(l) => setSelected((s) => (s?.id === l.id ? null : l))} onRecord={can("progress", "create") ? (l) => setRecord({ locationId: l.id }) : undefined} />
             )}
           </CardBody>
         </Card>
@@ -112,7 +118,7 @@ export function ProgressPage() {
   );
 }
 
-function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: LocationProgress[]; selectedId: string | null; onSelect: (l: LocationProgress) => void; onRecord: (l: LocationProgress) => void }) {
+function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: LocationProgress[]; selectedId: string | null; onSelect: (l: LocationProgress) => void; onRecord?: (l: LocationProgress) => void }) {
   const L = useLabels();
   const children = useMemo(() => {
     const m = new Map<string | null, LocationProgress[]>();
@@ -179,11 +185,11 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
           <Button
             size="sm"
             variant="ghost"
-            className={cn("opacity-0 group-hover:opacity-100 focus:opacity-100", r.percent === null && "invisible")}
+            className={cn("opacity-0 group-hover:opacity-100 focus:opacity-100", (r.percent === null || !onRecord) && "invisible")}
             aria-label={`Record progress at ${r.name}`}
             onClick={(e) => {
               e.stopPropagation();
-              onRecord(r);
+              onRecord?.(r);
             }}
           >
             <Plus className="size-4" />

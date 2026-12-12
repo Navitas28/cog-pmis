@@ -2,7 +2,7 @@
  * UI kit. Visual language follows the product owner's chosen reference (clean white dashboard, violet accent,
  * pastel stat tiles, outlined pill actions). Keep new screens on these components.
  */
-import { ChevronRight, FileText, Loader2, type LucideIcon } from "lucide-react";
+import { ChevronRight, EyeOff, FileText, Loader2, type LucideIcon } from "lucide-react";
 import { type ButtonHTMLAttributes, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
@@ -218,5 +218,19 @@ export function EmptyState({ title, body, action, icon: Icon = FileText }: { tit
       {body && <p className="mt-2 max-w-md text-[0.9375rem] text-muted">{body}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
+  );
+}
+
+/**
+ * In place of a screen or card whose content is money the signed-in role does not see (field visibility, ADR 0019):
+ * says so once, instead of showing blanks or zeros.
+ */
+export function HiddenForRole({ title, body }: { title: string; body?: string }) {
+  return (
+    <Card>
+      <CardBody>
+        <EmptyState icon={EyeOff} title={title} body={body ?? "Your role does not show these amounts. Ask an admin if you need them."} />
+      </CardBody>
+    </Card>
   );
 }

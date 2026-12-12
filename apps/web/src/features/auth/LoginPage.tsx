@@ -16,6 +16,7 @@ const DEMO_USERS = [
   { role: "Admin", phone: "+919000000001", email: "admin@navkar.demo" },
   { role: "Project manager", phone: "+919000000002" },
   { role: "Site engineer", phone: "+919000000003" },
+  { role: "Planning engineer", phone: "+919000000005" },
 ];
 
 const FEATURES: { icon: LucideIcon; tone: string; title: string; text: string }[] = [

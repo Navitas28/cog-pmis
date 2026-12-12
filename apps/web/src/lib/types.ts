@@ -1,10 +1,12 @@
-import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, ProjectHealth, RangeAction, RoleKey, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
   identity: { id: string; name: string; email: string } | null;
   tenant: { id: string; code: string; name: string; labelOverrides: Record<string, { one?: string; many?: string; short?: string }>; demo: boolean } | null;
   role: RoleKey;
+  /** What the role allows (ADR 0019). Use useAccess() rather than reading it directly. */
+  access: Access;
 }
 
 export interface ProjectSummary {
@@ -162,7 +164,8 @@ export interface Baseline {
   active: boolean;
   frozenAt: string;
   frozenBy: string | null;
-  plannedValue: string;
+  /** Null when the role does not see contract money (ADR 0019). */
+  plannedValue: string | null;
   start: string | null;
   finish: string | null;
 }
@@ -181,8 +184,9 @@ export interface ProgressCurve {
   asOf: string;
   basis: "value";
   baseline: { id: string; name: string; frozenAt: string } | null;
-  totalPlanned: string;
-  totalAllocated: string;
+  /** Null when the role does not see contract money (ADR 0019); so are the monthly values. */
+  totalPlanned: string | null;
+  totalAllocated: string | null;
   unplannedValue: string | null;
   plannedPercentToDate: number | null;
   achievedPercentToDate: number | null;
@@ -537,6 +541,8 @@ export interface Member {
   id: string;
   name: string;
   role: RoleKey;
+  /** Name of a custom role; null for system roles, which their label names. */
+  roleName: string | null;
 }
 
 export interface TaskRow {
@@ -595,7 +601,7 @@ export interface ApiKeyRow {
 
 // ---------- Approvals (ADR 0011) ----------
 
-export type ApproverView = { kind: "role"; role: RoleKey } | { kind: "person"; identityId: string; name?: string };
+export type ApproverView = { kind: "role"; role: RoleKey; name?: string } | { kind: "person"; identityId: string; name?: string };
 
 export interface ApprovalStepRow {
   position: number;
@@ -630,6 +636,8 @@ export interface ApprovalRequestRow {
 export interface ApprovalWorkflowRow {
   recordType: string;
   labelKey: string;
+  /** Module whose approve action lets a role decide these records (ADR 0019). */
+  module: ModuleKey;
   steps: (Omit<ApprovalStepDef, "approver"> & { approver: ApproverView })[];
   isDefault: boolean;
   defaultSteps: ApprovalStepDef[];
@@ -803,4 +811,29 @@ export interface Receipt {
 export interface BillDetail extends BillSummary {
   lines: BillLine[];
   receipts: Receipt[];
+}
+
+/** A role as the role settings list it (ADR 0019). */
+export interface RoleView {
+  key: string;
+  /** Null for system roles: their label names them. */
+  name: string | null;
+  description: string | null;
+  system: boolean;
+  /** The admin role cannot change. */
+  locked: boolean;
+  allProjects: boolean;
+  permissions: Permissions;
+  fields: SensitivityTag[];
+  memberCount: number;
+}
+
+export interface MemberView {
+  id: string;
+  identityId: string;
+  name: string;
+  email: string;
+  role: string;
+  active: boolean;
+  projectCount: number;
 }

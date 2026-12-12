@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, PageLoading } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
@@ -19,7 +19,7 @@ const DONE: Record<ApprovalAction, string> = { approve: "Approved", reject: "Rej
 export function ApprovalPage() {
   const { projectId, requestId } = useParams({ strict: false }) as { projectId: string; requestId: string };
   const L = useLabels();
-  const { data: me } = useMe();
+  const { sees } = useAccess();
   const qc = useQueryClient();
   const toast = useToast();
   const [comment, setComment] = useState("");
@@ -70,7 +70,7 @@ export function ApprovalPage() {
               <Row label={L("project")} value={r.projectName} />
               <Row label="Submitted by" value={r.submittedBy.name} />
               <Row label="Submitted" value={formatDateTime(r.submittedAt)} />
-              {r.amount !== null && me?.role !== "site_engineer" && <Row label="Amount" value={formatMoney(r.amount)} />}
+              {r.amount !== null && sees("contract_money") && <Row label="Amount" value={formatMoney(r.amount)} />}
               {r.note && <blockquote className="rounded-lg border-l-4 border-brand-200 bg-slate-50 px-3 py-2 text-ink">{r.note}</blockquote>}
             </CardBody>
           </Card>

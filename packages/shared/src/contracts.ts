@@ -4,9 +4,6 @@
  */
 import { z } from "zod";
 
-export const ROLE_KEYS = ["admin", "project_manager", "site_engineer"] as const;
-export type RoleKey = (typeof ROLE_KEYS)[number];
-
 export const PROGRESS_SOURCES = ["manual", "import", "ai_accepted", "measurement"] as const;
 export type ProgressSource = (typeof PROGRESS_SOURCES)[number];
 

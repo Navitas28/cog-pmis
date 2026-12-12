@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading } from "@/components/ui";
-import { useMe } from "@/features/auth/session";
+import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatDateTime, formatTimeAgo } from "@/lib/format";
@@ -14,11 +14,11 @@ import { SettingsTabs } from "./SettingsTabs";
 
 const API_KEYS_QUERY = ["api-keys"];
 
-/** Integrations section of the company settings: API keys for adapters (domain model 21). Admins only. */
+/** Integrations section of the company settings: API keys for adapters (domain model 21), for roles with the integrations module. */
 export function IntegrationsPage() {
   const L = useLabels();
-  const { data: me } = useMe();
-  const isAdmin = me?.role === "admin";
+  const { can } = useAccess();
+  const isAdmin = can("integrations", "view");
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<ApiKeyRow | null>(null);
   const keys = useQuery({ queryKey: API_KEYS_QUERY, queryFn: () => api.get<ApiKeyRow[]>("/api-keys"), enabled: isAdmin });
@@ -31,7 +31,7 @@ export function IntegrationsPage() {
           title="API keys"
           subtitle={`Each key lets one system act for this ${inSentence(L("tenant"))}. Only a fingerprint of the key is stored, so a lost key cannot be shown again: revoke it and create a new one.`}
           actions={
-            isAdmin && (
+            can("integrations", "create") && (
               <Button variant="primary" onClick={() => setCreating(true)}>
                 <Plus className="size-4" />
                 Create API key
@@ -41,7 +41,7 @@ export function IntegrationsPage() {
         />
         <CardBody className={cn(isAdmin && keys.data?.length ? "px-0 pb-2" : undefined)}>
           {!isAdmin ? (
-            <p className="text-sm text-muted">Only admins manage API keys.</p>
+            <p className="text-sm text-muted">Your role does not manage API keys.</p>
           ) : keys.isLoading ? (
             <PageLoading />
           ) : keys.error ? (
@@ -49,7 +49,7 @@ export function IntegrationsPage() {
           ) : keys.data!.length === 0 ? (
             <EmptyState icon={KeyRound} title="No API keys yet" body="Create a key for each system that sends data, so each one can be revoked on its own." />
           ) : (
-            <KeyTable rows={keys.data!} onRevoke={setRevoking} />
+            <KeyTable rows={keys.data!} onRevoke={can("integrations", "delete") ? setRevoking : undefined} />
           )}
         </CardBody>
       </Card>
@@ -59,7 +59,7 @@ export function IntegrationsPage() {
   );
 }
 
-function KeyTable({ rows, onRevoke }: { rows: ApiKeyRow[]; onRevoke: (row: ApiKeyRow) => void }) {
+function KeyTable({ rows, onRevoke }: { rows: ApiKeyRow[]; onRevoke?: (row: ApiKeyRow) => void }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -93,9 +93,11 @@ function KeyTable({ rows, onRevoke }: { rows: ApiKeyRow[]; onRevoke: (row: ApiKe
                     <Badge>Revoked {formatDate(k.revokedAt)}</Badge>
                   </span>
                 ) : (
-                  <Button variant="ghost" size="sm" className="text-bad hover:bg-red-50 hover:text-bad" onClick={() => onRevoke(k)}>
-                    Revoke
-                  </Button>
+                  onRevoke && (
+                    <Button variant="ghost" size="sm" className="text-bad hover:bg-red-50 hover:text-bad" onClick={() => onRevoke(k)}>
+                      Revoke
+                    </Button>
+                  )
                 )}
               </td>
             </tr>

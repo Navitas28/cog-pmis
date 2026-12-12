@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { APPROVAL_TASK_ENTITY, type TaskStatus } from "@pmis/shared";
+import { APPROVAL_TASK_ENTITY, can, type TaskStatus } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -37,9 +37,9 @@ export class TasksService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Projects the caller can see: all of the tenant's for admins, member projects for everyone else. */
+  /** Projects the caller can see: all of the tenant's when their role sees every project, else member projects. */
   private visible(ctx: RequestContext) {
-    return ctx.role === "admin"
+    return ctx.access.allProjects
       ? sql`true`
       : sql`exists (select 1 from project_members pm where pm.project_id = t.project_id and pm.membership_id = ${ctx.membershipId} and pm.tenant_id = ${ctx.tenantId})`;
   }
@@ -52,7 +52,7 @@ export class TasksService {
       left join projects p on p.id = t.project_id
       left join identities i on i.id = t.assignee_id
       where t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)}
-        ${f.scope === "mine" ? sql`and t.assignee_id = ${ctx.identityId}` : sql``}
+        ${f.scope === "mine" || !can(ctx.access, "tasks", "view") ? sql`and t.assignee_id = ${ctx.identityId}` : sql``}
         ${f.status ? sql`and t.status = ${f.status}` : sql``}
         ${f.projectId ? sql`and t.project_id = ${f.projectId}` : sql``}
       order by t.status, t.due_date nulls last, t.created_at
@@ -78,7 +78,7 @@ export class TasksService {
     });
   }
 
-  /** Marks a task done or reopens it. The assignee, project managers and admins may do this. */
+  /** Marks a task done or reopens it. The assignee may, and so may roles with edit on tasks. */
   async setStatus(ctx: RequestContext, taskId: string, status: TaskStatus) {
     if (!isUuid(taskId)) throw new NotFoundException("Task not found");
     return this.db.transaction(async (tx) => {
@@ -86,7 +86,7 @@ export class TasksService {
       const t = res.rows[0] as Record<string, unknown> | undefined;
       if (!t) throw new NotFoundException("Task not found");
       if (t.entity_type === APPROVAL_TASK_ENTITY) throw new ConflictException("An approval task closes when the step is decided. Open the approval to decide it.");
-      if (ctx.role === "site_engineer" && t.assignee_id !== ctx.identityId) throw new ForbiddenException("Only the owner or a project manager can change this task");
+      if (t.assignee_id !== ctx.identityId && !can(ctx.access, "tasks", "edit")) throw new ForbiddenException("Only the owner, or someone whose role edits tasks, can change this task");
       await tx.execute(sql`update tasks set status = ${status}, done_at = ${status === "done" ? sql`now()` : null} where id = ${taskId} and tenant_id = ${ctx.tenantId}`);
       await this.audit.record(ctx, { action: "set_task_status", entityType: "task", entityId: taskId, before: { status: t.status }, after: { status } }, tx);
       return { id: taskId, status };

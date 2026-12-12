@@ -2,7 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from
 import { APPROVAL_REQUEST_STATUSES, approvalDecisionInput, approvalWorkflowInput } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { Redact } from "../common/redact";
+import { Ctx, Permission, type RequestContext, SignedIn } from "../common/request-context";
 import { ApprovalsService } from "./approvals.service";
 
 const listQuery = z.object({ recordType: z.string().max(60).optional(), recordId: z.string().optional(), status: z.enum(APPROVAL_REQUEST_STATUSES).optional() });
@@ -16,41 +17,48 @@ export class ApprovalsController {
   constructor(private readonly approvals: ApprovalsService) {}
 
   @Get("approval-workflows")
+  @Permission("settings", "view")
   workflows(@Ctx() ctx: RequestContext) {
     return this.approvals.listWorkflows(ctx);
   }
 
   /** People who can be named as approvers. */
   @Get("approval-workflows/people")
-  @Roles("admin")
+  @Permission("settings", "edit")
   people(@Ctx() ctx: RequestContext) {
     return this.approvals.people(ctx);
   }
 
   @Put("approval-workflows/:recordType")
-  @Roles("admin")
+  @Permission("settings", "edit")
   saveWorkflow(@Ctx() ctx: RequestContext, @Param("recordType") recordType: string, @Body() body: unknown) {
     return this.approvals.saveWorkflow(ctx, recordType, parseInput(approvalWorkflowInput, body));
   }
 
   @Delete("approval-workflows/:recordType")
-  @Roles("admin")
+  @Permission("settings", "edit")
   resetWorkflow(@Ctx() ctx: RequestContext, @Param("recordType") recordType: string) {
     return this.approvals.resetWorkflow(ctx, recordType);
   }
 
   @Get("projects/:projectId/approvals")
+  @SignedIn()
+  @Redact({ "[]": "approval_request" })
   list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() query: unknown) {
     return this.approvals.list(ctx, projectId, parseInput(listQuery, query));
   }
 
   @Get("approvals/:requestId")
+  @SignedIn()
+  @Redact({ "": "approval_request" })
   get(@Ctx() ctx: RequestContext, @Param("requestId") requestId: string) {
     return this.approvals.get(ctx, requestId);
   }
 
   @Post("approvals/:requestId/decision")
   @HttpCode(200)
+  @SignedIn()
+  @Redact({ "": "approval_request" })
   decide(@Ctx() ctx: RequestContext, @Param("requestId") requestId: string, @Body() body: unknown) {
     return this.approvals.decide(ctx, requestId, parseInput(approvalDecisionInput, body));
   }

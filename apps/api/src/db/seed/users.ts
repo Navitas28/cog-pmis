@@ -9,7 +9,8 @@ export const DEMO_PASSWORD = "demo1234";
 export interface DemoUser {
   email: string;
   name: string;
-  role: "admin" | "project_manager" | "site_engineer";
+  /** Role key: a system role, or the seeded custom role planning_engineer (ADR 0019). */
+  role: string;
   /** None for the second tenant's owner: that tenant is not a demo tenant, so a code would really be sent. */
   phone: string | null;
   tenant: "navkar" | "otherco";
@@ -23,6 +24,8 @@ export const DEMO_USERS: DemoUser[] = [
   { email: "site@navkar.demo", name: "Ravi Kumar", role: "site_engineer", phone: "+919000000003", tenant: "navkar" },
   // Quantity surveyor with the project manager role on the building project: submits the BOQ for approval.
   { email: "qs@navkar.demo", name: "Meera Iyer", role: "project_manager", phone: "+919000000004", tenant: "navkar", key: "qs" },
+  // Planning engineer on both projects: the custom role without money (ADR 0019).
+  { email: "planner@navkar.demo", name: "Kavya Nair", role: "planning_engineer", phone: "+919000000005", tenant: "navkar", key: "planner" },
   { email: "owner@otherco.demo", name: "Other Owner", role: "admin", phone: null, tenant: "otherco" },
 ];
 

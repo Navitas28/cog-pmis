@@ -2,7 +2,8 @@ import { Controller, Get, Param, Query } from "@nestjs/common";
 import { CASH_GRANULARITIES, INFLOW_BASES, OUTFLOW_BASES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext } from "../common/request-context";
+import { Redact } from "../common/redact";
+import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { CashFlowService } from "./cash-flow.service";
 import { CashForecastService } from "./cash-forecast.service";
 
@@ -26,12 +27,16 @@ export class CashFlowController {
   ) {}
 
   @Get()
+  @Permission("cash", "view")
+  @Redact({ "periods[]": "cash_flow_period", "forecast.totals": "cash_totals" })
   get(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query() q: unknown) {
     return this.cash.get(ctx, projectId, parseInput(query, q));
   }
 
   /** Every forecast line with its basis, dates and terms (ADR 0015). */
   @Get("forecast")
+  @Permission("cash", "view")
+  @Redact({ currentTerms: "payment_terms", totals: "cash_totals", "lines[]": "cash_forecast_line" })
   forecast(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.forecasts.forProject(ctx, projectId);
   }

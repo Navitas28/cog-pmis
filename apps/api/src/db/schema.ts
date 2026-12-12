@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type CostCurve, type MeasurementRowInput, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -11,6 +11,7 @@ import {
   check,
   customType,
   date,
+  foreignKey,
   doublePrecision,
   index,
   integer,
@@ -104,6 +105,33 @@ export const parties = pgTable("parties", {
   createdAt: createdAt(),
 });
 
+/**
+ * A role (domain model 5, ADR 0019): module actions and field visibility, as tenant data. Every tenant has the three
+ * system roles; admins add their own. The key is fixed once created; memberships and approval steps refer to it.
+ */
+export const roles = pgTable(
+  "roles",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    key: text("key").notNull(),
+    /** Null for system roles, whose name is the label of their key (so label overrides rename them). */
+    name: text("name"),
+    description: text("description"),
+    system: boolean("system").notNull().default(false),
+    /** Sees every project of the tenant without being added to it. */
+    allProjects: boolean("all_projects").notNull().default(false),
+    /** Module key to actions. Validated by roleInput in @pmis/shared. */
+    permissions: jsonb("permissions").$type<Permissions>().notNull().default({}),
+    /** Sensitivity tags the role sees. */
+    fields: jsonb("fields").$type<SensitivityTag[]>().notNull().default([]),
+    updatedBy: uuid("updated_by").references(() => identities.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("roles_tenant_key").on(t.tenantId, t.key), check("roles_name", sql`system or name is not null`)],
+);
+
 export const memberships = pgTable(
   "memberships",
   {
@@ -114,11 +142,15 @@ export const memberships = pgTable(
       .references(() => identities.id, { onDelete: "cascade" }),
     /** Party this person represents (own company, a vendor, a customer). */
     partyId: uuid("party_id").references(() => parties.id),
+    /** Role key; a role of the same tenant (ADR 0019). */
     role: text("role").notNull(),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("memberships_identity_v1").on(t.identityId)],
+  (t) => [
+    uniqueIndex("memberships_identity_v1").on(t.identityId),
+    foreignKey({ name: "memberships_role_fk", columns: [t.tenantId, t.role], foreignColumns: [roles.tenantId, roles.key] }),
+  ],
 );
 
 // ---------- Portfolio and projects ----------
@@ -983,6 +1015,7 @@ export const approvalSteps = pgTable(
   (t) => [
     uniqueIndex("approval_steps_request_position").on(t.requestId, t.position),
     check("approval_steps_one_approver", sql`(approver_role is null) <> (approver_id is null)`),
+    foreignKey({ name: "approval_steps_role_fk", columns: [t.tenantId, t.approverRole], foreignColumns: [roles.tenantId, roles.key] }),
   ],
 );
 

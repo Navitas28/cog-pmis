@@ -1,30 +1,33 @@
+import type { ModuleKey } from "@pmis/shared";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { segmentedItem, segmentedTrack } from "@/components/ui";
-
-const TABS = [
-  { to: "/settings", label: "General" },
-  { to: "/settings/integrations", label: "Integrations" },
-  { to: "/settings/approvals", label: "Approvals" },
-] as const;
+import { useAccess } from "@/features/auth/session";
+import { useLabels } from "@/lib/labels";
 
 /** Sections of the company settings screen, one route each so a section can be linked to. */
 export function SettingsTabs() {
   const matchRoute = useMatchRoute();
+  const L = useLabels();
+  const { can } = useAccess();
+  const tabs: { to: string; label: string; module?: ModuleKey; fuzzy?: boolean }[] = [
+    { to: "/settings", label: "General" },
+    { to: "/settings/users", label: L("user", "many"), module: "users" },
+    { to: "/settings/roles", label: L("role", "many"), module: "users", fuzzy: true },
+    { to: "/settings/integrations", label: "Integrations" },
+    { to: "/settings/approvals", label: "Approvals" },
+  ];
   return (
     <nav aria-label="Settings sections" className={segmentedTrack}>
-      {TABS.map((t) => {
-        const active = !!matchRoute({ to: t.to });
-        return (
-          <Link
-            key={t.to}
-            to={t.to}
-            aria-current={active ? "page" : undefined}
-            className={segmentedItem(active)}
-          >
-            {t.label}
-          </Link>
-        );
-      })}
+      {tabs
+        .filter((t) => !t.module || can(t.module, "view"))
+        .map((t) => {
+          const active = !!matchRoute({ to: t.to, fuzzy: t.fuzzy });
+          return (
+            <Link key={t.to} to={t.to} aria-current={active ? "page" : undefined} className={segmentedItem(active)}>
+              {t.label}
+            </Link>
+          );
+        })}
     </nav>
   );
 }

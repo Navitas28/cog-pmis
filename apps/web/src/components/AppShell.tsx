@@ -4,16 +4,19 @@ import { Building2, LayoutDashboard, LogOut, Settings, PanelLeftClose, PanelLeft
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
-import { useLogout, useMe } from "@/features/auth/session";
+import { useAccess, useLogout, useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { LabelScope, useLabels } from "@/lib/labels";
+import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
 import { Dropdown } from "./dropdown";
 import { PROJECT_NAV } from "./project-nav";
 
 export function AppShell() {
   const { data: me } = useMe();
+  const { can } = useAccess();
+  const roleLabel = useRoleLabel();
+  const roleName = me ? roleLabel(me.role, me.access.role.name) : null;
   const logout = useLogout();
   const L = useLabels();
   const params = useParams({ strict: false }) as { projectId?: string };
@@ -100,7 +103,7 @@ export function AppShell() {
 
           <div className={cn("border-t border-line", collapsed ? "mx-3" : "mx-7")} />
           <div className={cn("space-y-1 py-5", collapsed ? "px-3" : "px-4")}>
-            {me?.role === "admin" && (
+            {(can("settings", "edit") || can("users", "view") || can("integrations", "view")) && (
               <SidebarContext.Provider value={collapsed}>
                 <NavItem to="/settings" active={!!matchRoute({ to: "/settings", fuzzy: true })} icon={Settings}>
                   {`${L("tenant")} settings`}
@@ -108,14 +111,14 @@ export function AppShell() {
               </SidebarContext.Provider>
             )}
             <div
-              title={collapsed ? [me?.identity?.name, me && L(me.role)].filter(Boolean).join(", ") : undefined}
+              title={collapsed ? [me?.identity?.name, roleName].filter(Boolean).join(", ") : undefined}
               className={cn("flex items-center gap-3 py-2.5 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
             >
               <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
               {!collapsed && (
                 <div className="min-w-0">
                   <p className="truncate">{me?.identity?.name}</p>
-                  <p className="truncate text-xs text-muted">{me && L(me.role)}</p>
+                  <p className="truncate text-xs text-muted">{roleName}</p>
                 </div>
               )}
             </div>
@@ -148,9 +151,12 @@ export function AppShell() {
 function ProjectNav({ projectId }: { projectId: string }) {
   const matchRoute = useMatchRoute();
   const L = useLabels();
+  const { can, sees } = useAccess();
+  // Screens the role cannot use are left out (ADR 0019).
+  const items = PROJECT_NAV.filter((i) => (!i.module || can(i.module, "view")) && (!i.anyOf || i.anyOf.some(sees)));
   return (
     <div className="mt-3 space-y-1">
-      {PROJECT_NAV.map((item) => (
+      {items.map((item) => (
         <NavItem
           key={item.to}
           to={item.to}

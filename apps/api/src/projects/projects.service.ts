@@ -130,16 +130,16 @@ export class ProjectsService {
     });
   }
 
-  /** People who can own work on a project: its members and the tenant's admins. */
+  /** People who can own work on a project: its members and those whose role sees every project. */
   async members(ctx: RequestContext, projectId: string) {
     const res = await this.db.execute(sql`
-      select distinct i.id, i.name, m.role
-      from memberships m join identities i on i.id = m.identity_id
+      select distinct i.id, i.name, m.role, r.name as role_name
+      from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
       where m.tenant_id = ${ctx.tenantId} and m.active
-        and (m.role = 'admin' or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${ctx.tenantId}))
+        and (r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${ctx.tenantId}))
       order by i.name
     `);
-    return (res.rows as Record<string, unknown>[]).map((r) => ({ id: String(r.id), name: String(r.name), role: String(r.role) }));
+    return (res.rows as Record<string, unknown>[]).map((r) => ({ id: String(r.id), name: String(r.name), role: String(r.role), roleName: (r.role_name as string) ?? null }));
   }
 
   async parties(ctx: RequestContext, role?: string) {
@@ -162,7 +162,7 @@ export class ProjectsService {
    */
   async list(ctx: RequestContext): Promise<ProjectSummary[]> {
     const memberFilter =
-      ctx.role === "admin" ? sql`true` : sql`exists (select 1 from project_members pm where pm.project_id = p.id and pm.membership_id = ${ctx.membershipId})`;
+      ctx.access.allProjects ? sql`true` : sql`exists (select 1 from project_members pm where pm.project_id = p.id and pm.membership_id = ${ctx.membershipId})`;
     const res = await this.db.execute(sql`
       with alloc as (
         select a.project_id, a.id, a.quantity, coalesce(b.rate, 0) as rate,

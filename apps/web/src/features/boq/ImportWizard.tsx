@@ -49,7 +49,8 @@ interface Preview {
   skippedRows: { rowNumber: number; reason: string }[];
   errorCount: number;
   warningCount: number;
-  totalAmount: number;
+  /** Null when the role does not see contract money (ADR 0019). */
+  totalAmount: number | null;
   newCount: number;
   updateCount: number;
   existingNotInFile: number;
@@ -360,7 +361,12 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatTile tone="lavender" label="Items found" value={preview.items.length} sub={`${preview.newCount} new, ${preview.updateCount} update existing`} />
-            <StatTile tone="blue" label="Total value" value={formatMoneyShort(preview.totalAmount)} sub="Quantity x rate of all items" />
+            {preview.totalAmount === null ? (
+              // The role does not see contract money (ADR 0019), so the API leaves the total out.
+              <StatTile tone="blue" label="Priced items" value={preview.items.filter((i) => i.isLeaf).length} sub="Rates are not shown for your role" />
+            ) : (
+              <StatTile tone="blue" label="Total value" value={formatMoneyShort(preview.totalAmount)} sub="Quantity x rate of all items" />
+            )}
             <StatTile tone={preview.errorCount ? "peach" : "mint"} label="Errors" value={preview.errorCount} valueTone={preview.errorCount ? "bad" : "ok"} sub={preview.errorCount ? "Fix in Excel, then upload again" : "Ready to import"} />
             <StatTile tone="peach" label="Warnings" value={preview.warningCount} valueTone={preview.warningCount ? "warn" : undefined} sub={preview.allocationCount ? `${preview.allocationCount} quantities placed at ${inSentence(L("location", "many"))}` : "Do not block the import"} />
           </div>

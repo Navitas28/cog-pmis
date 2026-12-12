@@ -43,11 +43,11 @@ test("admin creates an API key, an adapter uses it, the admin revokes it", async
   noErrors();
 });
 
-test("the integrations section is for admins only", async ({ page }) => {
+test("the integrations section is for roles with the integrations module only", async ({ page }) => {
   const noErrors = watchConsole(page);
   await login(page);
   await page.goto("/settings/integrations");
-  await expect(page.getByText("Only admins manage API keys.")).toBeVisible();
+  await expect(page.getByText("Your role does not manage API keys.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create API key" })).toHaveCount(0);
   noErrors();
 });

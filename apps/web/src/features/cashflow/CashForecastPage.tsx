@@ -4,11 +4,13 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { Page } from "@/components/Page";
-import { Badge, Card, CardBody, CardHeader, ErrorNote, PageLoading, Segmented, StatTile } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, ErrorNote, HiddenForRole, PageLoading, Segmented, StatTile } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
 import { termsText, useBillName } from "@/features/billing/billing-ui";
 import { BASIS_COLOR } from "./basis";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { formatDate, formatMoney, formatMoneyShort } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ForecastBasis } from "@pmis/shared";
@@ -19,14 +21,26 @@ const monthLabel = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleD
 /**
  * Cash forecast lines (domain model 13.1, ADR 0015): every amount still expected, when, on whose terms, and what it
  * rests on (certified, billed, measured not billed, planned).
+ * Inflow is contract money and outflow is cost (ADR 0019): a role sees the side its field visibility covers.
  */
 export function CashForecastPage() {
   const projectId = useProjectId();
   const L = useLabels();
   const billName = useBillName();
-  const [direction, setDirection] = useState<"in" | "out">("in");
+  const { sees } = useAccess();
+  const seesIn = sees("contract_money");
+  const seesOut = sees("cost");
+  const [chosen, setDirection] = useState<"in" | "out">("in");
+  const direction = seesIn && seesOut ? chosen : seesIn ? "in" : "out";
   const [basis, setBasis] = useState<"all" | ForecastBasis>("all");
-  const q = useQuery({ queryKey: ["cash-forecast", projectId], queryFn: () => api.get<CashForecast>(`/projects/${projectId}/cash-flow/forecast`) });
+  const q = useQuery({ queryKey: ["cash-forecast", projectId], queryFn: () => api.get<CashForecast>(`/projects/${projectId}/cash-flow/forecast`), enabled: seesIn || seesOut });
+  if (!seesIn && !seesOut) {
+    return (
+      <Page title={L("cash_forecast")}>
+        <HiddenForRole title={`The ${inSentence(L("cash_forecast"))} is amounts your role does not see`} />
+      </Page>
+    );
+  }
   if (q.isLoading) return <PageLoading />;
   if (q.error) return <ErrorNote error={q.error} />;
   const f = q.data!;
@@ -68,27 +82,30 @@ export function CashForecastPage() {
       title={L("cash_forecast")}
       subtitle={`From ${formatDate(f.dataDate)}: each ${inSentence(L("running_bill"))} on its own ${inSentence(L("payment_terms"))}, those not made yet on the contract's, and the work left on its projected dates.`}
     >
-      <div className="grid grid-cols-2 gap-5 xl:grid-cols-5">
-        {tiles.map((t) => (
-          <StatTile key={t.basis} tone={t.tone} label={FORECAST_BASIS_LABELS[t.basis]} value={formatMoneyShort(f.totals.inflow[t.basis])} sub={t.sub} />
-        ))}
-        <StatTile tone="lavender" label="Outflow planned" value={formatMoneyShort(f.totals.outflow)} sub="Budget cost of work still to do" />
+      <div className={cn("grid grid-cols-2 gap-5", seesIn && seesOut ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+        {seesIn &&
+          tiles.map((t) => (
+            <StatTile key={t.basis} tone={t.tone} label={FORECAST_BASIS_LABELS[t.basis]} value={formatMoneyShort(f.totals.inflow[t.basis])} sub={t.sub} />
+          ))}
+        {seesOut && <StatTile tone="lavender" label="Outflow planned" value={formatMoneyShort(f.totals.outflow)} sub="Budget cost of work still to do" />}
       </div>
 
-      <Card>
-        <CardHeader title="What the forecast applies" subtitle={<Link to="/projects/$projectId/bills" params={{ projectId }} className="text-brand-700 hover:underline">{`Edit the ${inSentence(L("payment_terms"))}`}</Link>} />
-        <CardBody className="space-y-1.5 pt-1 text-sm">
-          <p>
-            <span className="text-muted">{L("running_bill", "many")} not made yet: </span>
-            {f.currentTerms ? termsText(f.currentTerms) : `no ${inSentence(L("customer"))} contract yet, so nothing is billed.`}
-          </p>
-          <p>
-            <span className="text-muted">Completion, for {inSentence(L("retention"))} released at completion: </span>
-            {formatDate(f.completion)} ({f.completionSource === "projected" ? "projected finish of the schedule" : f.completionSource === "planned" ? "planned end of the project" : "today, without a schedule or planned end"})
-          </p>
-          <p className="text-muted">Work is billed at the end of the month it is done in, certified after the certification days and paid after the credit days. Anything already due is expected today.</p>
-        </CardBody>
-      </Card>
+      {seesIn && (
+        <Card>
+          <CardHeader title="What the forecast applies" subtitle={<Link to="/projects/$projectId/bills" params={{ projectId }} className="text-brand-700 hover:underline">{`Edit the ${inSentence(L("payment_terms"))}`}</Link>} />
+          <CardBody className="space-y-1.5 pt-1 text-sm">
+            <p>
+              <span className="text-muted">{L("running_bill", "many")} not made yet: </span>
+              {f.currentTerms ? termsText(f.currentTerms) : `no ${inSentence(L("customer"))} contract yet, so nothing is billed.`}
+            </p>
+            <p>
+              <span className="text-muted">Completion, for {inSentence(L("retention"))} released at completion: </span>
+              {formatDate(f.completion)} ({f.completionSource === "projected" ? "projected finish of the schedule" : f.completionSource === "planned" ? "planned end of the project" : "today, without a schedule or planned end"})
+            </p>
+            <p className="text-muted">Work is billed at the end of the month it is done in, certified after the certification days and paid after the credit days. Anything already due is expected today.</p>
+          </CardBody>
+        </Card>
+      )}
 
       <Card>
         <CardHeader
@@ -106,17 +123,19 @@ export function CashForecastPage() {
                   />
                 </div>
               )}
-              <Segmented
-                value={direction}
-                onChange={(d) => {
-                  setDirection(d);
-                  setBasis("all");
-                }}
-                options={[
-                  { value: "in", label: "Inflow" },
-                  { value: "out", label: "Outflow" },
-                ]}
-              />
+              {seesIn && seesOut && (
+                <Segmented
+                  value={direction}
+                  onChange={(d) => {
+                    setDirection(d);
+                    setBasis("all");
+                  }}
+                  options={[
+                    { value: "in", label: "Inflow" },
+                    { value: "out", label: "Outflow" },
+                  ]}
+                />
+              )}
             </div>
           }
         />

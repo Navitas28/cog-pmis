@@ -4,7 +4,7 @@ import { Client } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { OTP_RULES } from "../src/auth/otp.service";
-import { createTestApp } from "./helpers";
+import { addSystemRoles, createTestApp } from "./helpers";
 
 /**
  * Phone login with one-time codes (ADR 0016), on people and tenants of its own, so the limits it trips
@@ -50,6 +50,7 @@ describe("phone login", () => {
       ["phone-b", true],
     ] as const) {
       tenants[code] = (await db.query(`insert into tenants (code, name, demo) values ($1, $2, $3) returning id`, [code, `Phone ${code.slice(-1).toUpperCase()} Builders`, demo])).rows[0].id;
+      await addSystemRoles(db, tenants[code]!);
     }
   });
   afterAll(async () => {

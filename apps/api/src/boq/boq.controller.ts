@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { approvalSubmitInput, SIDES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { Redact } from "../common/redact";
+import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { AllocationsService } from "./allocations.service";
 import { BOQ_FIELDS } from "./boq-excel";
 import { BoqService, IMPORT_MODES } from "./boq.service";
@@ -67,92 +68,110 @@ export class BoqController {
   ) {}
 
   @Get("boq")
+  @Permission("boq", "view")
+  @Redact({ "[]": "boq_item" })
   list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.boq.list(ctx, projectId);
   }
 
+  /** The BOQ as an Excel file. Money columns follow the caller's field visibility (ADR 0019). */
+  @Get("boq/export")
+  @Permission("boq", "export")
+  async export(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    const { file, fileName } = await this.boq.exportWorkbook(ctx, projectId);
+    return new StreamableFile(file, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", disposition: `attachment; filename="${fileName}"`, length: file.length });
+  }
+
   @Post("boq/import/analyse")
   @HttpCode(200)
-  @Roles("project_manager")
   @UseInterceptors(upload)
+  @Permission("boq", "create")
   analyse(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body("sheet") sheet?: string) {
     return this.boq.analyse(ctx, projectId, requireFile(file), sheet || undefined);
   }
 
   @Post("boq/import/preview")
   @HttpCode(200)
-  @Roles("project_manager")
   @UseInterceptors(upload)
+  @Permission("boq", "create")
+  @Redact({ "": "boq_import_preview", "items[]": "boq_import_row" })
   preview(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body() body: unknown) {
     return this.boq.preview(ctx, projectId, requireFile(file), parseInput(importOptions, body));
   }
 
   @Post("boq/import/commit")
-  @Roles("project_manager")
   @UseInterceptors(upload)
+  @Permission("boq", "create")
+  @Redact({ "": "boq_import_preview" })
   commit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @UploadedFile() file: Express.Multer.File, @Body() body: unknown) {
     return this.boq.commit(ctx, projectId, requireFile(file), { ...parseInput(importOptions, body), fileName: file?.originalname });
   }
 
   /** Every BOQ import, newest first (ADR 0012). */
   @Get("boq/revisions")
+  @Permission("boq", "view")
   revisions(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.boq.revisions(ctx, projectId);
   }
 
   @Post("boq/items")
-  @Roles("project_manager")
+  @Permission("boq", "create")
+  @Redact({ "": "boq_item" })
   createItem(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.boq.create(ctx, projectId, parseInput(createItem, body));
   }
 
   @Patch("boq/items/:itemId")
-  @Roles("project_manager")
+  @Permission("boq", "edit")
+  @Redact({ "": "boq_item" })
   updateItem(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("itemId") itemId: string, @Body() body: unknown) {
     return this.boq.update(ctx, projectId, itemId, parseInput(updateItem, body));
   }
 
   @Delete("boq/items/:itemId")
   @HttpCode(204)
-  @Roles("project_manager")
+  @Permission("boq", "delete")
   removeItem(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("itemId") itemId: string) {
     return this.boq.remove(ctx, projectId, itemId);
   }
 
   /** Submits the draft items for confirmation through the approval engine (ADR 0011). */
   @Post("boq/submit")
-  @Roles("project_manager")
+  @Permission("boq", "edit")
+  @Redact({ "": "approval_request" })
   submit(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.boq.submitForApproval(ctx, projectId, parseInput(approvalSubmitInput, body ?? {}).note);
   }
 
   @Get("allocations")
+  @Permission("boq", "view")
+  @Redact({ "[]": "allocation" })
   listAllocations(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("boqItemId") boqItemId?: string, @Query("locationNodeId") locationNodeId?: string) {
     return this.allocations.list(ctx, projectId, { boqItemId, locationNodeId });
   }
 
   @Post("allocations")
-  @Roles("project_manager")
+  @Permission("boq", "create")
   createAllocation(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.allocations.create(ctx, projectId, parseInput(allocationInput, body));
   }
 
   @Post("allocations/distribute")
-  @Roles("project_manager")
+  @Permission("boq", "create")
   distribute(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     const input = parseInput(z.object({ boqItemId: z.string().uuid(), parentNodeId: z.string().uuid(), nodeType: z.string().min(1), layer: z.string().optional() }), body);
     return this.allocations.distribute(ctx, projectId, input);
   }
 
   @Patch("allocations/:allocationId")
-  @Roles("project_manager")
+  @Permission("boq", "edit")
   updateAllocation(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("allocationId") id: string, @Body() body: unknown) {
     return this.allocations.update(ctx, projectId, id, parseInput(z.object({ quantity: z.number().positive() }), body));
   }
 
   @Delete("allocations/:allocationId")
   @HttpCode(204)
-  @Roles("project_manager")
+  @Permission("boq", "delete")
   removeAllocation(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("allocationId") id: string) {
     return this.allocations.remove(ctx, projectId, id);
   }

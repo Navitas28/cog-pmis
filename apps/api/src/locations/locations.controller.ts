@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@ne
 import { SIDES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
-import { Ctx, type RequestContext, Roles } from "../common/request-context";
+import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { LocationsService } from "./locations.service";
 
 const createInput = z.object({
@@ -21,38 +21,39 @@ export class LocationsController {
   constructor(private readonly locations: LocationsService) {}
 
   @Get()
+  @Permission("locations", "view")
   list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.locations.list(ctx, projectId);
   }
 
   @Post()
-  @Roles("project_manager")
+  @Permission("locations", "create")
   create(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.locations.create(ctx, projectId, parseInput(createInput, body));
   }
 
   @Patch(":nodeId")
-  @Roles("project_manager")
+  @Permission("locations", "edit")
   update(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("nodeId") nodeId: string, @Body() body: unknown) {
     return this.locations.update(ctx, projectId, nodeId, parseInput(updateInput, body));
   }
 
   @Delete(":nodeId")
   @HttpCode(204)
-  @Roles("project_manager")
+  @Permission("locations", "delete")
   remove(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("nodeId") nodeId: string) {
     return this.locations.remove(ctx, projectId, nodeId);
   }
 
   @Post(":nodeId/duplicate")
-  @Roles("project_manager")
+  @Permission("locations", "create")
   duplicate(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("nodeId") nodeId: string, @Body() body: unknown) {
     const { times } = parseInput(z.object({ times: z.number().int().min(1).max(100) }), body);
     return this.locations.duplicate(ctx, projectId, nodeId, times);
   }
 
   @Post(":nodeId/split")
-  @Roles("project_manager")
+  @Permission("locations", "create")
   split(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("nodeId") nodeId: string, @Body() body: unknown) {
     const input = parseInput(z.object({ childType: z.string().min(1), lengthM: z.number().positive() }), body);
     return this.locations.splitLinear(ctx, projectId, nodeId, input);

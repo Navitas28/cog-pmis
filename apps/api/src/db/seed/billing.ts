@@ -196,7 +196,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
       certifiedAt: certifiedOn ? at(certifiedOn, 12) : null,
     });
     lineRows.push(...lines);
-    approved("running_bill", billId, `${L.label("running_bill")} ${number}: claim of ${decimal.round(decimal.sub(claimedAmount, previousAmount), 2)}`, decimal.abs(decimal.sub(claimedAmount, previousAmount)), ctx.qs, billDate, day(billDate, 1), "Checked against the measurement book.");
+    approved("running_bill", billId, `${L.label("running_bill")} ${number}`, decimal.abs(decimal.sub(claimedAmount, previousAmount)), ctx.qs, billDate, day(billDate, 1), "Checked against the measurement book.");
     bills.push({ id: billId, number, certifiedOn, netPayable: t.netPayable });
     previous = { lines: new Map(lines.map((l) => [l.allocationId, { quantity: l.certifiedQuantity ?? "0", amount: l.certifiedAmount ?? "0" }])), certifiedAmount: certifiedAmount ?? "0", claimedAmount };
   }
