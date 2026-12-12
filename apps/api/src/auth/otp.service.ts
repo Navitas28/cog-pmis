@@ -1,10 +1,13 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { OTP_LENGTH, type RoleKey } from "@pmis/shared";
 import { InjectDb, type Db } from "../common/db.module";
 import { identities, memberships, otpChallenges, tenants } from "../db/schema";
+import { type AuthConfig, InjectAuthConfig } from "./auth-config";
+import { dbNow, failures, lockKey, loginError, recordFailure, tooMany } from "./login-limits";
 import { sessionSecret } from "./session";
+import { OtpDelivery } from "./sms/otp-delivery";
 import { InjectSmsSender, type SmsSender } from "./sms/sms-sender";
 
 /** Phone login rules (ADR 0016). Limits are counted in the database, so they hold across restarts and API instances. */
@@ -13,6 +16,10 @@ export const OTP_RULES = {
   codeSeconds: 5 * 60,
   /** Wrong codes that lock a challenge; the person must ask for a new code. */
   maxWrongCodes: 5,
+  /** Wrong codes for one phone, across its challenges, within `phoneWindowSeconds` that lock the phone. */
+  maxWrongCodesPerPhone: 10,
+  /** The rolling window for wrong codes per phone; a sign-in does not clear it. */
+  phoneWindowSeconds: 24 * 3600,
   /** Wait before another code for the same phone, unless the last one was used to sign in. */
   resendSeconds: 30,
   /** Codes per phone per hour, counted since the last successful sign-in with that phone. */
@@ -22,56 +29,55 @@ export const OTP_RULES = {
 } as const;
 
 const HOUR_MS = 3600_000;
-
-/** A failed step, as an HTTP error with a reason the login screen can act on. */
-function otpError(status: number, reason: string, message: string, extra: Record<string, unknown> = {}) {
-  return new HttpException({ statusCode: status, reason, message, ...extra }, status);
-}
-
-function tooMany(message: string, retryAfterMs: number) {
-  const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
-  return otpError(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", message.replace("{wait}", waitText(retryAfterSeconds)), { retryAfterSeconds });
-}
-
-function waitText(seconds: number) {
-  if (seconds < 90) return `${seconds} seconds`;
-  return `${Math.ceil(seconds / 60)} minutes`;
-}
+const PHONE_LOCKED = "Too many wrong codes for this number. Try again in {wait}.";
 
 type Candidate = { identityId: string; membershipId: string; role: RoleKey; tenantId: string; tenantCode: string; tenantName: string; tenantDemo: boolean };
 
 @Injectable()
 export class OtpService {
-  private readonly log = new Logger(OtpService.name);
-
   constructor(
     @InjectDb() private readonly db: Db,
     @InjectSmsSender() private readonly sms: SmsSender,
+    @InjectAuthConfig() private readonly config: AuthConfig,
+    private readonly delivery: OtpDelivery,
   ) {}
 
   /**
    * Creates a challenge for a phone (E.164) and sends its code, if the phone belongs to an active member of any tenant.
-   * The answer is the same either way, so the login screen does not tell who has an account.
-   * `devCode` is returned only when nothing is sent: with the development SMS adapter, or when the phone belongs to
-   * demo tenants only.
+   * The answer is the same either way, and comes before the SMS provider is called (OtpDelivery), so neither its
+   * content, its status nor its timing tells who has an account.
+   * `devCode` comes back only when no SMS is sent: with the development provider, or, when DEMO_LOGIN_CODES is on,
+   * for a phone that belongs to demo tenants only.
    */
   async request(phone: string, ip: string) {
     const code = String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, "0");
     const id = randomUUID();
     const candidates = await this.candidates(phone);
-    const sent = candidates.length > 0;
-    // Demo phone numbers are placeholders that may belong to strangers: their codes are shown, never sent.
-    const demoOnly = sent && candidates.every((c) => c.tenantDemo);
+    const registered = candidates.length > 0;
+    // Demo phone numbers are placeholders that may belong to strangers: their codes are never sent by SMS, and shown
+    // on screen only where demo codes are turned on. Elsewhere they cannot sign in by phone, like a number nobody has.
+    const demoOnly = registered && candidates.every((c) => c.tenantDemo);
+    const showDemoCode = demoOnly && this.config.demoLoginCodes;
+    if (!this.sms.canSend && !showDemoCode) {
+      // Same for every number, registered or not.
+      throw new ServiceUnavailableException("Sign-in by phone is not set up yet. Ask your company admin.");
+    }
+    const send = registered && !demoOnly;
+    const showCode = registered && (this.sms.showsCode || showDemoCode);
+    const usable = send || showCode;
 
     await this.db.transaction(async (tx) => {
       // Serialise requests for the same phone and the same address, so concurrent requests cannot both pass a limit.
       // Always phone first, then address, so two requests never wait on each other in a cycle.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp:phone:${phone}`}))`);
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp:ip:${ip}`}))`);
+      await lockKey(tx, `otp:phone:${phone}`);
+      await lockKey(tx, `otp:ip:${ip}`);
       await tx.delete(otpChallenges).where(sql`${otpChallenges.createdAt} < now() - interval '1 day'`);
 
+      const locked = await failures(tx, "otp", "subject", phone, OTP_RULES.maxWrongCodesPerPhone, OTP_RULES.phoneWindowSeconds);
+      if (locked.retryAfterMs !== null) throw tooMany(PHONE_LOCKED, locked.retryAfterMs);
+
       // Times from the database clock, which also stamped the challenges.
-      const now = new Date((await tx.execute(sql`select now() as now`)).rows[0]!.now as Date | string).getTime();
+      const now = await dbNow(tx);
       const recent = await tx
         .select({ createdAt: otpChallenges.createdAt, consumedAt: otpChallenges.consumedAt })
         .from(otpChallenges)
@@ -102,38 +108,35 @@ export class OtpService {
         phone,
         ip,
         codeHash: codeHash(id, code),
-        sent,
+        sent: usable,
         expiresAt: sql`now() + make_interval(secs => ${OTP_RULES.codeSeconds})`,
       });
     });
 
-    if (sent && !demoOnly) {
-      try {
-        await this.sms.sendOtp(phone, code);
-      } catch (e) {
-        // Nothing was delivered: drop the challenge so it neither blocks a retry nor counts against the limits.
-        await this.db.delete(otpChallenges).where(eq(otpChallenges.id, id));
-        if (e instanceof HttpException) throw e;
-        this.log.error(`Could not send a code through ${this.sms.name}: ${String(e)}`);
-        throw new ServiceUnavailableException("We could not send the code. Try again in a minute.");
-      }
-    }
+    // In the background: the answer does not wait for the provider, and a failed send is logged and retried there.
+    if (send) this.delivery.deliver({ phone, code, stillWanted: () => this.isCurrent(id, phone) });
     return {
       phone,
       expiresInSeconds: OTP_RULES.codeSeconds,
       resendAfterSeconds: OTP_RULES.resendSeconds,
-      ...(demoOnly || (sent && this.sms.showsCode) ? { devCode: code } : {}),
+      ...(showCode ? { devCode: code } : {}),
     };
   }
 
   /**
    * Checks a code against the phone's latest challenge and returns who signs in.
-   * A wrong code counts against the challenge; the fifth locks it. A right code is used up, unless the phone belongs
-   * to people in several tenants and no tenant was chosen: then the tenants come back (409) and the code stays valid
-   * for the second call with the chosen tenant, like the password login.
+   * A wrong code counts against the challenge (the fifth locks it) and against the phone across its challenges
+   * (the tenth within a day locks the phone until the oldest of them is a day old); a sign-in clears neither.
+   * A right code is used up, unless the phone belongs to people in several tenants and no tenant was chosen: then
+   * the tenants come back (409) and the code stays valid for the second call with the chosen tenant, like the
+   * password login.
    */
-  async verify(phone: string, code: string, tenantCode?: string) {
+  async verify(phone: string, code: string, ip: string, tenantCode?: string) {
     const outcome = await this.db.transaction(async (tx) => {
+      await lockKey(tx, `otp:phone:${phone}`);
+      const phoneFailures = await failures(tx, "otp", "subject", phone, OTP_RULES.maxWrongCodesPerPhone, OTP_RULES.phoneWindowSeconds);
+      if (phoneFailures.retryAfterMs !== null) return { kind: "phone_locked" as const, retryAfterMs: phoneFailures.retryAfterMs };
+
       const [c] = await tx
         .select({ ...getTableColumns(otpChallenges), expired: sql<boolean>`${otpChallenges.expiresAt} <= now()` })
         .from(otpChallenges)
@@ -147,7 +150,11 @@ export class OtpService {
       if (!c.sent || !sameHash(c.codeHash, codeHash(c.id, code))) {
         const failed = c.failedAttempts + 1;
         await tx.update(otpChallenges).set({ failedAttempts: failed }).where(eq(otpChallenges.id, c.id));
-        return failed >= OTP_RULES.maxWrongCodes ? { kind: "locked" as const } : { kind: "wrong" as const, attemptsLeft: OTP_RULES.maxWrongCodes - failed };
+        await recordFailure(tx, "otp", phone, ip);
+        const after = await failures(tx, "otp", "subject", phone, OTP_RULES.maxWrongCodesPerPhone, OTP_RULES.phoneWindowSeconds);
+        if (after.retryAfterMs !== null) return { kind: "phone_locked" as const, retryAfterMs: after.retryAfterMs };
+        if (failed >= OTP_RULES.maxWrongCodes) return { kind: "locked" as const };
+        return { kind: "wrong" as const, attemptsLeft: Math.min(OTP_RULES.maxWrongCodes - failed, OTP_RULES.maxWrongCodesPerPhone - after.count) };
       }
 
       const all = await this.candidates(phone, tx);
@@ -160,12 +167,14 @@ export class OtpService {
     });
 
     switch (outcome.kind) {
+      case "phone_locked":
+        throw tooMany(PHONE_LOCKED, outcome.retryAfterMs, "locked");
       case "expired":
-        throw otpError(HttpStatus.UNAUTHORIZED, "expired", "This code has expired or was already used. Ask for a new code.");
+        throw loginError(HttpStatus.UNAUTHORIZED, "expired", "This code has expired or was already used. Ask for a new code.");
       case "locked":
-        throw otpError(HttpStatus.TOO_MANY_REQUESTS, "locked", "Too many wrong codes. Ask for a new code.");
+        throw loginError(HttpStatus.TOO_MANY_REQUESTS, "locked", "Too many wrong codes. Ask for a new code.");
       case "wrong":
-        throw otpError(HttpStatus.UNAUTHORIZED, "wrong", `The code is not correct. ${outcome.attemptsLeft} ${outcome.attemptsLeft === 1 ? "try" : "tries"} left.`, {
+        throw loginError(HttpStatus.UNAUTHORIZED, "wrong", `The code is not correct. ${outcome.attemptsLeft} ${outcome.attemptsLeft === 1 ? "try" : "tries"} left.`, {
           attemptsLeft: outcome.attemptsLeft,
         });
       case "choose":
@@ -177,6 +186,17 @@ export class OtpService {
         return { ctx: { tenantId: m.tenantId, identityId: m.identityId, membershipId: m.membershipId, role: m.role } };
       }
     }
+  }
+
+  /** Whether a challenge is still the phone's latest, unused and unexpired: a retried SMS is only sent then. */
+  private async isCurrent(id: string, phone: string) {
+    const [latest] = await this.db
+      .select({ id: otpChallenges.id, open: sql<boolean>`${otpChallenges.consumedAt} is null and ${otpChallenges.expiresAt} > now()` })
+      .from(otpChallenges)
+      .where(eq(otpChallenges.phone, phone))
+      .orderBy(sql`${otpChallenges.createdAt} desc`)
+      .limit(1);
+    return latest?.id === id && latest.open;
   }
 
   /** Active members with this phone, across tenants (v1: one membership per identity, ADR 0002). */

@@ -11,7 +11,8 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Sign in with the phone number, as site staff do (ADR 0016): director `90000 00001`, project manager `90000 00002`, site engineer `90000 00003`, quantity surveyor `90000 00004`, planning engineer `90000 00005`.
   In development, the demo users above the form fill the number in.
   Click "Send code": the Navkar tenant is a demo tenant, so no SMS is sent and the code shows on the screen; "Use code" fills it in.
-  Locally the API log also prints each code.
+  `npm run dev` turns this on (`SMS_PROVIDER=development` and `DEMO_LOGIN_CODES=true`, unless the repo-root `.env` says otherwise).
+  On a hosted demo, set `DEMO_LOGIN_CODES=true` and an SMS provider, or demo users cannot sign in by phone (ADR 0016).
 - The director can also use "Company admin? Use email and password" with `admin@navkar.demo` and password `demo1234`; other users have no password.
 - The seed leaves last month's period open and the month before closed and reviewed, so the period close can be shown live.
 

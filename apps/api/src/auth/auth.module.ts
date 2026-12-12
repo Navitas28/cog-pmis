@@ -6,7 +6,10 @@ import { AuthController } from "./auth.controller";
 import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { OtpService } from "./otp.service";
-import { SMS_SENDER, smsSenderFromEnv } from "./sms/sms-sender";
+import { loadEnv } from "../env";
+import { AUTH_CONFIG, type AuthConfig, authConfigFromEnv } from "./auth-config";
+import { OtpDelivery } from "./sms/otp-delivery";
+import { SMS_SENDER, smsSenderFor } from "./sms/sms-sender";
 
 @Module({
   controllers: [AuthController, ApiKeysController],
@@ -14,7 +17,10 @@ import { SMS_SENDER, smsSenderFromEnv } from "./sms/sms-sender";
     AuthService,
     ApiKeyService,
     OtpService,
-    { provide: SMS_SENDER, useFactory: () => smsSenderFromEnv() },
+    OtpDelivery,
+    // Checked when the API starts: an invalid sign-in configuration stops it (ADR 0016).
+    { provide: AUTH_CONFIG, useFactory: () => (loadEnv(), authConfigFromEnv(process.env)) },
+    { provide: SMS_SENDER, useFactory: (config: AuthConfig) => smsSenderFor(config), inject: [AUTH_CONFIG] },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
   exports: [ApiKeyService],

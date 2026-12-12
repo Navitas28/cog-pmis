@@ -4,11 +4,23 @@ import type { Caller } from "../common/request-context";
 export const SESSION_COOKIE = "pmis_session";
 const SESSION_HOURS = 12;
 
-/** The server secret: signs sessions and keys the one-time code hashes (ADR 0016). */
-export function sessionSecret() {
-  const s = process.env.SESSION_SECRET ?? (process.env.NODE_ENV === "production" ? "" : "dev-only-secret-change-me-0123456789");
+const DEV_SESSION_SECRET = "dev-only-secret-change-me-0123456789";
+
+/**
+ * The server secret: signs sessions and keys the one-time code hashes (ADR 0016).
+ * SESSION_SECRET, at least 32 characters. A fixed development secret stands in only in explicit development mode,
+ * SMS_PROVIDER=development outside production, where codes are shown on screen anyway; anywhere else a missing or
+ * short secret throws, and the API refuses to start (authConfigFromEnv).
+ */
+export function sessionSecretFromEnv(env: NodeJS.ProcessEnv): string {
+  const devMode = env.SMS_PROVIDER?.trim() === "development" && env.NODE_ENV !== "production";
+  const s = env.SESSION_SECRET || (devMode ? DEV_SESSION_SECRET : "");
   if (s.length < 32) throw new Error("SESSION_SECRET must be set to at least 32 characters");
   return s;
+}
+
+export function sessionSecret() {
+  return sessionSecretFromEnv(process.env);
 }
 
 function secret() {

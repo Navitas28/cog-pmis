@@ -17,6 +17,11 @@ const otpVerifyInput = z.object({
   tenantCode: z.string().optional(),
 });
 
+/** The client's address for the login limits: behind proxies only as trusted as TRUST_PROXY allows (ADR 0016). */
+function clientAddress(req: Request) {
+  return req.ip ?? req.socket.remoteAddress ?? "unknown";
+}
+
 @Controller("auth")
 export class AuthController {
   constructor(
@@ -28,9 +33,9 @@ export class AuthController {
   @Public()
   @Post("login")
   @HttpCode(200)
-  async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+  async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const input = parseInput(loginInput, body);
-    const { ctx } = await this.auth.login(input.email, input.password, input.tenantCode);
+    const { ctx } = await this.auth.login(input.email, input.password, clientAddress(req), input.tenantCode);
     res.cookie(SESSION_COOKIE, await signSession(ctx), cookieOptions);
     return this.auth.me({ ...ctx, source: "ui" });
   }
@@ -41,16 +46,16 @@ export class AuthController {
   @HttpCode(200)
   requestOtp(@Body() body: unknown, @Req() req: Request) {
     const input = parseInput(otpRequestInput, body);
-    return this.otp.request(input.phone, req.ip ?? req.socket.remoteAddress ?? "unknown");
+    return this.otp.request(input.phone, clientAddress(req));
   }
 
   /** Signs in with the code; sets the same session cookie as the password sign-in. */
   @Public()
   @Post("otp/verify")
   @HttpCode(200)
-  async verifyOtp(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+  async verifyOtp(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const input = parseInput(otpVerifyInput, body);
-    const { ctx } = await this.otp.verify(input.phone, input.code, input.tenantCode);
+    const { ctx } = await this.otp.verify(input.phone, input.code, clientAddress(req), input.tenantCode);
     res.cookie(SESSION_COOKIE, await signSession(ctx), cookieOptions);
     return this.auth.me({ ...ctx, source: "ui" });
   }

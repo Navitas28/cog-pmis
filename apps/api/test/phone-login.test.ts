@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { Client } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PASSWORD_RULES } from "../src/auth/auth.service";
 import { OTP_RULES } from "../src/auth/otp.service";
 import { addSystemRoles, createTestApp } from "./helpers";
 
@@ -17,7 +18,7 @@ describe("phone login", () => {
   let ip = 0;
   const from = () => `198.51.100.${++ip}`;
   const ask = (phone: string, addr = from()) => request(app.getHttpServer()).post("/api/v1/auth/otp/request").set("x-forwarded-for", addr).send({ phone });
-  const verify = (body: object, agent = request.agent(app.getHttpServer())) => agent.post("/api/v1/auth/otp/verify").send(body);
+  const verify = (body: object, agent = request.agent(app.getHttpServer())) => agent.post("/api/v1/auth/otp/verify").set("x-forwarded-for", from()).send(body);
   /** Moves a phone's challenges back in time, as if `seconds` had passed. */
   const age = (phone: string, seconds: number) =>
     db.query(`update otp_challenges set created_at = created_at - make_interval(secs => $2), expires_at = expires_at - make_interval(secs => $2) where phone = $1`, [phone, seconds]);
@@ -56,6 +57,7 @@ describe("phone login", () => {
   afterAll(async () => {
     delete process.env.TRUST_PROXY;
     await db.query(`delete from otp_challenges where phone like '+9180%' or ip like '198.51.100.%'`);
+    await db.query(`delete from login_failures where subject like '+9180%' or ip like '198.51.100.%'`);
     await db.end();
     await app.close();
   });
@@ -217,5 +219,77 @@ describe("phone login", () => {
     expect((await http().send({ email: "pm@phone-a.test", password: "wrong" }).expect(401)).body.message).toBe("Email or password is incorrect");
     // The seeded project manager has no password at all.
     await http().send({ email: "pm@navkar.demo", password: "demo1234" }).expect(401);
+  });
+
+  it(`locks a phone after ${OTP_RULES.maxWrongCodesPerPhone} wrong codes in a day across its codes; a sign-in clears nothing`, async () => {
+    const phone = "+918000000020";
+    await person("phone-a", phone);
+    const wrongFor = (code: string) => (code === "000000" ? "111111" : "000000");
+    // Five wrong codes lock the first code.
+    let code = (await ask(phone).expect(200)).body.devCode as string;
+    for (let i = 0; i < 4; i++) await verify({ phone, code: wrongFor(code) }).expect(401);
+    expect((await verify({ phone, code: wrongFor(code) }).expect(429)).body.reason).toBe("locked");
+    // A new code: the tries left count down to what the phone has left, and the right code still signs in.
+    await age(phone, OTP_RULES.resendSeconds);
+    code = (await ask(phone).expect(200)).body.devCode as string;
+    for (const left of [4, 3, 2, 1]) expect((await verify({ phone, code: wrongFor(code) }).expect(401)).body).toMatchObject({ reason: "wrong", attemptsLeft: left });
+    // Nine wrong so far, then a sign-in: the failures stay.
+    await verify({ phone, code }).expect(200);
+    code = (await ask(phone).expect(200)).body.devCode as string;
+    const tenth = await verify({ phone, code: wrongFor(code) }).expect(429);
+    expect(tenth.body).toMatchObject({ reason: "locked" });
+    expect(tenth.body.message).toMatch(/^Too many wrong codes for this number\. Try again in \d+ hours\.$/);
+    expect(tenth.body.retryAfterSeconds).toBeGreaterThan(OTP_RULES.phoneWindowSeconds - 120);
+    // Locked: the right code is refused, and no new code is sent, from any address.
+    expect((await verify({ phone, code }).expect(429)).body.reason).toBe("locked");
+    await age(phone, OTP_RULES.resendSeconds);
+    expect((await ask(phone).expect(429)).body.message).toMatch(/^Too many wrong codes for this number\./);
+    const stored = (await db.query(`select count(*)::int as n from login_failures where method = 'otp' and subject = $1`, [phone])).rows[0].n;
+    expect(stored).toBe(OTP_RULES.maxWrongCodesPerPhone);
+    // When the oldest failure is a day old, the phone opens again.
+    await db.query(`update login_failures set created_at = now() - interval '24 hours 1 minute' where id = (select id from login_failures where subject = $1 order by created_at limit 1)`, [phone]);
+    code = (await ask(phone).expect(200)).body.devCode as string;
+    await verify({ phone, code }).expect(200);
+  });
+
+  it("locks an unregistered number the same way", async () => {
+    const phone = "+918000000021";
+    for (let round = 0; round < 2; round++) {
+      await ask(phone).expect(200);
+      for (let i = 0; i < OTP_RULES.maxWrongCodes - 1; i++) await verify({ phone, code: "000000" }).expect(401);
+      await verify({ phone, code: "000000" }).expect(429);
+      await age(phone, OTP_RULES.resendSeconds);
+    }
+    expect((await ask(phone).expect(429)).body.message).toMatch(/^Too many wrong codes for this number\./);
+  });
+
+  it(`locks an email after ${PASSWORD_RULES.perEmail} wrong passwords, even for the right one, with the same messages for unknown emails`, async () => {
+    await person("phone-a", null, "admin", { email: "locked.admin@phone-a.test", password: "secret-pass" });
+    const login = (email: string, password: string) => request(app.getHttpServer()).post("/api/v1/auth/login").set("x-forwarded-for", from()).send({ email, password });
+    for (const email of ["locked.admin@phone-a.test", "nobody@phone-a.test"]) {
+      for (let i = 0; i < PASSWORD_RULES.perEmail; i++) expect((await login(email, "wrong").expect(401)).body.message).toBe("Email or password is incorrect");
+      const locked = await login(email, "secret-pass").expect(429);
+      expect(locked.body).toMatchObject({ reason: "rate_limited" });
+      expect(locked.body.message).toMatch(/^Too many failed sign-ins for this email\. Try again in \d+ minutes\.$/);
+    }
+    // Upper case is the same email.
+    await login("Locked.Admin@phone-a.test", "secret-pass").expect(429);
+    // When the oldest failure leaves the hour, the right password works again; the success clears nothing.
+    await db.query(`update login_failures set created_at = now() - interval '61 minutes' where id = (select id from login_failures where subject = 'locked.admin@phone-a.test' order by created_at limit 1)`);
+    await login("locked.admin@phone-a.test", "secret-pass").expect(200);
+    // One more wrong password is the tenth in the hour again, and locks the email.
+    await login("locked.admin@phone-a.test", "wrong").expect(401);
+    await login("locked.admin@phone-a.test", "secret-pass").expect(429);
+  });
+
+  it(`locks a client address after ${PASSWORD_RULES.perIp} wrong passwords across emails`, async () => {
+    await person("phone-a", null, "admin", { email: "ip.admin@phone-a.test", password: "secret-pass" });
+    const addr = from();
+    const login = (email: string, password: string, a = addr) => request(app.getHttpServer()).post("/api/v1/auth/login").set("x-forwarded-for", a).send({ email, password });
+    for (let i = 0; i < PASSWORD_RULES.perIp; i++) await login(`guess${i}@phone-a.test`, "wrong").expect(401);
+    const blocked = await login("ip.admin@phone-a.test", "secret-pass").expect(429);
+    expect(blocked.body.message).toMatch(/^Too many failed sign-ins from this network\./);
+    // Another address is not held back.
+    await login("ip.admin@phone-a.test", "secret-pass", from()).expect(200);
   });
 });

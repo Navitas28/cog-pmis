@@ -54,8 +54,15 @@ interface CodeSent {
   phone: string;
   expiresInSeconds: number;
   resendAfterSeconds: number;
-  /** Only when no SMS was sent: development, or a demo company. */
+  /** Only when no SMS is sent: the development SMS provider, or a demo company where demo codes are turned on. */
   devCode?: string;
+}
+
+/** A wait in seconds as the resend link shows it: seconds while short, then minutes, then hours (a locked phone). */
+function waitLabel(seconds: number) {
+  if (seconds < 90) return `${seconds}s`;
+  if (seconds < 90 * 60) return `${Math.ceil(seconds / 60)} min`;
+  return `${Math.ceil(seconds / 3600)} h`;
 }
 
 const SUBTITLE: Record<Mode, string> = {
@@ -309,7 +316,7 @@ export function LoginPage() {
                   Change number
                 </button>
                 {resendIn > 0 ? (
-                  <span className="text-muted tabular-nums">Resend code in {resendIn}s</span>
+                  <span className="text-muted tabular-nums">Resend code in {waitLabel(resendIn)}</span>
                 ) : (
                   <button type="button" onClick={() => void sendCode()} disabled={busy} className={linkClass}>
                     Resend code

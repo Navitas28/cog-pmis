@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "nest start --watch",
+    "dev": "PMIS_LOCAL_DEV=true nest start --watch",
     "build": "nest build",
     "start": "node dist/src/main.js",
     "typecheck": "tsc --noEmit -p .",

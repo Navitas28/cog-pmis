@@ -21,7 +21,10 @@ const apiEnv = {
   S3_ACCESS_KEY_ID: "pmis-dev-access",
   S3_SECRET_ACCESS_KEY: "pmis-dev-secret-not-for-production",
   S3_FORCE_PATH_STYLE: "true",
-  // The development SMS adapter, whatever the repo-root .env says: no real SMS from end-to-end tests.
+  // The development SMS provider and on-screen demo codes, whatever the repo-root .env says: no real SMS from
+  // end-to-end tests (ADR 0016).
+  SMS_PROVIDER: "development",
+  DEMO_LOGIN_CODES: "true",
   MSG91_AUTH_KEY: "",
   MSG91_TEMPLATE_ID: "",
   MSG91_SENDER_ID: "",
