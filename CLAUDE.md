@@ -17,7 +17,7 @@ Team: the product owner (human) and Claude (architect and developer).
 ## Stack
 
 - TypeScript everywhere, npm workspaces.
-- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`. pg-boss is the chosen job queue (ADR 0001) but is not installed yet; the only background work, SMS delivery, runs in process (shortcut 71).
+- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`. Background jobs on pg-boss, worked inside the API process (`JobsService`, ADR 0020); one-time code SMS still uses an in-memory queue (shortcut 71). Email through the `EmailSender` port (SMTP or a logging development adapter).
 - `apps/web` - React, Vite, TanStack Query and Router, Tailwind, shadcn/ui style components, AG Grid Community, MapLibre, ECharts.
 - `packages/shared` - types, zod schemas and terminology keys shared by API and web.
 - Tests: Vitest (unit and API), Playwright (end to end).
@@ -26,11 +26,11 @@ Team: the product owner (human) and Claude (architect and developer).
 
 Run from the repo root.
 
-- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440 and the local S3-compatible storage (SeaweedFS) on port 9010. Tests use both; the app uses this storage unless `S3_*` variables are set (ADR 0008).
+- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, the local S3-compatible storage (SeaweedFS) on port 9010 and Mailpit, which catches all email (SMTP on 1035, inbox at http://localhost:8035). Tests use all three; the app uses this storage unless `S3_*` variables are set (ADR 0008), and `npm run dev` sends email to Mailpit (ADR 0020).
 - App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database (`TEST_DATABASE_NAME=pmis_test_<x>` gives a parallel checkout its own).
   Remote databases are reached over verified TLS: Supabase against the pinned CA in `apps/api/certs`, any other host against `DATABASE_CA_CERT` (a PEM file path) or the system trust store.
 - `npm install` - install all workspaces.
-- `npm run db:migrate` - apply migrations.
+- `npm run db:migrate` - apply migrations and install or upgrade the pg-boss `pgboss` schema (the running API never changes it).
 - `npm run db:seed` - load demo data (one building project, one road project).
 - `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
 - `npm run dev` - start API (port 3101) and web (port 5180).

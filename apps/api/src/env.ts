@@ -10,6 +10,10 @@ let loaded = false;
 const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   SMS_PROVIDER: "development",
   DEMO_LOGIN_CODES: "true",
+  // Email goes to the local Mailpit from docker compose; read it at http://localhost:8035 (ADR 0020).
+  EMAIL_PROVIDER: "smtp",
+  SMTP_URL: "smtp://localhost:1035",
+  EMAIL_FROM: "PMIS <no-reply@pmis.local>",
 };
 
 /**

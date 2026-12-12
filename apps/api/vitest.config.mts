@@ -25,6 +25,13 @@ export default defineConfig({
       MSG91_AUTH_KEY: "",
       MSG91_TEMPLATE_ID: "",
       MSG91_SENDER_ID: "",
+      // Email through the local Mailpit from docker compose, never a real mail server (ADR 0020).
+      EMAIL_PROVIDER: "smtp",
+      SMTP_URL: "smtp://localhost:1035",
+      EMAIL_FROM: "PMIS Test <no-reply@pmis.test>",
+      MAILPIT_URL: "http://localhost:8035",
+      JOBS_WORKERS: "true",
+      JOBS_POLL_SECONDS: "2",
     },
     testTimeout: 30_000,
     hookTimeout: 120_000,
