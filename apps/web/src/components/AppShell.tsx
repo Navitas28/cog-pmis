@@ -102,7 +102,7 @@ export function AppShell() {
           <div className={cn("space-y-1 py-5", collapsed ? "px-3" : "px-4")}>
             {me?.role === "admin" && (
               <SidebarContext.Provider value={collapsed}>
-                <NavItem to="/settings" active={!!matchRoute({ to: "/settings" })} icon={Settings}>
+                <NavItem to="/settings" active={!!matchRoute({ to: "/settings", fuzzy: true })} icon={Settings}>
                   {`${L("tenant")} settings`}
                 </NavItem>
               </SidebarContext.Provider>

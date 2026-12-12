@@ -463,3 +463,13 @@ export interface ProjectSettings {
   inherited: Settings;
   effective: Settings;
 }
+
+/** An adapter API key as listed; the key itself is shown only once, at creation. */
+export interface ApiKeyRow {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}

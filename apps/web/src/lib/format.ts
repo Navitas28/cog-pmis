@@ -34,3 +34,18 @@ export function formatPercent(v: number | string | null | undefined, digits = 1)
   const n = Number(v);
   return Number.isFinite(n) ? `${n.toFixed(digits)}%` : "-";
 }
+
+/** A past moment for "last used" columns: "Just now", "5 minutes ago", "3 hours ago", then the date. */
+export function formatTimeAgo(iso: string, now = Date.now()): string {
+  const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "Just now";
+  const rtf = new Intl.RelativeTimeFormat("en-IN", { numeric: "always" });
+  if (minutes < 60) return rtf.format(-minutes, "minute");
+  if (minutes < 24 * 60) return rtf.format(-Math.floor(minutes / 60), "hour");
+  return formatDate(iso);
+}
+
+/** Date and time, for tooltips. */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}

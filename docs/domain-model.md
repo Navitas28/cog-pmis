@@ -136,6 +136,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Snag | A defect found near or after completion, assigned to a party for fixing. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
 | Adapter | An integration component that translates between an external system and the public API. |
+| API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
 
 ## 4. Tenancy and identity
 
@@ -703,6 +704,9 @@ Matching by business key makes re-uploads update rather than duplicate.
   The adapter only writes fields it owns, which prevents silent overwrites in two-way sync.
 - v1 adapters: MS Project (MPP/XML) and Primavera P6 (XER/XML) import and sync, Photon observations, Excel (internal, through the metadata framework).
 - A new external system means a new adapter, with no core change.
+- Each adapter calls the public API with its own **API key**, which admins create and revoke under Company settings, Integrations.
+  The key is shown once at creation; only its hash is stored.
+  The list shows each key's name, prefix, creation date, last use (recorded at most once a minute) and revocation date.
 
 ## 22. Photon observation contract
 

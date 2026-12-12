@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { TenantSettings } from "@/lib/types";
 import { SettingsForm } from "./SettingsForm";
+import { SettingsTabs } from "./SettingsTabs";
 
 /** Company settings: the defaults every project follows unless it sets its own. Admins change them. */
 export function TenantSettingsPage() {
@@ -28,6 +29,7 @@ export function TenantSettingsPage() {
   const canEdit = me?.role === "admin";
   return (
     <Page title={`${L("tenant")} settings`} subtitle={`Defaults for every ${inSentence(L("project"))}. A ${inSentence(L("project"))} can set its own.${canEdit ? "" : " Only admins can change these."}`}>
+      <SettingsTabs />
       {settings.isLoading ? (
         <PageLoading />
       ) : settings.error ? (

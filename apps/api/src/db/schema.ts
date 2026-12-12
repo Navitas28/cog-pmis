@@ -635,5 +635,7 @@ export const apiKeys = pgTable("api_keys", {
   prefix: text("prefix").notNull(),
   keyHash: text("key_hash").notNull().unique(),
   createdAt: createdAt(),
+  /** Last authenticated call; ApiKeyService throttles how often it is written. */
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
 });

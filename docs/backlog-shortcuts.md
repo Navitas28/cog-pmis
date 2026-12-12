@@ -102,6 +102,7 @@ Acceptance:
 
 ### B2. Integrations screen
 
+Done.
 Pays back 22.
 
 - Admins list, create and revoke API keys in the settings screen.

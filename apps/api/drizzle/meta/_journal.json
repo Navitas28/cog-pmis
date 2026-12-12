@@ -78,6 +78,13 @@
       "when": 1797012623132,
       "tag": "0010_settings_drop_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797045662823,
+      "tag": "0011_api_key_last_used",
+      "breakpoints": true
     }
   ]
 }

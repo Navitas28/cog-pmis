@@ -11,7 +11,7 @@ AI must never change progress by itself (design principle 3), and retries over u
 ## Decision
 
 - Photon calls only the public API, `POST /api/v1/observations`, with a tenant API key (`Authorization: Bearer ...`).
-  Admins create and revoke keys at `/api/v1/api-keys`; only a hash of each key is stored.
+  Admins create and revoke keys at `/api/v1/api-keys` or in Company settings, Integrations; only a hash of each key is stored.
 - Every observation references one allocation.
   `estimatedPercent` is the share of that allocation Photon sees as done; `stage` is the last stage fully reached, from the allocation's stage list.
   Location, layer and chainage range must agree with the allocation, or the call fails with 400 and nothing is stored.

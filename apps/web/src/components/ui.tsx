@@ -166,20 +166,21 @@ export function StatTile({ label, value, sub, tone = "lavender", valueTone }: { 
   );
 }
 
+/** Look of a segmented control, shared by the button toggle below and by link tabs that switch routes. */
+export const segmentedTrack = "inline-flex rounded-xl border border-line bg-white p-1";
+export const segmentedItem = (active: boolean) => cn("rounded-lg px-4 py-1.5 text-sm font-medium transition-colors", active ? "bg-brand-600 text-white" : "text-ink hover:bg-slate-50");
+
 /** Pill segmented toggle with a filled violet active segment. */
 export function Segmented<T extends string>({ value, options, onChange, className }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={cn("inline-flex rounded-xl border border-line bg-white p-1", className)} role="tablist">
+    <div className={cn(segmentedTrack, className)} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={cn(
-            "rounded-lg px-4 py-1.5 text-sm font-medium transition-colors",
-            o.value === value ? "bg-brand-600 text-white" : "text-ink hover:bg-slate-50",
-          )}
+          className={segmentedItem(o.value === value)}
         >
           {o.label}
         </button>
