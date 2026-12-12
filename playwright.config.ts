@@ -21,6 +21,10 @@ const apiEnv = {
   S3_ACCESS_KEY_ID: "pmis-dev-access",
   S3_SECRET_ACCESS_KEY: "pmis-dev-secret-not-for-production",
   S3_FORCE_PATH_STYLE: "true",
+  // The development SMS adapter, whatever the repo-root .env says: no real SMS from end-to-end tests.
+  MSG91_AUTH_KEY: "",
+  MSG91_TEMPLATE_ID: "",
+  MSG91_SENDER_ID: "",
 };
 
 const external = process.env.E2E_BASE_URL;

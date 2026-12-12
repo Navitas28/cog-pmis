@@ -1,13 +1,53 @@
 import { expect, type Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { DEMO_PASSWORD, demoUser } from "../apps/api/src/db/seed/users";
 
+/**
+ * Signs a demo user in the way they would (ADR 0016): with the code for their phone, which the login screen shows
+ * because demo companies never get a real SMS, or with email and password for an admin without a phone.
+ */
 export async function login(page: Page, email = "pm@navkar.demo") {
+  const user = demoUser(email);
   await page.goto("/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("demo1234");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!user.phone) {
+    await page.getByRole("button", { name: "Company admin? Use email and password" }).click();
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  } else {
+    // Test files run in parallel workers that sign the same people in. One sign-in per phone at a time, as a
+    // person would: a second code for the same phone within the resend wait is refused (ADR 0016).
+    await oneAtATime(`login-${user.phone}`, async () => {
+      await page.getByLabel("Mobile number").fill(user.phone!);
+      await page.getByRole("button", { name: "Send code" }).click();
+      await page.getByRole("button", { name: "Use code" }).click();
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page).not.toHaveURL(/\/login$/);
+    });
+  }
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+}
+
+/** Runs `fn` while holding a lock file shared by all Playwright workers of this stack. A lock older than a minute is stale. */
+export async function oneAtATime(name: string, fn: () => Promise<void>) {
+  const lock = path.join(tmpdir(), `pmis-${process.env.E2E_DATABASE || "pmis_e2e"}-${name}.lock`);
+  for (;;) {
+    try {
+      await writeFile(lock, String(process.pid), { flag: "wx" });
+      break;
+    } catch {
+      const age = await stat(lock).then((s) => Date.now() - s.mtimeMs, () => 0);
+      if (age > 60_000) await rm(lock, { force: true });
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  try {
+    await fn();
+  } finally {
+    await rm(lock, { force: true });
+  }
 }
 
 /** Fails the test on any browser console error or uncaught exception. */

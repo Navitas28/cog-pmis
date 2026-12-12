@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Activity, ArrowRight, Eye, EyeOff, Layers, type LucideIcon, ShieldCheck, Sparkles } from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+import { formatPhone, normalizePhone, OTP_LENGTH } from "@pmis/shared";
+import { Activity, ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Layers, type LucideIcon, MessageSquareText, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
+import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import { Button, Select } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -9,11 +10,12 @@ import { cn } from "@/lib/cn";
 import type { Me } from "@/lib/types";
 import { meQueryKey } from "./session";
 
+/** Seeded demo users (apps/api/src/db/seed/users.ts). Shown in development only. */
 const DEMO_PASSWORD = "demo1234";
 const DEMO_USERS = [
-  { email: "admin@navkar.demo", role: "Admin" },
-  { email: "pm@navkar.demo", role: "Project manager" },
-  { email: "site@navkar.demo", role: "Site engineer" },
+  { role: "Admin", phone: "+919000000001", email: "admin@navkar.demo" },
+  { role: "Project manager", phone: "+919000000002" },
+  { role: "Site engineer", phone: "+919000000003" },
 ];
 
 const FEATURES: { icon: LucideIcon; tone: string; title: string; text: string }[] = [
@@ -45,38 +47,124 @@ const FEATURES: { icon: LucideIcon; tone: string; title: string; text: string }[
 
 const SUPPORT_EMAIL = "info@cognecto.com";
 
+type Mode = "phone" | "code" | "password";
+type Company = { code: string; name: string };
+interface CodeSent {
+  phone: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+  /** Only when no SMS was sent: development, or a demo company. */
+  devCode?: string;
+}
+
+const SUBTITLE: Record<Mode, string> = {
+  phone: "Enter your mobile number to get a sign-in code",
+  code: "",
+  password: "Company admins can sign in with email and password",
+};
+
+/**
+ * Sign-in (ADR 0016): a one-time code sent to the phone by default; email and password for company admins.
+ * When the phone or email belongs to people in more than one company, the API lists them and the person picks one.
+ */
 export function LoginPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [mode, setMode] = useState<Mode>("phone");
+  const [phone, setPhone] = useState("");
+  const [sent, setSent] = useState<CodeSent | null>(null);
+  const [code, setCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [tenantChoices, setTenantChoices] = useState<{ code: string; name: string }[] | null>(null);
+  const [companies, setCompanies] = useState<Company[] | null>(null);
   const [tenantCode, setTenantCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  // Each new code puts the cursor in the code field.
+  useEffect(() => {
+    if (mode === "code") codeInput.current?.focus();
+  }, [mode, sent]);
+
+  function switchTo(next: Mode) {
+    setMode(next);
+    setError(null);
+    setCompanies(null);
+    setTenantCode("");
+    if (next !== "code") setCode("");
+  }
+
+  /** Runs one call with the busy state, and turns a list of companies (409) into the company picker. */
+  async function run(call: () => Promise<void>, chooseMessage: string) {
     setBusy(true);
     setError(null);
     try {
-      const me = await api.post<Me>("/auth/login", { email, password, tenantCode: tenantCode || undefined });
-      qc.setQueryData(meQueryKey, me);
-      await navigate({ to: "/" });
+      await call();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        const body = err.body as { tenants?: { code: string; name: string }[] };
-        setTenantChoices(body.tenants ?? []);
-        setTenantCode(body.tenants?.[0]?.code ?? "");
-        setError("This email is used in more than one company. Choose the company.");
+        const list = (err.body as { tenants?: Company[] }).tenants ?? [];
+        setCompanies(list);
+        setTenantCode(list[0]?.code ?? "");
+        setError(chooseMessage);
       } else {
-        setError(err instanceof Error ? err.message : "Login failed");
+        setError(err instanceof Error ? err.message : "Sign-in failed");
+        // Asked for a code too soon: the resend link counts down the wait the API gave.
+        const wait = err instanceof ApiError && err.status === 429 ? (err.body as { retryAfterSeconds?: number }).retryAfterSeconds : undefined;
+        if (wait) setResendIn(wait);
       }
     } finally {
       setBusy(false);
     }
   }
+
+  async function signedIn(me: Me) {
+    qc.setQueryData(meQueryKey, me);
+    await navigate({ to: "/" });
+  }
+
+  function sendCode(e?: FormEvent) {
+    e?.preventDefault();
+    const normal = normalizePhone(phone);
+    if (!normal) {
+      setError("Enter a valid mobile number, for example 98450 12345.");
+      return;
+    }
+    return run(async () => {
+      const res = await api.post<CodeSent>("/auth/otp/request", { phone: normal });
+      setSent(res);
+      setCode("");
+      setCompanies(null);
+      setTenantCode("");
+      setResendIn(res.resendAfterSeconds);
+      setMode("code");
+    }, "");
+  }
+
+  function verifyCode(e: FormEvent) {
+    e.preventDefault();
+    if (!sent) return;
+    return run(async () => {
+      await signedIn(await api.post<Me>("/auth/otp/verify", { phone: sent.phone, code, tenantCode: tenantCode || undefined }));
+    }, "This phone number is used in more than one company. Choose the company.").then(() => codeInput.current?.select());
+  }
+
+  function signInWithPassword(e: FormEvent) {
+    e.preventDefault();
+    return run(async () => {
+      await signedIn(await api.post<Me>("/auth/login", { email, password, tenantCode: tenantCode || undefined }));
+    }, "This email is used in more than one company. Choose the company.");
+  }
+
+  const demoUsers = mode === "password" ? DEMO_USERS.filter((u) => u.email) : DEMO_USERS;
 
   return (
     <div className="flex min-h-full bg-white">
@@ -110,21 +198,33 @@ export function LoginPage() {
         <div className="w-full max-w-md">
           <img src={logoUrl} alt="Cognecto" className="mb-12 h-8 w-auto" />
           <h1 className="text-3xl font-bold tracking-tight">Sign in</h1>
-          <p className="mt-2 text-base text-muted">Enter your credentials to access the platform</p>
+          <p className="mt-2 text-base text-muted">
+            {mode === "code" && sent ? (
+              <>
+                We sent a {OTP_LENGTH}-digit code to <span className="font-medium whitespace-nowrap text-ink">{formatPhone(sent.phone)}</span>
+              </>
+            ) : (
+              SUBTITLE[mode]
+            )}
+          </p>
 
-          {import.meta.env.DEV && (
+          {import.meta.env.DEV && mode !== "code" && (
             <div className="mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-line bg-slate-50 px-4 py-3.5 text-sm">
               <span className="text-muted">Demo users:</span>
-              {DEMO_USERS.map((u, i) => (
-                <Fragment key={u.email}>
+              {demoUsers.map((u, i) => (
+                <Fragment key={u.role}>
                   {i > 0 && <span className="hidden h-4 w-px bg-line sm:block" aria-hidden />}
                   <button
                     type="button"
-                    title={u.email}
+                    title={mode === "password" ? u.email : formatPhone(u.phone)}
                     className="rounded font-medium text-brand-600 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
                     onClick={() => {
-                      setEmail(u.email);
-                      setPassword(DEMO_PASSWORD);
+                      if (mode === "password") {
+                        setEmail(u.email ?? "");
+                        setPassword(DEMO_PASSWORD);
+                      } else {
+                        setPhone(formatPhone(u.phone));
+                      }
                       setError(null);
                     }}
                   >
@@ -135,61 +235,149 @@ export function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={submit} className="mt-8 space-y-6">
-            <AuthField label="Email address">
-              <input
-                type="email"
-                autoComplete="username"
-                required
-                autoFocus
-                placeholder="name@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={inputClass}
-              />
-            </AuthField>
-            <AuthField label="Password">
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={cn(inputClass, "pr-11")}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide characters" : "Show characters"}
-                  className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-slate-400 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-500"
-                >
-                  {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-                </button>
-              </div>
-            </AuthField>
-            {tenantChoices && (
-              <AuthField label="Company">
-                <Select value={tenantCode} onChange={(e) => setTenantCode(e.target.value)} className="h-11 rounded-xl bg-slate-50">
-                  {tenantChoices.map((t) => (
-                    <option key={t.code} value={t.code}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
+          {mode === "phone" && (
+            <form onSubmit={sendCode} className="mt-8 space-y-6" noValidate>
+              <AuthField label="Mobile number">
+                <div className="relative">
+                  <Smartphone className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    required
+                    autoFocus
+                    placeholder="98450 12345"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className={cn(inputClass, "pl-12")}
+                  />
+                </div>
               </AuthField>
-            )}
-            {error && (
-              <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-bad">
-                {error}
-              </p>
-            )}
-            <Button type="submit" variant="primary" className="h-11 w-full rounded-xl font-semibold" loading={busy}>
-              Sign in
-              {!busy && <ArrowRight className="size-4" />}
+              <ErrorNote error={error} />
+              <Button type="submit" variant="primary" className="h-11 w-full rounded-xl font-semibold" loading={busy}>
+                Send code
+                {!busy && <ArrowRight className="size-4" />}
+              </Button>
+            </form>
+          )}
+
+          {mode === "code" && sent && (
+            <form onSubmit={verifyCode} className="mt-8 space-y-6">
+              {sent.devCode && (
+                <div className="flex items-center gap-3 rounded-xl bg-brand-50 px-4 py-3.5 text-sm">
+                  <MessageSquareText className="size-5 shrink-0 text-brand-600" aria-hidden />
+                  <p className="flex-1 text-ink">
+                    No SMS is sent here. Your code is <span className="font-semibold tracking-[0.12em] whitespace-nowrap tabular-nums">{sent.devCode}</span>
+                  </p>
+                  <button
+                    type="button"
+                    className="rounded font-medium text-brand-600 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
+                    onClick={() => {
+                      setCode(sent.devCode ?? "");
+                      setError(null);
+                    }}
+                  >
+                    Use code
+                  </button>
+                </div>
+              )}
+              <AuthField label="Sign-in code">
+                <input
+                  ref={codeInput}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern={`\\d{${OTP_LENGTH}}`}
+                  maxLength={OTP_LENGTH}
+                  required
+                  placeholder={"0".repeat(OTP_LENGTH)}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  className={cn(inputClass, "indent-[0.5em] text-center text-xl font-semibold tracking-[0.5em] tabular-nums placeholder:font-normal placeholder:text-slate-300")}
+                />
+              </AuthField>
+              <CompanyPicker companies={companies} value={tenantCode} onChange={setTenantCode} />
+              <ErrorNote error={error} />
+              <Button type="submit" variant="primary" className="h-11 w-full rounded-xl font-semibold" loading={busy} disabled={code.length !== OTP_LENGTH}>
+                Sign in
+                {!busy && <ArrowRight className="size-4" />}
+              </Button>
+              <div className="flex items-center justify-between text-sm">
+                <button type="button" onClick={() => switchTo("phone")} className={linkClass}>
+                  <ArrowLeft className="size-4" />
+                  Change number
+                </button>
+                {resendIn > 0 ? (
+                  <span className="text-muted tabular-nums">Resend code in {resendIn}s</span>
+                ) : (
+                  <button type="button" onClick={() => void sendCode()} disabled={busy} className={linkClass}>
+                    Resend code
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
+          {mode === "password" && (
+            <form onSubmit={signInWithPassword} className="mt-8 space-y-6">
+              <AuthField label="Email address">
+                <input
+                  type="email"
+                  autoComplete="username"
+                  required
+                  autoFocus
+                  placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={inputClass}
+                />
+              </AuthField>
+              <AuthField label="Password">
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    required
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={cn(inputClass, "pr-11")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide characters" : "Show characters"}
+                    className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-slate-400 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-500"
+                  >
+                    {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                  </button>
+                </div>
+              </AuthField>
+              <CompanyPicker companies={companies} value={tenantCode} onChange={setTenantCode} />
+              <ErrorNote error={error} />
+              <Button type="submit" variant="primary" className="h-11 w-full rounded-xl font-semibold" loading={busy}>
+                Sign in
+                {!busy && <ArrowRight className="size-4" />}
+              </Button>
+            </form>
+          )}
+
+          <div className="mt-6 flex items-center gap-4 text-xs font-semibold tracking-[0.08em] text-slate-400 uppercase">
+            <span className="h-px flex-1 bg-line" aria-hidden />
+            or
+            <span className="h-px flex-1 bg-line" aria-hidden />
+          </div>
+          {mode === "password" ? (
+            <Button type="button" variant="secondary" className="mt-6 h-11 w-full rounded-xl font-semibold" onClick={() => switchTo("phone")}>
+              <Smartphone className="size-4" />
+              Sign in with your phone
             </Button>
-          </form>
+          ) : (
+            <Button type="button" variant="secondary" className="mt-6 h-11 w-full rounded-xl font-semibold" onClick={() => switchTo("password")}>
+              <KeyRound className="size-4" />
+              Company admin? Use email and password
+            </Button>
+          )}
 
           <div className="mt-10 rounded-xl bg-slate-50 px-6 py-6 text-center">
             <p className="font-semibold">Need an account?</p>
@@ -203,6 +391,33 @@ export function LoginPage() {
     </div>
   );
 }
+
+function CompanyPicker({ companies, value, onChange }: { companies: Company[] | null; value: string; onChange: (code: string) => void }) {
+  if (!companies) return null;
+  return (
+    <AuthField label="Company">
+      <Select value={value} onChange={(e) => onChange(e.target.value)} className="h-11 rounded-xl bg-slate-50">
+        {companies.map((t) => (
+          <option key={t.code} value={t.code}>
+            {t.name}
+          </option>
+        ))}
+      </Select>
+    </AuthField>
+  );
+}
+
+function ErrorNote({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-bad">
+      {error}
+    </p>
+  );
+}
+
+const linkClass =
+  "inline-flex items-center gap-1.5 rounded font-medium text-brand-600 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50";
 
 const inputClass =
   "h-11 w-full rounded-xl border border-transparent bg-slate-50 px-4 text-[0.9375rem] text-ink placeholder:text-slate-400 transition-colors focus:border-brand-500 focus:bg-white focus:ring-3 focus:ring-brand-100 focus:outline-none";

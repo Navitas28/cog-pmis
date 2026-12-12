@@ -83,9 +83,12 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Tenant | A client organisation that buys the product. The top-level data boundary. |
 | Setting | A configurable value such as a threshold, the review period or the variance reason list. Each has a built-in default that a tenant can override, and a project can override the tenant (ADR 0010). |
 | Date order | How a schedule import reads a date written as text with numbers only (03/04/2026): day first or month first. A setting. |
-| Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator; the flag is set by the seed or by hand in the database, never through the API. |
-| Identity | A person's login: phone or email plus credentials. |
+| Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator, and their sign-in codes are shown on the login screen instead of sent by SMS; the flag is set by the seed or by hand in the database, never through the API. |
+| Identity | A person's login: a phone that receives one-time codes, an email, and for tenant admins a password (ADR 0016). |
 | Membership | The link between an identity and one tenant, with roles. |
+| One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it (ADR 0016). |
+| OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
+| SMS adapter | The component that delivers one-time codes through an SMS provider (MSG91 in India). Holds no rules; a development adapter shows the code instead of sending it. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
 | Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |
@@ -180,6 +183,11 @@ The names below are the default English labels; vertical packs, tenants and proj
   A vendor working for two tenants gets two identities.
   The split exists so that multi-tenant login can be enabled later without data migration.
 - Uniqueness of phone and email is enforced per tenant, not globally, while the v1 rule holds.
+- **Sign-in** (ADR 0016): everyone signs in with a one-time code sent by SMS to their phone.
+  Tenant admins may also use email and password, as a fallback; nobody else has a password.
+  There is no single sign-on.
+- A code is asked for a phone, not a tenant.
+  When the phone belongs to members of more than one tenant, the person chooses the company after the code is proven right.
 - Customer and vendor users are members of the tenant with restricted roles.
   They are not separate tenants.
 

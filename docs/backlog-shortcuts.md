@@ -265,17 +265,19 @@ Acceptance:
 
 ## Phase E - Identity and access
 
-### E1. Phone OTP and SSO
+### E1. Phone OTP
 
-Pays back 1.
+Done (ADR 0016).
+Pays back 1; adds shortcut 68 for people management (phones and admin passwords are set by the seed or in the database).
 
-- Phone OTP login through an SMS provider adapter; optional Google and Microsoft SSO per tenant; password login stays for admins as fallback if wanted.
-- Rate limits on OTP requests and verification.
+- Phone OTP login through an SMS provider adapter (MSG91); password login stays for tenant admins only, as a fallback.
+- Rate limits on OTP requests and verification, kept in the database.
+- No single sign-on: Google and Microsoft sign-in are not wanted.
 
-Decisions: SMS provider (for example MSG91 or Twilio, with DLT registration in India), which SSO providers, and whether password login remains.
+Decisions: SMS provider MSG91 with DLT registration; no SSO; password login for tenant admins only.
 
 Acceptance:
-- Log in with phone and OTP; a wrong OTP five times locks the attempt; an SSO user from the configured domain logs in without a password.
+- Log in with phone and OTP; a wrong OTP five times locks the attempt.
 
 ### E2. Configurable roles and field visibility
 
@@ -353,7 +355,7 @@ Acceptance:
 | C3 | Short certification reasons; default actual cash basis (open question 9). |
 | C4 | Default working calendar. |
 | D2 | New optional observation fields agreed with Photon. |
-| E1 | SMS provider, SSO providers, password fallback. |
+| E1 | Decided: MSG91 (DLT registration in India); no SSO; password login for tenant admins only. Still needed for production: MSG91 account, DLT entity, sender id and OTP template. |
 | F2 | AG Grid Enterprise licence or custom tree grid. |
 | F3 | Notification channels and email provider (open question 4). |
 | All | Deployment target and region (API, database and S3 in one region). |
