@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageOf, coveredLength, coveredRanges } from "./chainage";
+import { coverageOf, coveredLength, coveredRanges, coveredShareWithin } from "./chainage";
 
 describe("chainage coverage", () => {
   it("merges overlapping and touching ranges on both sides", () => {
@@ -97,5 +97,22 @@ describe("coverage from additions minus removals", () => {
       { from: 600, to: 900, side: "both", removes: true },
     ]);
     expect(coveredLength(covered, "both")).toBe(100);
+  });
+});
+
+describe("share of a range that is covered", () => {
+  const covered = coverageOf([
+    { from: 0, to: 1000, side: "both", removes: false },
+    { from: 1500, to: 2000, side: "lhs", removes: false },
+  ]);
+  it("is the covered length inside the range over its length, per side of the allocation", () => {
+    expect(coveredShareWithin(covered, "both", 500, 1500)).toBe(0.5);
+    expect(coveredShareWithin(covered, "both", 1500, 2000)).toBe(0.5);
+    expect(coveredShareWithin(covered, "lhs", 1500, 2000)).toBe(1);
+    expect(coveredShareWithin(covered, "rhs", 1500, 2000)).toBe(0);
+    expect(coveredShareWithin(covered, null, 0, 1000)).toBe(1);
+  });
+  it("is zero for an empty range", () => {
+    expect(coveredShareWithin(covered, "both", 700, 700)).toBe(0);
   });
 });

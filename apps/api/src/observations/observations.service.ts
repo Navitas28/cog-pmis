@@ -1,11 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { getPack, type ObservationInput, observationInput, stagesFor } from "@pmis/shared";
+import { formatChainageRange, getPack, type ObservationInput, observationInput, type Side, stagesFor } from "@pmis/shared";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { observations } from "../db/schema";
+import { coveredShareWithin } from "../progress/chainage";
 import { ProgressService } from "../progress/progress.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
@@ -22,6 +23,7 @@ type Observation = typeof observations.$inferSelect & { lat: number | null; lng:
 export type ObservationListStatus = "open" | "reviewed" | "all";
 
 const OPEN = ["pending_review", "shown"];
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Two location paths on one branch: the same node, or one inside the other. */
 const sameBranch = (a: string, b: string) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
@@ -49,6 +51,7 @@ const fingerprintOfInput = (o: ObservationInput) =>
     o.note ?? null,
     o.activityId ?? null,
     o.position ? [o.position.lat, o.position.lng, o.position.accuracyM ?? null] : null,
+    o.percentOfRange ?? false,
   ]);
 const fingerprintOfStored = (o: Observation) =>
   JSON.stringify([
@@ -70,6 +73,7 @@ const fingerprintOfStored = (o: Observation) =>
     o.note,
     o.activityId,
     positionOf(o) && [o.lat, o.lng, o.positionAccuracyM],
+    o.percentOfRange,
   ]);
 
 const positionOf = (o: Pick<Observation, "lat" | "lng" | "positionAccuracyM">) => (o.lat === null || o.lng === null ? null : { lat: o.lat, lng: o.lng, accuracyM: o.positionAccuracyM });
@@ -83,6 +87,7 @@ const publicView = (o: Observation) => ({
   activityId: o.activityId,
   stage: o.stage,
   estimatedPercent: Number(o.estimatedPercent),
+  percentOfRange: o.percentOfRange,
   confidence: Number(o.confidence),
   status: o.status,
   rejectReason: o.rejectReason,
@@ -128,6 +133,7 @@ export class ObservationsService {
         estimatedPercent: String(input.estimatedPercent),
         fromChainage: input.fromChainage === undefined ? null : String(input.fromChainage),
         toChainage: input.toChainage === undefined ? null : String(input.toChainage),
+        percentOfRange: input.percentOfRange ?? false,
         layer: input.layer ?? null,
         confidence: String(input.confidence),
         modelName: input.modelName,
@@ -240,7 +246,7 @@ export class ObservationsService {
     const filter = status === "open" ? sql`and o.status in ('pending_review', 'shown')` : status === "reviewed" ? sql`and o.status in ('accepted', 'rejected')` : sql``;
     const res = await this.db.execute(sql`
       select o.*, ST_Y(o.position) as lat, ST_X(o.position) as lng,
-             b.code as item_code, b.name as item_name, b.unit, a.quantity as allocated, a.layer as alloc_layer,
+             b.code as item_code, b.name as item_name, b.unit, a.quantity as allocated, a.layer as alloc_layer, a.side as alloc_side,
              ac.wbs as activity_wbs, ac.name as activity_name,
              n.name as location_name, n.code as location_code, an.name as allocation_location_name, i.name as reviewer,
              coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done,
@@ -256,10 +262,21 @@ export class ObservationsService {
       order by o.captured_at desc, o.created_at desc
       limit 500
     `);
-    return (res.rows as Record<string, unknown>[]).map((r) => {
+    const rows = res.rows as Record<string, unknown>[];
+    const coverage = await this.progress.coverageByAllocation(ctx, rows.filter((r) => r.percent_of_range).map((r) => String(r.allocation_id)));
+    return rows.map((r) => {
       const allocated = Number(r.allocated);
-      // An observation of an activity alone has no site figure to compare: activity progress comes from its linked work.
-      const reportedPercent = r.allocation_id === null ? null : allocated > 0 ? Math.round((Math.min(Number(r.done), allocated) / allocated) * 10_000) / 100 : 0;
+      const percentOfRange = Boolean(r.percent_of_range);
+      // Over a range the site's figure is its coverage of that range; an observation of an activity alone has no site
+      // figure to compare, since activity progress comes from its linked work.
+      const rangeShare = percentOfRange ? coveredShareWithin(coverage.get(String(r.allocation_id)) ?? [], (r.alloc_side as Side | null) ?? null, Number(r.from_chainage), Number(r.to_chainage)) : null;
+      const reportedPercent = rangeShare !== null
+        ? Math.round(rangeShare * 10_000) / 100
+        : r.allocation_id === null
+          ? null
+          : allocated > 0
+            ? Math.round((Math.min(Number(r.done), allocated) / allocated) * 10_000) / 100
+            : 0;
       const estimatedPercent = Number(r.estimated_percent);
       return {
         id: String(r.id),
@@ -278,9 +295,15 @@ export class ObservationsService {
         locationCode: String(r.location_code),
         allocationLocationName: (r.allocation_location_name as string) ?? null,
         layer: (r.layer as string) ?? (r.alloc_layer as string) ?? null,
+        /** Side of the observed allocation, for linear work. */
+        side: (r.alloc_side as Side | null) ?? null,
         stage: (r.stage as string) ?? null,
         fromChainage: (r.from_chainage as string) ?? null,
         toChainage: (r.to_chainage as string) ?? null,
+        /** Estimated and reported percent are of the chainage range (100 done, 0 not done), not of the work. */
+        percentOfRange,
+        /** For a range observation: the site's coverage of the range already matches it, so accepting records nothing. */
+        rangeAgrees: rangeShare === null ? null : Math.abs(rangeShare * 100 - estimatedPercent) < 1e-6,
         estimatedPercent,
         reportedPercent,
         /** Reported minus AI estimate, in percentage points, as of now. */
@@ -317,14 +340,18 @@ export class ObservationsService {
       if (why.progress) throw new ConflictException("Site progress was recorded after this observation was captured, so accepting it would undo that work. Reject it as out of date.");
       if (why.newer) throw new ConflictException("A newer observation of this work exists. Review that one instead.");
       const project = await this.access.get(ctx, projectId);
-      const entry = await this.progress.recordAiAccepted(tx, ctx, projectId, {
-        allocationId: o.allocationId,
-        percent: Number(o.estimatedPercent),
-        // The work was seen on the capture day at the site; never later than today.
-        workDate: [o.capturedAt.toLocaleDateString("en-CA", { timeZone: project.timezone }), today()].sort()[0]!,
-        observationId: o.id,
-        note: `AI observation accepted: ${Number(o.estimatedPercent)}% seen by ${o.modelName} ${o.modelVersion} (confidence ${Number(o.confidence).toFixed(2)})`,
-      });
+      // The work was seen on the capture day at the site; never later than today.
+      const workDate = [o.capturedAt.toLocaleDateString("en-CA", { timeZone: project.timezone }), today()].sort()[0]!;
+      const seenBy = `seen by ${o.modelName} ${o.modelVersion} (confidence ${Number(o.confidence).toFixed(2)})`;
+      const entry = o.percentOfRange
+        ? await this.acceptOverRange(tx, ctx, projectId, o, workDate, seenBy)
+        : await this.progress.recordAiAccepted(tx, ctx, projectId, {
+            allocationId: o.allocationId,
+            percent: Number(o.estimatedPercent),
+            workDate,
+            observationId: o.id,
+            note: `AI observation accepted: ${Number(o.estimatedPercent)}% ${seenBy}`,
+          });
       const [row] = await tx
         .update(observations)
         .set({ status: "accepted", reviewedBy: ctx.identityId, reviewedAt: new Date() })
@@ -333,6 +360,35 @@ export class ObservationsService {
       await this.audit.record(ctx, { action: "accept", entityType: "observation", entityId: o.id, before: { status: o.status }, after: { status: "accepted", progressEntryId: entry?.id ?? null } }, tx);
       return { observation: publicView(row!), progressEntry: entry ? { id: entry.id, quantity: entry.quantity } : null };
     });
+  }
+
+  /**
+   * An observation that gives a percent of its range (ADR 0006 revision 2): 100 adds coverage over the range, 0 removes
+   * it (a range correction whose note names the observation), on the observed allocation's layer and side. Returns
+   * null when the site's coverage already agrees.
+   */
+  private async acceptOverRange(tx: Tx, ctx: RequestContext, projectId: string, o: Observation, workDate: string, seenBy: string) {
+    const res = await tx.execute(sql`select boq_item_id, layer, side from allocations where id = ${o.allocationId} and project_id = ${projectId} and tenant_id = ${ctx.tenantId}`);
+    const a = res.rows[0] as { boq_item_id: string; layer: string | null; side: Side | null } | undefined;
+    if (!a) throw new NotFoundException("The observed work is no longer in this project");
+    const done = Number(o.estimatedPercent) === 100;
+    const from = Number(o.fromChainage);
+    const to = Number(o.toChainage);
+    const range = formatChainageRange(from, to, a.side);
+    const [entry] = await this.progress.applyRangeChange(tx, ctx, projectId, {
+      action: done ? "add" : "remove",
+      boqItemId: a.boq_item_id,
+      allocationId: o.allocationId!,
+      layer: a.layer,
+      fromChainage: from,
+      toChainage: to,
+      side: a.side ?? "both",
+      workDate,
+      source: "ai_accepted",
+      observationId: o.id,
+      note: `AI observation accepted: ${range} ${done ? "done" : "not done"}, ${seenBy}`,
+    });
+    return entry ?? null;
   }
 
   async reject(ctx: RequestContext, projectId: string, observationId: string, reason: string) {
@@ -349,7 +405,7 @@ export class ObservationsService {
     });
   }
 
-  private async lockOpen(tx: Parameters<Parameters<Db["transaction"]>[0]>[0], ctx: RequestContext, projectId: string, observationId: string) {
+  private async lockOpen(tx: Tx, ctx: RequestContext, projectId: string, observationId: string) {
     if (!/^[0-9a-f-]{36}$/i.test(observationId)) throw new NotFoundException("Observation not found");
     const [o] = await tx
       .select(placedColumns)
@@ -364,7 +420,7 @@ export class ObservationsService {
   /** Reviewed observations for Photon, oldest first, so rejections can feed model improvement (domain model 22.3). */
   async feedback(ctx: RequestContext, since?: string) {
     const res = await this.db.execute(sql`
-      select id, idempotency_key, project_id, allocation_id, activity_id, status, reject_reason, estimated_percent, model_name, model_version, reviewed_at
+      select id, idempotency_key, project_id, allocation_id, activity_id, status, reject_reason, estimated_percent, percent_of_range, model_name, model_version, reviewed_at
       from observations
       where tenant_id = ${ctx.tenantId} and status in ('accepted', 'rejected') ${since ? sql`and reviewed_at > ${since}` : sql``}
       order by reviewed_at
@@ -379,6 +435,7 @@ export class ObservationsService {
       status: String(r.status),
       reason: (r.reject_reason as string) ?? null,
       estimatedPercent: Number(r.estimated_percent),
+      percentOfRange: Boolean(r.percent_of_range),
       modelName: String(r.model_name),
       modelVersion: String(r.model_version),
       reviewedAt: new Date(r.reviewed_at as string).toISOString(),

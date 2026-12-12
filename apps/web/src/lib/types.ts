@@ -1,4 +1,4 @@
-import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, ProjectHealth, RangeAction, RoleKey, Settings, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { ApprovalRequestStatus, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, ProjectHealth, RangeAction, RoleKey, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -230,6 +230,8 @@ export interface ProgressEntryRow {
   workDate: string;
   source: string;
   note: string | null;
+  /** The accepted AI observation behind an entry with source ai_accepted. */
+  observationId: string | null;
   createdAt: string;
   author: string | null;
   itemCode: string;
@@ -264,6 +266,12 @@ export interface ObservationRow {
   stage: string | null;
   fromChainage: string | null;
   toChainage: string | null;
+  /** Side of the observed allocation, for linear work. */
+  side: Side | null;
+  /** Estimated and reported percent are of the chainage range (100 done, 0 not done), not of the work (ADR 0006 revision 2). */
+  percentOfRange: boolean;
+  /** For a range observation: the site's coverage of the range already matches it, so accepting records nothing. */
+  rangeAgrees: boolean | null;
   estimatedPercent: number;
   /** Null for an observation of an activity alone: there is no site figure for it to compare. */
   reportedPercent: number | null;

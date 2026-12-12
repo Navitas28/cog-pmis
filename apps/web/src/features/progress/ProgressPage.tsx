@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { formatChainage } from "@pmis/shared";
+import { Link } from "@tanstack/react-router";
+import { formatChainage, formatChainageRange } from "@pmis/shared";
 import { ChevronDown, ChevronRight, ClipboardCheck, MapPin, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PhotoViewer } from "@/components/media/PhotoViewer";
@@ -201,7 +202,7 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
   const L = useLabels();
   const qty = Number(e.quantity);
   const range =
-    e.fromChainage !== null && e.toChainage !== null ? `${formatChainage(Number(e.fromChainage))} to ${formatChainage(Number(e.toChainage))}${e.side && e.side !== "both" ? ` ${e.side.toUpperCase()}` : ""}` : null;
+    e.fromChainage !== null && e.toChainage !== null ? formatChainageRange(Number(e.fromChainage), Number(e.toChainage), e.side) : null;
   const what = e.stage ? `${L("stage")}: ${L(e.stage)}` : range && e.action === "remove" ? `Removed ${range}` : range;
   return (
     <li className="py-3.5">
@@ -225,7 +226,13 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted">
-        <Badge tone={e.source === "ai_accepted" ? "ai" : "neutral"}>{L(e.source)}</Badge>
+        {e.observationId ? (
+          <Link to="/projects/$projectId/observations" params={{ projectId }} title={`From an accepted ${inSentence(L("observation"))}`} className="rounded-full hover:opacity-80">
+            <Badge tone="ai">{L(e.source)}</Badge>
+          </Link>
+        ) : (
+          <Badge tone={e.source === "ai_accepted" ? "ai" : "neutral"}>{L(e.source)}</Badge>
+        )}
         {e.action === "remove" && <Badge tone="bad">Range correction</Badge>}
         {e.author && <span>{e.author}</span>}
         {e.note && <span className="truncate italic">"{e.note}"</span>}

@@ -34,6 +34,11 @@ export const observationInput = z
     /** Optional chainage range in metres, for linear work. */
     fromChainage: z.number().nonnegative().optional(),
     toChainage: z.number().nonnegative().optional(),
+    /**
+     * True when estimatedPercent is of the observed chainage range, not of the whole work (ADR 0006 revision 2):
+     * 100 says the range is done, 0 that it is not. Accepting adds or removes coverage over the range.
+     */
+    percentOfRange: z.boolean().optional(),
     layer: z.string().optional(),
     confidence: z.number().min(0).max(1),
     modelName: z.string().min(1),
@@ -58,6 +63,18 @@ export const observationInput = z
   })
   .refine((o) => o.fromChainage === undefined || o.toChainage! > o.fromChainage, {
     message: "toChainage must be greater than fromChainage",
+  })
+  .refine((o) => !o.percentOfRange || (o.fromChainage !== undefined && o.allocationId !== undefined), {
+    message: "A percent of the range needs a chainage range and an allocationId",
+    path: ["percentOfRange"],
+  })
+  .refine((o) => !o.percentOfRange || o.estimatedPercent === 0 || o.estimatedPercent === 100, {
+    message: "Over a range, estimatedPercent is 100 (done) or 0 (not done). Send a partly done range as separate stretches.",
+    path: ["estimatedPercent"],
+  })
+  .refine((o) => !o.percentOfRange || o.stage === undefined, {
+    message: "A stage is of the whole allocation, so it cannot come with a percent of the range",
+    path: ["stage"],
   });
 export type ObservationInput = z.infer<typeof observationInput>;
 

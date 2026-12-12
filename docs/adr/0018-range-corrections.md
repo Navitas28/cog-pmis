@@ -22,7 +22,7 @@ How a removal is stored decides how coverage is read from every progress entry a
   So a stretch removed and reported again is covered, and removing a stretch that was never covered changes nothing.
   The pure function is `coverageOf` in `apps/api/src/progress/chainage.ts`; the map, the quantity of a new range entry and a new removal all read it.
 - **One path for every source.** `ProgressService.applyRangeChange(tx, ctx, projectId, change)` adds or removes coverage over a range for one BOQ item and layer, in the caller's transaction, with the source and an optional observation.
-  Manual and adapter updates use it now; accepting a range-aware AI observation will use it with source `ai_accepted` (backlog D2).
+  Manual and adapter updates use it, and so does accepting a range-aware AI observation, with source `ai_accepted` and the observation, limited to the observed allocation (ADR 0006 revision 2).
 - **API.** `POST /projects/:id/progress-entries` in range mode takes `action` (`add`, the default, or `remove`); `remove` needs a note.
   Entries in the response and the history carry `action` (`add`, `remove`, or null for an entry without a range).
   Removing where nothing is covered is a conflict (409), like reporting a stretch already covered.

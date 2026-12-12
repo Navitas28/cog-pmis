@@ -39,6 +39,8 @@ export interface RangeChange {
   note: string | null;
   /** The accepted AI observation behind the change, for source ai_accepted. */
   observationId?: string | null;
+  /** Limits the change to this allocation of the item, for an observation of one allocation. */
+  allocationId?: string;
 }
 
 /** "add" or "remove" for a range entry, null for an entry without a range. */
@@ -129,7 +131,8 @@ export class ProgressService {
       ctx,
       projectId,
       sql`a.boq_item_id = ${change.boqItemId} and a.layer is not distinct from ${change.layer}
-          and a.to_chainage > a.from_chainage and a.from_chainage < ${change.toChainage} and a.to_chainage > ${change.fromChainage}`,
+          and a.to_chainage > a.from_chainage and a.from_chainage < ${change.toChainage} and a.to_chainage > ${change.fromChainage}
+          ${change.allocationId ? sql`and a.id = ${change.allocationId}` : sql``}`,
     );
     if (!allocs.length) throw new BadRequestException("Nothing of this item is assigned over that chainage range");
     const recorded = await rangeEntriesByAllocation(tx, ctx.tenantId, sql`allocation_id in (${idList(allocs.map((a) => a.id))})`);
@@ -183,6 +186,13 @@ export class ProgressService {
     return entry!;
   }
 
+  /** Coverage per allocation (domain model 8.2): its range entries applied in the order they were recorded. */
+  async coverageByAllocation(ctx: RequestContext, allocationIds: string[]): Promise<Map<string, ChainageRange[]>> {
+    if (!allocationIds.length) return new Map();
+    const entries = await rangeEntriesByAllocation(this.db, ctx.tenantId, sql`allocation_id in (${idList([...new Set(allocationIds)])})`);
+    return new Map([...entries].map(([id, e]) => [id, coverageOf(e)]));
+  }
+
   private async lockAllocations(tx: Tx, ctx: RequestContext, projectId: string, where: ReturnType<typeof sql>) {
     const res = await tx.execute(sql`
       select a.id, a.quantity, a.from_chainage, a.to_chainage, a.side, b.code as item_code, b.category, b.unit, n.name as location_name,
@@ -210,7 +220,7 @@ export class ProgressService {
   async list(ctx: RequestContext, projectId: string, filter: { locationNodeId?: string; allocationId?: string; limit?: number }) {
     await this.access.get(ctx, projectId);
     const res = await this.db.execute(sql`
-      select pe.id, pe.allocation_id, pe.quantity, pe.stage, pe.from_chainage, pe.to_chainage, pe.side, pe.removes_range, pe.work_date, pe.source, pe.note, pe.created_at,
+      select pe.id, pe.allocation_id, pe.quantity, pe.stage, pe.from_chainage, pe.to_chainage, pe.side, pe.removes_range, pe.work_date, pe.source, pe.note, pe.observation_id, pe.created_at,
              i.name as author, b.code as item_code, b.name as item_name, b.unit, n.id as location_id, n.name as location_name, n.code as location_code, a.layer
       from progress_entries pe
       join allocations a on a.id = pe.allocation_id
@@ -238,6 +248,8 @@ export class ProgressService {
       workDate: String(r.work_date),
       source: String(r.source),
       note: (r.note as string) ?? null,
+      /** The accepted AI observation behind an entry with source ai_accepted. */
+      observationId: (r.observation_id as string) ?? null,
       createdAt: new Date(r.created_at as string).toISOString(),
       author: (r.author as string) ?? null,
       itemCode: String(r.item_code),

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDatabaseName } from "./test-database";
+import { testDatabaseName } from "./test-database.mts";
 
 /**
  * The variations migration (backlog C2, ADR 0012) on data from before it: existing values become original values, and

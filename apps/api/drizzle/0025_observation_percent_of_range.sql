@@ -1,0 +1,2 @@
+ALTER TABLE "observations" ADD COLUMN "percent_of_range" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "observations" ADD CONSTRAINT "observations_percent_of_range" CHECK (not "observations"."percent_of_range" or ("observations"."allocation_id" is not null and "observations"."from_chainage" is not null and "observations"."to_chainage" is not null and "observations"."estimated_percent" in (0, 100)));
