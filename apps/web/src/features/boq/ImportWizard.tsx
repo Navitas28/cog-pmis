@@ -140,11 +140,11 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
     mutationFn: () => api.post<CommitResult>(`/projects/${projectId}/boq/import/commit`, form({ ...importFields(), mode })),
     onSuccess: async (r) => {
       if (r.variation) {
-        toast("ok", `Revision ${r.revision.number}: draft ${inSentence(L("variation"))} ${r.variation.code} with ${r.variation.lineCount} ${r.variation.lineCount === 1 ? "change" : "changes"}. Check it, then submit it for ${inSentence(L("approval"))}.`);
+        toast("ok", `${L("boq")} imported as revision ${r.revision.number}: draft ${inSentence(L("variation"))} ${r.variation.code} with ${r.variation.lineCount} ${r.variation.lineCount === 1 ? "change" : "changes"}. Check it, then submit it for ${inSentence(L("approval"))}.`);
       } else if (preview?.confirmed) {
-        toast("ok", `Revision ${r.revision.number}: no quantity or rate differs from the confirmed ${L("boq")}`);
+        toast("ok", `${L("boq")} imported as revision ${r.revision.number}: no quantity or rate differs from the confirmed ${L("boq")}`);
       } else {
-        toast("ok", `Revision ${r.revision.number}: ${r.created} new, ${r.updated} updated${r.removed ? `, ${r.removed} removed` : ""}${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${inSentence(L("location", "many"))}` : ""}`);
+        toast("ok", `${L("boq")} imported: ${r.created} new, ${r.updated} updated${r.removed ? `, ${r.removed} removed` : ""}${r.allocationsCreated ? `, ${r.allocationsCreated} quantities placed at ${inSentence(L("location", "many"))}` : ""}. Revision ${r.revision.number}.`);
       }
       const skipped = [...r.allocationsSkipped, ...r.skipped];
       if (skipped.length) toast("error", `Not imported: ${skipped.slice(0, 3).join("; ")}${skipped.length > 3 ? " ..." : ""}`);

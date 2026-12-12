@@ -3,8 +3,8 @@ import { login, pick, watchConsole } from "./helpers";
 
 /**
  * Backlog C1: BOQ confirmation through the approval engine (ADR 0011), on the seeded building project. The seed leaves
- * its external development section in draft. qs@navkar.demo (a project manager) submits; pm@navkar.demo approves.
- * Serial: the second test needs the first one's outcome.
+ * its external development section in draft. qs@navkar.demo (a project manager) submits; pm@navkar.demo rejects it
+ * once, then approves it. Serial: the second test needs the first one's outcome.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -31,6 +31,37 @@ function statusCell(page: Page, code: string) {
     },
   };
 }
+
+test("a rejection with a comment returns the BOQ to Draft and the comment is in the history", async ({ browser }) => {
+  // The seed's draft section is submitted and rejected first; the next test submits it again and approves it.
+  // (Once a BOQ is confirmed, new items come through variations, ADR 0012.)
+  const qs = await as(browser, "qs@navkar.demo");
+  await openBoq(qs.page);
+  await qs.page.getByRole("button", { name: "Submit for approval" }).click();
+  await qs.page.getByRole("dialog").getByRole("button", { name: "Submit" }).click();
+  await expect(qs.page.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+  qs.noErrors();
+
+  const pm = await as(browser, "pm@navkar.demo");
+  await pm.page.getByRole("listitem", { name: "Approve: BOQ of Whitefield Residences, 2 items" }).getByRole("link", { name: /^Review/ }).click();
+  const reject = pm.page.getByRole("button", { name: "Reject" });
+  await expect(reject).toBeDisabled();
+  await pm.page.getByLabel("Comment").fill("Paver area is wrong; check against drawing L-02");
+  await reject.click();
+  await expect(pm.page.getByText("Rejected by Vikram Shetty", { exact: false })).toBeVisible();
+  pm.noErrors();
+
+  await qs.page.reload();
+  const banner = qs.page.getByRole("status").filter({ hasText: "Rejected by Vikram Shetty: back in draft" });
+  await expect(banner).toBeVisible();
+  await expect(banner.getByText("Paver area is wrong; check against drawing L-02")).toBeVisible();
+  const history = qs.page.locator("section", { has: qs.page.getByRole("heading", { name: "Approval history" }) });
+  await expect(history.getByText("Paver area is wrong; check against drawing L-02")).toBeVisible();
+  await statusCell(qs.page, "6.1").toHaveText("Draft");
+  qs.noErrors();
+  await qs.page.close();
+  await pm.page.close();
+});
 
 test("submit the building BOQ; the approver sees it in My tasks, approves it, and the items become Confirmed", async ({ browser }) => {
   const qs = await as(browser, "qs@navkar.demo");
@@ -66,44 +97,6 @@ test("submit the building BOQ; the approver sees it in My tasks, approves it, an
   await pm.page.getByRole("link", { name: "Portfolio", exact: true }).click();
   await expect(pm.page.getByRole("listitem", { name: "Approve: BOQ of Whitefield Residences, 2 items" })).toHaveCount(0);
   pm.noErrors();
-  await qs.page.close();
-  await pm.page.close();
-});
-
-test("a rejection with a comment returns the BOQ to Draft and the comment is in the history", async ({ browser }) => {
-  const qs = await as(browser, "qs@navkar.demo");
-  await openBoq(qs.page);
-  await qs.page.getByRole("button", { name: "Add item" }).click();
-  const add = qs.page.getByRole("dialog");
-  await add.getByLabel("Description").fill("Landscaping and turfing");
-  await add.getByLabel("Unit").fill("m2");
-  await add.getByLabel("Quantity").fill("1800");
-  await add.getByLabel("Rate").fill("450");
-  await add.getByRole("button", { name: "Add" }).click();
-  await expect(qs.page.getByRole("gridcell", { name: "Landscaping and turfing" })).toBeVisible();
-  await qs.page.getByRole("button", { name: "Submit for approval" }).click();
-  await qs.page.getByRole("dialog").getByRole("button", { name: "Submit" }).click();
-  await expect(qs.page.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
-  qs.noErrors();
-
-  const pm = await as(browser, "pm@navkar.demo");
-  await pm.page.getByRole("listitem", { name: "Approve: BOQ of Whitefield Residences, 1 item" }).getByRole("link", { name: /^Review/ }).click();
-  const reject = pm.page.getByRole("button", { name: "Reject" });
-  await expect(reject).toBeDisabled();
-  await pm.page.getByLabel("Comment").fill("Turf area is wrong; check against drawing L-02");
-  await reject.click();
-  await expect(pm.page.getByText("Rejected by Vikram Shetty", { exact: false })).toBeVisible();
-  pm.noErrors();
-
-  await qs.page.reload();
-  const banner = qs.page.getByRole("status").filter({ hasText: "Rejected by Vikram Shetty: back in draft" });
-  await expect(banner).toBeVisible();
-  await expect(banner.getByText("Turf area is wrong; check against drawing L-02")).toBeVisible();
-  const history = qs.page.locator("section", { has: qs.page.getByRole("heading", { name: "Approval history" }) });
-  await expect(history.getByText("Turf area is wrong; check against drawing L-02")).toBeVisible();
-  await expect(history.getByText("Approved", { exact: true }).first()).toBeVisible();
-  await expect(qs.page.getByRole("gridcell", { name: "Draft" }).first()).toBeVisible();
-  qs.noErrors();
   await qs.page.close();
   await pm.page.close();
 });

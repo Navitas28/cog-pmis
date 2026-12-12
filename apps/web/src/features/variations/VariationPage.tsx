@@ -14,6 +14,8 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow, VariationDetail, VariationLine } from "@/lib/types";
 import { AddLineModal, ApprovedValuesModal, LINE_KIND, lineChangeText, reasonLabel, signedMoney, SubmitVariationModal, VARIATION_STATUS } from "./variation-ui";
 
+const STATUS_TONE: Record<VariationDetail["status"], "ok" | "warn" | "bad" | undefined> = { draft: undefined, submitted: undefined, approved: "ok", partly_approved: "warn", rejected: "bad" };
+
 /** One variation: its lines with before, proposed and approved values, and its approval (ADR 0011, ADR 0012). */
 export function VariationPage() {
   const { projectId, variationId } = useParams({ strict: false }) as { projectId: string; variationId: string };
@@ -101,7 +103,7 @@ export function VariationPage() {
       )}
 
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label="Status" value={<Badge tone={VARIATION_STATUS[d.status].tone} className="text-[0.9375rem]">{VARIATION_STATUS[d.status].label}</Badge>} sub={d.decidedAt ? `Decided ${formatDate(d.decidedAt)}` : d.submittedAt ? `Submitted ${formatDate(d.submittedAt)}` : `Raised ${formatDate(d.createdAt)}`} />
+        <StatTile tone="lavender" label="Status" value={VARIATION_STATUS[d.status].label} valueTone={STATUS_TONE[d.status]} sub={d.decidedAt ? `Decided ${formatDate(d.decidedAt)}` : d.submittedAt ? `Submitted ${formatDate(d.submittedAt)}` : `Raised ${formatDate(d.createdAt)}`} />
         <StatTile tone="blue" label="Lines" value={d.lineCount} sub={d.source === "import" ? "From a BOQ import" : d.source === "migration" ? "Edits made before variations" : "Raised by hand"} />
         {canSeeCost && <StatTile tone="mint" label="Proposed change" value={signedMoney(d.value)} sub="Contract value, as proposed" />}
         {canSeeCost && <StatTile tone="peach" label="Approved change" value={d.approvedValue === null ? "-" : signedMoney(d.approvedValue)} sub={d.approvedValue === null ? "Once approved" : "Added to the revised contract value"} />}
