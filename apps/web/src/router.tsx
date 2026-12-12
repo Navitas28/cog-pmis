@@ -1,7 +1,8 @@
-import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PageLoading } from "@/components/ui";
-import { LoginPage } from "@/features/auth/LoginPage";
+import { LoginPage, validateLoginSearch } from "@/features/auth/LoginPage";
 import { useMe } from "@/features/auth/session";
 import { PortfolioPage } from "@/features/portfolio/PortfolioPage";
 import { BoqPage } from "@/features/boq/BoqPage";
@@ -36,13 +37,23 @@ import { TasksPage, validateTasksSearch } from "@/features/collaboration/TasksPa
 
 function RequireAuth() {
   const { data: me, isLoading } = useMe();
-  if (isLoading) return <PageLoading />;
-  if (!me) return <Navigate to="/login" />;
+  const href = useLocation({ select: (l) => l.href });
+  const navigate = useNavigate();
+  // Signed out on a link (an email's notification link, a shared task): back there after signing in.
+  // Once only: this stays mounted while the location already moves to the login screen.
+  const sent = useRef(false);
+  const signedOut = !isLoading && !me;
+  useEffect(() => {
+    if (!signedOut || sent.current) return;
+    sent.current = true;
+    void navigate({ to: "/login", search: href === "/" || href.startsWith("/login") ? {} : { next: href }, replace: true });
+  }, [signedOut, href, navigate]);
+  if (isLoading || !me) return <PageLoading />;
   return <AppShell />;
 }
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> });
-const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage });
+const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage, validateSearch: validateLoginSearch });
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: "app", component: RequireAuth });
 const portfolioRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: PortfolioPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: TenantSettingsPage });

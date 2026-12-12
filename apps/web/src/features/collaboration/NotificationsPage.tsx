@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
 import { NOTIFICATION_KINDS, type NotificationKind } from "@pmis/shared";
 import { Bell, CheckCheck, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,7 +9,7 @@ import { Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading,
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels } from "@/lib/labels";
-import { useCollaborationRefresh } from "./hooks";
+import { useCollaborationRefresh, useGoTo } from "./hooks";
 import { NotificationItem, useMarkRead, useOpenNotification } from "./notifications-ui";
 import { notificationTarget } from "./records";
 import type { NotificationPage, NotificationPreferencesView, NotificationView } from "./types";
@@ -100,26 +100,26 @@ export function NotificationsPage() {
  */
 export function OpenNotificationPage() {
   const { notificationId } = useParams({ strict: false }) as { notificationId: string };
-  const navigate = useNavigate();
+  const goTo = useGoTo();
   const read = useMutation({ mutationFn: () => api.post<NotificationView>(`/notifications/${notificationId}/read`) });
   const refresh = useCollaborationRefresh();
+  const L = useLabels();
   const { mutate } = read;
   useEffect(() => {
     mutate(undefined, {
       onSuccess: (n) => {
         void refresh();
-        const t = notificationTarget(n);
-        void navigate({ to: t.to, params: t.params as never, search: t.search as never, replace: true });
+        void goTo(notificationTarget(n), true);
       },
     });
-  }, [mutate, navigate, refresh, notificationId]);
+  }, [mutate, goTo, refresh, notificationId]);
   if (read.error)
     return (
-      <Page title="Notification not found">
+      <Page title={`${L("notification")} not found`}>
         <div className="max-w-2xl space-y-4">
           <ErrorNote error={read.error} />
           <Link to="/notifications" className="text-sm font-medium text-brand-600 hover:underline">
-            Go to all notifications
+            {`All ${inSentence(L("notification", "many"))}`}
           </Link>
         </div>
       </Page>
@@ -128,7 +128,7 @@ export function OpenNotificationPage() {
 }
 
 /** Per kind, a sentence for the settings screen. */
-const KIND_TEXT: Record<NotificationKind, (L: (k: string, f?: "one" | "many") => string) => { title: string; body: string }> = {
+const KIND_TEXT: Record<NotificationKind, (L: ReturnType<typeof useLabels>) => { title: string; body: string }> = {
   mention: (L) => ({ title: "Mentions", body: `Someone mentions you in a ${inSentence(L("comment"))}.` }),
   task_assigned: (L) => ({ title: `${L("task", "many")} given to you`, body: `Someone gives you a ${inSentence(L("task"))}, or a ${inSentence(L("task"))} is passed on to you.` }),
   task_reminder: (L) => ({ title: "Overdue reminders", body: `Once a day while a ${inSentence(L("task"))} of yours is past its due date.` }),
@@ -140,18 +140,25 @@ type Choice = "default" | "on" | "off";
 export function NotificationPreferencesPage() {
   const L = useLabels();
   const toast = useToast();
+  const qc = useQueryClient();
   const prefs = useQuery({ queryKey: ["notifications", "preferences"], queryFn: () => api.get<NotificationPreferencesView>("/notifications/preferences") });
   const save = useMutation({
     mutationFn: (email: Partial<Record<NotificationKind, boolean>>) => api.put<NotificationPreferencesView>("/notifications/preferences", { email }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      qc.setQueryData(["notifications", "preferences"], saved);
       toast("ok", "Email settings saved");
-      void prefs.refetch();
     },
     onError: (e) => toast("error", e.message),
   });
 
-  if (prefs.isLoading) return <PageLoading />;
-  if (prefs.error) return <ErrorNote error={prefs.error} />;
+  const title = "Email settings";
+  const subtitle = `Which ${inSentence(L("notification", "many"))} also reach you by email. Every one always shows in the app.`;
+  if (prefs.isLoading || prefs.error)
+    return (
+      <Page title={title} subtitle={subtitle}>
+        {prefs.error ? <ErrorNote error={prefs.error} /> : <PageLoading />}
+      </Page>
+    );
   const { own, tenantDefault } = prefs.data!;
   const choiceOf = (k: NotificationKind): Choice => (own.email[k] === undefined ? "default" : own.email[k] ? "on" : "off");
   const set = (k: NotificationKind, c: Choice) => {
@@ -162,7 +169,7 @@ export function NotificationPreferencesPage() {
   };
 
   return (
-    <Page title="Email settings" subtitle={`Which ${inSentence(L("notification", "many"))} also reach you by email. Every one always shows in the app.`}>
+    <Page title={title} subtitle={subtitle}>
       <Card className="max-w-4xl">
         <CardHeader title={`Email me when`} subtitle={`"${L("tenant")} default" follows what your ${inSentence(L("tenant"))} has set, and changes when they change it.`} />
         <CardBody className="pt-2">
@@ -178,15 +185,18 @@ export function NotificationPreferencesPage() {
                     <p className="mt-0.5 text-[0.8125rem] text-muted">{text.body}</p>
                     <p className={cn("mt-1 text-[0.8125rem]", effective ? "text-ok" : "text-muted")}>{effective ? "You get an email" : "In the app only"}</p>
                   </div>
-                  <Segmented
-                    value={choice}
-                    onChange={(c) => set(k, c)}
-                    options={[
-                      { value: "default", label: `${L("tenant")} default (${tenantDefault[k] ? "email" : "no email"})` },
-                      { value: "on", label: "Email" },
-                      { value: "off", label: "No email" },
-                    ]}
-                  />
+                  {/* One change at a time: each save sends every choice, so the next waits for this one's answer. */}
+                  <div className={cn(save.isPending && "pointer-events-none opacity-60")} aria-busy={save.isPending}>
+                    <Segmented
+                      value={choice}
+                      onChange={(c) => set(k, c)}
+                      options={[
+                        { value: "default", label: `${L("tenant")} default (${tenantDefault[k] ? "email" : "no email"})` },
+                        { value: "on", label: "Email" },
+                        { value: "off", label: "No email" },
+                      ]}
+                    />
+                  </div>
                 </li>
               );
             })}

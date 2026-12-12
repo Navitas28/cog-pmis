@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { NotificationKind } from "@pmis/shared";
 import { AtSign, Bell, CalendarClock, CheckCheck, ListTodo, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatTimeAgo } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
+import { useGoTo } from "./hooks";
 import { notificationTarget } from "./records";
 import type { NotificationPage, NotificationView } from "./types";
 
@@ -64,12 +65,11 @@ export function NotificationItem({ n, onOpen, compact }: { n: NotificationView; 
 
 /** Marks a notification read and goes to what it is about. */
 export function useOpenNotification() {
-  const navigate = useNavigate();
+  const goTo = useGoTo();
   const { one } = useMarkRead();
   return (n: NotificationView) => {
     if (!n.read) one.mutate(n.id);
-    const t = notificationTarget(n);
-    void navigate({ to: t.to, params: t.params as never, search: t.search as never });
+    void goTo(notificationTarget(n));
   };
 }
 

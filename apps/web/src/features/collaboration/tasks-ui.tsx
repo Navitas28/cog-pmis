@@ -58,7 +58,8 @@ export function useTaskRights(task: Task | undefined) {
     /** May give tasks to other people. */
     assignOthers: editAny,
     details: !!task && !approval && !recovery && (editAny || task.createdById === myId),
-    status: !!task && !approval && !recovery && (editAny || task.assigneeId === myId),
+    // A recovery action is still closed by its owner; only its details change in the period review.
+    status: !!task && !approval && (editAny || task.assigneeId === myId),
     approval,
     recovery,
   };
@@ -162,11 +163,13 @@ function AssigneeField({
   const myId = me?.identity?.id ?? "";
   const options = canAssignOthers && people ? people : [{ id: myId, name: me?.identity?.name ?? "" }];
   // A current assignee who is no longer on the list still shows.
-  const known = options.some((p) => p.id === value);
+  // Until one is chosen, the assignee is the caller, as the API defaults it.
+  const current = value || myId;
+  const known = options.some((p) => p.id === current);
   return (
     <Field label="Assignee" hint={hint}>
-      <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={!canAssignOthers}>
-        {!known && value && <option value={value}>Current assignee</option>}
+      <Select value={current} onChange={(e) => onChange(e.target.value)} disabled={!canAssignOthers}>
+        {!known && current && <option value={current}>Current assignee</option>}
         {options.map((p) => (
           <option key={p.id} value={p.id}>
             {p.id === myId ? `${p.name} (you)` : p.name}
@@ -255,7 +258,7 @@ export function TaskDrawer({ taskId, onClose }: { taskId: string; onClose: () =>
   const t = task.data;
   return (
     <Drawer open onClose={onClose} title={t?.title ?? L("task")} subtitle={t ? [t.projectCode, t.projectName].filter(Boolean).join(" ") : undefined}>
-      {task.isLoading ? <PageLoading /> : task.error ? <ErrorNote error={task.error} /> : <TaskDetail key={`${t!.id}:${t!.status}:${t!.assigneeId}:${t!.dueDate}:${t!.title}`} task={t!} />}
+      {task.isLoading ? <PageLoading /> : task.error ? <ErrorNote error={task.error} /> : <TaskDetail key={t!.id} task={t!} />}
     </Drawer>
   );
 }
@@ -318,7 +321,7 @@ function TaskDetail({ task }: { task: Task }) {
       )}
       {rights.recovery && task.projectId && (
         <Note>
-          A {inSentence(L("recovery_action"))}: it changes in the{" "}
+          A {inSentence(L("recovery_action"))}: its details change in the{" "}
           <Link to="/projects/$projectId/periods" params={{ projectId: task.projectId }} className="font-medium text-brand-600 hover:underline">
             {inSentence(L("period_review"))}
           </Link>

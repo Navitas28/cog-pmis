@@ -45,6 +45,7 @@ export function MentionInput({
   onSubmit,
   placeholder,
   ariaLabel,
+  busy = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -53,6 +54,8 @@ export function MentionInput({
   onSubmit: () => void;
   placeholder: string;
   ariaLabel: string;
+  /** While the comment is being sent: the text stays as it is until it is cleared. */
+  busy?: boolean;
 }) {
   const roleLabel = useRoleLabel();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -144,6 +147,7 @@ export function MentionInput({
         value={value}
         rows={3}
         maxLength={4000}
+        readOnly={busy}
         aria-label={ariaLabel}
         placeholder={placeholder}
         className={cn(textareaClass, "block min-h-[5.5rem] resize-y pr-11")}
@@ -153,7 +157,8 @@ export function MentionInput({
         }}
         onKeyDown={onKeyDown}
         onClick={(e) => sync(value, e.currentTarget.selectionStart)}
-        onBlur={() => setTimeout(() => setQuery(null), 150)}
+        // Closed a moment after the box loses focus (a click on the list lands first), unless it has focus again by then.
+        onBlur={() => setTimeout(() => document.activeElement !== ref.current && setQuery(null), 150)}
       />
       <button
         type="button"

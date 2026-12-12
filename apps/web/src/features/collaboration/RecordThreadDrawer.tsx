@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { Drawer } from "@/components/overlay";
 import { ErrorNote, PageLoading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLabels } from "@/lib/labels";
 import { CommentsPanel } from "./CommentsPanel";
+import { useThread } from "./hooks";
 import { parseThread } from "./records";
 import type { RecordRef } from "./types";
 
@@ -16,9 +17,9 @@ export function RecordThreadDrawer() {
   const search = useSearch({ strict: false }) as { thread?: unknown };
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
   const thread = parseThread(search.thread);
-  const navigate = useNavigate();
+  const setThread = useThread();
   if (!thread || !projectId) return null;
-  const close = () => navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, thread: undefined })) as never, replace: true });
+  const close = () => setThread(null);
   return <ThreadDrawer key={`${thread.type}:${thread.id}`} projectId={projectId} type={thread.type} id={thread.id} onClose={close} />;
 }
 

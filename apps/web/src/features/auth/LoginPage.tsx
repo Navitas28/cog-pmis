@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { formatPhone, normalizePhone, OTP_LENGTH } from "@pmis/shared";
 import { Activity, ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Layers, type LucideIcon, MessageSquareText, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -75,9 +75,16 @@ const SUBTITLE: Record<Mode, string> = {
  * Sign-in (ADR 0016): a one-time code sent to the phone by default; email and password for company admins.
  * When the phone or email belongs to people in more than one company, the API lists them and the person picks one.
  */
+/** `next`: where to go after signing in. Only a path of this app, never another site. */
+export function validateLoginSearch(s: Record<string, unknown>): { next?: string } {
+  return typeof s.next === "string" && s.next.startsWith("/") && !s.next.startsWith("//") && !s.next.startsWith("/\\") ? { next: s.next } : {};
+}
+
 export function LoginPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
+  const { next } = useSearch({ strict: false }) as { next?: string };
   const [mode, setMode] = useState<Mode>("phone");
   const [phone, setPhone] = useState("");
   const [sent, setSent] = useState<CodeSent | null>(null);
@@ -136,7 +143,8 @@ export function LoginPage() {
 
   async function signedIn(me: Me) {
     qc.setQueryData(meQueryKey, me);
-    await navigate({ to: "/" });
+    if (next) router.history.push(next);
+    else await navigate({ to: "/" });
   }
 
   function sendCode(e?: FormEvent) {

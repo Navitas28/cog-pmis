@@ -139,6 +139,7 @@ export function CommentsPanel({
           people={people.data ?? []}
           onPick={(p) => setPicked((all) => (all.some((x) => x.id === p.id) ? all : [...all, p]))}
           onSubmit={send}
+          busy={post.isPending}
           ariaLabel={`Write a ${inSentence(L("comment"))}`}
           placeholder={`Write a ${inSentence(L("comment"))}. Type @ to mention someone.`}
         />

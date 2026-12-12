@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { COST_CURVE_LABELS } from "@pmis/shared";
-import { useNavigate } from "@tanstack/react-router";
 import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, MessageSquareText, Upload } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
@@ -9,7 +8,7 @@ import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, ProgressBar, Segmented, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
-import { threadParam } from "@/features/collaboration/records";
+import { useThread } from "@/features/collaboration/hooks";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -201,8 +200,8 @@ function ActivityTable({
   onLink: (a: ActivityRow) => void;
 }) {
   const L = useLabels();
-  const navigate = useNavigate();
-  const openThread = (a: ActivityRow) => navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, thread: threadParam("activity", a.id) })) as never });
+  const setThread = useThread();
+  const openThread = (a: ActivityRow) => setThread({ type: "activity", id: a.id });
   // Summaries below the top level start collapsed so long floor-by-floor programmes stay readable.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.isSummary && r.depth >= 1).map((r) => r.id)));
   const visible = useMemo(() => {

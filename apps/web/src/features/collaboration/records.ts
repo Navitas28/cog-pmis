@@ -21,36 +21,31 @@ export function parseThread(value: unknown): { type: EntityType; id: string } | 
   return type && id && isEntityType(type) ? { type, id } : null;
 }
 
-/** Screen each record type opens on. Null: the record has a screen of its own, see `recordTarget`. */
-const LIST_SCREEN: Record<EntityType, string | null> = {
-  project: "/projects/$projectId",
-  location: "/projects/$projectId/locations",
-  boq_item: "/projects/$projectId/boq",
-  allocation: "/projects/$projectId/boq",
-  variation: null,
-  activity: "/projects/$projectId/schedule",
-  measurement: null,
-  running_bill: null,
-  period: "/projects/$projectId/periods",
-  task: null,
+/** Where each record type opens: one entry per type, so a new type is one line here. */
+const OPENS: Record<EntityType, (projectId: string, id: string) => Target> = {
+  project: (projectId, id) => onList("/projects/$projectId", projectId, "project", id),
+  location: (projectId, id) => onList("/projects/$projectId/locations", projectId, "location", id),
+  boq_item: (projectId, id) => onList("/projects/$projectId/boq", projectId, "boq_item", id),
+  allocation: (projectId, id) => onList("/projects/$projectId/boq", projectId, "allocation", id),
+  // The variation screen shows its own comments.
+  variation: (projectId, id) => ({ to: "/projects/$projectId/variations/$variationId", params: { projectId, variationId: id } }),
+  activity: (projectId, id) => onList("/projects/$projectId/schedule", projectId, "activity", id),
+  measurement: (projectId, id) => ({ to: "/projects/$projectId/measurements/$measurementId", params: { projectId, measurementId: id }, search: { thread: threadParam("measurement", id) } }),
+  running_bill: (projectId, id) => ({ to: "/projects/$projectId/bills/$billId", params: { projectId, billId: id }, search: { thread: threadParam("running_bill", id) } }),
+  period: (projectId, id) => onList("/projects/$projectId/periods", projectId, "period", id),
+  // A task's comments are in its drawer on the task screen.
+  task: (_projectId, id) => taskTarget(id),
 };
+
+/** A project screen with the record's thread open over it. */
+function onList(to: string, projectId: string, type: EntityType, id: string): Target {
+  return { to, params: { projectId }, search: { thread: threadParam(type, id) } };
+}
 
 /** The screen of a record, or null when its type is not one the app opens. */
 export function recordTarget(projectId: string, entityType: string, entityId: string): Target | null {
   if (entityType === APPROVAL_TASK_ENTITY) return { to: "/projects/$projectId/approvals/$requestId", params: { projectId, requestId: entityId } };
-  if (!isEntityType(entityType)) return null;
-  switch (entityType) {
-    case "variation":
-      return { to: "/projects/$projectId/variations/$variationId", params: { projectId, variationId: entityId } };
-    case "measurement":
-      return { to: "/projects/$projectId/measurements/$measurementId", params: { projectId, measurementId: entityId }, search: { thread: threadParam(entityType, entityId) } };
-    case "running_bill":
-      return { to: "/projects/$projectId/bills/$billId", params: { projectId, billId: entityId }, search: { thread: threadParam(entityType, entityId) } };
-    case "task":
-      return taskTarget(entityId);
-    default:
-      return { to: LIST_SCREEN[entityType]!, params: { projectId }, search: { thread: threadParam(entityType, entityId) } };
-  }
+  return isEntityType(entityType) ? OPENS[entityType](projectId, entityId) : null;
 }
 
 /** The task screen with one task open. */

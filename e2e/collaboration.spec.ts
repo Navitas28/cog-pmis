@@ -60,11 +60,10 @@ async function forceReminders() {
 }
 
 const bell = (page: Page) => page.getByRole("button", { name: /^Notifications(: \d+ unread)?$/ });
-const unreadCount = async (page: Page) => Number(/(\d+) unread/.exec((await bell(page).getAttribute("aria-label")) ?? "")?.[1] ?? 0);
 
 test("a mention on a BOQ item reaches the person in the app and by email; they make it a task, find it on the task screen and are reminded when it is overdue", async ({ page }) => {
   test.setTimeout(150_000);
-  const noErrors = watchConsole(page);
+  const pmErrors = watchConsole(page);
   const mia = await newPerson("mention");
   const first = mia.name.split(" ")[0];
   const text = `please check the 7-day cube results ${Date.now().toString(36)}`;
@@ -75,7 +74,8 @@ test("a mention on a BOQ item reaches the person in the app and by email; they m
   const nav = page.getByRole("complementary", { name: "Main navigation" });
   await nav.getByRole("link", { name: "BOQ", exact: true }).click();
   await page.getByPlaceholder("Search code or description").fill("slab");
-  await expect(page.locator('.ag-row [col-id="code"]')).toHaveCount(1);
+  await expect(page.getByText(/^1 of [\d,]+ match$/)).toBeVisible();
+  // The match shows under its parent group; only the item has an assignment bar.
   await page.locator('.ag-row [col-id="assigned"] button').first().click();
   const drawer = page.getByRole("dialog");
   await drawer.getByRole("tab", { name: "Comments" }).click();
@@ -94,33 +94,57 @@ test("a mention on a BOQ item reaches the person in the app and by email; they m
   await expect(posted).toBeVisible();
   await expect(posted.locator("[data-mention]")).toHaveText(`@${mia.name}`);
   await expect(box).toHaveValue("");
+  // A second mention, so one stays unread after Mia opens the first from her email.
+  await box.pressSequentially(`@${first}`);
+  await page.getByRole("option", { name: new RegExp(mia.name) }).click();
+  await box.pressSequentially("and the lab sheet too, please");
+  await drawer.getByRole("button", { name: "Post comment" }).click();
+  await expect(drawer.getByRole("listitem", { name: "Comment by Vikram Shetty" }).filter({ hasText: "and the lab sheet too, please" })).toBeVisible();
+  await expect(box).toHaveValue("");
   await page.screenshot({ path: "test-results/collaboration-boq-comments.png" });
 
-  // Mia sees it on the bell.
-  await page.context().clearCookies();
-  await loginByPhone(page, mia.phone);
-  await expect(bell(page)).toHaveAccessibleName(/^Notifications: [1-9]\d* unread$/);
-  const unreadBefore = await unreadCount(page);
-  await bell(page).click();
-  const panel = page.getByRole("dialog", { name: "Notifications" });
-  await expect(panel.getByRole("button", { name: `Unread: Vikram Shetty mentioned you on BOQ item 2.4 RCC M25 slabs and beams` })).toBeVisible();
-  await page.screenshot({ path: "test-results/collaboration-bell.png" });
-  await page.keyboard.press("Escape");
-  await expect(panel).toHaveCount(0);
+  pmErrors();
 
-  // And by email, with a link that opens the record's thread and marks the notification read.
-  const [mail] = await waitForEmails(mia.email);
-  expect(mail!.subject).toBe("Vikram Shetty mentioned you on BOQ item 2.4 RCC M25 slabs and beams");
-  const link = /https?:\/\/[^\s"<>]+\/notifications\/[0-9a-f-]{36}/.exec(mail!.text)?.[0];
+  // Mia gets both by email. She is signed out; the first email's link asks her to sign in, then opens the record's
+  // thread and marks that notification read.
+  await page.context().clearCookies();
+  const mails = await waitForEmails(mia.email, 2);
+  const mail = mails.find((m) => m.text.includes(text))!;
+  expect(mail.subject).toBe("Vikram Shetty mentioned you on BOQ item 2.4 RCC M25 slabs and beams");
+  const link = /https?:\/\/[^\s"<>]+\/notifications\/[0-9a-f-]{36}/.exec(mail.text)?.[0];
   expect(link, "the email links to the notification").toBeTruthy();
   await page.goto(new URL(link!).pathname);
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await oneAtATime(`login-${mia.phone}`, async () => {
+    await page.getByLabel("Mobile number").fill(mia.phone);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByRole("button", { name: "Use code" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  });
   await expect(page).toHaveURL(/\/boq\?thread=boq_item/);
+  // Watched from here: signed out, the browser logs the app's 401 from asking who is signed in.
+  const noErrors = watchConsole(page);
   const thread = page.getByRole("dialog");
   await expect(thread.getByRole("heading", { name: "2.4 RCC M25 slabs and beams" })).toBeVisible();
   const mention = thread.getByRole("listitem", { name: "Comment by Vikram Shetty" }).filter({ hasText: text });
   await expect(mention).toBeVisible();
-  await expect(bell(page)).toHaveAccessibleName(unreadBefore > 1 ? `Notifications: ${unreadBefore - 1} unread` : "Notifications");
   await page.screenshot({ path: "test-results/collaboration-thread-from-email.png" });
+
+  // The bell counts the other mention, still unread; opening it from the bell comes back to the same thread.
+  await expect(bell(page)).toHaveAccessibleName("Notifications: 1 unread");
+  await thread.getByRole("button", { name: "Close" }).click();
+  await expect(page).not.toHaveURL(/thread=/);
+  await bell(page).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  const mentioned = "Vikram Shetty mentioned you on BOQ item 2.4 RCC M25 slabs and beams";
+  await expect(panel.getByRole("button", { name: `Unread: ${mentioned}` })).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: mentioned, exact: true })).toHaveCount(1);
+  await page.screenshot({ path: "test-results/collaboration-bell.png" });
+  await panel.getByRole("button", { name: `Unread: ${mentioned}` }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/\/boq\?thread=boq_item/);
+  await expect(mention).toBeVisible();
+  await expect(bell(page)).toHaveAccessibleName("Notifications");
 
   // Mia turns the comment into a task for herself, due yesterday, so it is overdue at once.
   await mention.getByRole("button", { name: "Make task" }).click();
