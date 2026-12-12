@@ -17,7 +17,7 @@ Team: the product owner (human) and Claude (architect and developer).
 ## Stack
 
 - TypeScript everywhere, npm workspaces.
-- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`, pg-boss for background jobs.
+- `apps/api` - NestJS modular monolith, Drizzle ORM, PostgreSQL 16 with PostGIS and `ltree`. pg-boss is the chosen job queue (ADR 0001) but is not installed yet; the only background work, SMS delivery, runs in process (shortcut 71).
 - `apps/web` - React, Vite, TanStack Query and Router, Tailwind, shadcn/ui style components, AG Grid Community, MapLibre, ECharts.
 - `packages/shared` - types, zod schemas and terminology keys shared by API and web.
 - Tests: Vitest (unit and API), Playwright (end to end).

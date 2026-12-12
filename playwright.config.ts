@@ -35,6 +35,9 @@ const external = process.env.E2E_BASE_URL;
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
+  // Saves that wait on the API (an alignment's PostGIS work, a settings save) can take over the 5 s default when the
+  // machine is busy with other work; a wrong result still fails, only a slow one is given more time.
+  expect: { timeout: 15_000 },
   fullyParallel: false,
   reporter: [["list"]],
   use: {
@@ -58,7 +61,9 @@ export default defineConfig({
         },
         {
           // Vite allows one dev server per project by default; --bypass-lock lets this one run beside `npm run dev`.
-          command: "npm run dev -w @pmis/web -- --bypass-lock",
+          // Vite runs directly, not through npm, so stopping it at teardown does not print an npm lifecycle error.
+          command: "node node_modules/vite/bin/vite.js --strictPort --bypass-lock",
+          cwd: "apps/web",
           url: `http://localhost:${WEB_PORT}`,
           env: { WEB_PORT: String(WEB_PORT), API_PORT: String(API_PORT) },
           reuseExistingServer: false,

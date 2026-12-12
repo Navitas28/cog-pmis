@@ -41,6 +41,10 @@ export interface MapViewProps {
  * borders, 3D terrain, distance and area measuring, full screen, current location, scale and cursor coordinates.
  * Loaded lazily (see LazyMap), so MapLibre stays out of the main bundle.
  */
+// Room around fitted features keeps labels near the edge clear of the scale bar and the map controls. Equal on every
+// side, so the fitted features stay centred.
+const FIT_PADDING = 80;
+
 export default function MapView({ bounds, onReady, children, className, label = "Map" }: MapViewProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
@@ -75,7 +79,7 @@ export default function MapView({ bounds, onReady, children, className, label = 
         bounds: b && b[0] !== b[2] ? (b as LngLatBoundsLike) : b ? undefined : INDIA,
         center: b && b[0] === b[2] ? [b[0], b[1]] : undefined,
         zoom: b && b[0] === b[2] ? 16 : undefined,
-        fitBoundsOptions: { padding: 48, maxZoom: 17 },
+        fitBoundsOptions: { padding: FIT_PADDING, maxZoom: 17 },
         attributionControl: { compact: true },
         cooperativeGestures: true,
         maxPitch: 75,
@@ -191,7 +195,7 @@ export default function MapView({ bounds, onReady, children, className, label = 
     if (!map) return;
     if (!b) map.fitBounds(INDIA, { padding: 24 });
     else if (b[0] === b[2] && b[1] === b[3]) map.flyTo({ center: [b[0], b[1]], zoom: 16 });
-    else map.fitBounds(b as LngLatBoundsLike, { padding: 48, maxZoom: 17 });
+    else map.fitBounds(b as LngLatBoundsLike, { padding: FIT_PADDING, maxZoom: 17 });
   };
 
   const measureButton = (mode: MeasureMode, Icon: typeof Ruler, text: string) => (
