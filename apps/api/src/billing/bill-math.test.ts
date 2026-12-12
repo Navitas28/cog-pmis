@@ -57,6 +57,12 @@ describe("defaultClaims", () => {
     expect(defaultClaims(["100", "80"], "0")).toEqual(["0", "0"]);
   });
 
+  it("keeps what earlier bills certified before claiming more, so a cap never takes a certified line back", () => {
+    // Approved 520: 260 was certified at each tower; 27.48 more is measured at the first.
+    expect(defaultClaims(["287.48", "260"], "520", ["260", "260"])).toEqual(["260", "260"]);
+    expect(defaultClaims(["287.48", "260"], "530", ["260", "260"])).toEqual(["270", "260"]);
+  });
+
   it("never claims below zero when a correction left an allocation's measured quantity negative", () => {
     expect(defaultClaims(["-5", "20"], "100")).toEqual(["0", "20"]);
   });

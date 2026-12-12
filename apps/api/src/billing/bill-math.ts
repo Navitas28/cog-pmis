@@ -49,15 +49,22 @@ export function valueOfQuantity(measured: MeasuredWork[], rates: RateHistory, qu
 
 /**
  * Default up-to-date claims for the allocations of one item: what is measured, but never more than the item's
- * approved quantity in total (pending variation quantity is never billed), filled in allocation order.
+ * approved quantity in total (pending variation quantity is never billed). What earlier bills certified is kept
+ * first (as far as it is still measured), then the rest of the approved quantity is filled in allocation order.
  */
-export function defaultClaims(measured: string[], approvedQuantity: string): string[] {
-  let left = decimal.cmp(approvedQuantity, "0") > 0 ? approvedQuantity : "0";
-  return measured.map((m) => {
-    const want = decimal.cmp(m, "0") > 0 ? m : "0";
-    const claim = decimal.cmp(want, left) <= 0 ? want : left;
-    left = decimal.sub(left, claim);
-    return claim;
+export function defaultClaims(measured: string[], approvedQuantity: string, previous: string[] = []): string[] {
+  const min = (a: string, b: string) => (decimal.cmp(a, b) <= 0 ? a : b);
+  const pos = (a: string) => (decimal.cmp(a, "0") > 0 ? a : "0");
+  let left = pos(approvedQuantity);
+  const base = measured.map((m, i) => {
+    const keep = min(min(pos(m), pos(previous[i] ?? "0")), left);
+    left = decimal.sub(left, keep);
+    return keep;
+  });
+  return measured.map((m, i) => {
+    const more = min(decimal.sub(pos(m), base[i]!), left);
+    left = decimal.sub(left, more);
+    return decimal.add(base[i]!, more);
   });
 }
 

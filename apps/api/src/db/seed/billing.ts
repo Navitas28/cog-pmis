@@ -118,6 +118,7 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
       const claims = defaultClaims(
         list.map((a) => measuredUpTo(a.id, upTo)),
         billable ? list[0]!.approved : "0",
+        list.map((a) => previous?.lines.get(a.id)?.quantity ?? "0"),
       );
       list.forEach((a, k) => {
         const measured = measuredUpTo(a.id, upTo);

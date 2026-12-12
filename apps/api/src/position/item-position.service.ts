@@ -30,6 +30,7 @@ export class ItemPositionService {
       this.db.execute(sql`
         select a.id, a.boq_item_id, a.quantity, a.layer, a.from_chainage, a.to_chainage, a.side,
                n.id as location_id, n.name as location_name, n.code as location_code, n.path::text as location_path, n.sort as location_sort,
+               (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id) as location_parent,
                coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
         from allocations a join location_nodes n on n.id = a.location_node_id
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
@@ -121,6 +122,7 @@ export class ItemPositionService {
           boqItemId: String(a.boq_item_id),
           locationId: String(a.location_id),
           locationName: String(a.location_name),
+          locationParent: (a.location_parent as string) ?? null,
           locationCode: String(a.location_code),
           layer: (a.layer as string) ?? null,
           fromChainage: a.from_chainage === null ? null : Number(a.from_chainage),

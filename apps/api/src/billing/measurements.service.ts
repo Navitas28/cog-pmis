@@ -25,6 +25,8 @@ export interface MeasurementView {
   unit: string | null;
   rate: string | null;
   locationName: string;
+  /** The location's parent, to tell apart places with the same name. */
+  locationParent: string | null;
   layer: string | null;
   measuredOn: string;
   rows: MeasurementRowInput[];
@@ -45,11 +47,12 @@ type Conn = Db | Tx;
 export async function measurementViews(db: Conn, tenantId: string, projectId: string, where = sql``): Promise<MeasurementView[]> {
   const res = await db.execute(sql`
     select m.*, m.measured_on::text as measured_on_text, b.id as item_id, b.code as item_code, b.name as item_name, b.unit, b.rate::text as item_rate,
-           n.name as location_name, a.layer, i.name as creator_name
+           n.name as location_name, pn.name as location_parent, a.layer, i.name as creator_name
     from measurements m
     join allocations a on a.id = m.allocation_id and a.tenant_id = m.tenant_id
     join boq_items b on b.id = a.boq_item_id and b.tenant_id = m.tenant_id
     join location_nodes n on n.id = a.location_node_id and n.tenant_id = m.tenant_id
+    left join location_nodes pn on pn.id = n.parent_id and pn.tenant_id = m.tenant_id
     left join identities i on i.id = m.created_by
     where m.tenant_id = ${tenantId} and m.project_id = ${projectId} ${where}
     order by m.number desc
@@ -66,6 +69,7 @@ export async function measurementViews(db: Conn, tenantId: string, projectId: st
     unit: (r.unit as string) ?? null,
     rate: r.item_rate === null ? null : decimal.norm(String(r.item_rate)),
     locationName: String(r.location_name),
+    locationParent: (r.location_parent as string) ?? null,
     layer: (r.layer as string) ?? null,
     measuredOn: String(r.measured_on_text),
     rows: r.rows as MeasurementRowInput[],

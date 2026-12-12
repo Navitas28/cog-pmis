@@ -235,6 +235,8 @@ export interface ProgressEntryRow {
   unit: string | null;
   locationId: string;
   locationName: string;
+  /** Parent of the location, to tell apart places with the same name. */
+  locationParent: string | null;
   locationCode: string;
   photos: MediaSummary[];
 }
@@ -250,6 +252,8 @@ export interface ObservationRow {
   unit: string | null;
   locationId: string;
   locationName: string;
+  /** Parent of the location, to tell apart places with the same name. */
+  locationParent: string | null;
   locationCode: string;
   allocationLocationName: string;
   layer: string | null;
@@ -302,7 +306,15 @@ export interface CashFlow {
   periods: CashFlowPeriod[];
 }
 
-interface WorkFigures {
+/** Measured (measurement book), claimed and certified (running bills), ADR 0013. */
+interface BillingFigures {
+  measuredQuantity: number | null;
+  claimedQuantity: number | null;
+  certifiedQuantity: number | null;
+  certifiedOverMeasured: boolean;
+}
+
+interface WorkFigures extends BillingFigures {
   plannedPercent: number | null;
   reportedPercent: number | null;
   aiPercent: number | null;
@@ -335,6 +347,7 @@ export interface ItemPositionItem extends WorkFigures {
   value: number;
   plannedValue: number;
   reportedValue: number;
+  certifiedValue: number;
 }
 
 export interface ItemPositionAllocation extends WorkFigures {
@@ -344,8 +357,11 @@ export interface ItemPositionAllocation extends WorkFigures {
   plannedQuantity: number;
   reportedQuantity: number;
   aiQuantity: number | null;
+  certifiedValue: number;
   locationId: string;
   locationName: string;
+  /** Parent of the location, to tell apart places with the same name. */
+  locationParent: string | null;
   locationCode: string;
   layer: string | null;
   fromChainage: number | null;
@@ -491,7 +507,7 @@ export interface HomeProject extends ProjectSummary {
 export interface Home {
   today: string;
   projects: HomeProject[];
-  money: { contractValue: number; workDone: number; billed: number; certified: number; received: number; paid: number; receivable: number; netCash: number };
+  money: { contractValue: number; workDone: number; billed: number; certified: number; received: number; paid: number; receivable: number; retentionHeld: number; netCash: number };
   attention: { kind: AttentionKind; projectId: string; projectName: string; count: number; periodId?: string }[];
 }
 
@@ -615,4 +631,115 @@ export interface ContractValues {
   pending: string;
   rejected: string;
   revised: string;
+}
+
+// ---------- Measurement book and running bills (ADR 0013) ----------
+
+export interface MeasurementRow {
+  description?: string;
+  nos?: string;
+  length?: string;
+  breadth?: string;
+  height?: string;
+  quantity?: string;
+}
+
+export interface Measurement {
+  id: string;
+  number: number;
+  code: string;
+  allocationId: string;
+  boqItemId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  rate: string | null;
+  locationName: string;
+  locationParent: string | null;
+  layer: string | null;
+  measuredOn: string;
+  rows: MeasurementRow[];
+  quantity: string;
+  fromChainage: string | null;
+  toChainage: string | null;
+  note: string | null;
+  status: "draft" | "submitted" | "approved" | "rejected";
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  submittedAt: string | null;
+  decidedAt: string | null;
+}
+
+export interface PaymentTerms {
+  creditDays: number;
+  retentionPercent: string;
+  retentionRelease: { percent: string; event: "completion" | "defect_liability_end" }[];
+  defectLiabilityMonths: number;
+  advanceAmount: string;
+  advanceRecoveryPercent: string;
+}
+
+export type BillStatus = "draft" | "submitted" | "claimed" | "certified";
+
+export interface BillSummary {
+  id: string;
+  number: number;
+  status: BillStatus;
+  billDate: string;
+  measuredUpTo: string;
+  claimedOn: string | null;
+  certifiedOn: string | null;
+  certificationReference: string | null;
+  dueDate: string | null;
+  terms: PaymentTerms;
+  claimedAmount: string;
+  certifiedAmount: string | null;
+  previousAmount: string;
+  thisBillClaimed: string;
+  thisBillCertified: string | null;
+  retention: string;
+  advanceRecovery: string;
+  netPayable: string;
+  received: string;
+  outstanding: string;
+  lineCount: number;
+}
+
+export interface BillLine {
+  id: string;
+  allocationId: string;
+  boqItemId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  locationName: string;
+  locationParent: string | null;
+  layer: string | null;
+  itemApprovedQuantity: string | null;
+  measuredQuantity: string;
+  previousQuantity: string;
+  previousAmount: string;
+  claimedQuantity: string;
+  claimedAmount: string;
+  certifiedQuantity: string | null;
+  certifiedAmount: string | null;
+  uncertifiedQuantity: string | null;
+  reason: string | null;
+  reasonLabel: string | null;
+  comment: string | null;
+}
+
+export interface Receipt {
+  id: string;
+  billId: string | null;
+  amount: string;
+  receivedOn: string;
+  reference: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface BillDetail extends BillSummary {
+  lines: BillLine[];
+  receipts: Receipt[];
 }

@@ -6,10 +6,11 @@ import { ChevronDown, ChevronRight, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
+import { useMe } from "@/features/auth/session";
 import { gridTheme } from "@/features/boq/BoqPage";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
-import { formatDate, formatPercent, formatQty } from "@/lib/format";
+import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ItemPosition, ItemPositionAllocation, ItemPositionItem } from "@/lib/types";
 
@@ -20,14 +21,16 @@ type Row =
 const pts = (v: number | null) => (v === null ? "" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`);
 
 /**
- * Item position (domain model 13.3): scope and work side by side per BOQ item, and per allocation below it.
- * Computed from records, never stored. Money columns (claimed, certified, ordered, billed) join with billing and procurement.
+ * Item position (domain model 13.3): scope, work and billing side by side per BOQ item, and per allocation below it.
+ * Computed from records, never stored. Downstream money (ordered, vendor billed) joins with procurement.
  */
 export function ItemPositionPage() {
   const projectId = useProjectId();
   const project = useProject();
   const settings = project.data?.settings;
   const L = useLabels();
+  const { data: me } = useMe();
+  const canSeeCost = me?.role !== "site_engineer";
   const pos = useQuery({ queryKey: ["item-position", projectId], queryFn: () => api.get<ItemPosition>(`/projects/${projectId}/item-position`) });
   const [view, setView] = useState<"item" | "location">("item");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -37,7 +40,7 @@ export function ItemPositionPage() {
   const rows = useMemo<Row[]>(() => {
     if (!pos.data) return [];
     const where = (a: ItemPositionAllocation) =>
-      [a.locationName, a.layer ? L(a.layer) : null, a.fromChainage !== null && a.toChainage !== null && a.toChainage > a.fromChainage ? `${formatChainage(a.fromChainage)} to ${formatChainage(a.toChainage)}` : null]
+      [a.locationParent ? `${a.locationParent} · ${a.locationName}` : a.locationName, a.layer ? L(a.layer) : null, a.fromChainage !== null && a.toChainage !== null && a.toChainage > a.fromChainage ? `${formatChainage(a.fromChainage)} to ${formatChainage(a.toChainage)}` : null]
         .filter(Boolean)
         .join(" · ");
     const itemById = new Map(pos.data.items.map((i) => [i.id, i]));
@@ -136,8 +139,9 @@ export function ItemPositionPage() {
       {
         headerName: "Description",
         colId: "name",
-        flex: 1,
-        minWidth: 180,
+        // Pinned with the code, so the row stays readable while the scope, work and billing columns scroll.
+        pinned: "left",
+        width: view === "item" ? 260 : 240,
         valueGetter: (p) => {
           const r = p.data!;
           if (r.kind === "item") return r.name;
@@ -232,17 +236,54 @@ export function ItemPositionPage() {
             },
             tooltipValueGetter: (p) => (p.data?.kind === "allocation" && p.data.aiCapturedAt ? `AI seen ${formatDate(p.data.aiCapturedAt)}, confidence ${p.data.aiConfidence?.toFixed(2)}` : ""),
           },
+          {
+            headerName: "Measured",
+            colId: "measured",
+            headerTooltip: `Approved ${inSentence(L("measurement_book"))} entries`,
+            ...qty((r) => r.measuredQuantity),
+            width: 104,
+            cellClassRules: { "text-warn": (p) => (p.data?.measuredQuantity ?? 0) > (p.data?.reportedQuantity ?? 0) + 1e-6 },
+            tooltipValueGetter: (p) => ((p.data?.measuredQuantity ?? 0) > (p.data?.reportedQuantity ?? 0) + 1e-6 ? "Measured more than reported" : ""),
+          },
+        ],
+      },
+      {
+        headerName: "Billing",
+        children: [
+          { headerName: "Claimed", colId: "claimed", headerTooltip: `Claimed up to date on the latest ${inSentence(L("running_bill"))} sent to the ${inSentence(L("customer"))}`, ...qty((r) => r.claimedQuantity), width: 100 },
+          {
+            headerName: "Certified",
+            colId: "certified",
+            headerTooltip: `Certified up to date on the latest certified ${inSentence(L("running_bill"))}`,
+            type: "rightAligned",
+            width: 150,
+            valueGetter: (p) => p.data?.certifiedQuantity ?? null,
+            cellRenderer: (p: ICellRendererParams<Row>) => {
+              const r = p.data!;
+              if (r.certifiedQuantity === null) return null;
+              if (!r.certifiedOverMeasured) return <span className="tabular">{formatQty(r.certifiedQuantity)}</span>;
+              return (
+                <span className="flex h-full flex-col items-end justify-center leading-tight" title="Certified more than is measured now: check the measurement book">
+                  <span className="tabular">{formatQty(r.certifiedQuantity)}</span>
+                  <span className="text-xs font-medium text-bad">Above measured</span>
+                </span>
+              );
+            },
+          },
+          ...(canSeeCost
+            ? [{ headerName: "Certified value", colId: "certifiedValue", type: "rightAligned", width: 128, valueGetter: (p) => p.data?.certifiedValue ?? null, valueFormatter: (p) => (p.value ? formatMoneyShort(p.value) : "-") } satisfies ColDef<Row>]
+            : []),
         ],
       },
     ];
-  }, [view, expanded, collapsed, L, settings]);
+  }, [view, expanded, collapsed, L, settings, canSeeCost]);
 
   if (pos.isLoading || project.isLoading) return <PageLoading />;
   if (pos.error || project.error) return <ErrorNote error={pos.error ?? project.error} />;
   const data = pos.data!;
 
   return (
-    <Page title={L("item_position")} subtitle={`Scope and work per ${inSentence(L("boq_item"))} as of ${formatDate(data.asOf)}. Money columns join as billing and procurement land.`} wide>
+    <Page title={L("item_position")} subtitle={`Scope, work and billing per ${inSentence(L("boq_item"))} as of ${formatDate(data.asOf)}. Normally certified is no more than measured, and measured no more than reported.`} wide>
       <Card>
         <CardHeader
           title={view === "item" ? `By ${inSentence(L("boq_item"))}` : `By ${inSentence(L("location"))}`}
@@ -281,6 +322,7 @@ export function ItemPositionPage() {
                 rowHeight={44}
                 getRowClass={(p) => (p.data?.kind === "allocation" && view === "item" ? "bg-slate-50/60" : undefined)}
                 defaultColDef={{ resizable: true, sortable: view === "location", suppressMovable: true }}
+                suppressColumnVirtualisation
                 tooltipShowDelay={300}
               />
             </div>

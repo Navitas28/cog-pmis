@@ -82,6 +82,8 @@ export interface BillLineView {
   itemName: string;
   unit: string | null;
   locationName: string;
+  /** The location's parent, to tell apart places with the same name (Floor 1 of two towers). */
+  locationParent: string | null;
   layer: string | null;
   /** The item's approved quantity now, and what other lines of this bill claim for the same item. */
   itemApprovedQuantity: string | null;
@@ -178,11 +180,12 @@ export class BillsService {
     const settings = await this.settings.forProject(ctx, project);
     const approved = new Map((await this.variations.itemTerms(ctx, projectId)).map((t) => [t.boqItemId, t.approvedQuantity]));
     const res = await this.db.execute(sql`
-      select l.*, b.code as item_code, b.name as item_name, b.unit, nd.name as location_name, a.layer
+      select l.*, b.code as item_code, b.name as item_name, b.unit, nd.name as location_name, pn.name as location_parent, a.layer
       from running_bill_lines l
       join allocations a on a.id = l.allocation_id and a.tenant_id = l.tenant_id
       join boq_items b on b.id = l.boq_item_id and b.tenant_id = l.tenant_id
       join location_nodes nd on nd.id = a.location_node_id and nd.tenant_id = l.tenant_id
+      left join location_nodes pn on pn.id = nd.parent_id and pn.tenant_id = l.tenant_id
       where l.bill_id = ${bill.id} and l.tenant_id = ${ctx.tenantId}
       order by l.sort
     `);
@@ -197,6 +200,7 @@ export class BillsService {
         itemName: String(r.item_name),
         unit: (r.unit as string) ?? null,
         locationName: String(r.location_name),
+        locationParent: (r.location_parent as string) ?? null,
         layer: (r.layer as string) ?? null,
         itemApprovedQuantity: approved.get(String(r.boq_item_id)) ?? null,
         measuredQuantity: s("measured_quantity")!,
@@ -266,6 +270,7 @@ export class BillsService {
         const claims = defaultClaims(
           ids.map((a) => measured.get(a) ?? "0"),
           billable ? (t!.approvedQuantity ?? "0") : "0",
+          ids.map((a) => prevBy.get(a)?.certifiedQuantity ?? "0"),
         );
         ids.forEach((a, i) => {
           const prev = prevBy.get(a);

@@ -33,7 +33,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   approval: { one: "Approval", many: "Approvals" },
   variation: { one: "Variation", many: "Variations" },
   running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },
-  measurement_book: { one: "Measurement book", many: "Measurement books", short: "MB" },
+  measurement_book: { one: "Measurement book", many: "Measurement book", short: "MB" },
   payment_terms: { one: "Payment terms", many: "Payment terms" },
   certification_reason: { one: "Certification reason", many: "Certification reasons" },
   receipt: { one: "Receipt", many: "Receipts" },

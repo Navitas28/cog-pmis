@@ -87,6 +87,7 @@ export interface AllocationPositionRow extends WorkFigures, MoneyFigures {
   plannedQuantity: number;
   reportedQuantity: number;
   aiQuantity: number | null;
+  certifiedValue: number;
 }
 
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
@@ -151,6 +152,7 @@ export function itemPosition(items: PositionItemInput[], allocations: PositionAl
       claimedQuantity: r4(a.claimed ?? 0),
       certifiedQuantity: r4(a.certified ?? 0),
       certifiedOverMeasured: overMeasured,
+      certifiedValue: Math.round((a.certifiedAmount ?? 0) * 100) / 100,
       ...work({ base: a.quantity, planned: a.planned, reported: a.reported, aiBase: aiQuantity === null ? 0 : a.quantity, ai: aiQuantity ?? 0, aiReported: a.reported }),
     };
   });

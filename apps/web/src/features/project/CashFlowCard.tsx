@@ -43,7 +43,7 @@ function axisMoney(v: number): string {
 export function CashFlowCard({ projectId }: { projectId: string }) {
   const L = useLabels();
   const [granularity, setGranularity] = useState<CashFlow["granularity"]>("month");
-  const [inflowBasis, setInflowBasis] = useState<CashFlow["inflowBasis"]>("billed");
+  const [inflowBasis, setInflowBasis] = useState<CashFlow["inflowBasis"]>("received");
   const [outflowBasis, setOutflowBasis] = useState<CashFlow["outflowBasis"]>("paid");
   const [cumulative, setCumulative] = useState<"period" | "cumulative">("period");
   const cf = useQuery({

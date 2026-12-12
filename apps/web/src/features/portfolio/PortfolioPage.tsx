@@ -258,6 +258,7 @@ function MoneyPosition({ money }: { money: Home["money"] }) {
         {row("Billed to date", money.billed)}
         {row("Certified to date", money.certified)}
         {row(`Due from ${inSentence(L("customer", "many"))}`, money.receivable, "certified, not received")}
+        {row(`${L("retention")} held`, money.retentionHeld, "on certified bills")}
         {row("Received", money.received)}
         {row(`Paid to ${inSentence(L("vendor", "many"))}`, money.paid)}
         {row("Net cash", money.netCash, "received minus paid", money.netCash < 0 ? "text-bad" : "text-ok")}
