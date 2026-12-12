@@ -9,9 +9,10 @@ import { ImportWizard } from "./ImportWizard";
 
 /**
  * "Import Excel" for a list screen (domain model 20.2), with a link to the import log. Shown to roles with create on
- * the entity's module. `invalidate` names the queries of the screen's list, refreshed after an import.
+ * the entity's module. `invalidate` names the queries of the screen's list, refreshed after an import. `label` names
+ * the button where a screen imports more than one entity (the BOQ page imports items and allocations).
  */
-export function ImportButton({ entity, projectId, invalidate }: { entity: EntityKey; projectId: string | null; invalidate: readonly unknown[] }) {
+export function ImportButton({ entity, projectId, invalidate, label = "Import Excel" }: { entity: EntityKey; projectId: string | null; invalidate: readonly unknown[]; label?: string }) {
   const { can } = useAccess();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -28,7 +29,7 @@ export function ImportButton({ entity, projectId, invalidate }: { entity: Entity
         </Link>
       )}
       <Button onClick={() => setOpen(true)}>
-        <Upload className="size-4" /> Import Excel
+        <Upload className="size-4" /> {label}
       </Button>
       {open && <ImportWizard entity={entity} projectId={projectId} onClose={() => setOpen(false)} onDone={() => qc.invalidateQueries({ queryKey: [...invalidate] })} />}
     </>

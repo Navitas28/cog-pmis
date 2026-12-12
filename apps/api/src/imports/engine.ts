@@ -16,7 +16,7 @@ import {
   type SensitivityTag,
   validateRow,
 } from "@pmis/shared";
-import type { ExistingRecord, Label, PlannedRow } from "./adapter";
+import type { ExistingRecord, Label, PlannedRow, RowFill } from "./adapter";
 import type { ImportCell, ImportTable } from "./readers/reader";
 
 /** Rows from the top of a sheet searched for the header row. */
@@ -164,6 +164,8 @@ export interface PlanInput {
   headerRow: number;
   mapping: Record<string, number>;
   existing: readonly ExistingRecord[];
+  /** The adapter's fill for blank values a new record takes from elsewhere, applied before matching. */
+  fill?: RowFill;
 }
 
 /** The cell of a field: displayed text for text fields (so "1.10" keeps its zero), the value otherwise. */
@@ -202,7 +204,7 @@ export function planRows(input: PlanInput): PlannedRow[] {
     const raw = Object.fromEntries(fields.map((f, i) => [f.key, cells[i]]));
     const res = validateRow(mapped, raw, { ...context, visible });
     const issues: ImportIssue[] = res.ok ? [] : res.issues.map((i) => ({ field: i.field, column: columnOf(i.field), message: i.message }));
-    const row: Record<string, unknown> = res.ok ? res.value : {};
+    const row: Record<string, unknown> = res.ok ? (input.fill ? input.fill(res.value) : res.value) : {};
     const plan: PlannedRow = { rowNumber: r + 1, action: "error", businessKey: "", matchKey: "", values: {}, row, recordId: null, before: null, existing: null, issues };
     out.push(plan);
     if (!res.ok) {

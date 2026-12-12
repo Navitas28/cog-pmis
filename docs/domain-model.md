@@ -434,6 +434,7 @@ Further types (percentage, cost-plus) come through configuration later.
 - Example: "Brickwork 230 mm, 1,200 m3" splits into 600 m3 Tower 1 and 600 m3 Tower 2.
 - Sum of allocations must equal the item quantity, or the remainder shows as "unallocated".
 - Progress, measurements, inspections and observations attach to allocations.
+- Allocations can be imported from Excel (section 20.2), matched by item code, location code, layer, chainage range and side; a blank range and side are the location's, as when assigning on screen.
 
 ### 10.5 Libraries
 

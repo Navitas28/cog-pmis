@@ -143,7 +143,7 @@ test("project manager imports a location tree and a revert is refused while a re
   await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();
   await expect(page.getByText(/reverted: 3 removed, 0 restored/)).toBeVisible();
   await expect(log.getByRole("row", { name: "locations.xlsx" })).toContainText("Reverted");
-  await page.getByRole("main").getByRole("link", { name: "Locations", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Locations", exact: true })).toBeVisible();
   await expect(page.getByText("Tower C")).toHaveCount(0);
   noErrors();

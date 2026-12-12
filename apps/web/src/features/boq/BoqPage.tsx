@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageL
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
+import { ImportButton } from "@/features/imports/ImportButton";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
 import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
@@ -257,6 +258,7 @@ export function BoqPage() {
               <Download className="size-4" /> Export Excel
             </Button>
           )}
+          {rows.length > 0 && <ImportButton entity="allocation" projectId={projectId} invalidate={["boq", projectId]} label={`Import ${inSentence(L("allocation", "many"))}`} />}
           {canCreate && (
             <Button variant="primary" onClick={() => setImportOpen(true)}>
               <FileSpreadsheet className="size-4" /> Import Excel
