@@ -1,10 +1,10 @@
 import type { ObservationTone } from "@/features/observations/observed";
-import { AI_COLOR } from "./observations";
+import { AI_COLOR, STALE_COLOR } from "./observations";
 
 const LOOK: Record<ObservationTone, { fill: string; ring: string; text: string; label: string }> = {
-  shown: { fill: AI_COLOR, ring: "#ffffff", text: "#ffffff", label: "AI estimate" },
+  shown: { fill: AI_COLOR, ring: "#ffffff", text: "#ffffff", label: "AI observation" },
   review: { fill: "#ffffff", ring: AI_COLOR, text: AI_COLOR, label: "AI, waiting for review" },
-  stale: { fill: "#94a3b8", ring: "#ffffff", text: "#ffffff", label: "AI, out of date" },
+  stale: { fill: STALE_COLOR, ring: "#ffffff", text: "#ffffff", label: "AI, out of date" },
 };
 
 /** Legend entries for the observation pins on a map, one per kind shown, drawn like the pins themselves. */

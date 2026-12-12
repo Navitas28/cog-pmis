@@ -10,12 +10,11 @@ import { esc } from "./geo";
 /** The AI colour of the app theme (--color-ai). */
 export const AI_COLOR = "#7a3ec8";
 /** Out of date: overtaken by later site progress or a newer observation. */
-const STALE_COLOR = "#94a3b8";
+export const STALE_COLOR = "#94a3b8";
 const SOURCE = "pmis-obs";
 export const OBSERVATION_LAYERS = ["pmis-obs-line", "pmis-obs-pin", "pmis-obs-text"];
 /** The pin and its text are one marker: only the pin takes clicks, or a click on the text would open a second popup. */
 const CLICKABLE = ["pmis-obs-line", "pmis-obs-pin"];
-
 
 const byTone = (shown: string, review: string, stale: string) => ["match", ["get", "tone"], "stale", stale, "review", review, shown] as never;
 const byZoom = (a: number, b: number) => ["interpolate", ["linear"], ["zoom"], 10, a, 16, b] as unknown as number;

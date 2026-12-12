@@ -192,7 +192,7 @@ test("an AI observation with GPS and no chainage shows on the road map and the b
   await roadMap.getByRole("button", { name: "Layers" }).click();
   await expect(roadMap.getByRole("group", { name: "Map layers" }).getByLabel("AI observations (1)")).toBeChecked();
   await roadMap.getByRole("button", { name: "Layers" }).click();
-  await expect(page.getByText("AI estimate", { exact: true })).toBeVisible();
+  await expect(page.getByText("AI observation", { exact: true })).toBeVisible();
   await clickMiddle(page, roadMap);
   const roadPopup = roadMap.locator(".maplibregl-popup");
   await expect(roadPopup).toContainText(/AI: [\d.]+ Embankment/);
@@ -217,7 +217,7 @@ test("an AI observation with GPS and no chainage shows on the road map and the b
   const siteMap = page.locator(".pmis-map").filter({ has: page.getByRole("region", { name: "Site map" }) });
   await mapReady(siteMap);
   await siteMap.scrollIntoViewIfNeeded();
-  await expect(page.getByText("AI estimate", { exact: true })).toBeVisible();
+  await expect(page.getByText("AI observation", { exact: true })).toBeVisible();
   await clickMiddle(page, siteMap);
   const sitePopup = siteMap.locator(".maplibregl-popup");
   await expect(sitePopup).toContainText(/AI: [\d.]+ Excavation/);

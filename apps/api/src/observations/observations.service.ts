@@ -72,7 +72,7 @@ const fingerprintOfStored = (o: Observation) =>
     positionOf(o) && [o.lat, o.lng, o.positionAccuracyM],
   ]);
 
-const positionOf = (o: Observation) => (o.lat === null || o.lng === null ? null : { lat: o.lat, lng: o.lng, accuracyM: o.positionAccuracyM });
+const positionOf = (o: Pick<Observation, "lat" | "lng" | "positionAccuracyM">) => (o.lat === null || o.lng === null ? null : { lat: o.lat, lng: o.lng, accuracyM: o.positionAccuracyM });
 
 const publicView = (o: Observation) => ({
   id: o.id,
@@ -290,7 +290,7 @@ export class ObservationsService {
         modelVersion: String(r.model_version),
         captureDeviceId: (r.capture_device_id as string) ?? null,
         /** Where the frame was taken (WGS84), when Photon sent it. */
-        position: r.lat === null || r.lng === null ? null : { lat: Number(r.lat), lng: Number(r.lng), accuracyM: r.position_accuracy_m === null ? null : Number(r.position_accuracy_m) },
+        position: positionOf({ lat: r.lat as number | null, lng: r.lng as number | null, positionAccuracyM: r.position_accuracy_m as number | null }),
         capturedAt: new Date(r.captured_at as string).toISOString(),
         evidence: (r.evidence as { kind: string; url: string }[]) ?? [],
         note: (r.note as string) ?? null,
