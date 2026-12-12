@@ -51,3 +51,10 @@ body { @apply bg-canvas text-ink antialiased; font-size: 0.9375rem; }
     cursor: not-allowed;
   }
 }
+
+/*
+ * BOQ tree grid (backlog F2): rows with children stand out a little, top-level ones a little more. Plain CSS, not
+ * Tailwind utilities: AG Grid's own row background is unlayered, so it wins over anything in a cascade layer.
+ */
+.ag-row.boq-group-top { background-color: #f5f5fa; }
+.ag-row.boq-group { background-color: #fafafd; }

@@ -4,10 +4,10 @@ import type { ColDef, ColGroupDef, ICellRendererParams } from "ag-grid-community
 import { AgGridReact } from "ag-grid-react";
 import { ChevronDown, ChevronRight, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { gridTheme } from "@/components/grid";
 import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
-import { gridTheme } from "@/features/boq/BoqPage";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";

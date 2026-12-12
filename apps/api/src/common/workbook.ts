@@ -15,7 +15,11 @@ export interface SheetData {
   texts: (string | null)[][];
 }
 
-const MAX_ROWS = 10_000;
+/**
+ * Sheet rows read, title and header rows included: room for a 10,000-item BOQ (backlog F2) with its headings. A sheet
+ * with data past it is refused, never cut short.
+ */
+export const MAX_ROWS = 20_000;
 const MAX_COLS = 60;
 
 /**
@@ -38,7 +42,9 @@ export async function readWorkbook(buffer: Buffer, sheetName: string | undefined
   const read = (name: string) => sheetToRows(wb.Sheets[name]!);
   if (sheetName) {
     if (!wb.Sheets[sheetName]) throw new Error(`Sheet "${sheetName}" not found`);
-    return { sheets: wb.SheetNames, sheet: sheetName, ...read(sheetName) };
+    const { tooLong, ...data } = read(sheetName);
+    if (tooLong) throw tooLongError(sheetName);
+    return { sheets: wb.SheetNames, sheet: sheetName, ...data };
   }
   let best: { name: string; data: ReturnType<typeof read>; score: number } | null = null;
   for (const name of wb.SheetNames) {
@@ -48,11 +54,17 @@ export async function readWorkbook(buffer: Buffer, sheetName: string | undefined
     if (!best || s > best.score) best = { name, data, score: s };
   }
   if (!best) throw new Error("The workbook has no data");
-  return { sheets: wb.SheetNames, sheet: best.name, ...best.data };
+  const { tooLong, ...data } = best.data;
+  if (tooLong) throw tooLongError(best.name);
+  return { sheets: wb.SheetNames, sheet: best.name, ...data };
 }
 
-function sheetToRows(ws: XLSX.WorkSheet): { rows: Cell[][]; texts: (string | null)[][] } {
-  if (!ws["!ref"]) return { rows: [], texts: [] };
+const tooLongError = (sheet: string) =>
+  new Error(`Sheet "${sheet}" has more than ${MAX_ROWS.toLocaleString("en-IN")} rows. Split it into files of at most ${MAX_ROWS.toLocaleString("en-IN")} rows and import them one after the other.`);
+
+/** The sheet's rows up to MAX_ROWS; `tooLong` when a cell past that holds data. */
+function sheetToRows(ws: XLSX.WorkSheet): { rows: Cell[][]; texts: (string | null)[][]; tooLong: boolean } {
+  if (!ws["!ref"]) return { rows: [], texts: [], tooLong: false };
   const range = XLSX.utils.decode_range(ws["!ref"]);
   const lastRow = Math.min(range.e.r, range.s.r + MAX_ROWS - 1);
   const lastCol = Math.min(range.e.c, MAX_COLS - 1);
@@ -72,7 +84,11 @@ function sheetToRows(ws: XLSX.WorkSheet): { rows: Cell[][]; texts: (string | nul
     texts.push(text);
     if (row.some((c) => c !== null)) lastNonEmpty = r;
   }
-  return { rows: rows.slice(0, lastNonEmpty + 1), texts: texts.slice(0, lastNonEmpty + 1) };
+  // Past the cap only cells that exist are looked at: formatted empty rows can stretch the range a long way.
+  const tooLong =
+    range.e.r > lastRow &&
+    Object.keys(ws).some((addr) => !addr.startsWith("!") && XLSX.utils.decode_cell(addr).r > lastRow && cellValue(ws[addr] as XLSX.CellObject) !== null);
+  return { rows: rows.slice(0, lastNonEmpty + 1), texts: texts.slice(0, lastNonEmpty + 1), tooLong };
 }
 
 function cellValue(cell: XLSX.CellObject | undefined): Cell {

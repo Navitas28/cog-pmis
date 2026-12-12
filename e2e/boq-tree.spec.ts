@@ -1,0 +1,169 @@
+import { expect, type Page, test } from "@playwright/test";
+import { decimal } from "@pmis/shared";
+import { buildLargeBoq, largeBoqRows } from "../apps/api/src/boq/large-boq";
+import { login, newProject, uniqueCode, watchConsole } from "./helpers";
+
+/**
+ * Backlog F2: the BOQ as a tree grid on a 10,000-row BOQ. Expand, collapse and scroll stay within a time budget,
+ * search keeps the ancestors of what it finds, and parent totals stay the sum of their children after an inline edit.
+ * The budgets leave room for a busy machine: on a quiet one each toggle takes well under 300 ms and a scroll frame 17 ms.
+ */
+test.describe.configure({ timeout: 240_000 });
+
+const ROWS = largeBoqRows();
+const BUDGET_MS = { toggleAll: 1_500, toggleOne: 750, frame: 150 };
+
+const grid = (page: Page) => page.getByRole("grid").or(page.getByRole("treegrid")).first();
+/** Rows the grid shows (it renders only those in view), read from its aria row count without the header row. */
+const shownRows = async (page: Page) => Number(await grid(page).getAttribute("aria-rowcount")) - 1;
+const expectShown = (page: Page, n: number) => expect(grid(page)).toHaveAttribute("aria-rowcount", String(n + 1));
+const codeCell = (page: Page, code: string) => page.locator('[role="gridcell"][col-id="code"]').filter({ hasText: new RegExp(`^${code.replace(/\./g, "\\.")}$`) });
+
+let ids = new Map<string, string>();
+const idOf = (code: string) => ids.get(code)!;
+
+/**
+ * Clicks a button and measures, in the page, the time until the grid shows `n` rows and the browser has painted a
+ * frame after that (Playwright's own polling is too coarse for a timing budget).
+ */
+async function timed(page: Page, button: string, n: number) {
+  const ms = await page.getByRole("button", { name: button, exact: true }).evaluate(
+    (el, rows) =>
+      new Promise<number>((resolve) => {
+        const grid = el.closest(".ag-root-wrapper")?.querySelector("[aria-rowcount]") ?? document.querySelector("[aria-rowcount]")!;
+        const start = performance.now();
+        (el as HTMLElement).click();
+        const check = () => (grid.getAttribute("aria-rowcount") === String(rows + 1) ? requestAnimationFrame(() => resolve(performance.now() - start)) : requestAnimationFrame(check));
+        check();
+      }),
+    n,
+  );
+  await expectShown(page, n);
+  return Math.round(ms);
+}
+
+/** Leaf amount from the fixture, as the API computes it. */
+const leafAmount = (code: string, quantity?: string) => {
+  const r = ROWS.find((x) => x.code === code)!;
+  return decimal.mul(quantity ?? String(r.quantity), String(r.rate));
+};
+const sumOf = (prefix: string, edits: Record<string, string> = {}) =>
+  decimal.sum(ROWS.filter((r) => r.code.startsWith(`${prefix}.`) && r.quantity !== null).map((r) => leafAmount(r.code, edits[r.code])));
+const money = (v: string) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+
+test("a 10,000-row BOQ expands, collapses, scrolls and searches smoothly, with totals that add up", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  await newProject(page, "Building", uniqueCode("TREE"), "Large BOQ tower");
+  const projectId = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+
+  // The generated 10,000-row file, imported the way the wizard does it: analyse, then commit with the detected layout.
+  const file = { name: "large-boq.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: buildLargeBoq() };
+  const analysed = await page.request.post(`/api/v1/projects/${projectId}/boq/import/analyse`, { multipart: { file } });
+  expect(analysed.ok()).toBe(true);
+  const { headerRow, mapping } = await analysed.json();
+  const committed = await page.request.post(`/api/v1/projects/${projectId}/boq/import/commit`, {
+    multipart: { file, headerRow: String(headerRow), mapping: JSON.stringify(mapping) },
+    timeout: 120_000,
+  });
+  expect(committed.ok(), await committed.text()).toBe(true);
+  const items = (await (await page.request.get(`/api/v1/projects/${projectId}/boq`)).json()) as { id: string; code: string }[];
+  expect(items).toHaveLength(10_000);
+  ids = new Map(items.map((i) => [i.code, i.id]));
+
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
+  await expect(codeCell(page, "1.1.1")).toBeVisible();
+  await expectShown(page, 10_000);
+
+  // Collapse all, open one section and one group, expand all.
+  const collapseAll = await timed(page, "Collapse all", 16);
+  await expect(page.getByRole("button", { name: "Collapse all" })).toBeDisabled();
+  const openSection = await timed(page, "Expand 3", 16 + 24);
+  await expect(page.getByRole("button", { name: "Collapse 3", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const openGroup = await timed(page, "Expand 3.2", 16 + 24 + 25);
+  await expect(codeCell(page, "3.2.1")).toBeVisible();
+  const closeSection = await timed(page, "Collapse 3", 16);
+  const expandAll = await timed(page, "Expand all", 10_000);
+  console.log(`BOQ tree timings (ms): collapse all ${collapseAll}, open section ${openSection}, open group ${openGroup}, close section ${closeSection}, expand all ${expandAll}`);
+  expect(collapseAll).toBeLessThan(BUDGET_MS.toggleAll);
+  expect(expandAll).toBeLessThan(BUDGET_MS.toggleAll);
+  expect(Math.max(openSection, openGroup, closeSection)).toBeLessThan(BUDGET_MS.toggleOne);
+
+  // Scroll from top to bottom of all 10,000 rows with the mouse wheel, recording the time of every frame meanwhile.
+  await page.evaluate(() => {
+    const w = window as unknown as { frameTimes: number[]; recording: boolean };
+    w.frameTimes = [];
+    w.recording = true;
+    let last = performance.now();
+    const tick = (now: number) => {
+      w.frameTimes.push(now - last);
+      last = now;
+      if (w.recording) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const box = (await codeCell(page, "1.1.1").boundingBox())!;
+  await page.mouse.move(box.x + 400, box.y + 100);
+  for (let i = 0; i < 150; i++) await page.mouse.wheel(0, 2_500);
+  await expect(codeCell(page, "16.24.25")).toBeVisible();
+  const frames = await page.evaluate(() => {
+    const w = window as unknown as { frameTimes: number[]; recording: boolean };
+    w.recording = false;
+    return w.frameTimes.slice(1);
+  });
+  const sorted = [...frames].sort((a, b) => a - b);
+  const p95 = sorted[Math.floor(sorted.length * 0.95)]!;
+  console.log(`BOQ tree scroll: ${frames.length} frames, median ${sorted[Math.floor(sorted.length / 2)]!.toFixed(0)} ms, p95 ${p95.toFixed(0)} ms`);
+  expect(frames.length).toBeGreaterThan(20);
+  expect(p95).toBeLessThan(BUDGET_MS.frame);
+  await expect(codeCell(page, "16.24.25")).toBeVisible();
+  // Virtualised: only the rows in view are in the page.
+  expect(await page.locator(".ag-center-cols-container .ag-row").count()).toBeLessThan(100);
+  expect(await shownRows(page)).toBe(10_000);
+
+  // Search keeps the ancestors of a match, and what is under a matching group.
+  const search = page.getByPlaceholder("Search code or description");
+  await search.fill("12.7.19");
+  await expectShown(page, 3);
+  for (const code of ["12", "12.7", "12.7.19"]) await expect(codeCell(page, code)).toBeVisible();
+  await expect(page.getByText("1 of 10,000 match")).toBeVisible();
+  await search.fill("Concrete work group 2.4");
+  await expectShown(page, 2 + 25);
+  await expect(page.locator("mark", { hasText: "Concrete work group 2.4" }).first()).toBeVisible();
+  // Collapsing inside a search does not lose it, and a new search starts open again.
+  await page.getByRole("button", { name: "Collapse 2.4", exact: true }).click();
+  await expectShown(page, 2);
+  await search.fill("work group 2.4");
+  await expectShown(page, 2 + 25);
+  await expect(page.getByRole("button", { name: "Collapse 2.4", exact: true })).toBeVisible();
+  await search.fill("no such work");
+  await expect(page.getByText("No BOQ items match this search")).toBeVisible();
+  await expect(page.getByText("0 of 10,000 match")).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expectShown(page, 10_000);
+
+  // Inline edit of a leaf quantity: the leaf, its group and its section add up at once and after the save.
+  await search.fill("9.6.7");
+  await expectShown(page, 3);
+  const qty = page.locator(`.ag-row[row-id="${idOf("9.6.7")}"] [col-id="quantity"]`);
+  await qty.dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("1234.5");
+  await page.keyboard.press("Enter");
+  const edits = { "9.6.7": "1234.5" };
+  const amountOf = (code: string) => page.locator(`.ag-row[row-id="${idOf(code)}"] [col-id="amount"]`);
+  await expect(amountOf("9.6.7")).toHaveText(money(leafAmount("9.6.7", "1234.5")));
+  await expect(amountOf("9.6")).toHaveText(money(sumOf("9.6", edits)));
+  await expect(amountOf("9")).toHaveText(money(sumOf("9", edits)));
+  // The saved BOQ agrees: every parent is the sum of its children.
+  await expect
+    .poll(async () => {
+      const saved = (await (await page.request.get(`/api/v1/projects/${projectId}/boq`)).json()) as { code: string; amount: string }[];
+      return saved.find((r) => r.code === "9")!.amount;
+    })
+    .toBe(sumOf("9", edits));
+  await page.reload();
+  await search.fill("9.6.7");
+  await expect(amountOf("9")).toHaveText(money(sumOf("9", edits)));
+  noErrors();
+});
