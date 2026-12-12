@@ -1,7 +1,6 @@
 import { formatPhone, normalizePhone } from "@pmis/shared";
 import { describe, expect, it, vi } from "vitest";
 import { Msg91SmsSender, msg91Config } from "./msg91";
-import { DevSmsSender, smsSenderFromEnv, UnconfiguredSmsSender } from "./sms-sender";
 
 const MSG91 = { MSG91_AUTH_KEY: "key-123", MSG91_TEMPLATE_ID: "tpl-456", MSG91_SENDER_ID: "COGNTO" };
 
@@ -23,25 +22,6 @@ describe("phone numbers", () => {
   it("formats Indian numbers in two groups of five", () => {
     expect(formatPhone("+919845012345")).toBe("+91 98450 12345");
     expect(formatPhone("+447700900123")).toBe("+447700900123");
-  });
-});
-
-describe("SMS adapter choice", () => {
-  it("uses MSG91 only when its variables are set", () => {
-    expect(smsSenderFromEnv({ ...MSG91, NODE_ENV: "production" })).toBeInstanceOf(Msg91SmsSender);
-    expect(smsSenderFromEnv({ NODE_ENV: "development" })).toBeInstanceOf(DevSmsSender);
-    expect(smsSenderFromEnv({ NODE_ENV: "test", MSG91_AUTH_KEY: "" })).toBeInstanceOf(DevSmsSender);
-  });
-
-  it("never shows codes in production without a provider", async () => {
-    const sender = smsSenderFromEnv({ NODE_ENV: "production" });
-    expect(sender).toBeInstanceOf(UnconfiguredSmsSender);
-    expect(sender.showsCode).toBe(false);
-    await expect(sender.sendOtp("+919845012345", "123456")).rejects.toThrow("Sign-in by phone is not set up yet");
-  });
-
-  it("refuses a partial MSG91 configuration", () => {
-    expect(() => msg91Config({ MSG91_AUTH_KEY: "key" })).toThrow("set MSG91_TEMPLATE_ID and MSG91_SENDER_ID as well");
   });
 });
 

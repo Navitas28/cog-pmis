@@ -18,7 +18,10 @@ export default defineConfig({
       S3_ACCESS_KEY_ID: "pmis-dev-access",
       S3_SECRET_ACCESS_KEY: "pmis-dev-secret-not-for-production",
       S3_FORCE_PATH_STYLE: "true",
-      // Never a real SMS provider, whatever the repo-root .env says: tests read codes from the development adapter.
+      // Never a real SMS provider, whatever the repo-root .env says: tests opt in to the development provider and the
+      // on-screen codes of demo tenants, and read codes from the answers (ADR 0016).
+      SMS_PROVIDER: "development",
+      DEMO_LOGIN_CODES: "true",
       MSG91_AUTH_KEY: "",
       MSG91_TEMPLATE_ID: "",
       MSG91_SENDER_ID: "",

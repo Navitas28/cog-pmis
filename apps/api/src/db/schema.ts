@@ -1080,3 +1080,26 @@ export const otpChallenges = pgTable(
     check("otp_challenges_failed_attempts", sql`${t.failedAttempts} >= 0`),
   ],
 );
+
+/**
+ * Failed sign-ins (ADR 0016): a wrong one-time code (`otp`, subject the phone) or a wrong password (`password`,
+ * subject the lower-case email). Counted in rolling windows to lock a phone, an email or a client address, whether
+ * or not it has an account; a successful sign-in deletes nothing. Like OTP challenges this comes before any tenant
+ * is known and holds no tenant data, so it has no tenant_id. Rows older than a day are deleted on the next write.
+ */
+export const loginFailures = pgTable(
+  "login_failures",
+  {
+    id: id(),
+    method: text("method").notNull(),
+    subject: text("subject").notNull(),
+    ip: text("ip").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("login_failures_subject").on(t.method, t.subject, t.createdAt),
+    index("login_failures_ip").on(t.method, t.ip, t.createdAt),
+    index("login_failures_created").on(t.createdAt),
+    check("login_failures_method", sql`${t.method} in ('otp', 'password')`),
+  ],
+);
