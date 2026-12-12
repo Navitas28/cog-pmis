@@ -26,8 +26,11 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 3. Schedule and progress (4 minutes)
 
 - Schedule: imported programme, linked BOQ work, baseline frozen, planned S-curve.
+- Projected finish and delay: each activity's projected bar against its baseline bar, days late, slack, and the critical activities ("Critical" tab).
+  Actual dates come from recorded progress; work not started is projected from today on the company's six-day calendar.
 - Progress: record progress at a floor by stage ("Slab cast") or by quantity, with a photo.
 - Show that progress is never overwritten: every update is a new entry with its source.
+- Back on the schedule, the activity just recorded and its successors have moved.
 - Overview: floor stack coloured by progress, physical S-curve and cash flow (monthly, quarterly, yearly).
 
 ## 4. AI observations (4 minutes)

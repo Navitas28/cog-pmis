@@ -62,6 +62,18 @@ describe("schedule file: Excel", () => {
     ]);
   });
 
+  it("refuses dependency loops, which the schedule calculation cannot order", async () => {
+    const file = workbook([
+      ["WBS", "Activity", "Start", "Finish", "Predecessors"],
+      ["1", "Shuttering", "01-10-2026", "05-10-2026", "3"],
+      ["2", "Steel", "06-10-2026", "10-10-2026", "1"],
+      ["3", "Concrete", "11-10-2026", "12-10-2026", "2SS+1d"],
+      ["4", "Curing", "13-10-2026", "20-10-2026", "3"],
+    ]);
+    const r = await readScheduleFile(file);
+    expect(r.issues).toEqual([{ row: 2, level: "error", message: "Activities 1, 2, 3 depend on each other in a loop. Remove one of their links." }]);
+  });
+
   it("reads numeric text dates month first when told, and keeps the text each date was read from", async () => {
     const file = workbook([
       ["WBS", "Activity name", "Start", "Finish"],

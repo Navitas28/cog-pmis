@@ -33,6 +33,8 @@ export interface ActivitySeed {
   /** Actual pace relative to plan, 1 = same duration. */
   paceFactor?: number;
   owner?: string;
+  /** Predecessors by WBS code; finish-to-start without lag unless given. Lag in working days. */
+  after?: { wbs: string; kind?: "fs" | "ss" | "ff" | "sf"; lag?: number }[];
 }
 
 export async function seedSchedule(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[]) {
@@ -68,6 +70,10 @@ export async function seedSchedule(tx: Tx, ctx: SeedCtx, projectId: string, acts
     const finish = new Date(Math.max(...kids.map((k) => k.finish!.getTime())));
     await tx.update(s.activities).set({ plannedStart: iso(start), plannedFinish: iso(finish) }).where(sqlId(ids.get(a.wbs)!));
   }
+  const deps = acts.flatMap((a) =>
+    (a.after ?? []).map((p) => ({ predecessorId: ids.get(p.wbs)!, successorId: ids.get(a.wbs)!, kind: p.kind ?? "fs", lagDays: p.lag ?? 0, tenantId: ctx.tenantId })),
+  );
+  if (deps.length) await tx.insert(s.activityDependencies).values(deps);
   await freezeBaseline(tx, ctx.tenantId, projectId, ctx.actorId, "Contract baseline");
   return ids;
 }
@@ -75,10 +81,10 @@ export async function seedSchedule(tx: Tx, ctx: SeedCtx, projectId: string, acts
 const sqlId = (id: string) => eq(s.activities.id, id);
 
 /**
- * Weekly progress entries up to today, following each activity's plan shifted by its delay.
- * Also sets actual start and finish dates, and records monthly cash movements.
+ * Weekly progress entries up to today, following each activity's plan shifted by its delay, and monthly cash
+ * movements. Activity actual dates follow from these entries (ADR 0014).
  */
-export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[], activityIds: Map<string, string>, seed: number) {
+export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[], seed: number) {
   const today = todayUtc();
   const rand = rng(seed);
   const entries: (typeof s.progressEntries.$inferInsert)[] = [];
@@ -91,11 +97,6 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
     const aStart = new Date(a.start.getTime() + delay);
     const aFinish = new Date(aStart.getTime() + (a.finish.getTime() - a.start.getTime()) * pace);
     if (aStart > today) continue;
-
-    await tx
-      .update(s.activities)
-      .set({ actualStart: iso(aStart), actualFinish: aFinish <= today ? iso(aFinish) : null })
-      .where(eq(s.activities.id, activityIds.get(a.wbs)!));
 
     for (const al of a.allocs) {
       let prev = 0;
