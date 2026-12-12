@@ -10,11 +10,14 @@
 export const SENSITIVITY_TAGS = ["contract_money", "cost", "margin"] as const;
 export type SensitivityTag = (typeof SENSITIVITY_TAGS)[number];
 
-/** What each tag covers, for the role screen. The tag's name is a label key. */
+/**
+ * What each tag covers, for the role screen. The tag's name is a label key; domain words are {label key}
+ * placeholders, filled by withLabels.
+ */
 export const SENSITIVITY_HELP: Record<SensitivityTag, string> = {
-  contract_money: "What the customer pays: BOQ rates and amounts, contract and variation values, bills, receipts, planned and earned value, cash in.",
+  contract_money: "What the {customer} pays: {boq} rates and amounts, {contract} and {variation} values, {running_bill:many}, {receipt:many}, planned and earned value, cash in.",
   cost: "Internal cost: budget rates and amounts, budget cost of work, payments and cash out.",
-  margin: "Contract value minus cost, and net cash.",
+  margin: "{contract} value minus cost, and net cash.",
 };
 
 /** A field's tag, fixed or chosen per row (a cash forecast line is contract money coming in and cost going out). */

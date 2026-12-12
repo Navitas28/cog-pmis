@@ -16,7 +16,7 @@ export interface ModuleDef {
   labelForm: "one" | "many";
   /** The actions that mean something on this module, in ACTIONS order. */
   actions: readonly Action[];
-  /** One line for the role screen: what the module covers. */
+  /** One line for the role screen: what the module covers. Domain words are {label key} placeholders (withLabels). */
   help: string;
 }
 
@@ -26,21 +26,21 @@ export interface ModuleDef {
  * On records with an author (measurements, tasks), the author manages their own drafts with create; edit and delete cover other people's.
  */
 export const MODULES = [
-  { key: "projects", labelKey: "project", labelForm: "many", actions: ["view", "create", "edit"], help: "Project list, project details, team and project settings" },
-  { key: "locations", labelKey: "location", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "Location tree, site boundary and alignment" },
-  { key: "boq", labelKey: "boq", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject", "export"], help: "BOQ items, allocations, imports, confirmation and the item position view" },
-  { key: "variations", labelKey: "variation", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "Variations and their lines" },
-  { key: "schedule", labelKey: "schedule", labelForm: "one", actions: ["view", "create", "edit"], help: "Activities, imports, links to work and baselines" },
-  { key: "progress", labelKey: "progress_entry", labelForm: "many", actions: ["view", "create"], help: "Progress updates, photos and progress maps" },
-  { key: "observations", labelKey: "observation", labelForm: "many", actions: ["view", "create", "approve", "reject"], help: "AI review queue: approve accepts an observation" },
-  { key: "measurements", labelKey: "measurement_book", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "Measurements; create covers your own drafts" },
-  { key: "bills", labelKey: "running_bill", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "Running bills, certification, receipts and payment terms" },
-  { key: "cash", labelKey: "cash_flow", labelForm: "one", actions: ["view"], help: "Cash flow and cash forecast" },
-  { key: "periods", labelKey: "period_review", labelForm: "many", actions: ["view", "create", "edit", "export"], help: "Periods, targets, reviews and period reports" },
-  { key: "tasks", labelKey: "task", labelForm: "many", actions: ["view", "edit"], help: "Everyone changes their own tasks; edit covers other people's" },
-  { key: "settings", labelKey: "company_settings", labelForm: "one", actions: ["view", "edit"], help: "Company settings and approval workflows" },
+  { key: "projects", labelKey: "project", labelForm: "many", actions: ["view", "create", "edit"], help: "{project} list, {project} details, team and {project} {settings}" },
+  { key: "locations", labelKey: "location", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "{location} tree, {site} boundary and alignment" },
+  { key: "boq", labelKey: "boq", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject", "export"], help: "{boq_item:many}, {allocation:many}, imports, confirmation and the {item_position} view" },
+  { key: "variations", labelKey: "variation", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{variation:many} and their lines" },
+  { key: "schedule", labelKey: "schedule", labelForm: "one", actions: ["view", "create", "edit"], help: "{activity:many}, imports, links to work and {baseline:many}" },
+  { key: "progress", labelKey: "progress_entry", labelForm: "many", actions: ["view", "create"], help: "{progress_entry:many}, photos and {progress} maps" },
+  { key: "observations", labelKey: "observation", labelForm: "many", actions: ["view", "create", "approve", "reject"], help: "Review queue of {observation:many}: approve accepts one" },
+  { key: "measurements", labelKey: "measurement_book", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{measurement:many}; create covers your own drafts" },
+  { key: "bills", labelKey: "running_bill", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{running_bill:many}, certification, {receipt:many} and {payment_terms}" },
+  { key: "cash", labelKey: "cash_flow", labelForm: "one", actions: ["view"], help: "{cash_flow} and {cash_forecast}" },
+  { key: "periods", labelKey: "period_review", labelForm: "many", actions: ["view", "create", "edit", "export"], help: "{period:many}, {target:many}, {period_review:many} and their reports" },
+  { key: "tasks", labelKey: "task", labelForm: "many", actions: ["view", "edit"], help: "Everyone changes their own {task:many}; edit covers other people's" },
+  { key: "settings", labelKey: "company_settings", labelForm: "one", actions: ["view", "edit"], help: "{company_settings} and {approval} workflows" },
   { key: "integrations", labelKey: "integration", labelForm: "many", actions: ["view", "create", "delete"], help: "API keys for other systems" },
-  { key: "users", labelKey: "user", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "Users, their roles, and the roles themselves" },
+  { key: "users", labelKey: "user", labelForm: "many", actions: ["view", "create", "edit", "delete"], help: "{user:many}, their {role:many}, and the {role:many} themselves" },
 ] as const satisfies readonly ModuleDef[];
 
 export type ModuleKey = (typeof MODULES)[number]["key"];
@@ -67,6 +67,23 @@ export const sees = (access: Pick<Access, "fields"> | null | undefined, tag: Sen
  * password as well as a phone code (ADR 0016).
  */
 export const isTenantAdmin = (access: Pick<Access, "permissions"> | null | undefined) => can(access, "users", "edit");
+
+/**
+ * What a role grants that the caller's own access does not: module actions, every project, sensitivity tags.
+ * Empty when the role is within the caller's access. A member who manages roles may only create, edit or assign
+ * roles within their own access, so managing roles never raises anyone above the person doing it (ADR 0019).
+ */
+export function accessBeyond(caller: Pick<Access, "allProjects" | "permissions" | "fields">, role: Pick<Access, "allProjects" | "permissions" | "fields">): AccessExcess {
+  const actions: { module: ModuleKey; action: Action }[] = [];
+  for (const m of MODULES) for (const a of role.permissions[m.key] ?? []) if (!caller.permissions[m.key]?.includes(a)) actions.push({ module: m.key, action: a });
+  return { actions, allProjects: role.allProjects && !caller.allProjects, fields: role.fields.filter((t) => !caller.fields.includes(t)) };
+}
+export interface AccessExcess {
+  actions: { module: ModuleKey; action: Action }[];
+  allProjects: boolean;
+  fields: SensitivityTag[];
+}
+export const isWithin = (excess: AccessExcess) => !excess.actions.length && !excess.allProjects && !excess.fields.length;
 
 // ---------- System roles ----------
 

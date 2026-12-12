@@ -33,6 +33,13 @@ F1 is not built yet, so this decision brings a small sensitivity registry of its
 - Admins manage roles under Company settings: **Users** (who has which role) and **Roles** (create, edit, delete).
   A custom role can be deleted only when nobody has it and no workflow or past approval step names it.
   Every change is audited.
+- **Managing roles never raises anyone above the person doing it.** The users module lets a role manage roles and members, so a member who has it without being an admin is bounded by their own access:
+  - they create, edit and delete only roles whose module actions, every-project flag and sensitivity tags are all within their own role, before and after the change (`accessBeyond` in `access.ts`);
+  - they give a member a role only when both the member's current role and the new one are within their own;
+  - only an admin gives the admin role or takes it away;
+  - nobody changes their own role, admins included, so stepping down takes another admin, and the tenant keeps an active admin (the last-admin check stays as a second guard).
+  The checks read the caller's role inside the transaction that holds the tenant lock, so a concurrent change to the caller's own role cannot slip past them.
+  The screens offer only what the API accepts: actions, tags and roles beyond the caller's access are disabled, and their own role is not editable.
 
 ### Permission checks
 
@@ -49,6 +56,9 @@ F1 is not built yet, so this decision brings a small sensitivity registry of its
 - **Registry**: `packages/shared/src/sensitivity.ts` lists the sensitive fields of every record the API returns, by entity and field name (`SENSITIVE_FIELDS`). A field's tag can depend on the row (a cash forecast line is contract money coming in and cost going out).
 - **Responses**: each endpoint that returns sensitive records declares where they are with `@Redact({ path: entity })`; a global interceptor sets every field whose tag the role lacks to null.
   Paths are dot-separated, with `[]` for arrays, so one declaration covers nested records (a bill's lines and receipts).
+- **Coverage is checked**: `test/redaction-coverage.test.ts` finds every route through Nest's metadata and reads each handler's return type with the TypeScript checker.
+  Any property named like a tagged field must sit under a tagged field of the entity its `@Redact` declares at that path, or be listed in the test as reviewed (a column index named `rate`, a count named `received`, an untyped GeoJSON geometry); a `@Redact` path that is not in the response fails too.
+  The check goes by field names, so it cannot see money in untyped cells or in files: the BOQ import analysis blanks the sample cells of the columns mapped to rate, amount and budget rate for a role without their tag, and Excel and PDF follow the registry where they are built.
 - **Excel exports**: the new BOQ export builds its columns from a list checked against the same registry, so a hidden field has no column at all rather than an empty one.
 - **Reports**: the internal period report needs `contract_money`; its budget cost and margin columns and figures appear only with `cost` and `margin`. The customer version never has money.
 - **Text**: approval titles carry no amounts any more (a running bill was titled "claim of ..."), since task lists show them to everyone; the migration strips existing ones.
@@ -66,7 +76,8 @@ F1 is not built yet, so this decision brings a small sensitivity registry of its
 ## Consequences
 
 - Adding a module or action is a code change in `MODULES`; existing roles do not get it until an admin grants it (admins always do). A data migration can grant it to system roles where the old behaviour needs it.
-- Adding an endpoint means choosing its permission, and if it returns money, adding the fields to `SENSITIVE_FIELDS` and a `@Redact` declaration. The roles test scans the money screens of a role without money for any non-null tagged field.
+- Adding an endpoint means choosing its permission, and if it returns money, adding the fields to `SENSITIVE_FIELDS` and a `@Redact` declaration. The redaction coverage test fails until it does, and the roles test scans the money screens of a role without money for any non-null tagged field.
+- Module help texts on the role screen and the sensitivity tag help live in shared config with `{label key}` placeholders, filled through the label helper (`withLabels`), so terminology renames them like every other screen.
 - F1 replaces `SENSITIVE_FIELDS` with field tags on its entity definitions and builds every Excel export from them; the BOQ export column list is the first of those.
 - The site engineer now sees no money anywhere. Before, the web app hid it on the BOQ, variations, item position and measurements, but showed it on running bills, the cash forecast, the cash flow card and the home screens; the API never hid it.
 - Party scoping and location scoping (domain model 5) are not built (shortcut 69).

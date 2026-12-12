@@ -16,7 +16,7 @@ import { projectLabels } from "../common/labels";
 import { BOQ_RECORD } from "./boq-approval";
 import { boqWorkbook } from "./boq-export";
 import { type ColumnMapping, detectHeader, interpretRows, type ParsedItem, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
-import { type VariationLineInput, variationCode } from "@pmis/shared";
+import { seesField, type VariationLineInput, variationCode } from "@pmis/shared";
 
 export interface BoqRow {
   id: string;
@@ -175,6 +175,13 @@ export class BoqService {
     const headerRow = header?.headerRow ?? 0;
     const width = Math.max(...wb.rows.slice(headerRow, headerRow + 50).map((r) => r.findLastIndex((c) => c !== null) + 1), 1);
     const mapping = header?.mapping ?? {};
+    // Sample cells of the money columns follow field visibility like the preview does (ADR 0019): the role that
+    // imports quantities without seeing rates does not get them back from the file's first rows.
+    const hidden = new Set(
+      (Object.entries(mapping) as [keyof typeof mapping, number][])
+        .filter(([field]) => !seesField("boq_import_row", field, ctx.access.fields))
+        .map(([, column]) => column),
+    );
     // Quantity-per-location columns (Tower A, Podium ...): suggest the project location with the same name.
     const nodes = await this.db.select({ id: locationNodes.id, name: locationNodes.name, code: locationNodes.code }).from(locationNodes).where(and(eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)));
     const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -194,7 +201,7 @@ export class BoqService {
       columns: Array.from({ length: width }, (_, i) => ({ index: i, header: wb.rows[headerRow]?.[i] === null ? null : String(wb.rows[headerRow]?.[i] ?? "") })),
       mapping,
       locationColumns,
-      sampleRows: wb.rows.slice(headerRow + 1, headerRow + 9).map((r) => r.slice(0, width)),
+      sampleRows: wb.rows.slice(headerRow + 1, headerRow + 9).map((r) => r.slice(0, width).map((cell, i) => (hidden.has(i) ? null : cell))),
     };
   }
 

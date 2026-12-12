@@ -1,5 +1,5 @@
 import { type INestApplication } from "@nestjs/common";
-import type { Settings } from "@pmis/shared";
+import { DEFAULT_SETTINGS, type Settings } from "@pmis/shared";
 import { Client } from "pg";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -208,6 +208,53 @@ describe("settings", () => {
     expect((await home()).projects.find((x) => x.id === building)!.health).toBe("on_track");
     await pm.put(`/api/v1/projects/${building}/settings`).send({ statusDelayedPts: 0, statusCriticalPts: gap / 2 }).expect(200);
     expect((await home()).projects.find((x) => x.id === building)!.health).toBe("critical");
+  });
+
+  it("patches only the settings named, so two people changing different settings at once keep both changes", async () => {
+    const calendar = { key: "seven_day", name: "Seven-day week", workdays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], holidays: [] };
+    const reasons = [...DEFAULT_SETTINGS.varianceReasons, { label: "Monsoon", active: true }];
+    // Both screens loaded the settings before either saved; each sends only its own change.
+    const [a, b, c] = await Promise.all([
+      admin.patch("/api/v1/settings").send({ set: { calendars: [...DEFAULT_SETTINGS.calendars, calendar] } }),
+      admin.patch("/api/v1/settings").send({ set: { varianceReasons: reasons } }),
+      admin.patch("/api/v1/settings").send({ set: { aiVarianceThresholdPts: 6 } }),
+    ]);
+    expect([a.status, b.status, c.status]).toEqual([200, 200, 200]);
+    const t = (await admin.get("/api/v1/settings").expect(200)).body as { overrides: Partial<Settings> };
+    expect(t.overrides.calendars?.map((x) => x.key)).toContain("seven_day");
+    expect(t.overrides.varianceReasons?.find((r) => r.label === "Monsoon")?.key).toBe("monsoon");
+    expect(t.overrides.aiVarianceThresholdPts).toBe(6);
+
+    // Reset makes a setting follow the level above again and leaves the rest alone.
+    const reset = (await admin.patch("/api/v1/settings").send({ reset: ["aiVarianceThresholdPts"] }).expect(200)).body as { overrides: Partial<Settings>; effective: Settings };
+    expect(reset.overrides.aiVarianceThresholdPts).toBeUndefined();
+    expect(reset.effective.aiVarianceThresholdPts).toBe(DEFAULT_SETTINGS.aiVarianceThresholdPts);
+    expect(reset.overrides.calendars?.map((x) => x.key)).toContain("seven_day");
+
+    // The same on a project: the seeded override of its own stays.
+    await Promise.all([
+      pm.patch(`/api/v1/projects/${building}/settings`).send({ set: { scheduleCalendar: "seven_day" } }).expect(200),
+      pm.patch(`/api/v1/projects/${building}/settings`).send({ set: { statusDelayedPts: 3 } }).expect(200),
+    ]);
+    expect((await projectSettings(building)).overrides).toEqual({ costCurvesByCategory: { finishes: "back_loaded" }, scheduleCalendar: "seven_day", statusDelayedPts: 3 });
+    // The company calendar cannot go while a project uses it: the result is still checked whole.
+    const inUse = await admin.patch("/api/v1/settings").send({ reset: ["calendars"] }).expect(400);
+    expect(inUse.body.message).toMatch(/WFR-01/);
+    await pm.patch(`/api/v1/projects/${building}/settings`).send({ reset: ["scheduleCalendar", "statusDelayedPts"] }).expect(200);
+    expect((await projectSettings(building)).overrides).toEqual({ costCurvesByCategory: { finishes: "back_loaded" } });
+  });
+
+  it("refuses a patch that is inconsistent, ambiguous or not allowed", async () => {
+    const bad = await pm.patch(`/api/v1/projects/${building}/settings`).send({ set: { statusDelayedPts: 20 } }).expect(400);
+    expect(bad.body.message).toMatch(/critical threshold must be more than the delayed/);
+    await pm.patch(`/api/v1/projects/${building}/settings`).send({ set: { aiVarianceThresholdPts: 5 }, reset: ["aiVarianceThresholdPts"] }).expect(400);
+    await pm.patch(`/api/v1/projects/${building}/settings`).send({ reset: ["colour"] }).expect(400);
+    await pm.patch(`/api/v1/projects/${building}/settings`).send({ set: { calendars: DEFAULT_SETTINGS.calendars } }).expect(400);
+    await pm.patch(`/api/v1/projects/${building}/settings`).send({ aiVarianceThresholdPts: 5 }).expect(400);
+    await pm.patch("/api/v1/settings").send({ set: { aiVarianceThresholdPts: 5 } }).expect(403);
+    await site.patch(`/api/v1/projects/${building}/settings`).send({ set: { aiVarianceThresholdPts: 5 } }).expect(403);
+    await other.patch(`/api/v1/projects/${building}/settings`).send({ set: { aiVarianceThresholdPts: 5 } }).expect(404);
+    expect((await projectSettings(building)).overrides).toEqual({ costCurvesByCategory: { finishes: "back_loaded" } });
   });
 
   it("lets admins change tenant settings and project managers change project settings, and audits every change", async () => {

@@ -1,4 +1,4 @@
-import { ACTIONS, type Action, MODULES, type ModuleKey, type Permissions, type RoleInput, SENSITIVITY_HELP, SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
+import { accessBeyond, ACTIONS, type Action, isWithin, MODULES, type ModuleKey, type Permissions, type RoleInput, SENSITIVITY_HELP, SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Lock, Trash2 } from "lucide-react";
@@ -9,7 +9,7 @@ import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Pag
 import { meQueryKey, useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { inSentence, useLabels, useRoleLabel } from "@/lib/labels";
+import { inSentence, useLabels, useRoleLabel, withLabels } from "@/lib/labels";
 import type { RoleView } from "@/lib/types";
 import { MEMBERS_QUERY, ROLES_QUERY } from "./roles-ui";
 
@@ -40,9 +40,11 @@ function RoleForm({ role }: { role: RoleView | null }) {
   const toast = useToast();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { can } = useAccess();
+  const { can, sees, access, allProjects } = useAccess();
   const locked = !!role?.locked;
-  const canSave = !locked && (role ? can("users", "edit") : can("users", "create"));
+  // Roles are managed within one's own access only (ADR 0019): a role above it cannot be changed or deleted.
+  const above = !!role && !locked && !!access && !isWithin(accessBeyond(access, role));
+  const canSave = !locked && !above && (role ? can("users", "edit") : can("users", "create"));
   const [value, setValue] = useState<RoleInput>(() =>
     role ? { name: role.name ?? roleLabel(role.key), description: role.description ?? "", allProjects: role.allProjects, permissions: role.permissions, fields: role.fields } : EMPTY,
   );
@@ -111,6 +113,12 @@ function RoleForm({ role }: { role: RoleView | null }) {
           {inSentence(L("role"))} for narrower access.
         </div>
       )}
+      {above && (
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-line bg-slate-50 px-6 py-4 text-sm text-ink">
+          <Lock className="size-5 shrink-0 text-muted" />
+          This {inSentence(L("role"))} has more access than yours, so you can see it but not change it.
+        </div>
+      )}
       <form id="role-form" onSubmit={submit} className="space-y-6">
         <Card>
           <CardHeader title="About" />
@@ -122,7 +130,7 @@ function RoleForm({ role }: { role: RoleView | null }) {
               <Input value={value.description ?? ""} maxLength={300} disabled={!canSave} placeholder="Who has it and why" onChange={(e) => setValue((v) => ({ ...v, description: e.target.value }))} />
             </Field>
             <label className="flex items-start gap-3 lg:col-span-2">
-              <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={value.allProjects} disabled={!canSave} onChange={(e) => setValue((v) => ({ ...v, allProjects: e.target.checked }))} />
+              <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={value.allProjects} disabled={!canSave || !allProjects} onChange={(e) => setValue((v) => ({ ...v, allProjects: e.target.checked }))} />
               <span className="text-sm">
                 <span className="font-medium text-ink">Sees every {inSentence(L("project"))}</span>
                 <span className="block text-muted">Without it, people with this {inSentence(L("role"))} see only the {inSentence(L("project", "many"))} they are added to.</span>
@@ -132,7 +140,10 @@ function RoleForm({ role }: { role: RoleView | null }) {
         </Card>
 
         <Card>
-          <CardHeader title="What it may do" subtitle="Per area. Every action needs view. Approve and reject decide approval steps that name the role or the person; on AI observations they accept or reject." />
+          <CardHeader
+            title="What it may do"
+            subtitle={`Per area. Every action needs view. Approve and reject decide ${inSentence(L("approval"))} steps that name the ${inSentence(L("role"))} or the person; on ${inSentence(L("observation", "many"))} they accept or reject.${canSave ? ` You can give only what your own ${inSentence(L("role"))} has.` : ""}`}
+          />
           <CardBody className="px-0 pb-2 pt-0">
             <div className="overflow-x-auto">
               <table className="w-full text-sm" aria-label="Module actions">
@@ -151,7 +162,7 @@ function RoleForm({ role }: { role: RoleView | null }) {
                     <tr key={m.key} className="border-b border-line last:border-b-0">
                       <th scope="row" className="px-7 py-3 text-left font-normal">
                         <span className="font-medium text-ink">{L(m.labelKey, m.labelForm)}</span>
-                        <span className="block text-[0.8125rem] text-muted">{m.help}</span>
+                        <span className="block text-[0.8125rem] text-muted">{withLabels(m.help, L)}</span>
                       </th>
                       {ACTIONS.map((a) => {
                         const offered = (m.actions as readonly Action[]).includes(a);
@@ -163,7 +174,7 @@ function RoleForm({ role }: { role: RoleView | null }) {
                                 aria-label={`${ACTION_LABEL[a]} ${L(m.labelKey, m.labelForm)}`}
                                 className="size-4 accent-brand-600"
                                 checked={has(m.key, a)}
-                                disabled={!canSave}
+                                disabled={!canSave || !can(m.key, a)}
                                 onChange={(e) => toggle(m.key, a, e.target.checked)}
                               />
                             ) : (
@@ -183,16 +194,16 @@ function RoleForm({ role }: { role: RoleView | null }) {
         </Card>
 
         <Card>
-          <CardHeader title="Amounts it sees" subtitle="Fields with a tag the role does not have are left out of every screen, Excel export and report." />
+          <CardHeader title="Amounts it sees" subtitle={`Fields with a tag the ${inSentence(L("role"))} does not have are left out of every screen, Excel export and report.`} />
           <CardBody className="grid gap-4 pt-1 lg:grid-cols-3">
             {SENSITIVITY_TAGS.map((t) => {
               const on = value.fields.includes(t);
               return (
                 <label key={t} className={cn("flex items-start gap-3 rounded-xl border px-4 py-3.5 transition-colors", on ? "border-brand-200 bg-brand-50/60" : "border-line")}>
-                  <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" aria-label={L(t)} checked={on} disabled={!canSave} onChange={(e) => toggleTag(t, e.target.checked)} />
+                  <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" aria-label={L(t)} checked={on} disabled={!canSave || !sees(t)} onChange={(e) => toggleTag(t, e.target.checked)} />
                   <span className="text-sm">
                     <span className="font-medium text-ink">{L(t)}</span>
-                    <span className="mt-0.5 block text-[0.8125rem] text-muted">{SENSITIVITY_HELP[t]}</span>
+                    <span className="mt-0.5 block text-[0.8125rem] text-muted">{withLabels(SENSITIVITY_HELP[t], L)}</span>
                   </span>
                 </label>
               );
