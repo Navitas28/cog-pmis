@@ -25,7 +25,8 @@ export function notificationEmail(n: { id: string; title: string; body: string |
 
 /**
  * Sends the email of a notification, from its job (ADR 0020, 0022). The job holds only ids; the address and text are
- * read when it runs. Safe to run twice: a notification already sent, or one for someone no longer active, is skipped.
+ * read when it runs. A notification already sent, or one for someone no longer active, is skipped. Delivery is at
+ * least once: a crash between sending and marking it sent sends it again on the retry.
  */
 @Injectable()
 export class NotificationMailer implements OnApplicationBootstrap {

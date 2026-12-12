@@ -1,10 +1,12 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import { sql } from "drizzle-orm";
+import { isEntityType } from "@pmis/shared";
+import { formatDate } from "../common/dates";
 import { InjectDb, type Db } from "../common/db.module";
+import { EntityRefs, moduleOf } from "../common/entity-refs";
 import { projectLabels } from "../common/labels";
 import { JobsService } from "../jobs/jobs.service";
 import { NotificationsService } from "../notifications/notifications.service";
-import { formatDate } from "./tasks.service";
 
 /** Queue and schedule name of the reminder run. Its payload is empty. */
 export const TASK_REMINDERS_QUEUE = "tasks.reminders";
@@ -33,6 +35,7 @@ export class TaskReminders implements OnApplicationBootstrap {
     @InjectDb() private readonly db: Db,
     private readonly jobs: JobsService,
     private readonly notifications: NotificationsService,
+    private readonly refs: EntityRefs,
   ) {}
 
   async onApplicationBootstrap() {
@@ -74,6 +77,9 @@ export class TaskReminders implements OnApplicationBootstrap {
       `);
       const task = res.rows[0] as { id: string; title: string; due_date: string; project_id: string; assignee_id: string; entity_type: string | null; entity_id: string | null } | undefined;
       if (!task) return false;
+      // Someone who can no longer open the record (left the project, or their role changed) is not told about it.
+      const module = task.entity_type && isEntityType(task.entity_type) ? moduleOf(task.entity_type) : "tasks";
+      if (!(await this.refs.viewers(tenantId, task.project_id, module, [task.assignee_id], tx)).has(task.assignee_id)) return false;
       const { label } = await projectLabels(tx, tenantId, task.project_id);
       await this.notifications.notify(tx, {
         tenantId,

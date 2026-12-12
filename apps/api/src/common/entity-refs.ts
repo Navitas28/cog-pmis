@@ -25,7 +25,7 @@ const SOURCES: Record<EntityType | typeof APPROVAL_TASK_ENTITY, (tenantId: strin
   boq_item: (t, ids) => sql`select b.id, b.project_id, b.code || ' ' || b.name as name from boq_items b where b.tenant_id = ${t} and b.id in ${ids}`,
   allocation: (t, ids) => sql`
     select a.id, a.project_id, b.code || ' at ' || l.name as name
-    from allocations a join boq_items b on b.id = a.boq_item_id join location_nodes l on l.id = a.location_node_id
+    from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id join location_nodes l on l.id = a.location_node_id and l.tenant_id = a.tenant_id
     where a.tenant_id = ${t} and a.id in ${ids}`,
   variation: (t, ids) => sql`select v.id, v.project_id, 'V-' || lpad(v.number::text, 3, '0') || ' ' || v.title as name from variations v where v.tenant_id = ${t} and v.id in ${ids}`,
   activity: (t, ids) => sql`select a.id, a.project_id, a.wbs || ' ' || a.name as name from activities a where a.tenant_id = ${t} and a.id in ${ids}`,
@@ -107,6 +107,14 @@ export class EntityRefs {
     return sql`(r.key = ${ADMIN_ROLE} or ((r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))
       and coalesce(r.permissions -> ${module}, '[]'::jsonb) @> '["view"]'::jsonb))`;
   }
+}
+
+/** Name of a member of the tenant, for text written on their behalf; null when they are not a member. */
+export async function memberName(db: Db | Tx, tenantId: string, identityId: string): Promise<string | null> {
+  const res = await db.execute(sql`
+    select i.name from identities i where i.id = ${identityId} and exists (select 1 from memberships m where m.identity_id = i.id and m.tenant_id = ${tenantId})
+  `);
+  return (res.rows[0] as { name: string } | undefined)?.name ?? null;
 }
 
 /** The module whose view permission opens records of `type`. */

@@ -23,6 +23,7 @@ The product owner chose in-app and email as the v1 channels; WhatsApp stays a re
   `TasksService.create(tx, tenantId, tasks)` is the only way a task is created: by hand, from a comment, by the approval engine and by the period review.
   It inserts the tasks and notifies each assignee in the caller's transaction.
   Creating a task needs view on tasks and on the record's module; giving it to someone else needs edit on tasks; the assignee must be able to open the record.
+  A task about a record shows only to roles with view on the record's module, except to its assignee.
   The creator (or edit on tasks) changes details; the assignee (or edit on tasks) closes it. Approval tasks close with the decision and recovery actions change in the period review, as before.
 - **Notifications** (`notifications`) are rows per recipient with a kind (`mention`, `task_assigned`, `task_reminder`), the project, record, task and comment they are about, who caused them, and a title and body written when they are created, in the project's labels.
   The inbox therefore never changes afterwards, and emails say exactly what the app says.
@@ -33,10 +34,11 @@ The product owner chose in-app and email as the v1 channels; WhatsApp stays a re
 - **Email from a job, queued in the transaction.** A notification to be emailed queues a `notifications.email` job holding only the tenant and notification ids.
   The job is inserted through the transaction's own connection (`inTransaction(tx)`, pg-boss's `db` send option), so an email exists only for what was committed, and no worker can run before the notification is visible.
   The job reads the address and text when it runs, skips a notification already sent or a person no longer active, and marks it sent; a retry after a crash between sending and marking can send twice, which we accept.
-  When `APP_URL` is set, the email links to `APP_URL/notifications/<id>`; the web app opens that notification, marks it read and goes to what it is about.
+  When `APP_URL` is set, the email links to `APP_URL/notifications/<id>`. That route is part of the contract with the web app: it marks the notification read and goes to what it is about (built with the notification screens in backlog F3b; until then the link lands on the app's not-found page).
 - **Reminders.** A `tasks.reminders` job is scheduled every hour on the hour (UTC).
   It reminds the assignee of every open task past its due date at most once per day, both judged in the project's timezone, until the task closes.
   Each reminder first claims the task's day by setting `last_reminded_at` in the same transaction as the notification, so concurrent or repeated runs never remind twice.
+  An assignee who can no longer open the record (left the project, or their role changed) is not reminded.
   The run goes tenant by tenant, and every query filters by tenant.
 - **API** under `/api/v1`: comments at `projects/:projectId/comments` (list, create, mentionable people, turn into a task), tasks at `tasks` (list with filters mine, overdue, project and record, get, create, change), and the caller's notifications at `notifications` (page, unread count, mark read, mark all read, preferences).
   `GET /tasks` keeps every field it had and only adds fields.

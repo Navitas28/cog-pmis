@@ -1,14 +1,14 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { APPROVAL_TASK_ENTITY, can, type CommentTaskInput, ENTITY_TYPES, type EntityType, isEntityType, type ModuleKey, type TaskInput, type TaskStatus, type TaskUpdateInput } from "@pmis/shared";
-import { inArray, sql } from "drizzle-orm";
+import { APPROVAL_TASK_ENTITY, can, type CommentTaskInput, ENTITY_TYPE_KEYS, ENTITY_TYPES, type EntityType, isEntityType, type ModuleKey, type TaskInput, type TaskStatus, type TaskUpdateInput } from "@pmis/shared";
+import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { todayIn } from "../common/dates";
-import { EntityRefs, moduleOf } from "../common/entity-refs";
+import { formatDate, todayIn } from "../common/dates";
+import { EntityRefs, memberName, moduleOf } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
-import { identities, tasks } from "../db/schema";
+import { tasks } from "../db/schema";
 import { NotificationsService } from "../notifications/notifications.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 
@@ -79,8 +79,6 @@ export interface TaskChanges {
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v === null || v === undefined ? null : new Date(String(v)).toISOString());
 const labelKeyOf = (type: string | null) => (!type ? null : type === APPROVAL_TASK_ENTITY ? "approval" : isEntityType(type) ? ENTITY_TYPES[type].labelKey : null);
-/** "2026-12-15" as "15 Dec 2026". */
-export const formatDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const isUniqueViolation = (e: unknown) => {
   const err = e as { code?: string; cause?: { code?: string } };
@@ -108,6 +106,19 @@ export class TasksService {
       : sql`exists (select 1 from project_members pm where pm.project_id = t.project_id and pm.membership_id = ${ctx.membershipId} and pm.tenant_id = ${ctx.tenantId})`;
   }
 
+  /**
+   * Tasks about a record need view on the record's module, so a task never shows what the role cannot open. The
+   * caller's own tasks always show: they could open the record when the task became theirs.
+   */
+  private recordVisible(ctx: RequestContext) {
+    const hidden = ENTITY_TYPE_KEYS.filter((type) => !can(ctx.access, moduleOf(type), "view"));
+    if (!hidden.length) return sql`true`;
+    return sql`(t.assignee_id = ${ctx.identityId} or t.entity_type is null or t.entity_type not in (${sql.join(
+      hidden.map((h) => sql`${h}`),
+      sql`, `,
+    )}))`;
+  }
+
   async list(ctx: RequestContext, f: TaskFilter & { id?: string }): Promise<TaskRow[]> {
     const tz = sql`coalesce(p.timezone, 'UTC')`;
     const res = await this.db.execute(sql`
@@ -115,11 +126,11 @@ export class TasksService {
              t.assignee_id, i.name as assignee_name, t.entity_type, t.entity_id, t.period_id, t.source_comment_id,
              t.created_by, c.name as created_by_name, t.created_at, t.done_at, t.closed_by, x.name as closed_by_name, t.last_reminded_at
       from tasks t
-      left join projects p on p.id = t.project_id
+      left join projects p on p.id = t.project_id and p.tenant_id = t.tenant_id
       left join identities i on i.id = t.assignee_id
       left join identities c on c.id = t.created_by
       left join identities x on x.id = t.closed_by
-      where t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)}
+      where t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)} and ${this.recordVisible(ctx)}
         ${f.scope === "mine" || !can(ctx.access, "tasks", "view") ? sql`and t.assignee_id = ${ctx.identityId}` : sql``}
         ${f.id ? sql`and t.id = ${f.id}` : sql``}
         ${f.status ? sql`and t.status = ${f.status}` : sql``}
@@ -239,7 +250,7 @@ export class TasksService {
 
   private async tellAssignee(tx: Tx, tenantId: string, taskId: string, t: NewTask, actorId: string | null) {
     const { label } = await projectLabels(tx, tenantId, t.projectId);
-    const actor = actorId ? (await tx.select({ name: identities.name }).from(identities).where(inArray(identities.id, [actorId])))[0]?.name : null;
+    const actor = actorId ? await memberName(tx, tenantId, actorId) : null;
     const word = label("task").toLowerCase();
     await this.notifications.notify(tx, {
       tenantId,

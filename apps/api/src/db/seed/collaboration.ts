@@ -2,9 +2,11 @@
  * Collaboration on the building project (domain model 17, ADR 0022): a comment thread on a BOQ item with a mention,
  * the mentioned person's notification, and a comment turned into a task that is now overdue, so the hourly reminder
  * job has something to remind about. Notifications are seeded as in-app only; no email is queued by the seed.
+ * Their text is what the API writes for this project, which uses the default labels.
  */
 import { and, eq } from "drizzle-orm";
 import { newId } from "../../common/tree";
+import { formatDate } from "../../common/dates";
 import * as s from "../schema";
 import { addDays, iso, todayUtc, type Tx } from "./helpers";
 
@@ -74,7 +76,7 @@ export async function seedCollaboration(tx: Tx, ctx: { tenantId: string; project
     taskId: task,
     actorId: pm,
     title: "Vikram Shetty gave you a task: Upload 7-day cube results for the 3rd floor slab",
-    body: `${askBody}\n\nDue ${addDays(today, -3).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`,
+    body: `${askBody}\n\nDue ${formatDate(iso(addDays(today, -3)))}`,
     createdAt: at(-6, 9),
   });
 

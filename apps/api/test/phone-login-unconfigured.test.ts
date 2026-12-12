@@ -30,12 +30,14 @@ describe("phone login without an SMS provider", () => {
   });
 
   it("answers 503 for registered, unregistered and demo numbers alike", async () => {
+    // Other test files sign the demo planner in with a code, so count only what this test adds.
+    const count = async () => (await db.query(`select count(*)::int as n from otp_challenges where phone in ('+918000000111', '+918000000198', '+919000000005')`)).rows[0].n as number;
+    const before = await count();
     for (const phone of ["+918000000111", "+918000000198", "+919000000005"]) {
       const res = await ask(phone).expect(503);
       expect(res.body.message).toBe("Sign-in by phone is not set up yet. Ask your company admin.");
     }
-    const stored = (await db.query(`select count(*)::int as n from otp_challenges where phone in ('+918000000111', '+918000000198', '+919000000005')`)).rows[0].n;
-    expect(stored).toBe(0);
+    expect(await count()).toBe(before);
   });
 
   it("still shows demo codes where DEMO_LOGIN_CODES is on, and nothing else changes", async () => {

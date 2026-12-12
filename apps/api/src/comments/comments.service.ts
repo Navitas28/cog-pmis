@@ -3,7 +3,7 @@ import { can, type CommentInput, type CommentTaskInput, ENTITY_TYPES, type Entit
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { EntityRefs, moduleOf } from "../common/entity-refs";
+import { EntityRefs, memberName, moduleOf } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
@@ -79,7 +79,7 @@ export class CommentsService {
       if (mentioned.length) {
         await tx.insert(commentMentions).values(mentioned.map((identityId) => ({ tenantId: ctx.tenantId, commentId: c!.id, identityId })));
         const { label } = await projectLabels(tx, ctx.tenantId, projectId);
-        const author = await this.authorName(ctx);
+        const author = (await memberName(tx, ctx.tenantId, ctx.identityId!)) ?? "Someone";
         await this.notifications.notify(tx, {
           tenantId: ctx.tenantId,
           kind: "mention",
@@ -110,11 +110,6 @@ export class CommentsService {
     if (!c || !isEntityType(c.entity_type)) throw new NotFoundException("Comment not found");
     await this.check(ctx, projectId, c.entity_type);
     return this.tasks.createFromComment(ctx, { id: c.id, projectId: c.project_id, entityType: c.entity_type, entityId: c.entity_id, body: c.body }, input);
-  }
-
-  private async authorName(ctx: RequestContext) {
-    const res = await this.db.execute(sql`select name from identities where id = ${ctx.identityId}`);
-    return String((res.rows[0] as { name: string } | undefined)?.name ?? "Someone");
   }
 
   private async views(ctx: RequestContext, where: ReturnType<typeof sql>): Promise<CommentView[]> {

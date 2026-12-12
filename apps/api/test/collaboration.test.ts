@@ -3,6 +3,8 @@ import { Client } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mailbox, uniqueAddress, waitForEmails } from "../../../e2e/mailbox";
+import { type Db, DB } from "../src/common/db.module";
+import { inTransaction } from "../src/jobs/in-transaction";
 import { JobsService } from "../src/jobs/jobs.service";
 import { TASK_REMINDERS_QUEUE } from "../src/tasks/task-reminders";
 import { createTestApp, drainJobs, loginAs } from "./helpers";
@@ -312,6 +314,42 @@ describe("comments, tasks and notifications", () => {
     expect(onItem.length).toBeGreaterThan(0);
     expect(onItem.every((t) => t.entityId === item.id)).toBe(true);
     expect((await pm.get(`/api/v1/tasks/${late.id}`).expect(200)).body.title).toBe("Close the snag list on level 2");
+  });
+
+  it("shows a task about a record only to roles that can open the record, and to its assignee", async () => {
+    // The planning engineer (custom role) sees tasks but not running bills.
+    const planner = await loginAs(app, "planner@navkar.demo");
+    const bill = (await db.query(`select id from running_bills where project_id = $1 limit 1`, [building])).rows[0].id as string;
+    const task = (await pm.post("/api/v1/tasks").send({ projectId: building, title: "Chase the certified amount on this bill", entityType: "running_bill", entityId: bill }).expect(201)).body as Task;
+    expect(task.entityLabelKey).toBe("running_bill");
+    const seen = (await planner.get(`/api/v1/tasks?scope=all&projectId=${building}`).expect(200)).body as Task[];
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.some((t) => t.id === task.id)).toBe(false);
+    await planner.get(`/api/v1/tasks/${task.id}`).expect(404);
+    await planner.get(`/api/v1/projects/${building}/comments?entityType=running_bill&entityId=${bill}`).expect(403);
+    // Nor can a planner be given it, since they cannot open the bill.
+    const plannerId = (await db.query(`select id from identities where email = 'planner@navkar.demo'`)).rows[0].id as string;
+    await pm.patch(`/api/v1/tasks/${task.id}`).send({ assigneeId: plannerId }).expect(400);
+  });
+
+  it("queues a job inside a transaction: it exists only if the transaction commits", async () => {
+    const jobs = app.get(JobsService);
+    const appDb = app.get<Db>(DB);
+    const queue = `test-in-tx-${Math.random().toString(36).slice(2, 8)}`;
+    const ran: string[] = [];
+    await jobs.work<{ n: string }>(queue, async (p) => {
+      ran.push(p.n);
+    });
+    const committed = await appDb.transaction((tx) => jobs.send(queue, { n: "kept" }, inTransaction(tx)));
+    await expect(
+      appDb.transaction(async (tx) => {
+        await jobs.send(queue, { n: "rolled back" }, inTransaction(tx));
+        throw new Error("roll back");
+      }),
+    ).rejects.toThrow("roll back");
+    await drainJobs(app);
+    expect(ran).toEqual(["kept"]);
+    expect((await jobs.find(queue, committed))?.state).toBe("completed");
   });
 
   it("keeps tenants apart", async () => {
