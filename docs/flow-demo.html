@@ -315,8 +315,8 @@ const STEPS = [
     summary: "Every user signs in once and lands on the screen that matches their role.",
     who: ["All users"],
     common: [
-      { t: "Sign in", s: "Phone OTP or email + password",
-        d: ["Phone OTP suits site staff; email + password suits office staff.", "Single sign-on (Google or Microsoft) can be enabled per company later."],
+      { t: "Sign in", s: "Phone OTP",
+        d: ["Everyone signs in with a one-time code sent by SMS to their phone.", "Company admins can also use email + password, as a fallback."],
         data: "Login session" },
       { t: "Company workspace", s: "One company per login",
         d: ["Each login belongs to one company (the tenant).", "Users never see another company's data.", "Vendors and customers log in to the same workspace with restricted access."] },

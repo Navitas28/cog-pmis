@@ -6,7 +6,6 @@ Remove an entry when it is paid back.
 
 | # | Shortcut | Proper solution | Where |
 |---|---|---|---|
-| 1 | Login is email and password with a signed cookie session; no OTP, no SSO. | Phone OTP via SMS provider; optional Google/Microsoft SSO. | `apps/api/src/auth` |
 | 2 | Three fixed roles (admin, project manager, site engineer) checked in code. | Configurable roles with module actions and field visibility (domain model section 5). | `apps/api/src/auth` |
 | 5 | Excel import exists for BOQ and schedule only, with hand-written column definitions. | Metadata-driven import and export for every entity (domain model section 20). | `apps/api/src/imports` |
 | 6 | BOQ hierarchy in the grid is shown by indentation (AG Grid Community has no tree data). | AG Grid Enterprise tree data, or a custom tree grid. | `apps/web/src/features/boq` |
@@ -33,3 +32,4 @@ Remove an entry when it is paid back.
 | 65 | Cost loading spreads value over calendar days, so Sundays and holidays carry planned value. | Load over the working days of the activity's calendar (C4), frozen with the baseline. | `apps/api/src/schedule/cost-loading.ts` |
 | 66 | Cost loading curves and link weights are set on screen only; schedule imports do not read them. | Read MS Project work contours and a weight column in Excel programmes into curves and link weights. | `apps/api/src/schedule/schedule-file.ts` |
 | 67 | An observation of an activity alone (no allocation) cannot be accepted; it can only be rejected. Activity progress is derived from its linked allocations, and there is no rule yet for spreading an activity percent over them. It is not an AI estimate either. | Accept an activity observation by spreading it over the linked allocations (by value or link weight), or record progress on activities that have no linked work, such as approvals. | `apps/api/src/observations/observations.service.ts` (`accept`) |
+| 68 | Phone numbers, emails and admin passwords are set by the seed or in the database: there is no screen or API to add people, change a phone or reset an admin password. | People management for admins: invite by phone, change phone with a code to the new number, set and reset admin passwords. | `apps/api/src/auth`, `apps/api/src/db/seed/users.ts` |

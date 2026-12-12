@@ -7,7 +7,12 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Reset the demo database the morning of the demo, so seeded history ends today: `npm run db:reset` (for Supabase, set `CONFIRM_RESET` as the command asks).
 - Start the app with `npm run dev` and open http://localhost:5180.
-- Keep four browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`), quantity surveyor (`qs@navkar.demo`, a second project manager on Whitefield Residences) and site engineer (`site@navkar.demo`), password `demo1234`.
+- Keep four browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`), quantity surveyor (`qs@navkar.demo`, a second project manager on Whitefield Residences) and site engineer (`site@navkar.demo`).
+- Sign in with the phone number, as site staff do (ADR 0016): director `90000 00001`, project manager `90000 00002`, site engineer `90000 00003`, quantity surveyor `90000 00004`.
+  In development, the demo users above the form fill the number in.
+  Click "Send code": the Navkar tenant is a demo tenant, so no SMS is sent and the code shows on the screen; "Use code" fills it in.
+  Locally the API log also prints each code.
+- The director can also use "Company admin? Use email and password" with `admin@navkar.demo` and password `demo1234`; other users have no password.
 - The seed leaves last month's period open and the month before closed and reviewed, so the period close can be shown live.
 
 ## 1. Director home (3 minutes) - `admin@navkar.demo`
