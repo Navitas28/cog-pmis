@@ -234,10 +234,10 @@ export function BoqPage() {
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;
-    if (e.oldValue === e.newValue) return;
+    if (e.oldValue === e.newValue || e.source === "revert") return;
     if (e.data.status === "confirmed" && (field === "quantity" || field === "rate")) {
       // Never saved: the grid goes back to the confirmed value and the change becomes a variation line.
-      e.node.setDataValue(field, e.oldValue);
+      e.node.setDataValue(field, e.oldValue, "revert");
       if (e.newValue === null) return;
       setRaise(field === "quantity" ? emptyLine("quantity", { boqItemId: e.data.id, quantity: String(e.newValue) }) : emptyLine("rate", { boqItemId: e.data.id, rate: String(e.newValue) }));
       return;

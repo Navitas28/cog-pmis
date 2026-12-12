@@ -14,11 +14,11 @@ export async function seedVariations(tx: Tx, ctx: { tenantId: string; projectCod
   const { tenantId } = ctx;
   const [project] = await tx.select({ id: s.projects.id }).from(s.projects).where(and(eq(s.projects.tenantId, tenantId), eq(s.projects.code, ctx.projectCode)));
   const projectId = project!.id;
-  const [contract] = await tx.select({ id: s.contracts.id }).from(s.contracts).where(and(eq(s.contracts.projectId, projectId), eq(s.contracts.direction, "upstream")));
+  const [contract] = await tx.select({ id: s.contracts.id }).from(s.contracts).where(and(eq(s.contracts.tenantId, tenantId), eq(s.contracts.projectId, projectId), eq(s.contracts.direction, "upstream")));
   const contractId = contract!.id;
-  const items = await tx.select().from(s.boqItems).where(eq(s.boqItems.projectId, projectId));
+  const items = await tx.select().from(s.boqItems).where(and(eq(s.boqItems.tenantId, tenantId), eq(s.boqItems.projectId, projectId)));
   const item = (code: string) => items.find((i) => i.code === code)!;
-  const nodes = await tx.select({ id: s.locationNodes.id, code: s.locationNodes.code }).from(s.locationNodes).where(eq(s.locationNodes.projectId, projectId));
+  const nodes = await tx.select({ id: s.locationNodes.id, code: s.locationNodes.code }).from(s.locationNodes).where(and(eq(s.locationNodes.tenantId, tenantId), eq(s.locationNodes.projectId, projectId)));
   const node = (code: string) => nodes.find((n) => n.code === code)!.id;
   const today = todayUtc();
   const at = (days: number) => addDays(today, days);
@@ -64,7 +64,7 @@ export async function seedVariations(tx: Tx, ctx: { tenantId: string; projectCod
     status: "confirmed",
     nonTendered: true,
   });
-  await tx.update(s.boqItems).set({ quantity: "2750" }).where(eq(s.boqItems.id, rock.id));
+  await tx.update(s.boqItems).set({ quantity: "2750" }).where(and(eq(s.boqItems.tenantId, tenantId), eq(s.boqItems.id, rock.id)));
   await tx.insert(s.variationLines).values([
     { tenantId, variationId: v1, sort: 0, kind: "quantity", boqItemId: rock.id, proposedQuantity: "350", approvedQuantity: "350", beforeQuantity: "2400", beforeRate: "1150.00", status: "approved" },
     {

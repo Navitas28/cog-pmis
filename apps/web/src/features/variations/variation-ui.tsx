@@ -1,4 +1,4 @@
-import { stepsForAmount, VARIATION_REASONS, type VariationLineInput } from "@pmis/shared";
+import { decimal, stepsForAmount, VARIATION_REASONS, type VariationLineInput } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Send } from "lucide-react";
@@ -80,26 +80,27 @@ export const emptyLine = (kind: LineKind, over: Partial<LineDraft> = {}): LineDr
   ...over,
 });
 
-/** Decimal text with at most `digits` decimals, without float noise. */
-const round = (v: number, digits: number) => String(Number(v.toFixed(digits)));
+/** A number typed by the user, kept as exact decimal text (the API checks the number of decimals). */
+const NUMBER = /^\d+(\.\d+)?$/;
+const isNumber = (v: string) => NUMBER.test(v.trim());
 
 /** The API payload for a line, or the reason it is not complete yet. */
 export function linePayload(d: LineDraft, items: BoqRow[]): VariationLineInput | string {
   const note = d.note.trim() || undefined;
   if (d.kind === "new_item") {
-    if (!d.name.trim() || !d.unit.trim() || d.quantity === "" || d.rate === "") return "Give the new item a description, unit, quantity and rate";
-    return { kind: "new_item", parentItemId: d.parentItemId || null, code: d.code.trim() || undefined, name: d.name.trim(), unit: d.unit.trim(), quantity: round(Number(d.quantity), 4), rate: round(Number(d.rate), 2), note };
+    if (!d.name.trim() || !d.unit.trim() || !isNumber(d.quantity) || !isNumber(d.rate)) return "Give the new item a description, unit, quantity and rate";
+    return { kind: "new_item", parentItemId: d.parentItemId || null, code: d.code.trim() || undefined, name: d.name.trim(), unit: d.unit.trim(), quantity: d.quantity.trim(), rate: d.rate.trim(), note };
   }
   const item = items.find((i) => i.id === d.boqItemId);
   if (!item) return "Choose an item";
   if (d.kind === "cancel") return { kind: "cancel", boqItemId: item.id, note };
   if (d.kind === "rate") {
-    if (d.rate === "") return "Enter the new rate";
-    return { kind: "rate", boqItemId: item.id, rate: round(Number(d.rate), 2), effectiveDate: d.effectiveDate, note };
+    if (!isNumber(d.rate)) return "Enter the new rate";
+    return { kind: "rate", boqItemId: item.id, rate: d.rate.trim(), effectiveDate: d.effectiveDate, note };
   }
-  if (d.quantity === "") return "Enter the new quantity";
-  const change = round(Number(d.quantity) - Number(item.quantity ?? 0), 4);
-  if (Number(change) === 0) return "The new quantity is the same as the current one";
+  if (!isNumber(d.quantity)) return "Enter the new quantity";
+  const change = decimal.sub(d.quantity.trim(), item.quantity ?? "0");
+  if (decimal.cmp(change, "0") === 0) return "The new quantity is the same as the current one";
   return { kind: "quantity", boqItemId: item.id, quantityChange: change, note };
 }
 
@@ -125,7 +126,7 @@ export function LineFields({ value, onChange, items }: { value: LineDraft; onCha
       </div>
       {value.kind === "new_item" ? (
         <>
-          <Field label="Group" hint="Optional. Where the new item goes in the BOQ.">
+          <Field label="Group" hint={`Optional. Where the new item goes in the ${L("boq")}.`}>
             <Select aria-label="Group" value={value.parentItemId} onChange={set("parentItemId")}>
               <option value="">Top level</option>
               {groups.map((g) => (
@@ -260,7 +261,7 @@ export function RaiseVariationModal({ projectId, items, initial, onClose }: { pr
               ))}
             </Select>
           </Field>
-          <Field label="Customer reference" hint="Optional. Instruction letter or drawing revision.">
+          <Field label={`${L("customer")} reference`} hint="Optional. Instruction letter or drawing revision.">
             <Input value={customerReference} onChange={(e) => setCustomerReference(e.target.value)} />
           </Field>
         </div>
@@ -317,8 +318,9 @@ export function SubmitVariationModal({ projectId, variation, canSeeAmount, onClo
   const approverText = useApproverText();
   const [note, setNote] = useState("");
   const workflows = useQuery({ queryKey: ["approval-workflows"], queryFn: () => api.get<ApprovalWorkflowRow[]>("/approval-workflows") });
-  const gross = variation.lines.reduce((a, l) => a + Math.abs(Number(l.value ?? 0)), 0);
-  const steps = stepsForAmount(workflows.data?.find((w) => w.recordType === "variation")?.steps ?? [], gross.toFixed(2));
+  // The API picks the steps from the gross size of the change; the same exact sum here.
+  const gross = decimal.sum(variation.lines.map((l) => decimal.abs(l.value ?? "0")));
+  const steps = stepsForAmount(workflows.data?.find((w) => w.recordType === "variation")?.steps ?? [], gross);
   const submit = useMutation({
     mutationFn: () => api.post<ApprovalRequestRow>(`/projects/${projectId}/variations/${variation.id}/submit`, { note: note.trim() || undefined }),
     onSuccess: async () => {
@@ -371,6 +373,7 @@ export function SubmitVariationModal({ projectId, variation, canSeeAmount, onClo
 
 /** An approver records what the customer agreed for one line: a different quantity or rate, or the line rejected. */
 export function ApprovedValuesModal({ projectId, variationId, line, onClose }: { projectId: string; variationId: string; line: VariationLine; onClose: () => void }) {
+  const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const [rejected, setRejected] = useState(line.status === "rejected");
@@ -382,8 +385,8 @@ export function ApprovedValuesModal({ projectId, variationId, line, onClose }: {
     mutationFn: () =>
       api.patch(`/projects/${projectId}/variations/${variationId}/lines/${line.id}/decision`, {
         rejected,
-        ...(hasQty && !rejected ? { approvedQuantity: String(Number(Number(quantity).toFixed(4))) } : {}),
-        ...(hasRate && !rejected ? { approvedRate: String(Number(Number(rate).toFixed(2))) } : {}),
+        ...(hasQty && !rejected ? { approvedQuantity: quantity.trim() } : {}),
+        ...(hasRate && !rejected ? { approvedRate: rate.trim() } : {}),
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["variation", variationId] });
@@ -396,7 +399,7 @@ export function ApprovedValuesModal({ projectId, variationId, line, onClose }: {
       open
       onClose={onClose}
       title={`Approved values for ${line.itemCode ?? "line"}`}
-      subtitle="When the customer agreed something else than proposed. The proposed values are kept on the line."
+      subtitle={`When the ${inSentence(L("customer"))} agreed to something other than proposed. The proposed values are kept on the line.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

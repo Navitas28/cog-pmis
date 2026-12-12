@@ -8,50 +8,9 @@
  * Quantities have at most 4 decimals and rates 2, so every product is exact at 6 decimals; all arithmetic is on
  * decimal strings through BigInt, never floating point.
  */
-import type { VariationLineKind } from "@pmis/shared";
+import { decimal, type VariationLineKind } from "@pmis/shared";
 
-const SCALE = 6;
-const ONE = 10n ** BigInt(SCALE);
-
-function toScaled(v: string): bigint {
-  const t = v.trim();
-  if (!/^[-+]?\d*(\.\d*)?$/.test(t) || t === "" || t === "-" || t === "+") throw new Error(`Not a decimal: ${v}`);
-  const negative = t.startsWith("-");
-  const [int = "", frac = ""] = t.replace(/^[-+]/, "").split(".");
-  if (frac.length > SCALE && /[1-9]/.test(frac.slice(SCALE))) throw new Error(`Too many decimals: ${v}`);
-  const n = BigInt(int || "0") * ONE + BigInt((frac.slice(0, SCALE) || "").padEnd(SCALE, "0") || "0");
-  return negative ? -n : n;
-}
-
-function fromScaled(n: bigint): string {
-  const negative = n < 0n;
-  const a = negative ? -n : n;
-  const int = (a / ONE).toString();
-  const frac = (a % ONE).toString().padStart(SCALE, "0").replace(/0+$/, "");
-  return `${negative && a !== 0n ? "-" : ""}${int}${frac ? `.${frac}` : ""}`;
-}
-
-/** Exact arithmetic on decimal strings with up to 6 decimals. */
-export const decimal = {
-  add: (a: string, b: string) => fromScaled(toScaled(a) + toScaled(b)),
-  sub: (a: string, b: string) => fromScaled(toScaled(a) - toScaled(b)),
-  /** Product of a quantity (4 decimals) and a rate (2 decimals), exact. */
-  mul: (a: string, b: string) => fromScaled((toScaled(a) * toScaled(b)) / ONE),
-  neg: (a: string) => fromScaled(-toScaled(a)),
-  abs: (a: string) => {
-    const n = toScaled(a);
-    return fromScaled(n < 0n ? -n : n);
-  },
-  cmp: (a: string, b: string): -1 | 0 | 1 => {
-    const x = toScaled(a);
-    const y = toScaled(b);
-    return x < y ? -1 : x > y ? 1 : 0;
-  },
-  /** Normal form: no trailing zeros, no leading plus. */
-  norm: (a: string) => fromScaled(toScaled(a)),
-  sum: (values: string[]) => fromScaled(values.reduce((t, v) => t + toScaled(v), 0n)),
-};
-
+export { decimal };
 
 /** A BOQ item's current state as far as variations are concerned. */
 export interface ItemState {

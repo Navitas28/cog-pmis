@@ -182,7 +182,7 @@ export function ItemPositionPage() {
               );
             },
           },
-          { headerName: "Current", colId: "current", ...qty((r) => (r.kind === "item" ? r.currentQuantity : null)), headerTooltip: "Original plus approved variations" },
+          { headerName: "Current", colId: "current", ...qty((r) => (r.kind === "item" ? r.currentQuantity : null)), headerTooltip: `Original plus approved ${inSentence(L("variation", "many"))}` },
           {
             headerName: "Allocated",
             colId: "allocated",

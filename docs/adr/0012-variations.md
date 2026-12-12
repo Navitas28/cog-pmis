@@ -34,14 +34,18 @@ Billing (backlog C3) will bill against the current approved quantity and rate pe
   The item position view shows original, approved variation, current and pending quantity, and flags allocated or reported quantity beyond the current quantity as "ahead of approval".
   Nothing on a pending line is billable: `VariationsService.itemTerms` returns the approved quantity and rate per item (a proposed item has approved quantity 0 and is not billable) and `rateOn(terms, date)` gives the rate in force on a date.
   If a variation is rejected, a proposed item without allocations is removed; one with allocations is kept as Cancelled, so the work stays visible.
+  When an increase is rejected or approved smaller, allocations placed ahead of it stay and the item keeps its "ahead of approval" flag until they are reduced or another variation covers them: that is the work at risk, and it is never billable beyond the approved quantity.
 - **Confirmed BOQ is fixed.** Once any item of the contract is confirmed, items are added only through variations, and confirmed items cannot be edited, deleted or set back to draft.
   Draft items left from before confirmation still go through BOQ submission.
 - **BOQ revisions** (`boq_revisions`): every import is recorded with its number, mode, file and counts.
   On a BOQ that is not confirmed, "update and add" (merge) keeps items missing from the file and "replace" removes them, refusing when one of them has progress, a frozen baseline or period history.
   On a confirmed BOQ nothing on the contract changes: quantity and rate differences and new codes become one draft variation (source `import`), linked from the revision.
+  Differences are taken against the current values plus changes already waiting on submitted variations, so an import never repeats them. Budget rates (internal, not on the contract) are still updated.
 - **Migration:** existing confirmed values become original values; no history variations are created.
   Items in `change_requested` get their confirmed values back from the audit log (the `before` of the first edit out of confirmed) and the overwritten edits become a draft variation "Changes made before variations" per contract, for the project manager to submit or delete.
   Without an audit entry the current values are kept as original. `cancellation_requested` becomes confirmed.
+  Allocations placed up to an edited, higher quantity then exceed the confirmed quantity and are flagged "ahead of approval" until the draft variation is approved or they are reduced.
+  The draft variation is not a history variation: nothing in it is applied.
 
 ## Consequences
 

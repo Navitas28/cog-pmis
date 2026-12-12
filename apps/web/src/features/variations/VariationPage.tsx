@@ -14,6 +14,13 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow, VariationDetail, VariationLine } from "@/lib/types";
 import { AddLineModal, ApprovedValuesModal, LINE_KIND, lineChangeText, reasonLabel, signedMoney, SubmitVariationModal, VARIATION_STATUS } from "./variation-ui";
 
+/** How the variation came about. */
+const SOURCE: Record<VariationDetail["source"], (L: (key: string, form?: "one" | "many") => string) => string> = {
+  manual: () => "Raised by hand",
+  import: (L) => `From a ${L("boq")} import`,
+  migration: (L) => `Edits made before ${inSentence(L("variation", "many"))}`,
+};
+
 const STATUS_TONE: Record<VariationDetail["status"], "ok" | "warn" | "bad" | undefined> = { draft: undefined, submitted: undefined, approved: "ok", partly_approved: "warn", rejected: "bad" };
 
 /** One variation: its lines with before, proposed and approved values, and its approval (ADR 0011, ADR 0012). */
@@ -89,7 +96,7 @@ export function VariationPage() {
             <p className="font-medium">Waiting for {inSentence(L("approval"))}</p>
             <p className="text-[0.8125rem] text-muted">
               Submitted by {pending.submittedBy.name}. Nothing changes on the contract until it is approved.
-              {canDecide && " As an approver you can record what the customer agreed per line before approving."}
+              {canDecide && ` As an approver you can record what the ${inSentence(L("customer"))} agreed per line before approving.`}
             </p>
           </div>
           <Link
@@ -104,7 +111,7 @@ export function VariationPage() {
 
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label="Status" value={VARIATION_STATUS[d.status].label} valueTone={STATUS_TONE[d.status]} sub={d.decidedAt ? `Decided ${formatDate(d.decidedAt)}` : d.submittedAt ? `Submitted ${formatDate(d.submittedAt)}` : `Raised ${formatDate(d.createdAt)}`} />
-        <StatTile tone="blue" label="Lines" value={d.lineCount} sub={d.source === "import" ? "From a BOQ import" : d.source === "migration" ? "Edits made before variations" : "Raised by hand"} />
+        <StatTile tone="blue" label="Lines" value={d.lineCount} sub={SOURCE[d.source](L)} />
         {canSeeCost && <StatTile tone="mint" label="Proposed change" value={signedMoney(d.value)} sub="Contract value, as proposed" />}
         {canSeeCost && <StatTile tone="peach" label="Approved change" value={d.approvedValue === null ? "-" : signedMoney(d.approvedValue)} sub={d.approvedValue === null ? "Once approved" : "Added to the revised contract value"} />}
       </div>
@@ -113,7 +120,7 @@ export function VariationPage() {
         <CardHeader title="Details" />
         <CardBody className="grid gap-x-10 gap-y-3 pt-1 text-sm md:grid-cols-2">
           <Detail label="Reason" value={reasonLabel(d.reason)} />
-          <Detail label="Customer reference" value={d.customerReference ?? "-"} />
+          <Detail label={`${L("customer")} reference`} value={d.customerReference ?? "-"} />
           <Detail label="Raised by" value={d.createdBy?.name ?? "-"} />
           <Detail label="Raised on" value={formatDate(d.createdAt)} />
           {d.description && (

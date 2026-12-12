@@ -399,7 +399,7 @@ export function ImportWizard({ projectId, onClose, onDone }: { projectId: string
                       {preview.existingNotInFile} {preview.existingNotInFile === 1 ? "item is" : "items are"} not in this file.{" "}
                       {mode === "replace"
                         ? "Replacing removes them."
-                        : `They stay as they are.${preview.updateCount === 0 ? " Nothing in this file matches them, so importing adds a second set of items: choose replace if this file is the new BOQ." : ""}`}
+                        : `They stay as they are.${preview.updateCount === 0 ? ` Nothing in this file matches them, so importing adds a second set of items: choose replace if this file is the new ${L("boq")}.` : ""}`}
                     </span>
                   </div>
                 )}

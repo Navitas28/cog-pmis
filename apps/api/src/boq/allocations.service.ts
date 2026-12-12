@@ -7,6 +7,7 @@ import type { RequestContext } from "../common/request-context";
 import { allocations, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { pendingQuantities } from "../variations/variation-store";
+import { decimal } from "../variations/variation-values";
 import { BoqService } from "./boq.service";
 
 export interface AllocationInput {
@@ -20,6 +21,7 @@ export interface AllocationInput {
 }
 
 const EPS = 1e-6;
+const CANCELLED = "This item is cancelled, so it cannot be assigned to locations";
 
 /** Allocation: a leaf BOQ item placed at a location, optionally over a chainage range and layer (domain model 10.4). */
 @Injectable()
@@ -70,7 +72,7 @@ export class AllocationsService {
   async create(ctx: RequestContext, projectId: string, input: AllocationInput) {
     const project = await this.access.get(ctx, projectId);
     const { item, node } = await this.validate(ctx, project.vertical, projectId, input);
-    await this.ensureRemaining(input.boqItemId, await this.limit(ctx, projectId, item), input.quantity);
+    await this.ensureRemaining(ctx.tenantId, input.boqItemId, await this.limit(ctx, projectId, item), input.quantity);
     const [row] = await this.db
       .insert(allocations)
       .values({
@@ -107,8 +109,8 @@ export class AllocationsService {
     if (!targets.length) throw new BadRequestException(`No ${input.nodeType} locations under ${parent.name}`);
     if (input.layer && !getPack(project.vertical).layers.some((l) => l.key === input.layer)) throw new BadRequestException("Unknown layer");
 
-    const allocated = await this.allocatedQuantity(item.id);
-    if (item.status === "cancelled") throw new ConflictException("This item is cancelled, so it cannot be assigned to locations");
+    const allocated = await this.allocatedQuantity(ctx.tenantId, item.id);
+    if (item.status === "cancelled") throw new ConflictException(CANCELLED);
     const remaining = (await this.limit(ctx, projectId, item)) - allocated;
     if (remaining <= EPS) throw new ConflictException("The full quantity of this item is already assigned");
     const weights = targets.map((t) => (t.fromChainage != null && t.toChainage != null && Number(t.toChainage) > Number(t.fromChainage) ? Number(t.toChainage) - Number(t.fromChainage) : 1));
@@ -142,7 +144,7 @@ export class AllocationsService {
     await this.access.get(ctx, projectId);
     const a = await this.get(ctx, projectId, allocationId);
     const item = await this.boq.getItem(ctx, projectId, a.boqItemId);
-    await this.ensureRemaining(a.boqItemId, await this.limit(ctx, projectId, item), input.quantity - Number(a.quantity));
+    await this.ensureRemaining(ctx.tenantId, a.boqItemId, await this.limit(ctx, projectId, item), input.quantity - Number(a.quantity));
     const done = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from progress_entries where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
     if (input.quantity + EPS < Number(done.rows[0]?.q ?? 0)) throw new ConflictException(`Quantity cannot be less than the ${Number(done.rows[0]?.q)} already reported as done`);
     const [row] = await this.db.update(allocations).set({ quantity: String(input.quantity) }).where(eq(allocations.id, allocationId)).returning();
@@ -172,7 +174,7 @@ export class AllocationsService {
   private async validate(ctx: RequestContext, vertical: string, projectId: string, input: AllocationInput) {
     const item = await this.boq.getItem(ctx, projectId, input.boqItemId);
     if (!item.isLeaf) throw new BadRequestException("Only items without sub-items can be assigned to locations");
-    if (item.status === "cancelled") throw new ConflictException("This item is cancelled, so it cannot be assigned to locations");
+    if (item.status === "cancelled") throw new ConflictException(CANCELLED);
     if (!(input.quantity > 0)) throw new BadRequestException("Quantity must be more than zero");
     const node = await this.db.query.locationNodes.findFirst({ where: and(eq(locationNodes.id, input.locationNodeId), eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)) });
     if (!node) throw new NotFoundException("Location not found");
@@ -194,16 +196,16 @@ export class AllocationsService {
    */
   private async limit(ctx: RequestContext, projectId: string, item: { id: string; quantity: string | null }) {
     const pending = (await pendingQuantities(this.db, ctx.tenantId, projectId)).get(item.id);
-    return Number(item.quantity ?? 0) + Number(pending?.increase ?? 0);
+    return Number(decimal.add(item.quantity ?? "0", pending?.increase ?? "0"));
   }
 
-  private async allocatedQuantity(itemId: string) {
-    const res = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from allocations where boq_item_id = ${itemId}`);
+  private async allocatedQuantity(tenantId: string, itemId: string) {
+    const res = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from allocations where boq_item_id = ${itemId} and tenant_id = ${tenantId}`);
     return Number(res.rows[0]?.q ?? 0);
   }
 
-  private async ensureRemaining(itemId: string, itemQty: number, adding: number) {
-    const allocated = await this.allocatedQuantity(itemId);
+  private async ensureRemaining(tenantId: string, itemId: string, itemQty: number, adding: number) {
+    const allocated = await this.allocatedQuantity(tenantId, itemId);
     if (allocated + adding > itemQty + EPS) {
       const left = Math.max(0, itemQty - allocated);
       throw new ConflictException(`Only ${Math.round(left * 1000) / 1000} is left to assign for this item`);

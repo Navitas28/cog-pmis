@@ -297,6 +297,16 @@ describe("variations", () => {
     await pm.delete(url(`/variations/${again.variation.id}`)).expect(204);
   });
 
+  it("a re-import does not repeat changes already waiting on a submitted variation", async () => {
+    const v = await raise([{ kind: "quantity", boqItemId: slabs, quantityChange: "5" }]);
+    const req = await submit(v.id);
+    // Slabs 120 + 5 pending; parapet 36 at 500 as approved.
+    const file = await workbook([["1", "Concrete"], ["1.1", "Slabs", "m3", 125, 1000], ["1.3", "Parapet wall", "m", 36, 500]]);
+    const res = (await importBoq(file)).body as { mode: string; variation: null };
+    expect(res).toMatchObject({ mode: "merge", variation: null });
+    await decide(qs, req.id, "reject", "Not needed").expect(200);
+  });
+
   it("the seeded building project shows an approved and a pending variation, with plaster ahead of approval", async () => {
     const building = (await db.query(`select id from projects where code = 'WFR-01'`)).rows[0].id as string;
     const list = (await pm.get(`/api/v1/projects/${building}/variations`).expect(200)).body as { summary: Summary; variations: { code: string; status: string }[] };

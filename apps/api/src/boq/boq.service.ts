@@ -14,7 +14,7 @@ import { decimal } from "../variations/variation-values";
 import { VariationsService } from "../variations/variations.service";
 import { BOQ_RECORD } from "./boq-approval";
 import { type ColumnMapping, detectHeader, interpretRows, type ParsedItem, readWorkbook, type SheetData, suggestLocationColumns } from "./boq-excel";
-import type { VariationLineInput } from "@pmis/shared";
+import { type VariationLineInput, variationCode } from "@pmis/shared";
 
 export interface BoqRow {
   id: string;
@@ -406,6 +406,20 @@ export class BoqService {
     const skipped: string[] = [];
     let updated = 0;
     const effectiveDate = today();
+    // Changes already waiting on submitted variations count as the item's value, so an import never repeats them.
+    const pending = await pendingQuantities(tx, ctx.tenantId, projectId);
+    const pendingRates = new Map(
+      (
+        (
+          await tx.execute(sql`
+            select l.boq_item_id, coalesce(l.approved_rate, l.proposed_rate)::text as rate
+            from variation_lines l join variations v on v.id = l.variation_id and v.tenant_id = l.tenant_id
+            where l.tenant_id = ${ctx.tenantId} and v.project_id = ${projectId} and v.status = 'submitted' and l.kind = 'rate' and l.status = 'proposed'
+            order by v.submitted_at, l.sort
+          `)
+        ).rows as { boq_item_id: string; rate: string }[]
+      ).map((r) => [r.boq_item_id, r.rate]),
+    );
     for (const it of items) {
       const prev = byCode.get(it.code);
       if (prev) {
@@ -426,8 +440,9 @@ export class BoqService {
           if (differs(it.quantity, prev.quantity, 4) || differs(it.rate, prev.rate, 2)) skipped.push(`${it.code}: ${prev.status === "cancelled" ? "cancelled" : "waiting on a variation"}, so it was not changed`);
           continue;
         }
-        if (differs(it.quantity, prev.quantity, 4)) lines.push({ kind: "quantity", boqItemId: prev.id, quantityChange: decimal.sub(fixed(it.quantity!, 4), prev.quantity ?? "0") });
-        if (differs(it.rate, prev.rate, 2)) lines.push({ kind: "rate", boqItemId: prev.id, rate: fixed(it.rate!, 2), effectiveDate });
+        const expected = decimal.add(prev.quantity ?? "0", pending.get(prev.id)?.net ?? "0");
+        if (differs(it.quantity, expected, 4)) lines.push({ kind: "quantity", boqItemId: prev.id, quantityChange: decimal.sub(fixed(it.quantity!, 4), expected) });
+        if (differs(it.rate, pendingRates.get(prev.id) ?? prev.rate, 2)) lines.push({ kind: "rate", boqItemId: prev.id, rate: fixed(it.rate!, 2), effectiveDate });
         if (it.budgetRate !== null && differs(it.budgetRate, prev.budgetRate, 2)) {
           await tx.update(boqItems).set({ budgetRate: fixed(it.budgetRate, 2) }).where(and(eq(boqItems.id, prev.id), eq(boqItems.tenantId, ctx.tenantId)));
         }
@@ -464,7 +479,7 @@ export class BoqService {
         "import",
       );
       const [v] = await tx.execute(sql`select number from variations where id = ${id} and tenant_id = ${ctx.tenantId}`).then((r) => r.rows as { number: number }[]);
-      variation = { id, number: v!.number, code: `V-${String(v!.number).padStart(3, "0")}`, lineCount: lines.length };
+      variation = { id, number: v!.number, code: variationCode(v!.number), lineCount: lines.length };
     }
     const summary = { created: 0, updated, removed: 0, variationLines: lines.length, items: items.length };
     const mode = variation ? "variation" : "merge";
