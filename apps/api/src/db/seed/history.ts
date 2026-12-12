@@ -36,6 +36,8 @@ export interface ActivitySeed {
   owner?: string;
   /** Predecessors by WBS code; finish-to-start without lag unless given. Lag in working days. */
   after?: { wbs: string; kind?: DependencyKind; lag?: number }[];
+  /** Day a milestone (start and finish on one day, no linked work) was reached. Linked work takes its dates from progress. */
+  reached?: Date;
 }
 
 export async function seedSchedule(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[]) {
@@ -55,6 +57,8 @@ export async function seedSchedule(tx: Tx, ctx: SeedCtx, projectId: string, acts
         isSummary,
         plannedStart: a.start ? iso(a.start) : null,
         plannedFinish: a.finish ? iso(a.finish) : null,
+        actualStart: a.reached ? iso(a.reached) : null,
+        actualFinish: a.reached ? iso(a.reached) : null,
         ownerName: a.owner ?? null,
       })
       .returning({ id: s.activities.id });
@@ -85,7 +89,7 @@ const sqlId = (id: string) => eq(s.activities.id, id);
  * Weekly progress entries up to today, following each activity's plan shifted by its delay, and monthly cash
  * paid out. Activity actual dates follow from these entries (ADR 0014).
  */
-export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[], seed: number) {
+export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts: ActivitySeed[], seed: number, costFactor = 0.82) {
   const today = todayUtc();
   const rand = rng(seed);
   const entries: (typeof s.progressEntries.$inferInsert)[] = [];
@@ -139,7 +143,8 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
   }
   for (let i = 0; i < entries.length; i += 500) await tx.insert(s.progressEntries).values(entries.slice(i, i + 500));
 
-  // Outflow: vendor and own costs run at about 82% of work value, paid 30 days after the month. Inflow comes from
+  // Outflow: vendor and own costs run at costFactor of the work value (82% unless given), invoiced at the end of the
+  // month and paid 30 days later. Inflow comes from
   // running bills and their receipts (billing.ts).
   const cash: (typeof s.cashTransactions.$inferInsert)[] = [];
   for (const [month, value] of [...valueByMonth.entries()].sort()) {
@@ -149,7 +154,8 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
     const add = (direction: string, basis: string, amount: number, date: Date, reference: string) => {
       if (date <= today) cash.push({ tenantId: ctx.tenantId, projectId, direction, basis, amount: amount.toFixed(2), txnDate: iso(date), reference });
     };
-    add("out", "paid", value * 0.82, addDays(billDate, 30), `VP-${month}`);
+    add("out", "invoiced", value * costFactor, billDate, `VI-${month}`);
+    add("out", "paid", value * costFactor, addDays(billDate, 30), `VP-${month}`);
   }
   if (cash.length) await tx.insert(s.cashTransactions).values(cash);
 }

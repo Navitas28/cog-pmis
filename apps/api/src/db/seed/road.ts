@@ -200,9 +200,22 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
     });
   });
 
+  // Milestones: zero-length activities with no linked work (domain model 19). Utility shifting on stretch 3 was cleared
+  // weeks late; the subgrade and opening to traffic are still ahead.
+  const last = stretches.length - 1;
+  const held = stretches[2]!;
+  acts.push({ wbs: "8", name: "Milestones" });
+  const cleared = addDays(start, 20 + 2 * 38);
+  acts.push({ wbs: "8.1", name: `Utility shifting cleared, ${formatChainage(held.from)} to ${formatChainage(held.to)}`, parentWbs: "8", start: cleared, finish: cleared, reached: addDays(cleared, 46), owner: "Ravi Kumar" });
+  const subgradeDone = addDays(start, 20 + last * 38 + 75);
+  acts.push({ wbs: "8.2", name: "Subgrade complete on every stretch", parentWbs: "8", start: subgradeDone, finish: subgradeDone, after: stretches.map((_, k) => ({ wbs: `${k + 1}.1` })), owner: "Mahesh Gowda" });
+  const open = addDays(start, 20 + last * 38 + 160 + 45 + 5);
+  acts.push({ wbs: "8.3", name: "Open to traffic", parentWbs: "8", start: open, finish: open, after: stretches.map((_, k) => ({ wbs: `${k + 1}.5` })), owner: "Mahesh Gowda" });
+
   await tx.insert(s.allocations).values(allocRows);
   await seedSchedule(tx, ctx, projectId, acts);
-  await seedProgress(tx, ctx, projectId, acts, 7);
+  // Costs run above the budget here (budget rates are 85% of contract rates), so the director sees a cost overrun.
+  await seedProgress(tx, ctx, projectId, acts, 7, 1.02);
   await seedObservations(tx, ctx, projectId, "road", 13);
   await seedRangeObservations(tx, ctx, projectId);
   return projectId;

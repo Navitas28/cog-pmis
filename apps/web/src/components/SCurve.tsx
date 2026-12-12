@@ -19,16 +19,26 @@ function axisMoney(v: number): string {
 }
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
 
-const C = { planned: "#b9b3f6", plannedLine: "#8f87ee", achieved: "#5b50e8", grid: "#eef0f4", text: "#616a7a" };
+const C = { planned: "#b9b3f6", plannedLine: "#8f87ee", achieved: "#5b50e8", target: "#f0a35e", grid: "#eef0f4", text: "#616a7a" };
+
+/** A point of the target line: cumulative percent the period's target aims for by its end (domain model 19). */
+export interface CurveTarget {
+  /** The period's last day, "YYYY-MM-DD". */
+  end: string;
+  percent: number;
+}
 
 /**
  * Physical S-curve: monthly planned and achieved value as bars, cumulative percent as lines (domain model 13.1 chart style).
  * Planned comes from the cost-loaded active baseline; achieved from progress entries.
  * For a role that does not see contract money the API leaves the values out (ADR 0019), and the chart shows the
- * cumulative percent lines only.
+ * cumulative percent lines only. With `target`, a target line joins each period's cumulative target at the month its
+ * period ends (the last period ending in a month wins), so plan, target and achieved read side by side.
  */
-export function SCurve({ curve, height = 340 }: { curve: ProgressCurve; height?: number }) {
+export function SCurve({ curve, height = 340, target }: { curve: ProgressCurve; height?: number; target?: { name: string; points: CurveTarget[] } }) {
   const option = useMemo(() => {
+    const targetByMonth = new Map<string, number>();
+    for (const t of [...(target?.points ?? [])].sort((a, b) => a.end.localeCompare(b.end))) targetByMonth.set(t.end.slice(0, 7), t.percent);
     const labels = curve.months.map((m) => monthLabel(m.month));
     const current = curve.currentMonth ? monthLabel(curve.currentMonth) : null;
     const showValue = curve.totalAllocated !== null;
@@ -87,8 +97,23 @@ export function SCurve({ curve, height = 340 }: { curve: ProgressCurve; height?:
           lineStyle: { color: C.achieved, width: 2.5 },
           itemStyle: { color: C.achieved },
         },
+        ...(targetByMonth.size
+          ? [
+              {
+                name: `${target!.name} cumulative %`,
+                type: "line",
+                yAxisIndex: percentAxis,
+                data: curve.months.map((m) => targetByMonth.get(m.month) ?? null),
+                connectNulls: true,
+                symbol: "diamond",
+                symbolSize: 9,
+                lineStyle: { color: C.target, width: 2 },
+                itemStyle: { color: C.target },
+              },
+            ]
+          : []),
       ],
     };
-  }, [curve]);
+  }, [curve, target]);
   return <ReactEChartsCore echarts={echarts} option={option} style={{ height }} notMerge lazyUpdate />;
 }

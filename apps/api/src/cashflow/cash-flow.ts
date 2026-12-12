@@ -65,9 +65,12 @@ export function addMonths(month: string, n: number): string {
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 }
 
+/** A month's label in the report, "Apr 2026". */
+export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+
 /** The reporting period a month falls into. */
 function periodOf(month: string, granularity: Granularity, fyStart: number): { key: string; label: string } {
-  if (granularity === "month") return { key: month, label: `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}` };
+  if (granularity === "month") return { key: month, label: monthLabel(month) };
   const [y, mo] = month.split("-").map(Number) as [number, number];
   const fyYear = mo >= fyStart ? y : y - 1;
   const index = (mo - fyStart + 12) % 12;

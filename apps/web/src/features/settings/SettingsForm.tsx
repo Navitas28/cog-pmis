@@ -76,6 +76,8 @@ interface Draft {
   /** Local id of the chosen calendar. */
   scheduleCalendar: string;
   notificationEmail: NotificationEmailSetting;
+  /** Edited on its own screen (HomeLayoutPage); kept here so this form sends it unchanged. */
+  homeLayout: Settings["homeLayout"];
 }
 
 const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodBehindThresholdPct", "statusDelayedPts", "statusCriticalPts"] as const;
@@ -100,6 +102,7 @@ const toDraft = (s: Settings): Draft => ({
   calendars: toCalendarDrafts(s.calendars),
   scheduleCalendar: s.scheduleCalendar,
   notificationEmail: { ...s.notificationEmail },
+  homeLayout: s.homeLayout,
 });
 
 /** What a notification kind is about, in the tenant's words. */
@@ -147,7 +150,7 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
     })) as SettingsUpdateInput[K];
   }
   if (key === "scheduleCalendar") return (calendarKeys(draft.calendars).get(draft.scheduleCalendar) ?? draft.scheduleCalendar) as SettingsUpdateInput[K];
-  return draft[key as "period" | "scheduleDateOrder" | "notificationEmail"] as SettingsUpdateInput[K];
+  return draft[key as "period" | "scheduleDateOrder" | "notificationEmail" | "homeLayout"] as SettingsUpdateInput[K];
 }
 
 /**

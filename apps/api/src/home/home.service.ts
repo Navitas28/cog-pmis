@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { aiVarianceLevel, type AttentionKind, type CostCurve, decimal, type Settings } from "@pmis/shared";
-import { sql } from "drizzle-orm";
+import { aiVarianceLevel, type AttentionKind, can, type CostCurve, decimal, homeWidgets, type Settings } from "@pmis/shared";
+import { type SQL, sql } from "drizzle-orm";
+import { ApprovalsService } from "../approvals/approvals.service";
 import { moneyPosition } from "../billing/money";
+import { CashFlowService } from "../cashflow/cash-flow.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
@@ -11,13 +13,16 @@ import { ProjectsService } from "../projects/projects.service";
 import { SettingsService } from "../settings/settings.service";
 import { plannedFractionAt } from "../schedule/cost-loading";
 import { projectHealth } from "./health";
+import { portfolioCashFlow } from "./portfolio-cash";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Portfolio home (domain model 19): every visible project with its status, the money position and what needs
- * attention. Figures come from the same records as the project screens, so numbers match.
+ * Portfolio home (domain model 19): every visible project with its status, the money position, what needs attention,
+ * the approvals waiting for the caller, cash flow vs budget and cost overrun risk. Figures come from the same records
+ * as the project screens and reports, so numbers match. Widgets the company's layout hides, or the role may not see,
+ * are not worked out (ADR 0023).
  */
 @Injectable()
 export class HomeService {
@@ -25,12 +30,21 @@ export class HomeService {
     @InjectDb() private readonly db: Db,
     private readonly projects: ProjectsService,
     private readonly settings: SettingsService,
+    private readonly approvals: ApprovalsService,
+    private readonly cashFlows: CashFlowService,
   ) {}
 
   async portfolio(ctx: RequestContext) {
-    const list = await this.projects.list(ctx);
+    const [list, tenantSettings] = await Promise.all([this.projects.list(ctx), this.settings.ofTenant(ctx.tenantId)]);
     const ids = list.map((p) => p.id);
     const idSql = ids.length ? sql.join(ids.map((i) => sql`${i}`), sql`, `) : sql`null`;
+    const widgets = homeWidgets(tenantSettings.homeLayout, "portfolio", ctx.access.fields);
+    const [approvalsWaiting, cashFlow, costRisk] = await Promise.all([
+      widgets.includes("approvals") ? this.approvals.waitingFor(ctx, ids) : null,
+      widgets.includes("cash_flow") && can(ctx.access, "cash", "view") ? this.cashFlow(ctx, ids) : null,
+      // Cost to date comes from cash records, so it needs cash view like the cash flow report.
+      widgets.includes("cost_risk") && can(ctx.access, "cash", "view") ? this.costRisk(ctx, idSql, list) : null,
+    ]);
     const [settingsBy, plan, cash, pending, overdue, tz, periodRows] = await Promise.all([
       this.settings.forProjects(ctx, ids),
       this.db.execute(sql`
@@ -116,7 +130,58 @@ export class HomeService {
       if (p.aiFlags) attention.push({ kind: "ai_variance", ...base, count: p.aiFlags });
       if (p.pendingReview) attention.push({ kind: "pending_review", ...base, count: p.pendingReview });
     }
-    return { today, projects, money, attention };
+    return { today, widgets, projects, money, attention, approvals: approvalsWaiting, cashFlow, costRisk };
+  }
+
+  /** Portfolio cash flow vs budget: each project's monthly cash flow report on its default bases, added up. */
+  private async cashFlow(ctx: RequestContext, ids: string[]) {
+    const reports = await Promise.all(ids.map((id) => this.cashFlows.get(ctx, id, { granularity: "month", inflowBasis: "received", outflowBasis: "paid", fyStartMonth: 4 })));
+    return portfolioCashFlow(reports);
+  }
+
+  /**
+   * Cost overrun risk per project (domain model 19): the cost incurred to date against the budget cost of the work
+   * done, from the same records as the BOQ (budget amounts, done and allocated quantities, budget rates) and the cash
+   * flow report. Cost incurred is what vendors have invoiced, or what was paid where that is more (a company that does
+   * not record invoices). Worst first.
+   */
+  private async costRisk(ctx: RequestContext, idSql: SQL, list: { id: string; name: string; code: string }[]) {
+    if (!list.length) return [];
+    const [budget, cost] = await Promise.all([
+      this.db.execute(sql`
+        with leaf as (
+          select l.project_id, coalesce(l.budget_quantity, l.quantity) * coalesce(l.budget_rate, 0) as budget,
+                 least(
+                   coalesce((select sum(pe.quantity) from progress_entries pe join allocations a on a.id = pe.allocation_id where a.boq_item_id = l.id and pe.tenant_id = l.tenant_id and a.tenant_id = l.tenant_id), 0),
+                   coalesce((select sum(a.quantity) from allocations a where a.boq_item_id = l.id and a.tenant_id = l.tenant_id), 0)
+                 ) * coalesce(l.budget_rate, 0) as earned
+          from boq_items l where l.tenant_id = ${ctx.tenantId} and l.project_id in (${idSql}) and l.is_leaf
+        )
+        select project_id, sum(budget)::text as budget, sum(earned)::text as earned from leaf group by project_id
+      `),
+      this.db.execute(sql`
+        select c.project_id, greatest(
+                 coalesce(sum(c.amount) filter (where c.basis = 'invoiced'), 0),
+                 coalesce(sum(c.amount) filter (where c.basis = 'paid'), 0)
+               )::text as cost
+        from cash_transactions c join projects p on p.id = c.project_id and p.tenant_id = c.tenant_id
+        where c.tenant_id = ${ctx.tenantId} and c.project_id in (${idSql}) and c.direction = 'out'
+          and c.txn_date <= (now() at time zone p.timezone)::date
+        group by c.project_id
+      `),
+    ]);
+    const budgetBy = new Map((budget.rows as { project_id: string; budget: string; earned: string }[]).map((r) => [r.project_id, r]));
+    const costBy = new Map((cost.rows as { project_id: string; cost: string }[]).map((r) => [r.project_id, r.cost]));
+    return list
+      .map((p) => {
+        const b = budgetBy.get(p.id);
+        const budgetOfWorkDone = decimal.round(b?.earned ?? "0", 2);
+        const costToDate = decimal.round(costBy.get(p.id) ?? "0", 2);
+        const costOverrun = decimal.sub(costToDate, budgetOfWorkDone);
+        const costOverrunPercent = Number(budgetOfWorkDone) > 0 ? Math.round((Number(costOverrun) / Number(budgetOfWorkDone)) * 1000) / 10 : null;
+        return { projectId: p.id, projectName: p.name, projectCode: p.code, budgetTotal: decimal.round(b?.budget ?? "0", 2), budgetOfWorkDone, costToDate, costOverrun, costOverrunPercent };
+      })
+      .sort((a, b) => (b.costOverrunPercent ?? -1e9) - (a.costOverrunPercent ?? -1e9));
   }
 
   /** Allocations where reported and AI estimate differ by the project's variance threshold or more, either way (the same rule as the screens). */

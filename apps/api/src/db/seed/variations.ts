@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { and, eq } from "drizzle-orm";
 import { childPath, newId } from "../../common/tree";
 import * as s from "../schema";
@@ -162,4 +163,65 @@ export async function seedVariations(tx: Tx, ctx: { tenantId: string; projectCod
   });
   await tx.insert(s.approvalSteps).values({ tenantId, requestId: r2, position: 1, name: "Project manager", approverRole: "project_manager", status: "pending" });
   await tx.insert(s.tasks).values({ tenantId, projectId, title: `Approve: ${title}`, assigneeId: ctx.pm, entityType: "approval_request", entityId: r2, createdBy: ctx.qs, createdAt: at(-3) });
+}
+
+/**
+ * The road project's variation waiting for the director (domain model 19, director home): the company's variation
+ * workflow adds a director step from 1 crore, and V-001, extra granular sub-base for widened shoulders at about
+ * 1.2 crore, passed the project manager two days ago and now waits for the director.
+ */
+export async function seedDirectorApproval(tx: Tx, ctx: { tenantId: string; projectCode: string; qs: string; pm: string; director: string }) {
+  const { tenantId } = ctx;
+  const [project] = await tx.select({ id: s.projects.id }).from(s.projects).where(and(eq(s.projects.tenantId, tenantId), eq(s.projects.code, ctx.projectCode)));
+  const projectId = project!.id;
+  const [contract] = await tx.select({ id: s.contracts.id }).from(s.contracts).where(and(eq(s.contracts.tenantId, tenantId), eq(s.contracts.projectId, projectId), eq(s.contracts.direction, "upstream")));
+  const [gsb] = await tx.select().from(s.boqItems).where(and(eq(s.boqItems.tenantId, tenantId), eq(s.boqItems.projectId, projectId), eq(s.boqItems.code, "2.1")));
+  const today = todayUtc();
+  const at = (days: number) => addDays(today, days);
+  const director = { name: "Director", approver: { kind: "role" as const, role: "admin" }, minAmount: "10000000" };
+  await tx.insert(s.approvalWorkflows).values({
+    tenantId,
+    recordType: "variation",
+    steps: [{ name: "Project manager", approver: { kind: "role", role: "project_manager" }, minAmount: null }, director],
+    updatedBy: ctx.director,
+  });
+
+  const v = newId();
+  const quantity = "7200";
+  await tx.insert(s.variations).values({
+    id: v,
+    tenantId,
+    projectId,
+    contractId: contract!.id,
+    number: 1,
+    title: "Granular sub-base for widened shoulders",
+    reason: "customer_instruction",
+    customerReference: "KRDCL/SH17/SI-007",
+    description: "The customer widened the paved shoulders by 0.5 m on both sides between km 4 and km 16.",
+    status: "submitted",
+    createdBy: ctx.qs,
+    createdAt: at(-6),
+    submittedAt: at(-5),
+  });
+  await tx.insert(s.variationLines).values({ tenantId, variationId: v, sort: 0, kind: "quantity", boqItemId: gsb!.id, proposedQuantity: quantity, beforeQuantity: gsb!.quantity, beforeRate: gsb!.rate, status: "proposed" });
+  const requestId = newId();
+  const title = "Variation V-001: Granular sub-base for widened shoulders";
+  await tx.insert(s.approvalRequests).values({
+    id: requestId,
+    tenantId,
+    projectId,
+    recordType: "variation",
+    recordId: v,
+    title,
+    amount: decimal.mul(quantity, gsb!.rate!),
+    status: "pending",
+    note: "Customer's site instruction and the revised cross sections attached.",
+    submittedBy: ctx.qs,
+    submittedAt: at(-5),
+  });
+  await tx.insert(s.approvalSteps).values([
+    { tenantId, requestId, position: 1, name: "Project manager", approverRole: "project_manager", status: "approved", decidedBy: ctx.pm, decidedAt: at(-2), comment: "Quantities checked against the cross sections." },
+    { tenantId, requestId, position: 2, name: director.name, approverRole: "admin", minAmount: director.minAmount, status: "pending" },
+  ]);
+  await tx.insert(s.tasks).values({ tenantId, projectId, title: `Approve: ${title} - step 2 of 2, Director`, assigneeId: ctx.director, entityType: "approval_request", entityId: requestId, createdBy: ctx.qs, createdAt: at(-2) });
 }

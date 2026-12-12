@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { login, newProject, pick, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { login, newProject, oneAtATime, pick, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog B1: company and project settings. Each test puts back what it changed on the seeded data, because the
@@ -77,31 +77,34 @@ test("project manager raises the AI variance flag on one project; the flag follo
 });
 
 test("admin adds a variance reason; the period review offers it", async ({ page }) => {
-  const noErrors = watchConsole(page);
-  await login(page, "admin@navkar.demo");
-  await page.getByRole("link", { name: "Company settings" }).click();
-  await expect(page.getByRole("heading", { name: "Company settings" })).toBeVisible();
-  const reasons = setting(page, "Variance reasons");
-  await reasons.getByLabel(/Use the built-in default/).uncheck();
-  await reasons.getByRole("button", { name: "Add a reason" }).click();
-  await reasons.getByLabel("Reason 6").fill("Monsoon rain");
-  await save(page, "Company settings saved");
-  await expect(reasons.getByText("Set here")).toBeVisible();
+  // Company settings change here and in the home layout spec; a save from another test would reload this form.
+  await oneAtATime("tenant-settings", async () => {
+    const noErrors = watchConsole(page);
+    await login(page, "admin@navkar.demo");
+    await page.getByRole("link", { name: "Company settings" }).click();
+    await expect(page.getByRole("heading", { name: "Company settings" })).toBeVisible();
+    const reasons = setting(page, "Variance reasons");
+    await reasons.getByLabel(/Use the built-in default/).uncheck();
+    await reasons.getByRole("button", { name: "Add a reason" }).click();
+    await reasons.getByLabel("Reason 6").fill("Monsoon rain");
+    await save(page, "Company settings saved");
+    await expect(reasons.getByText("Set here")).toBeVisible();
 
-  await openProject(page, "SH-17 Widening, km 0 to 24", "Period reviews");
-  // The closed period is the older of the two seeded ones.
-  await page.getByRole("combobox", { name: "Period", exact: true }).click();
-  await page.getByRole("option").nth(1).click();
-  await page.getByRole("button", { name: "Record reason" }).first().click();
-  const select = page.getByRole("dialog").getByLabel("Reason");
-  await expect(select.getByRole("option", { name: "Monsoon rain" })).toBeAttached();
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await openProject(page, "SH-17 Widening, km 0 to 24", "Period reviews");
+    // The closed period is the older of the two seeded ones.
+    await page.getByRole("combobox", { name: "Period", exact: true }).click();
+    await page.getByRole("option").nth(1).click();
+    await page.getByRole("button", { name: "Record reason" }).first().click();
+    const select = page.getByRole("dialog").getByLabel("Reason");
+    await expect(select.getByRole("option", { name: "Monsoon rain" })).toBeAttached();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
-  // Back to the built-in reasons.
-  await page.getByRole("link", { name: "Company settings" }).click();
-  await reasons.getByLabel(/Use the built-in default/).check();
-  await save(page, "Company settings saved");
-  noErrors();
+    // Back to the built-in reasons.
+    await page.getByRole("link", { name: "Company settings" }).click();
+    await reasons.getByLabel(/Use the built-in default/).check();
+    await save(page, "Company settings saved");
+    noErrors();
+  });
 });
 
 test("admin stops overdue reminders going by email; the setting saves and goes back", async ({ page }) => {

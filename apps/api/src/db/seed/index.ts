@@ -14,7 +14,7 @@ import { seedBilling } from "./billing";
 import { seedCollaboration } from "./collaboration";
 import { ROAD_REVIEWS, seedRoad } from "./road";
 import { DEMO_PASSWORD, DEMO_USERS } from "./users";
-import { seedVariations } from "./variations";
+import { seedDirectorApproval, seedVariations } from "./variations";
 
 async function main() {
   const { db, pool } = await connectDb();
@@ -105,6 +105,7 @@ async function main() {
     await seedVariations(tx, { tenantId, projectCode: "WFR-01", qs: identityIds.qs!, pm: identityIds.project_manager! });
     const roadCtx = { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, extraMembers: [membershipIds.qs!, membershipIds.planner!], actorId: identityIds.site_engineer! };
     const roadId = await seedRoad(tx, roadCtx);
+    await seedDirectorApproval(tx, { tenantId, projectCode: "SH17-W", qs: identityIds.qs!, pm: identityIds.project_manager!, director: identityIds.admin! });
     // Measurement book, bills and receipts (backlog C3): the quantity surveyor prepares bills, the project manager approves.
     const billing = { tenantId, site: identityIds.site_engineer!, qs: identityIds.qs!, pm: identityIds.project_manager! };
     await seedBilling(tx, { ...billing, projectCode: "WFR-01", shortReason: { key: "not_jointly_measured", comment: "Customer's engineer was not on site for the joint measurement" }, correctionItemCode: "2.4" });

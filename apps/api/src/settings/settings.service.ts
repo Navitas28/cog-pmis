@@ -123,6 +123,8 @@ export class SettingsService {
     await this.access.get(ctx, projectId);
     // Working calendars are kept by the company; a project only picks one (ADR 0014).
     if (changed.calendars) throw new BadRequestException("Calendars are a company setting; choose one of the company calendars for the project instead");
+    // Home screens are laid out once for the company (ADR 0023).
+    if (changed.homeLayout) throw new BadRequestException("Home screen layouts are a company setting");
     return this.db.transaction(async (tx) => {
       const tenant = await lockTenant(tx, ctx.tenantId);
       const [row] = await tx
