@@ -35,7 +35,7 @@ export const ALLOCATION_DEFINITION = defineEntity({
       type: "money",
       unit: "currency",
       source: "computed",
-      computed: { formula: "Quantity x rate", inputs: ["quantity", "rate"], compute: (r) => product(r.quantity, r.rate ?? "0") },
+      computed: { formula: "Quantity x rate", inputs: ["quantity", "rate"], compute: (r) => product(r.quantity, r.rate) },
       sensitivity: "contract_money",
       width: 18,
     },

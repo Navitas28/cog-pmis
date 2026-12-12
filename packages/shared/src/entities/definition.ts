@@ -41,7 +41,7 @@ export type FieldSource = "input" | "computed" | "system";
  */
 export type AllowedValues = readonly string[] | { from: "node_types" | "layers" };
 
-/** Unit of a numeric field, for headers and guidance: money is in the tenant's currency; "row" is the row's own unit field. */
+/** Unit of a numeric field, for headers and guidance: money is in the tenant's currency; { field } names the row's own unit field. */
 export type FieldUnit = "currency" | "metre" | "day" | "percent" | { field: string };
 
 /** A field whose value is worked out from other fields of the row (domain model 20.1). No free-form formulas. */
@@ -75,6 +75,8 @@ export interface FieldDef {
   /** An import row must give it (when creating; an update may leave it out). */
   required?: boolean;
   allowed?: AllowedValues;
+  /** Labels of allowed values that have no label key of their own (cost curves, statuses); others use the label helper. */
+  valueLabels?: Readonly<Record<string, string>>;
   validation?: FieldValidation;
   computed?: ComputedField;
   /** The value is the business key of another entity (an allocation's item code); an import resolves it. */
@@ -182,6 +184,11 @@ export function allowedValues(field: FieldDef, ctx: DefinitionContext = {}): str
   return from === "node_types" ? pack.nodeTypes.map((t) => t.key) : pack.layers.map((l) => l.key);
 }
 
+/** What people see for an allowed value: the field's own label for it, or the label of the key. */
+export function valueLabel(field: FieldDef, key: string, label: (key: string, form: "one" | "many") => string): string {
+  return field.valueLabels?.[key] ?? label(key, "one");
+}
+
 /** Business key of a row, for matching it to an existing record: key fields joined, empty values as "". */
 export function businessKeyOf(def: EntityDefinition, row: Readonly<Record<string, unknown>>): string {
   return def.businessKey.map((k) => (row[k] === null || row[k] === undefined ? "" : String(row[k]).trim().toLowerCase())).join("\u0000");
@@ -249,7 +256,7 @@ export function fieldGuidance(field: FieldDef, ctx: DefinitionContext = {}): str
   };
   const parts = [field.required ? "Required" : "Optional", kind[field.type]];
   const allowed = allowedValues(field, ctx);
-  if (allowed) parts[1] += `: ${allowed.map((a) => label(a, "one")).join(", ")}`;
+  if (allowed) parts[1] += `: ${allowed.map((a) => valueLabel(field, a, label)).join(", ")}`;
   const unit = field.unit;
   if (unit === "metre") parts.push("in metres");
   else if (unit === "day") parts.push("in days");
@@ -287,17 +294,17 @@ function dateCell(v: unknown): string | { error: string } {
 }
 
 /** An allowed value given as its key or its label, case-insensitively. */
-function enumCell(v: string, allowed: string[] | null, label?: (key: string) => string): string | { error: string } {
+function enumCell(v: string, allowed: string[] | null, label: (key: string) => string): string | { error: string } {
   if (!allowed) return v;
   const t = v.trim().toLowerCase();
-  const hit = allowed.find((a) => a.toLowerCase() === t || (label && label(a).toLowerCase() === t));
-  return hit ?? { error: `must be one of ${allowed.map((a) => (label ? label(a) : a)).join(", ")}` };
+  const hit = allowed.find((a) => a.toLowerCase() === t || label(a).toLowerCase() === t);
+  return hit ?? { error: `must be one of ${allowed.map(label).join(", ")}` };
 }
 
 function fieldSchema(field: FieldDef, ctx: DefinitionContext): z.ZodType<unknown> {
   const allowed = allowedValues(field, ctx);
   const v = field.validation ?? {};
-  const enumLabel = ctx.label ? (k: string) => ctx.label!(k, "one") : undefined;
+  const enumLabel = (k: string) => valueLabel(field, k, ctx.label ?? defaultLabel);
   return z.unknown().transform((raw, issue) => {
     if (blank(raw)) {
       if (field.required) issue.addIssue({ code: "custom", message: "is required" });
@@ -359,7 +366,8 @@ function fieldSchema(field: FieldDef, ctx: DefinitionContext): z.ZodType<unknown
  * (text, Excel number or date) to its stored form, with per-field messages. Hidden and system fields are dropped.
  */
 export function rowSchema(def: EntityDefinition, ctx: DefinitionContext & { visible?: readonly SensitivityTag[] } = {}) {
-  const fields = importFields(def, ctx.visible ?? ["contract_money", "cost", "margin"]);
+  // Without visibility given, no tagged field is read: callers pass the role's tags.
+  const fields = importFields(def, ctx.visible ?? []);
   const empty = Object.fromEntries(fields.map((f) => [f.key, null]));
   // A missing cell is an empty one.
   return z.preprocess((row) => (row && typeof row === "object" ? { ...empty, ...row } : row), z.object(Object.fromEntries(fields.map((f) => [f.key, fieldSchema(f, ctx)]))).strip());

@@ -39,6 +39,7 @@ It describes the entity as people see it in a sheet, and is shared by the API an
   - `computed`: a formula as people read it, its inputs, and an exact computation on decimal strings (amount = quantity x rate; budget amount = budget quantity, or quantity, x budget rate).
     There are no free-form formulas.
   - `leafOnly` and `rollup`: on trees, only leaves carry the field (a parent item has no quantity or rate), or a parent's value is the sum of its children's.
+  - `valueLabels`: labels of allowed values that have no label key of their own (cost curves, statuses); other values show the label of their key.
   - `sensitivity`: the field's sensitivity tag (ADR 0019).
   - `aliases`: other headers that name the column in files people already have, taken from the current importers' synonyms.
   - `help`: one line of template guidance; `exported` (default true) and `width` for Excel.
@@ -53,6 +54,7 @@ It describes the entity as people see it in a sheet, and is shared by the API an
 - **Row validation** (`rowSchema`, `validateRow`): a zod schema of the input fields the role sees, which turns cell values (typed text, Excel numbers and dates) into stored values and reports per-field messages with the column header ("Quantity is not a number", "Type must be one of Package, Stretch, ...").
   Excel numbers are rounded to the field's scale; typed text with more decimals is an error.
   Allowed values are accepted by key or by label.
+  Without the role's tags given, no tagged field is read.
 - **Column matching** (`matchColumns`): each field takes the first column whose header is its label or an alias, exact matches before prefixes, each column used once.
 - **Field visibility**: the response records of BOQ items, allocations and activities in `SENSITIVE_FIELDS` take their tags from the definitions (`sensitivityOf`), so responses, exports, templates and later the grid editor follow one source.
   `SENSITIVE_FIELDS`, `seesField`, `redact` and `@Redact` keep their shape; records that are not entities yet (bills, summaries, curves, approval steps) stay listed by hand.

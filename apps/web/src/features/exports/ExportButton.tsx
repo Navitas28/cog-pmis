@@ -26,13 +26,11 @@ export function ExportButton({
   path,
   filters = {},
   size,
-  variant,
 }: {
   entity: EntityKey;
   path: string;
   filters?: Record<string, string | boolean | null | undefined>;
   size?: "sm" | "md";
-  variant?: "ghost";
 }) {
   const { can } = useAccess();
   const toast = useToast();
@@ -43,7 +41,7 @@ export function ExportButton({
   });
   if (!can(def.module, "export")) return null;
   return (
-    <Button size={size} variant={variant} loading={download.isPending} onClick={() => download.mutate()}>
+    <Button size={size} loading={download.isPending} onClick={() => download.mutate()}>
       <Download className="size-4" /> Export Excel
     </Button>
   );

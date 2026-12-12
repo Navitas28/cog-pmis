@@ -1,4 +1,4 @@
-import { COST_CURVES } from "../cost-curves.js";
+import { COST_CURVE_LABELS, COST_CURVES } from "../cost-curves.js";
 import { defineEntity } from "./definition.js";
 
 const STATUSES = ["not_started", "in_progress", "done"] as const;
@@ -26,13 +26,13 @@ export const ACTIVITY_DEFINITION = defineEntity({
     { key: "plannedFinish", label: "Planned finish", type: "date", source: "input", width: 13, aliases: ["finish", "finish date", "end", "end date"] },
     { key: "predecessors", label: "Predecessors", type: "text", source: "input", width: 16, aliases: ["predecessor", "depends on"], help: "WBS codes with an optional type and lag, for example 1.2, 1.3SS+2d" },
     { key: "owner", label: "Owner", type: "text", source: "input", width: 18, aliases: ["responsible", "resource names", "assigned to"] },
-    { key: "costCurve", label: "Cost loading", type: "enum", allowed: COST_CURVES, source: "input", width: 14, help: "Empty follows the item category's curve" },
+    { key: "costCurve", label: "Cost loading", type: "enum", allowed: COST_CURVES, valueLabels: COST_CURVE_LABELS, source: "input", width: 14, help: "Empty follows the item category's curve" },
     { key: "baselineStart", label: "Baseline start", type: "date", source: "system", width: 13 },
     { key: "baselineFinish", label: "Baseline finish", type: "date", source: "system", width: 13 },
     { key: "actualStart", label: "Actual start", type: "date", source: "system", width: 13 },
     { key: "actualFinish", label: "Actual finish", type: "date", source: "system", width: 13 },
     { key: "projectedFinish", label: "Projected finish", type: "date", source: "system", width: 14 },
-    { key: "status", label: "Status", type: "enum", allowed: STATUSES, source: "system", width: 12 },
+    { key: "status", label: "Status", type: "enum", allowed: STATUSES, valueLabels: { not_started: "Not started", in_progress: "In progress", done: "Done" }, source: "system", width: 12 },
     { key: "critical", label: "Critical", type: "boolean", source: "system", width: 9 },
     { key: "delayDays", label: "Delay", type: "integer", unit: "day", source: "system", width: 9 },
     { key: "value", label: "Value", type: "money", unit: "currency", source: "system", rollup: "sum", sensitivity: "contract_money", width: 16 },

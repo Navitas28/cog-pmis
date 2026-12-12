@@ -90,7 +90,7 @@ export class ExportsService {
     const def = ENTITY_DEFINITIONS[entity];
     const L = await tenantLabels(this.db, ctx.tenantId);
     const file = await templateWorkbook(def, { label: L.label, visible: ctx.access.fields });
-    return { file, fileName: `${def.fileName}-template.xlsx` };
+    return { file, fileName: safeName(`${L.tenantCode}-${def.fileName}-template.xlsx`) };
   }
 
   private async record(ctx: RequestContext, def: EntityDefinition, projectId: string | null, info: { fileName: string; filters: Row; rows: number }) {

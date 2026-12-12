@@ -80,7 +80,15 @@ export const BOQ_ITEM_DEFINITION = defineEntity({
     },
     { key: "allocatedQuantity", label: "Allocated", type: "quantity", unit: { field: "unit" }, source: "system", leafOnly: true, width: 14 },
     { key: "doneQuantity", label: "Done", type: "quantity", unit: { field: "unit" }, source: "system", leafOnly: true, width: 14 },
-    { key: "status", label: "Status", type: "enum", allowed: BOQ_ITEM_STATUSES, source: "system", width: 12 },
+    {
+      key: "status",
+      label: "Status",
+      type: "enum",
+      allowed: BOQ_ITEM_STATUSES,
+      valueLabels: { draft: "Draft", requested: "Waiting for approval", confirmed: "Confirmed", proposed: "Proposed", cancelled: "Cancelled" },
+      source: "system",
+      width: 12,
+    },
     // Response fields: what the item was confirmed at and the value of work done.
     { key: "originalQuantity", label: "Original quantity", type: "quantity", source: "system", leafOnly: true, exported: false },
     { key: "originalRate", label: "Original rate", type: "money", unit: "currency", source: "system", leafOnly: true, sensitivity: "contract_money", exported: false },

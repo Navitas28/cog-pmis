@@ -13,6 +13,7 @@ import {
   fieldHeader,
   importFields,
   type SensitivityTag,
+  valueLabel,
   withLabels,
 } from "@pmis/shared";
 import ExcelJS from "exceljs";
@@ -43,9 +44,9 @@ function cellValue(field: FieldDef, v: unknown, label: Label): ExcelJS.CellValue
     case "boolean":
       return v ? "Yes" : "No";
     case "enum":
-      return label(String(v), "one");
+      return valueLabel(field, String(v), label);
     case "enum_list":
-      return (Array.isArray(v) ? v : [v]).map((x) => label(String(x), "one")).join(", ");
+      return (Array.isArray(v) ? v : [v]).map((x) => valueLabel(field, String(x), label)).join(", ");
     default:
       return Array.isArray(v) ? v.join(", ") : String(v);
   }
@@ -99,7 +100,7 @@ export async function templateWorkbook(def: EntityDefinition, opts: { label: Lab
   fields.forEach((f, i) => {
     const allowed = allowedValues(f, ctx);
     if (!allowed || f.type !== "enum") return;
-    const list = allowed.map((a) => opts.label(a, "one").replace(/[",]/g, " "));
+    const list = allowed.map((a) => valueLabel(f, a, opts.label).replace(/[",]/g, " "));
     const formula = `"${list.join(",")}"`;
     // Excel limits a list typed into the validation to 255 characters.
     if (formula.length > 255) return;

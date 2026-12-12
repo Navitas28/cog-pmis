@@ -1,4 +1,5 @@
 import {
+  ACTIVITY_DEFINITION,
   ALLOCATION_DEFINITION,
   BOQ_ITEM_DEFINITION,
   businessKeyOf,
@@ -12,6 +13,7 @@ import {
   PARTY_DEFINITION,
   resolveLabel,
   SENSITIVE_FIELDS,
+  SENSITIVITY_TAGS,
   validateRow,
   withCustomFields,
 } from "@pmis/shared";
@@ -35,9 +37,10 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
   });
 
   it("validates an import row, turning Excel cells into stored values", () => {
-    const ok = validateRow(BOQ_ITEM_DEFINITION, { code: " 1.1 ", name: "Excavation", unit: "cum", quantity: 120.30000000000001, rate: "1,250.5", budgetRate: null, amount: 999 });
+    const all = { visible: SENSITIVITY_TAGS };
+    const ok = validateRow(BOQ_ITEM_DEFINITION, { code: " 1.1 ", name: "Excavation", unit: "cum", quantity: 120.30000000000001, rate: "1,250.5", budgetRate: null, amount: 999 }, all);
     expect(ok).toEqual({ ok: true, value: { code: "1.1", name: "Excavation", description: null, category: null, unit: "cum", quantity: "120.3", rate: "1250.5", budgetQuantity: null, budgetRate: null } });
-    const bad = validateRow(BOQ_ITEM_DEFINITION, { code: "", name: "X", quantity: "ten", rate: "10.123" });
+    const bad = validateRow(BOQ_ITEM_DEFINITION, { code: "", name: "X", quantity: "ten", rate: "10.123" }, all);
     expect(bad).toEqual({
       ok: false,
       issues: [
@@ -46,6 +49,12 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
         { field: "rate", message: "Rate has more than 2 decimals" },
       ],
     });
+  });
+
+  it("reads no tagged field unless the role's tags are given, and takes allowed values by their label", () => {
+    const res = validateRow(BOQ_ITEM_DEFINITION, { code: "1", name: "X", rate: "5", budgetRate: "4" });
+    expect(res.ok && Object.keys(res.value)).toEqual(["code", "name", "description", "category", "unit", "quantity", "budgetQuantity"]);
+    expect(validateRow(ACTIVITY_DEFINITION, { wbs: "1", name: "Dig", costCurve: "S-shaped" })).toMatchObject({ ok: true, value: { costCurve: "s_curve" } });
   });
 
   it("resolves allowed values from the vertical pack and accepts their labels", () => {
@@ -60,7 +69,7 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
 
   it("computes fields from their formula and keys rows by their business key", () => {
     expect(computeRow(BOQ_ITEM_DEFINITION, { quantity: "12.5", rate: "100.10", budgetQuantity: null, budgetRate: "90" })).toMatchObject({ amount: "1251.25", budgetAmount: "1125" });
-    expect(computeRow(ALLOCATION_DEFINITION, { quantity: "3", rate: null })).toMatchObject({ amount: "0" });
+    expect(computeRow(ALLOCATION_DEFINITION, { quantity: "3", rate: null })).toMatchObject({ amount: null });
     const a = businessKeyOf(ALLOCATION_DEFINITION, { itemCode: "2.1", locationCode: "ST1", layer: "gsb", fromChainage: "0", toChainage: "500", side: null });
     expect(a).toBe(businessKeyOf(ALLOCATION_DEFINITION, { itemCode: "2.1 ", locationCode: "st1", layer: "GSB", fromChainage: "0", toChainage: "500" }));
   });
