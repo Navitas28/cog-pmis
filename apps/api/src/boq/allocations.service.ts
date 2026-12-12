@@ -49,7 +49,7 @@ export class AllocationsService {
       where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
         ${filter.boqItemId ? sql`and a.boq_item_id = ${filter.boqItemId}` : sql``}
         ${filter.locationNodeId ? sql`and n.path <@ (select path from location_nodes where id = ${filter.locationNodeId} and tenant_id = ${ctx.tenantId})` : sql``}
-      order by b.path, a.from_chainage nulls first, n.path
+      order by b.path, a.from_chainage nulls first, n.path, a.layer nulls first, a.side nulls first, a.id
     `);
     return res.rows.map((r: Record<string, unknown>) => ({
       id: String(r.id),
