@@ -296,4 +296,19 @@ describe("variations", () => {
     expect(again.variation.id).not.toBe(res.variation.id);
     await pm.delete(url(`/variations/${again.variation.id}`)).expect(204);
   });
+
+  it("the seeded building project shows an approved and a pending variation, with plaster ahead of approval", async () => {
+    const building = (await db.query(`select id from projects where code = 'WFR-01'`)).rows[0].id as string;
+    const list = (await pm.get(`/api/v1/projects/${building}/variations`).expect(200)).body as { summary: Summary; variations: { code: string; status: string }[] };
+    expect(list.variations.map((v) => [v.code, v.status])).toEqual([
+      ["V-002", "submitted"],
+      ["V-001", "approved"],
+    ]);
+    // V-001: 350 m3 of rock at 1,150 and 1,800 m2 of waterproofing at 640. V-002: 2,400 m2 of plaster at 380.
+    expect(list.summary).toMatchObject({ approved: "1554500", pending: "912000", rejected: "0" });
+    expect(Number(list.summary.revised) - Number(list.summary.original)).toBe(1554500);
+    const pos = (await pm.get(`/api/v1/projects/${building}/item-position`).expect(200)).body as Position;
+    expect(pos.items.find((i) => i.code === "5.1")).toMatchObject({ pendingQuantity: 2400, aheadOfApproval: true });
+    expect(pos.items.find((i) => i.code === "1.1.2")).toMatchObject({ originalQuantity: 2400, approvedVariationQuantity: 350, currentQuantity: 2750, aheadOfApproval: false });
+  });
 });

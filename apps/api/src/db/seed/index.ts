@@ -9,6 +9,7 @@ import * as s from "../schema";
 import { childPath, newId } from "../../common/tree";
 import { seedBuilding } from "./building";
 import { seedRoad } from "./road";
+import { seedVariations } from "./variations";
 
 export const DEMO_PASSWORD = "demo1234";
 
@@ -73,6 +74,7 @@ async function main() {
 
     const members = [membershipIds.project_manager!, membershipIds.site_engineer!];
     await seedBuilding(tx, { tenantId, customerId: customerB, groupId: groups.Whitefield!, members, extraMembers: [membershipIds.qs!], actorId: identityIds.site_engineer! });
+    await seedVariations(tx, { tenantId, projectCode: "WFR-01", qs: identityIds.qs!, pm: identityIds.project_manager! });
     await seedRoad(tx, { tenantId, customerId: customerR, groupId: groups.Mysuru!, members, actorId: identityIds.site_engineer! });
 
     // Second tenant, to prove tenant isolation. Same email as the main admin on purpose (ADR 0002).
