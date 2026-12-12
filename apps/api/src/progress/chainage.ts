@@ -68,3 +68,13 @@ export function coveredLength(ranges: ChainageRange[], allocationSide: Side | nu
   }
   return sum / lanes.length;
 }
+
+/**
+ * Share (0 to 1) of the stretch from..to that is covered, on the allocation's side: what the site reports over a
+ * range an AI observation looked at (ADR 0006 revision 2).
+ */
+export function coveredShareWithin(ranges: ChainageRange[], allocationSide: Side | null | undefined, from: number, to: number): number {
+  if (!(to > from)) return 0;
+  const clipped = ranges.map((r) => ({ ...r, from: Math.max(r.from, from), to: Math.min(r.to, to) })).filter((r) => r.to > r.from);
+  return coveredLength(clipped, allocationSide) / (to - from);
+}

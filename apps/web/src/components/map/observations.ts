@@ -3,7 +3,7 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { type GeoJSONSource, type Map as MapLibre, type MapLayerMouseEvent, Popup } from "maplibre-gl";
 import { formatDate, formatPercent } from "@/lib/format";
 import type { useLabels } from "@/lib/labels";
-import { observationTone, observedWork } from "@/features/observations/observed";
+import { observationTone, observedWork, rangeEffect } from "@/features/observations/observed";
 import type { ObservationRow } from "@/lib/types";
 import { esc } from "./geo";
 
@@ -74,7 +74,6 @@ export function setObservations(map: MapLibre, features: Feature[]) {
   (map.getSource(SOURCE) as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features } satisfies FeatureCollection);
 }
 
-
 /** A click on an observation opens a popup with the AI and site figures and a link to the review queue. */
 export function bindObservations(map: MapLibre, projectId: string, rows: () => ObservationRow[], L: ReturnType<typeof useLabels>) {
   const onClick = (e: MapLayerMouseEvent) => {
@@ -83,9 +82,13 @@ export function bindObservations(map: MapLibre, projectId: string, rows: () => O
     const o = rows().find((x) => x.id === id);
     if (!o) return;
     const tone = observationTone(o);
-    const status = tone === "stale" ? "Out of date" : o.status !== "shown" ? "Waiting for review" : o.allocationId !== null ? "Shown as estimate" : "High confidence";
+    const status = tone === "stale" ? "Out of date" : o.status !== "shown" ? "Waiting for review" : o.allocationId !== null && !o.percentOfRange ? "Shown as estimate" : "High confidence";
     const where = [o.locationName, o.layer ? L(o.layer) : null, formatDate(o.capturedAt)].filter(Boolean).join(" · ");
-    const figures = [`AI <b>${formatPercent(o.estimatedPercent)}</b>`, o.reportedPercent !== null ? `site ${formatPercent(o.reportedPercent)}` : null, `confidence ${Math.round(o.confidence * 100)}%`]
+    // Over a range the AI says the stretch is done or not done, and the site figure is its coverage of the stretch.
+    const effect = rangeEffect(o);
+    const ai = effect ? `AI sees it <b>${effect.action === "add" ? "done" : "not done"}</b>` : `AI <b>${formatPercent(o.estimatedPercent)}</b>`;
+    const site = o.reportedPercent === null ? null : `site ${formatPercent(o.reportedPercent)}${effect ? " covered" : ""}`;
+    const figures = [ai, site, `confidence ${Math.round(o.confidence * 100)}%`]
       .filter(Boolean)
       .join(" · ");
     const placed = o.position

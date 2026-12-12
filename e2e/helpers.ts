@@ -67,7 +67,6 @@ export async function spread(page: Page, code: string, under: string, type: stri
   await page.getByRole("button", { name: "Close" }).click();
 }
 
-
 /** Main site > Block A > Tower 1 > Floor 1..5, the tree the sample building schedule expects. */
 export async function buildingTower(page: Page) {
   const row = (name: string) => page.getByRole("group", { name, exact: true });

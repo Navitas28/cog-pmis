@@ -176,6 +176,13 @@
       "when": 1797058744774,
       "tag": "0024_observation_position_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797059179336,
+      "tag": "0025_observation_percent_of_range",
+      "breakpoints": true
     }
   ]
 }

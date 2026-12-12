@@ -144,8 +144,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Media | A stored file, usually a photo, with when and where it was taken (from its EXIF data) and a thumbnail and preview. Evidence, so the original is never altered. |
 | Media link | Attaches one media file to a record (a progress entry, later a measurement, NCR or snag). One photo can be evidence for several records. |
 | Observation | An AI result received from Photon or another vision source, of an allocation, an activity or both. Not progress until accepted. |
+| Range observation | An observation of linear work whose estimated percent is of its chainage range: 100 says the stretch is done, 0 that it is not. Accepting it adds or removes coverage over the range. Not an AI estimate of the whole allocation. |
 | Frame position | The GPS position (latitude, longitude, accuracy) where the camera frame behind an observation was taken. Places the observation on maps. |
-| AI estimate | Per allocation, the estimated percent of its latest observation that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
+| AI estimate | Per allocation, the estimated percent of its latest observation (other than a range observation) that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
@@ -765,7 +766,7 @@ Cognecto defines this contract; Photon produces data in this format.
 |---|---|
 | Identity | observation ID, idempotency key, Photon job ID |
 | Where | location node ID, optional linear range, optional zone geometry, capture device ID, optional frame position (GPS latitude, longitude and accuracy) |
-| What | allocation ID, activity ID, or both (at least one), detected stage (the last stage fully reached, from the allocation's stage list), estimated percent of the allocation (of the activity when only an activity is given), optional estimated quantity and unit |
+| What | allocation ID, activity ID, or both (at least one), detected stage (the last stage fully reached, from the allocation's stage list), estimated percent of the allocation (of the activity when only an activity is given) or, with "percent of range", of the observed range (100 done, 0 not done), optional estimated quantity and unit |
 | Trust | confidence (0-1), model name, model version |
 | Time | captured at, processed at |
 | Evidence | frame, mask and render references (URLs or uploaded files), optional bounding regions |
@@ -779,6 +780,7 @@ Cognecto defines this contract; Photon produces data in this format.
 - Observations above a confidence threshold show as AI estimate; below it they go to a review queue.
 - An engineer accepts (creates a progress entry with source "AI accepted") or rejects with a reason.
   Accepting brings the allocation's cumulative progress to the AI estimate, which may be a correction downwards.
+  Accepting a range observation (a percent of the observed range on linear work) adds coverage over the range when the AI sees it done and removes it, as a range correction, when it does not (8.2, ADR 0006 revision 2).
   Rejections are returned to Photon as feedback for model improvement (`GET /api/v1/observations/feedback`).
 - Observations referencing unknown IDs are rejected with a clear error, not stored.
   An allocation given with an activity must be linked to that activity.

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { aiVarianceLevel, formatChainage, type Settings } from "@pmis/shared";
+import { aiVarianceLevel, type Settings } from "@pmis/shared";
 import { Camera, Check, ScanEye, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ObservationRow } from "@/lib/types";
-import { observedWork } from "./observed";
+import { observedRange, observedWork, rangeEffect } from "./observed";
 
 const pts = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`;
 type AiThreshold = Pick<Settings, "aiVarianceThresholdPts">;
@@ -203,12 +203,14 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
     o.allocationLocationName !== null && o.allocationLocationName !== o.locationName ? `${L("allocation")} at ${o.allocationLocationName}` : null,
     o.activityId !== null && o.itemCode !== null ? `${L("activity")} ${o.activityWbs} ${o.activityName}` : null,
     o.layer ? L(o.layer) : null,
-    o.fromChainage !== null && o.toChainage !== null ? `${formatChainage(Number(o.fromChainage))} to ${formatChainage(Number(o.toChainage))}` : null,
+    // A percent of a range says its stretch in the line below.
+    o.percentOfRange ? null : observedRange(o),
     o.stage ? `${L("stage")}: ${L(o.stage)}` : null,
   ].filter(Boolean);
   const isOpen = o.status === "pending_review" || o.status === "shown";
   // Progress is recorded on allocations; an observation of an activity alone can only be rejected (shortcut 67).
   const activityOnly = o.allocationId === null;
+  const effect = rangeEffect(o);
   return (
     <li className="py-4" aria-label={`${activityOnly ? `${L("activity")} ${o.activityWbs}` : o.itemCode} at ${o.locationName}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -218,7 +220,7 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
               {activityOnly && <span className="text-muted">{L("activity")} </span>}
               {observedWork(o)}
             </p>
-            <StatusBadge status={o.status} activityOnly={activityOnly} />
+            <StatusBadge status={o.status} estimate={!activityOnly && !o.percentOfRange} />
             {o.stale && (
               <Badge tone="neutral" className="border border-line bg-white">
                 Out of date
@@ -227,6 +229,12 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
           </div>
           <p className="mt-0.5 text-[0.8125rem] text-muted">{where.join(" · ")}</p>
           {activityOnly && isOpen && <p className="mt-1.5 text-[0.8125rem] text-muted">{activityOnlyNote(L)}</p>}
+          {effect && (
+            <p className="mt-1.5 text-[0.8125rem] text-muted">
+              The AI sees {effect.range} <span className="font-medium text-ai">{effect.action === "add" ? "done" : "not done"}</span>; figures are for that stretch.
+              {isOpen && !o.stale && <> {effect.agrees ? "The site's coverage already agrees." : <span className="font-medium text-ink">{effectSentence(effect)}.</span>}</>}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-muted">
             <span>
               Confidence <span className={cn("tabular font-medium", o.status === "pending_review" ? "text-warn" : "text-ink")}>{o.confidence.toFixed(2)}</span>
@@ -303,14 +311,17 @@ function Figure({ label, value, className }: { label: string; value: string; cla
   );
 }
 
+/** "Accepting adds coverage 1+000 to 1+500" or "... removes ...". */
+const effectSentence = (e: NonNullable<ReturnType<typeof rangeEffect>>) => `Accepting ${e.action === "add" ? "adds" : "removes"} coverage ${e.range}`;
+
 /** Why an observation of an activity alone cannot be accepted (shortcut 67). */
 const activityOnlyNote = (L: ReturnType<typeof useLabels>) =>
   `This observes the ${inSentence(L("activity"))}, not its work, so it cannot be accepted. Record progress on the work, or reject it.`;
 
-function StatusBadge({ status, activityOnly }: { status: ObservationRow["status"]; activityOnly: boolean }) {
+function StatusBadge({ status, estimate }: { status: ObservationRow["status"]; estimate: boolean }) {
   if (status === "pending_review") return <Badge tone="warn">Low confidence</Badge>;
-  // Only allocation observations are the AI estimate next to the site's figure.
-  if (status === "shown") return <Badge tone="ai">{activityOnly ? "High confidence" : "Shown as estimate"}</Badge>;
+  // Only a percent of an allocation is the AI estimate next to the site's figure; not of an activity, nor of a range.
+  if (status === "shown") return <Badge tone="ai">{estimate ? "Shown as estimate" : "High confidence"}</Badge>;
   if (status === "accepted") return <Badge tone="ok">Accepted</Badge>;
   return <Badge tone="neutral">Rejected</Badge>;
 }
@@ -318,10 +329,18 @@ function StatusBadge({ status, activityOnly }: { status: ObservationRow["status"
 function AcceptModal({ projectId, o, onClose, onDone }: { projectId: string; o: ObservationRow; onClose: () => void; onDone: () => Promise<void> }) {
   const L = useLabels();
   const toast = useToast();
+  const effect = rangeEffect(o);
   const accept = useMutation({
     mutationFn: () => api.post(`/projects/${projectId}/observations/${o.id}/accept`),
     onSuccess: async () => {
-      toast("ok", `Accepted: ${o.itemCode} at ${o.allocationLocationName ?? o.locationName} is now ${formatPercent(o.estimatedPercent)}`);
+      toast(
+        "ok",
+        effect
+          ? effect.agrees
+            ? `Accepted: the site already reports ${effect.range} as ${effect.action === "add" ? "done" : "not done"}`
+            : `Accepted: coverage ${effect.action === "add" ? "added" : "removed"} ${effect.range}`
+          : `Accepted: ${o.itemCode} at ${o.allocationLocationName ?? o.locationName} is now ${formatPercent(o.estimatedPercent)}`,
+      );
       onClose();
       await onDone();
     },
@@ -337,17 +356,43 @@ function AcceptModal({ projectId, o, onClose, onDone }: { projectId: string; o: 
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate()}>
-            Accept and record progress
+            {effect && !effect.agrees ? `Accept and ${effect.action} coverage` : "Accept and record progress"}
           </Button>
         </>
       }
     >
-      <p className="text-[0.9375rem]">
-        Progress moves from <b className="tabular">{formatPercent(o.reportedPercent ?? 0)}</b> (reported) to <b className="tabular text-ai">{formatPercent(o.estimatedPercent)}</b> (AI).
-      </p>
-      <p className="mt-3 text-sm text-muted">
-        A new {inSentence(L("progress_entry"))} is added with source "{L("ai_accepted")}". Earlier entries are kept{o.estimatedPercent < (o.reportedPercent ?? 0) ? "; this one is a correction downwards" : ""}.
-      </p>
+      {effect ? (
+        <>
+          <p className="text-[0.9375rem]">
+            {effect.agrees ? (
+              <>
+                The AI sees {effect.range} {effect.action === "add" ? "done" : "not done"}, and the site's coverage already agrees, so accepting records nothing.
+              </>
+            ) : (
+              <>
+                <b>{effectSentence(effect)}</b>
+                {o.layer ? ` (${L(o.layer)})` : ""}: the site has <b className="tabular">{formatPercent(o.reportedPercent ?? 0)}</b> of it covered, the AI sees it{" "}
+                <b className="text-ai">{effect.action === "add" ? "done" : "not done"}</b>.
+              </>
+            )}
+          </p>
+          {!effect.agrees && (
+            <p className="mt-3 text-sm text-muted">
+              A new {inSentence(L("progress_entry"))} is added with source "{L("ai_accepted")}", and its quantity follows the covered length. Earlier entries are kept
+              {effect.action === "remove" ? "; this one is a range correction whose note names this observation" : ""}.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="text-[0.9375rem]">
+            Progress moves from <b className="tabular">{formatPercent(o.reportedPercent ?? 0)}</b> (reported) to <b className="tabular text-ai">{formatPercent(o.estimatedPercent)}</b> (AI).
+          </p>
+          <p className="mt-3 text-sm text-muted">
+            A new {inSentence(L("progress_entry"))} is added with source "{L("ai_accepted")}". Earlier entries are kept{o.estimatedPercent < (o.reportedPercent ?? 0) ? "; this one is a correction downwards" : ""}.
+          </p>
+        </>
+      )}
     </Modal>
   );
 }

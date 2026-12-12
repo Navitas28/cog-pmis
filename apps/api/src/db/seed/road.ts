@@ -5,7 +5,7 @@ import * as s from "../schema";
 import sh17 from "./sh17-alignment.json";
 import { seedBoq } from "./boq";
 import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
-import { type ActivitySeed, type AllocSeed, seedObservations, seedProgress, seedSchedule } from "./history";
+import { type ActivitySeed, type AllocSeed, seedObservations, seedProgress, seedRangeObservations, seedSchedule } from "./history";
 
 const LENGTH_M = 24_000;
 const STRETCH_M = 4_000;
@@ -204,6 +204,7 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
   await seedSchedule(tx, ctx, projectId, acts);
   await seedProgress(tx, ctx, projectId, acts, 7);
   await seedObservations(tx, ctx, projectId, "road", 13);
+  await seedRangeObservations(tx, ctx, projectId);
   return projectId;
 }
 

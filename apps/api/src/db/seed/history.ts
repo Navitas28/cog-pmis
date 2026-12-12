@@ -223,6 +223,51 @@ export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, 
 }
 
 /**
+ * Two Photon observations at the edge of the reported work on one road layer, that disagree with the site (ADR 0006
+ * revision 2): the last 250 m the site reported as done looks not done, and the next 250 m, not reported yet, looks
+ * done. Accepting them removes and adds coverage on the map. On work no other observation covers, so none is out of date.
+ */
+export async function seedRangeObservations(tx: Tx, ctx: SeedCtx, projectId: string) {
+  const done = (id: ReturnType<typeof sql>) => sql`coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = ${id} and pe.tenant_id = ${ctx.tenantId}), 0)`;
+  const observed = (id: ReturnType<typeof sql>) => sql`exists (select 1 from observations o where o.allocation_id = ${id} and o.tenant_id = ${ctx.tenantId})`;
+  const res = await tx.execute(sql`
+    select a.id as done_id, a.location_node_id as done_node, b.id as next_id, b.location_node_id as next_node, a.layer, a.to_chainage as edge
+    from allocations a
+    join allocations b on b.boq_item_id = a.boq_item_id and b.layer = a.layer and b.from_chainage = a.to_chainage and b.tenant_id = a.tenant_id
+    where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and a.layer is not null and a.to_chainage - a.from_chainage >= 250 and b.to_chainage - b.from_chainage >= 250
+      and ${done(sql`a.id`)} >= a.quantity and ${done(sql`b.id`)} = 0 and not ${observed(sql`a.id`)} and not ${observed(sql`b.id`)}
+    order by a.to_chainage, a.layer
+    limit 1
+  `);
+  const r = res.rows[0] as { done_id: string; done_node: string; next_id: string; next_node: string; layer: string; edge: string } | undefined;
+  if (!r) return;
+  const edge = Number(r.edge);
+  const now = Date.now();
+  const seen = (i: number, allocationId: string, locationNodeId: string, fromChainage: number, toChainage: number, isDone: boolean) => ({
+    tenantId: ctx.tenantId,
+    projectId,
+    idempotencyKey: `sample-range-${projectId}-${i}`,
+    locationNodeId,
+    allocationId,
+    estimatedPercent: isDone ? "100" : "0",
+    fromChainage: String(fromChainage),
+    toChainage: String(toChainage),
+    percentOfRange: true,
+    layer: r.layer,
+    confidence: "0.88",
+    modelName: "photon-sample",
+    modelVersion: "demo-1",
+    captureDeviceId: "CAM-05",
+    capturedAt: new Date(now - (30 - i * 5) * 60_000),
+    processedAt: new Date(now - (25 - i * 5) * 60_000),
+    evidence: [],
+    note: isDone ? "Layer looks laid and compacted over this stretch." : "Layer not visible over this stretch: the layer below is exposed.",
+    status: "shown",
+  });
+  await tx.insert(s.observations).values([seen(0, r.done_id, r.done_node, edge - 250, edge, false), seen(1, r.next_id, r.next_node, edge, edge + 250, true)]);
+}
+
+/**
  * GPS positions of the frames, so the observation overlay on the site and road maps has something to show. Two in
  * three observations get a position: on a road, on the centreline at the middle of the observed stretch (or at the
  * structure), and on a building site, a point spread over the boundary. The newest road observation loses its

@@ -53,6 +53,8 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   The button exists only in demo tenants, such as the seeded Navkar tenant.
 - Accept one: progress moves, with source "AI accepted".
   Reject one with a reason: Photon gets it back as feedback.
+- On SH-17, two observations at the edge of the reported work on one layer see the last 250 m the site reported as not done, and the next 250 m, not reported yet, as done.
+  The queue says what accepting does ("Accepting removes coverage ..."); accept both and that layer's coverage on the road map moves with them, and the history shows the range correction with source "AI accepted".
 - Overview: AI observations sit on the site map where the camera took the frame; on SH-17 they sit on the road map, one placed by GPS alone and others along the stretch they saw.
   Click one for the AI and site figures and a link to the review queue.
 - Key message: AI informs, people decide.
