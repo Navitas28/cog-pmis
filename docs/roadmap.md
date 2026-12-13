@@ -86,6 +86,19 @@ Order changed on 2026-12-11 after the BOQ-centric review (see ADR 0004): money f
 9. Custom roles and field-level visibility.
 10. Snags and handover.
 
+## Must-have before the first customer
+
+Found in testing with real customer files; each must pass its acceptance checks before the first customer goes live.
+The plan and checks live in `backlog-shortcuts.md`.
+
+- Company item categories and stage lists, editable per vertical and frozen per project once stage progress exists (backlog B3, pays back shortcut 89).
+
+## Later
+
+Planned and written down, not started; other work comes first.
+
+- Help module for internal testers: guides in `docs/guides/`, then in-app Help, then self-serve onboarding and problem reports (`help-module-plan.md`).
+
 ## Impact on work already built (Day 1 and Day 2)
 
 The BOQ-centric changes keep the Day 1 and Day 2 data model.

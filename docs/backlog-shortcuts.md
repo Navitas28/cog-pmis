@@ -6,6 +6,7 @@ When an item is done, remove the paid-back rows from `shortcuts.md` and tick the
 
 Ordering rules:
 
+- Items marked **Must-have before the first customer** come before every item that is not, whatever their phase.
 - Items that need no product decision and remove risk come first.
 - Shared foundations (settings, approval engine) come before the features that use them.
 - Within the money track, records come before the reports that read them.
@@ -110,6 +111,38 @@ Pays back 22.
 
 Acceptance:
 - Create a key in the screen, post an observation with it, see "last used" update, revoke it, and the next post returns 401.
+
+### B3. Company item categories and stage lists
+
+**Must-have before the first customer.**
+Decided by the product owner after the first real customer test: fixed lists do not fit real BOQs.
+The masonry list includes plaster, but plaster is often a BOQ item of its own; tiling and waterproofing have no list at all; road work has none either.
+Pays back 89.
+
+- Item categories, their stage lists and the stage weights become company settings per vertical (ADR 0010), validated by zod schemas in `packages/shared`.
+  The vertical pack lists stay as the defaults a new company starts with.
+- Each category has a key, a label and an ordered stage list; each stage has a key, a label and a weight, and the weights of a list sum to 100%.
+  Each vertical keeps a default list for items without a category; road work gets categories and lists too.
+- A category or stage that an item or a progress entry uses is retired, not deleted, like variance reasons, so recorded entries keep their names.
+- Frozen per project: a project follows its company's lists until its first progress entry by stage; then the lists are copied to the project and frozen there, so recorded stages keep their meaning and percents never move after the fact.
+  Company changes apply to projects without stage progress; a frozen project shows that it is frozen and since when.
+- Company settings, Progress stages becomes editable for admins: add, rename, reorder, reweight and retire categories and stages, per vertical, with the weight check shown as you type.
+- Validated import: the BOQ import and the item editor match a category against the company list (key or label, ignoring case); the dry run lists unknown categories and saves nothing until each is mapped to one or added in settings.
+  BOQ templates and exports list the company's categories.
+- Cost loading curves per category (`costCurvesByCategory`) and the stage lists name the same categories.
+- Every change is in the audit log; the domain model (9.2, 12.3) and ADR 0010 are revised, or a new ADR is written for the per-project freeze.
+
+Depends on B1 and F1 (both done).
+Decisions: see the table at the end (B3).
+
+Acceptance:
+- As an admin, add a "Tiling" category with stages Bedding 40%, Tiles laid 50%, Grouting 10%; a BOQ import with "Tiling" in the category column assigns it, and progress by stage on a tiling item converts to percent by those weights.
+- Take plaster out of masonry (Blockwork 100%) and add a Plaster category; a project with no stage progress follows the new lists, a project with stage progress keeps the old ones and none of its percents change.
+- A list whose weights do not sum to 100% cannot be saved, and the message says by how much it is off.
+- Add a "Drain" category with its own stages for road work; a road item in it records progress by those stages instead of Started / Completed.
+- An import naming an unknown category shows it in the dry run and saves nothing until it is mapped or added.
+- Retire a category that items use; those items keep it and show it as retired, and new items cannot pick it.
+- Another company's lists are unchanged.
 
 ## Phase C - Money track
 
@@ -373,6 +406,7 @@ Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from
 |---|---|
 | A4 | Source of demo photos. |
 | A5 | MapTiler key for production. |
+| B3 | Freeze point: the first progress entry by stage on the project (proposed), or project creation. Whether a frozen project may take a company change to a category it has no stage progress on yet (proposed: no, one freeze per project). |
 | C1 | Default BOQ confirmation workflow. |
 | C2 | Work ahead of variation approval (open question 11). |
 | C3 | Short certification reasons; default actual cash basis (open question 9). |

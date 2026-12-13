@@ -1,5 +1,6 @@
 import { aiVarianceLevel, type Settings } from "@pmis/shared";
 import { type ReactNode, useMemo } from "react";
+import { aiVarianceText } from "@/lib/ai-variance";
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -57,7 +58,7 @@ export function StackView({ locations, column, level, settings }: { locations: L
                   >
                     <span className={cn("truncate font-medium", dark ? "text-white" : "text-ink")}>{f.name}</span>
                     <span className={cn("tabular flex items-center gap-1.5", dark ? "text-white" : "text-ink")}>
-                      {aiFlag && <AiMark title={`Reported and AI differ by ${Math.abs(f.ai!.variance).toFixed(1)} pts`} />}
+                      {aiFlag && <AiMark title={aiVarianceText(f.ai!.variance, L("site_team", "short"))} />}
                       {f.percent === null ? "-" : `${Math.round(f.percent)}%`}
                     </span>
                   </div>

@@ -169,7 +169,10 @@ describe("period review", () => {
     }
     // The current period cannot close before its last day.
     const res = await pm.post(`/api/v1/projects/${building}/periods/${created.id}/close`).expect(409);
-    expect(res.body.message).toMatch(/can be closed from/);
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    const after = new Date(Date.parse(`${created.end}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    expect(res.body.message).toBe(`This period runs until ${day(created.end)}. It can be closed from ${day(after)}, so its snapshot holds all of its work.`);
+    expect((await review(building, created.id)).period.status).toBe("open");
   });
 
   it("records a reason and recovery action on an item behind target, which becomes a task for its owner", async () => {

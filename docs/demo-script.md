@@ -21,7 +21,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Portfolio: two projects, one building and one road, each with a status (on track, delayed, critical) from progress against the baseline plan.
 - Point at the marker on each progress bar: where the baseline says the project should be today.
 - Money position: contract value, billed, certified, due from customers, retention held, received, paid to vendors and net cash, from the running bills and receipts behind each project's cash flow.
-- Needs attention, grouped by project: overdue recovery actions, periods waiting to close, delays, and places where the site reports more than the AI sees.
+- Needs attention, grouped by project: overdue recovery actions, periods waiting to close, delays, and places where the site and the AI estimate differ by the variance threshold or more.
 - Approvals waiting: road variation V-001 (granular sub-base for widened shoulders, about 1.2 crore) passed the project manager and waits for the director, because the company's variation workflow adds a director step from 1 crore. "Review" opens it.
 - Cash flow vs budget: cash received and paid on every project, cumulative, against the baseline's planned value and budget cost.
 - Cost overrun risk: the road's costs run above the budget cost of the work done; the building is within budget.
@@ -69,6 +69,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 4. AI observations (4 minutes)
 
 - AI observations: reported vs AI estimate per location; locations that differ by 10 points or more are flagged.
+  Each difference says where the site stands against the AI ("Site 31.5 pts below AI", "Matches AI"); amber means it needs a check, in either direction.
 - Click "Simulate Photon" to receive observations through the public API rules.
   The button exists only in demo tenants, such as the seeded Navkar tenant.
 - Accept one: progress moves, with source "AI accepted".

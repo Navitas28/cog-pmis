@@ -59,17 +59,19 @@ test("building: a Photon observation that disagrees with the site is reviewed an
 
   // The variance appears.
   await page.getByRole("link", { name: "AI observations" }).click();
-  await expect(page.getByRole("row", { name: "Floor 1" })).toContainText("+60.0 pts");
+  await expect(page.getByRole("row", { name: "Floor 1" })).toContainText("Site 60.0 pts above AI");
   const item = page.getByRole("listitem", { name: "2.2 at Floor 1" });
   await expect(item).toContainText("Shown as estimate");
   await expect(item).toContainText("CAM-07");
+  // The difference says where the site stands against the AI, not a signed number.
+  await expect(item).toContainText("Site 60.0 pts above AI");
 
   // Accept: progress moves to the AI's figure with source "AI accepted".
   await item.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByRole("dialog")).toContainText("Progress moves from 100.0% (reported) to 40.0% (AI)");
   await page.getByRole("button", { name: "Accept and record progress" }).click();
   await expect(page.getByText(/Accepted: 2\.2 at Floor 1 is now 40\.0%/)).toBeVisible();
-  await expect(page.getByRole("row", { name: "Floor 1" })).toContainText("0.0 pts");
+  await expect(page.getByRole("row", { name: "Floor 1" })).toContainText("Matches AI");
   await page.getByRole("tab", { name: "Reviewed" }).click();
   await expect(page.getByRole("listitem", { name: "2.2 at Floor 1" })).toContainText("Accepted by Anita Rao");
 

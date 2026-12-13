@@ -176,6 +176,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Range observation | An observation of linear work whose estimated percent is of its chainage range: 100 says the stretch is done, 0 that it is not. Accepting it adds or removes coverage over the range. Not an AI estimate of the whole allocation. |
 | Frame position | The GPS position (latitude, longitude, accuracy) where the camera frame behind an observation was taken. Places the observation on maps. |
 | AI estimate | Per allocation, the estimated percent of its latest observation (other than a range observation) that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
+| Site team | The people on site who record progress; what they record is reported progress. Label key `site_team`, short form "Site" (as in "Site 31.5 pts below AI"). |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
@@ -579,6 +580,8 @@ Violations are flagged.
 
 - Reported vs planned: schedule slippage.
 - Reported vs AI estimate: possible over-reporting or stale updates.
+  Screens say where the site team stands against the AI ("Site 31.5 pts below AI", "Site 12.0 pts above AI", "Matches AI" when it rounds to 0.0), never a bare signed number.
+  Neither direction is wrong in itself, so the colour says how much a check is needed: amber at the project's variance threshold, neutral from half of it, green below.
 - Reported vs measured: unverified work.
 - Thresholds are tenant and project settings and generate tasks or alerts.
 

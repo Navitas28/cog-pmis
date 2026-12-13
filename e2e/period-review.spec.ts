@@ -54,7 +54,8 @@ test("building: target, close, variance review and recovery task", async ({ page
   await expect(steel3).toContainText("Ahead");
   await expect(slab3).toContainText("Behind");
 
-  // Close: figures freeze.
+  // Close: figures freeze. November has ended, so the button is enabled with no hint.
+  await expect(page.getByText(/You can close/)).toHaveCount(0);
   await page.getByRole("button", { name: "Close November 2026" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close and freeze" }).click();
   await expect(page.getByText("Period closed. Its figures are frozen.")).toBeVisible();
@@ -92,6 +93,16 @@ test("building: target, close, variance review and recovery task", async ({ page
   await page.goto(`/projects/${projectId}/periods`);
   await page.getByRole("button", { name: "Open December 2026" }).click();
   await expect(page.getByText("December 2026 opened with targets proposed from the plan")).toBeVisible();
+  // An open period closes only after its last day; until then the button is there but disabled, and says when.
+  const closeDecember = page.getByRole("button", { name: "Close December 2026" });
+  if (new Date().toISOString().slice(0, 10) < "2026-12-31") {
+    await expect(closeDecember).toBeDisabled();
+    await expect(closeDecember).toHaveAccessibleDescription("You can close December 2026 after 31 Dec 2026");
+    await expect(page.getByText("You can close December 2026 after 31 Dec 2026")).toBeVisible();
+  } else if (new Date().toISOString().slice(0, 10) > "2027-01-01") {
+    await expect(closeDecember).toBeEnabled();
+    await expect(page.getByText("You can close December 2026 after")).toHaveCount(0);
+  }
   const carried = page.getByRole("listitem", { name: /Add a second shuttering gang/ });
   await expect(carried).toContainText("Open");
   await carried.getByRole("button", { name: "Mark done" }).click();

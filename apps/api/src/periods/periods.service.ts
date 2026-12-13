@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { projectLabels } from "../common/labels";
-import { todayIn } from "../common/dates";
+import { formatDate, todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -194,7 +194,7 @@ export class PeriodsService {
     return this.db.transaction(async (tx) => {
       const period = await this.lockPeriod(tx, ctx, projectId, periodId);
       if (period.status !== "open") throw new ConflictException("This period is already closed");
-      if (period.end >= today) throw new ConflictException(`This period ends on ${period.end}; it can be closed from ${addDays(period.end, 1)}`);
+      if (period.end >= today) throw new ConflictException(`This period runs until ${formatDate(period.end)}. It can be closed from ${formatDate(addDays(period.end, 1))}, so its snapshot holds all of its work.`);
       const behindThresholdPct = settings.periodBehindThresholdPct;
       const { snapshots, activitySnapshots } = await closePeriod(tx, { tenantId: ctx.tenantId, projectId, periodId, range: period, actorId: ctx.identityId, behindThresholdPct, calendar: scheduleCalendarOf(settings), today });
       await this.audit.record(ctx, { action: "close_period", entityType: "period", entityId: periodId, after: { snapshots, activitySnapshots, behindThresholdPct } }, tx);

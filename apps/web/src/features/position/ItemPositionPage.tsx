@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { aiVarianceLevel, formatChainage } from "@pmis/shared";
+import { formatChainage } from "@pmis/shared";
 import type { ColDef, ColGroupDef, ICellRendererParams } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { ChevronDown, ChevronRight, Search, Table2 } from "lucide-react";
@@ -9,6 +9,7 @@ import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
+import { aiVarianceText, aiVarianceTone } from "@/lib/ai-variance";
 import { api } from "@/lib/api";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -18,7 +19,6 @@ type Row =
   | ({ kind: "item"; key: string } & ItemPositionItem)
   | ({ kind: "allocation"; key: string; item: ItemPositionItem; where: string } & ItemPositionAllocation);
 
-const pts = (v: number | null) => (v === null ? "" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`);
 
 /**
  * Item position (domain model 13.3): scope, work and billing side by side per BOQ item, and per allocation below it.
@@ -222,16 +222,15 @@ export function ItemPositionPage() {
           { headerName: "Reported", colId: "reported", ...work((r) => r.reportedQuantity, (r) => r.reportedPercent, "font-medium") },
           { headerName: L("ai_estimate"), colId: "ai", headerTooltip: `${L("ai_estimate")} over the work the AI has looked at`, ...work((r) => r.aiQuantity, (r) => r.aiPercent, "text-ai", (r) => (r.kind === "item" ? r.aiCoveredQuantity : null)) },
           {
-            headerName: "vs AI",
-            headerTooltip: "Reported minus AI estimate, on the same work",
+            headerName: `${L("site_team", "short")} vs AI`,
+            headerTooltip: `Where reported progress stands against the ${inSentence(L("ai_estimate"))}, on the same work`,
             colId: "aiVariance",
             type: "rightAligned",
-            width: 100,
+            width: 170,
             valueGetter: (p) => p.data?.aiVariance ?? null,
-            valueFormatter: (p) => pts(p.value),
+            valueFormatter: (p) => (p.value === null ? "" : aiVarianceText(p.value, L("site_team", "short"))),
             cellClassRules: {
-              "text-bad font-medium": (p) => p.value !== null && !!settings && aiVarianceLevel(p.value, settings) === "flag",
-              "text-warn": (p) => p.value !== null && !!settings && aiVarianceLevel(p.value, settings) === "warn",
+              "text-warn font-medium": (p) => p.value !== null && !!settings && aiVarianceTone(p.value, settings) === "warn",
             },
             tooltipValueGetter: (p) => (p.data?.kind === "allocation" && p.data.aiCapturedAt ? `AI seen ${formatDate(p.data.aiCapturedAt)}, confidence ${p.data.aiConfidence?.toFixed(2)}` : ""),
           },

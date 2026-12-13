@@ -271,7 +271,7 @@ function AttentionItem({ a }: { a: Home["attention"][number] }) {
     period_to_close: { icon: <Lock className="size-4" />, text: `${L("period")} ended: close and review it`, to: "/projects/$projectId/periods", tone: "bg-brand-50 text-brand-700" },
     ai_variance: {
       icon: <ScanEye className="size-4" />,
-      text: `${n} ${inSentence(L("allocation", n === 1 ? "one" : "many"))} reported above the ${inSentence(L("ai_estimate"))}`,
+      text: `${n} ${inSentence(L("allocation", n === 1 ? "one" : "many"))}: ${inSentence(L("site_team", "short"))} and AI differ`,
       to: "/projects/$projectId/observations",
       tone: "bg-ai-soft text-ai",
     },

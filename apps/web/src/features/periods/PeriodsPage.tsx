@@ -18,11 +18,13 @@ import type { Member, PeriodItem, PeriodList, PeriodReview, PeriodReviewRow, Per
 /** "November 2026" for a calendar month, else its dates: "26 Oct to 25 Nov 2026", "7 Dec to 13 Dec 2026". */
 export function periodLabel(p: { kind: string; start: string; end: string }): string {
   const d = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", o);
-  const calendarMonth = p.start.endsWith("-01") && addDays(p.end, 1).endsWith("-01") && p.start.slice(0, 7) === p.end.slice(0, 7);
-  if (p.kind === "month" && calendarMonth) return d(p.start, { month: "long", year: "numeric" });
+  if (isCalendarMonth(p)) return d(p.start, { month: "long", year: "numeric" });
   return `${d(p.start, { day: "numeric", month: "short" })} to ${d(p.end, { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
+/** A monthly period that is exactly one calendar month, named by its month. */
+const isCalendarMonth = (p: { kind: string; start: string; end: string }) =>
+  p.kind === "month" && p.start.endsWith("-01") && addDays(p.end, 1).endsWith("-01") && p.start.slice(0, 7) === p.end.slice(0, 7);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const share = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : null);
 
@@ -79,6 +81,9 @@ export function PeriodsPage() {
   const data = list.data!;
   const current = data.periods.find((p) => p.id === periodId) ?? null;
   const closable = current?.status === "open" && current.end < data.today;
+  // An open period closes only after its last day, so the snapshot holds all of its work; say when.
+  const closesLater = current?.status === "open" && !closable;
+  const closeHint = current && closesLater ? `You can close ${isCalendarMonth(current) ? periodLabel(current) : `this ${inSentence(L("period"))}`} after ${formatDate(current.end)}` : null;
   const nextLabel = periodLabel({ kind: data.kind, ...data.next });
 
   return (
@@ -100,6 +105,17 @@ export function PeriodsPage() {
             <Button variant="primary" onClick={() => setConfirmClose(true)}>
               <Lock className="size-4" /> Close {periodLabel(current)}
             </Button>
+          )}
+          {canManage && current && closeHint && (
+            // The hint hangs below the button, so the button lines up with the other header actions.
+            <div className="relative" title={closeHint}>
+              <Button disabled aria-describedby="close-period-hint">
+                <Lock className="size-4" /> Close {periodLabel(current)}
+              </Button>
+              <p id="close-period-hint" className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-muted">
+                {closeHint}
+              </p>
+            </div>
           )}
           {canManage && data.periods.length > 0 && data.next.canOpen && (
             <Button variant={closable ? "secondary" : "primary"} loading={open.isPending} onClick={() => open.mutate(undefined)}>

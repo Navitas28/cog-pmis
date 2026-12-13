@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { aiVarianceLevel, type Settings } from "@pmis/shared";
+import { aiVarianceLevel } from "@pmis/shared";
 import { Camera, Check, ScanEye, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
@@ -9,16 +9,12 @@ import { useAccess, useMe } from "@/features/auth/session";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { type AiThreshold, aiVarianceText, aiVarianceTone } from "@/lib/ai-variance";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ObservationRow } from "@/lib/types";
 import { isEstimate, observedRange, observedWork, rangeEffect } from "./observed";
 
-const pts = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`;
-type AiThreshold = Pick<Settings, "aiVarianceThresholdPts">;
-const TONE = { flag: "bad", warn: "warn", ok: "ok" } as const;
-/** Tone of a reported vs AI difference against the project's variance threshold. */
-const varianceTone = (v: number, t: AiThreshold) => TONE[aiVarianceLevel(v, t)];
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Query keys whose data changes when an observation is accepted (progress moves). */
@@ -84,14 +80,14 @@ export function ObservationsPage() {
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label="Open" value={openRows.length} sub="Waiting for a decision" />
         <StatTile tone="peach" label="Low confidence" value={needReview} valueTone={needReview ? "warn" : undefined} sub={`Below ${settings.aiConfidenceThreshold.toFixed(2)}: not shown as ${inSentence(L("ai_estimate"))}`} />
-        <StatTile tone="blue" label={`${L("location", "many")} to check`} value={flagged.length} valueTone={flagged.length ? "bad" : "ok"} sub={`Reported and AI differ by ${settings.aiVarianceThresholdPts} pts or more`} />
+        <StatTile tone="blue" label={`${L("location", "many")} to check`} value={flagged.length} valueTone={flagged.length ? "warn" : "ok"} sub={`Reported and AI differ by ${settings.aiVarianceThresholdPts} pts or more`} />
         <StatTile tone="mint" label={`${L("location", "many")} seen by AI`} value={withAi.filter((l) => !locations.data!.locations.some((c) => c.parentId === l.id && c.ai)).length} sub="With a current estimate" />
       </div>
 
       <Card>
         <CardHeader
           title={`Reported vs ${inSentence(L("ai_estimate"))}`}
-          subtitle={`Only work with an ${inSentence(L("ai_estimate"))} is compared. Weighted by value. Variance = reported minus AI.`}
+          subtitle={`Only work with an ${inSentence(L("ai_estimate"))} is compared. Weighted by value.`}
         />
         <CardBody className="px-0 pb-2 pt-2">
           {withAi.length === 0 ? (
@@ -168,14 +164,14 @@ function VarianceTable({ rows, all, ai }: { rows: LocationProgress[]; all: Locat
             <th className="px-7 py-2.5 font-semibold">{L("location")}</th>
             <th className="px-4 py-2.5 text-right font-semibold">Reported</th>
             <th className="px-4 py-2.5 text-right font-semibold">{L("ai_estimate")}</th>
-            <th className="px-7 py-2.5 text-right font-semibold">Variance</th>
+            <th className="px-7 py-2.5 text-right font-semibold">{L("site_team", "short")} vs AI</th>
           </tr>
         </thead>
         <tbody>
           {ordered.map((r) => {
             const v = r.ai!.variance;
             return (
-              <tr key={r.id} aria-label={r.name} className={cn("border-b border-line last:border-b-0", aiVarianceLevel(v, ai) === "flag" && "bg-red-50/40")}>
+              <tr key={r.id} aria-label={r.name} className={cn("border-b border-line last:border-b-0", aiVarianceLevel(v, ai) === "flag" && "bg-amber-50/40")}>
                 <td className="px-7 py-2.5">
                   <span style={{ paddingLeft: (r.depth - minDepth) * 18 }} className="inline-block">
                     <span className="font-medium">{r.name}</span>
@@ -185,8 +181,8 @@ function VarianceTable({ rows, all, ai }: { rows: LocationProgress[]; all: Locat
                 <td className="tabular px-4 py-2.5 text-right">{formatPercent(r.ai!.reportedPercent)}</td>
                 <td className="tabular px-4 py-2.5 text-right text-ai">{formatPercent(r.ai!.percent)}</td>
                 <td className="px-7 py-2.5 text-right">
-                  <Badge tone={varianceTone(v, ai)} className="tabular">
-                    {pts(v)}
+                  <Badge tone={aiVarianceTone(v, ai)} className="tabular">
+                    {aiVarianceText(v, L("site_team", "short"))}
                   </Badge>
                 </td>
               </tr>
@@ -268,10 +264,10 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
           <Figure label="Reported" value={o.reportedPercent === null ? "-" : formatPercent(o.reportedPercent)} />
           <Figure label="AI" value={formatPercent(o.estimatedPercent)} className="text-ai" />
           {isOpen && (
-            <span className="w-24 text-right">
+            <span className="w-44 text-right">
               {o.variance !== null && (
-                <Badge tone={varianceTone(o.variance, ai)} className="tabular">
-                  {pts(o.variance)}
+                <Badge tone={aiVarianceTone(o.variance, ai)} className="tabular">
+                  {aiVarianceText(o.variance, L("site_team", "short"))}
                 </Badge>
               )}
             </span>

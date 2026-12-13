@@ -158,7 +158,7 @@ test("item position lines up measured, claimed and certified, and flags certifie
   await pm.page.getByLabel("Search").fill("Tower 1 · Floor 1 2.4");
   const row = pm.page.getByRole("row", { name: /^Tower 1 · Floor 1 2\.4/ });
   await expect(row.getByRole("gridcell", { name: /Above measured/ })).toBeVisible();
-  // Columns: place, item, original, variations, current, allocated, planned, reported, AI, vs AI, measured, claimed, certified.
+  // Columns: place, item, original, variations, current, allocated, planned, reported, AI, site vs AI, measured, claimed, certified.
   const cell = async (i: number) => Number(((await row.getByRole("gridcell").nth(i).textContent()) ?? "").replace(/[^\d.]/g, ""));
   expect(await cell(12)).toBeGreaterThan(await cell(10));
   await pm.page.waitForTimeout(500);
