@@ -190,7 +190,7 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
         <form onSubmit={submit} className="grid gap-5 md:grid-cols-2">
           {start === "file" && (
             <div className="md:col-span-2">
-              <Field label="Schedule file" error={errors.file}>
+              <Field label="Schedule file" htmlFor="schedule-file" error={errors.file}>
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -231,10 +231,10 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
                   </Button>
                   <input
                     ref={fileInput}
+                    id="schedule-file"
                     type="file"
                     accept={SCHEDULE_EXTENSIONS.join(",")}
                     className="hidden"
-                    aria-label="Schedule file"
                     onChange={(e) => {
                       pickFile(e.target.files?.[0]);
                       e.target.value = "";
