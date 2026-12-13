@@ -7,6 +7,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { progressEntries } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { MediaService } from "../media/media.service";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -59,11 +60,17 @@ export class ProgressService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly media: MediaService,
+    private readonly gaps: GapsService,
   ) {}
 
+  /**
+   * Records a site update. A hard stop (ADR 0026): refused while a BOQ item the update touches lacks a quantity or a
+   * unit; gaps on other items never stop it.
+   */
   async record(ctx: RequestContext, projectId: string, input: ProgressInput) {
     const project = await this.access.get(ctx, projectId);
     if (input.workDate > addDays(today(), 1)) throw new BadRequestException("Work date cannot be in the future");
+    await this.gaps.require(ctx, projectId, "progress_record", { boqItemIds: await this.itemsTouched(ctx, projectId, input) });
     const source: ProgressSource = ctx.source === "adapter" ? "import" : "manual";
     const base = { tenantId: ctx.tenantId, projectId, workDate: input.workDate, source, note: input.note || null, createdBy: ctx.identityId };
 
@@ -80,6 +87,22 @@ export class ProgressService {
       await this.audit.record(ctx, { action: "record_progress", entityType: "progress_entry", entityId: projectId, after: { mode: input.mode, ...action, workDate: input.workDate, entries: created.map((c) => c.id) } }, tx);
       return { entries: created.map(entryOut) };
     });
+  }
+
+  /** The BOQ items a site update touches: the items of its allocations, or the item of its range. */
+  private async itemsTouched(ctx: RequestContext, projectId: string, input: ProgressInput): Promise<string[]> {
+    if (input.mode === "range") return [input.boqItemId];
+    return this.boqItemsOf(ctx, projectId, input.entries.map((e) => e.allocationId));
+  }
+
+  /** The BOQ items of these allocations of the project (unknown ids are left out). */
+  async boqItemsOf(ctx: RequestContext, projectId: string, allocationIds: string[]): Promise<string[]> {
+    if (!allocationIds.length) return [];
+    const res = await this.db.execute(sql`
+      select distinct boq_item_id from allocations
+      where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and id in (${idList([...new Set(allocationIds)])})
+    `);
+    return (res.rows as { boq_item_id: string }[]).map((r) => r.boq_item_id);
   }
 
   /** Quantity done or stage reached per allocation. Cumulative progress must stay between zero and the allocated quantity. */

@@ -77,7 +77,8 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   | Rule | Severity | Blocks |
   |---|---|---|
   | BOQ items with no rate | Blocking | BOQ submit for approval, bill create and submit, baseline save |
-  | BOQ items with no quantity or unit | Blocking | BOQ submit for approval, bill create and submit, progress record on those items |
+  | BOQ items with no quantity | Blocking | BOQ submit for approval, bill create and submit, progress record on those items |
+  | BOQ items with no unit | Blocking | BOQ submit for approval, bill create and submit, progress record on those items |
   | No customer on the upstream contract | Blocking | Bill create and submit |
   | Activities with pending linked work | Warning | - |
   | No baseline | Warning | - |
@@ -89,6 +90,9 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   A rule may narrow its stop to the records the action touches: progress on an item with a unit is never stopped because another item lacks one.
 - **Server guards.** Each guarded service method calls `gaps.require(ctx, projectId, action)`, which throws a conflict (409) carrying the blocking gaps, so the web lists them.
   The guard is in the service, so the public API and adapters get the same answer as the screens.
+  The guarded methods: `BoqService.submitForApproval` (whole project), `BillsService.create` and `submit` (whole project), `ScheduleService.freeze` (whole project), and two that record progress, `ProgressService.record` and `ObservationsService.accept` (accepting an AI observation), narrowed to the BOQ items of the work they touch.
+  The guard reads committed data before the action's transaction opens; a gap opened in the moment between is caught by the next guarded action.
+  The project import saves baseline 1 through `ScheduleService.freezeImportBaseline`, which has no guard; nothing else calls it.
 - **Money gaps and field visibility.** A rule about money fields is skipped for a role that cannot see them (ADR 0019): someone who cannot see rates is never told rates are missing.
   The guard still applies to them.
 - **One service, three views.** `GapsService.check(ctx, projectId, area?)` serves the endpoint `GET /api/v1/projects/:projectId/gaps?area=`, the server guards and the "Project setup" home widget (ADR 0023); the portfolio marks projects with blocking gaps in its attention list.

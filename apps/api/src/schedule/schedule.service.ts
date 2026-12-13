@@ -6,6 +6,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { activities, activityAllocations, allocations, baselines } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
@@ -69,6 +70,7 @@ export class ScheduleService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly forecasts: ScheduleForecastService,
+    private readonly gaps: GapsService,
   ) {}
 
   /** Activities in outline order, with baseline dates, links, planned and done percent, and the forecast. */
@@ -277,8 +279,27 @@ export class ScheduleService {
     }));
   }
 
-  /** Freezes the current schedule as the new active baseline. Earlier baselines are kept for comparison. */
+  /**
+   * Saves a baseline: freezes the current schedule as the new active baseline. Earlier baselines are kept for
+   * comparison. A hard stop (ADR 0026): refused while an item has no rate, because the baseline's cost loading would
+   * plan that work at zero.
+   */
   async freeze(ctx: RequestContext, projectId: string, name?: string) {
+    await this.gaps.require(ctx, projectId, "baseline_save");
+    return this.saveBaseline(ctx, projectId, name);
+  }
+
+  /**
+   * Baseline 1 of a project import (ADR 0026): freezes the imported schedule with no data gap guard. It is the import's
+   * own step, not the guarded "save baseline" action: the imported BOQ has no rates yet, so this baseline freezes dates
+   * and no cost loading; once rates and quantities are in, the project manager saves a new baseline through freeze.
+   * Only the project import calls this; every screen and API path saves through freeze.
+   */
+  async freezeImportBaseline(ctx: RequestContext, projectId: string, name?: string) {
+    return this.saveBaseline(ctx, projectId, name);
+  }
+
+  private async saveBaseline(ctx: RequestContext, projectId: string, name?: string) {
     const project = await this.access.get(ctx, projectId);
     const settings = await this.settings.forProject(ctx, project);
     const check = await this.db.execute(sql`

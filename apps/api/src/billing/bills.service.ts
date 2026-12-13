@@ -19,6 +19,7 @@ import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
 import { cashTransactions, contracts, projects, runningBillLines, runningBills } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { ScheduleForecastService } from "../schedule/forecast.service";
 import { SettingsService } from "../settings/settings.service";
@@ -144,6 +145,7 @@ export class BillsService {
     private readonly variations: VariationsService,
     private readonly settings: SettingsService,
     private readonly forecast: ScheduleForecastService,
+    private readonly gaps: GapsService,
   ) {}
 
   // ---------- Payment terms ----------
@@ -223,11 +225,14 @@ export class BillsService {
    * Starts the next bill: every allocation of a billable item with approved measurements up to `measuredUpTo` (or
    * certified on the previous bill), claimed up to what is measured but never beyond the item's approved quantity.
    * Uncertified quantity of the previous bill is claimed again, because claims are cumulative.
+   * A hard stop (ADR 0026): refused while the project has a gap that blocks billing (an item with no rate, quantity or
+   * unit, or no customer on the contract), checked on the whole project.
    */
   async create(ctx: RequestContext, projectId: string, input: BillCreateInput): Promise<BillView> {
     const project = await this.access.get(ctx, projectId);
     const measuredUpTo = input.measuredUpTo ?? input.billDate;
     if (input.billDate > todayIn(project.timezone)) throw new BadRequestException("The bill date cannot be in the future");
+    await this.gaps.require(ctx, projectId, "bill_create");
     const terms = await this.variations.itemTerms(ctx, projectId);
     const id = await this.db.transaction(async (tx) => {
       const contract = await upstreamContract(tx, ctx.tenantId, projectId);
@@ -357,10 +362,14 @@ export class BillsService {
     });
   }
 
-  /** Submits a draft bill for internal approval (ADR 0011); approval sends the claim to the customer. */
+  /**
+   * Submits a draft bill for internal approval (ADR 0011); approval sends the claim to the customer. A hard stop like
+   * create (ADR 0026): a gap opened after the bill was created stops it here.
+   */
   async submit(ctx: RequestContext, projectId: string, id: string, note?: string) {
     await this.access.get(ctx, projectId);
     const bill = await findBill(this.db, ctx.tenantId, projectId, id);
+    await this.gaps.require(ctx, projectId, "bill_submit");
     return this.approvals.submit(ctx, { recordType: RUNNING_BILL_RECORD, projectId, recordId: bill.id, note });
   }
 

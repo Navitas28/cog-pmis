@@ -110,7 +110,7 @@ describe("measurement book and running bills", () => {
     other = await loginAs(app, "owner@otherco.demo");
     db = new Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
-    projectId = (await pm.post("/api/v1/projects").send({ code: "T-BILL", name: "Billing Tower", vertical: "building" }).expect(201)).body.id;
+    projectId = (await pm.post("/api/v1/projects").send({ code: "T-BILL", name: "Billing Tower", vertical: "building", newCustomerName: "Billing Developers" }).expect(201)).body.id;
     await db.query(
       `insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m join identities i on i.id = m.identity_id where i.email in ('qs@navkar.demo', 'site@navkar.demo')
        on conflict do nothing`,
