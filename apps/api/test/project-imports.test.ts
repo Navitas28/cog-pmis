@@ -1,0 +1,292 @@
+import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { type INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import type { DataGap, ProjectImportView, ScheduleDocument } from "@pmis/shared";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AppModule } from "../src/app.module";
+import { configureApp } from "../src/main";
+import { PROJECT_IMPORT_QUEUE_OPTIONS } from "../src/project-imports/project-imports.service";
+import { drainJobs, loginAs } from "./helpers";
+
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+
+const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, "fixtures", name), "utf8")) as ScheduleDocument;
+const mppDoc = fixture("project-from-mpp.json");
+const p6Doc = fixture("schedule-p6-handwritten.json");
+const roadXml = readFileSync(path.join(__dirname, "../../../docs/samples/sample-road-schedule.xml"));
+const unique = Date.now().toString(36).toUpperCase();
+let codes = 0;
+const code = () => `PI-${unique}-${++codes}`;
+/** Bytes that read as an MS Project binary file (an OLE compound file named .mpp); the stub converter answers for it. */
+let files = 0;
+const mpp = () => Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.from(`file ${++files}`)]);
+const xer = () => Buffer.from(`ERMHDR\t19.12\t2027-01-04\tProject\tadmin\t${++files}\n%T\tPROJECT\n`);
+
+/**
+ * Project import (plan C4, ADR 0026): a project from one schedule file, over child import batches, against a stub
+ * schedule converter that answers with the converted sample project.mpp and hand-written P6 documents.
+ */
+describe("project import", () => {
+  let app: INestApplication;
+  let db: Client;
+  let pm: Agent;
+  let server: Server;
+  let answer: { status: number; body: unknown } = { status: 200, body: mppDoc };
+  const previous = process.env.SCHEDULE_CONVERTER_URL;
+  let tenantSettings: { id: string; settings: unknown } | undefined;
+
+  const upload = (agent: Agent, file: Buffer, fileName: string, fields: Record<string, string> = {}) =>
+    agent
+      .post("/api/v1/project-imports")
+      .field({ code: code(), name: "Flora residency", vertical: "building", ...fields })
+      .attach("file", file, fileName);
+  const get = async (agent: Agent, id: string): Promise<ProjectImportView> => (await agent.get(`/api/v1/project-imports/${id}`).expect(200)).body;
+  /** Uploads and runs the conversion job; answers with the import after it. */
+  const converted = async (agent: Agent, file: Buffer, fileName: string, fields: Record<string, string> = {}) => {
+    const res = await upload(agent, file, fileName, fields).expect(201);
+    expect(res.body).toMatchObject({ status: "uploaded", converted: false, preview: null });
+    await drainJobs(app);
+    return get(agent, res.body.id);
+  };
+  const committed = async (agent: Agent, id: string) => {
+    expect((await agent.post(`/api/v1/project-imports/${id}/commit`).expect(200)).body.status).toBe("committing");
+    await drainJobs(app);
+    return get(agent, id);
+  };
+  const count = async (table: string, projectId: string, where = "true") => Number((await db.query(`select count(*)::int as n from ${table} where project_id = $1 and ${where}`, [projectId])).rows[0].n);
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    process.env.SCHEDULE_CONVERTER_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    // One retry a second after a passing conversion failure, so a test sees both the retry and the last attempt.
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PROJECT_IMPORT_QUEUE_OPTIONS)
+      .useValue({ retryLimit: 1, retryDelay: 1, retryBackoff: false })
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await configureApp(app);
+    await app.init();
+    db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    pm = await loginAs(app, "pm@navkar.demo");
+    tenantSettings = (await db.query(`select t.id, t.settings from tenants t join memberships m on m.tenant_id = t.id join identities i on i.id = m.identity_id where i.email = 'pm@navkar.demo' limit 1`)).rows[0];
+  });
+
+  afterAll(async () => {
+    // Commits add the files' calendars to the company's calendars; other test files expect the seeded ones.
+    // Their projects go back to the company's schedule calendar, so the company's settings stay consistent.
+    if (tenantSettings) {
+      await db.query(`update projects set settings = settings - 'scheduleCalendar' where tenant_id = $1 and code like $2`, [tenantSettings.id, `PI-${unique}-%`]);
+      await db.query(`update tenants set settings = $2 where id = $1`, [tenantSettings.id, tenantSettings.settings]);
+    }
+    if (previous === undefined) delete process.env.SCHEDULE_CONVERTER_URL;
+    else process.env.SCHEDULE_CONVERTER_URL = previous;
+    await db?.end();
+    await app?.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  let sample: ProjectImportView;
+  it("converts the sample project.mpp and previews towers, floors, draft BOQ items, activities, links, calendar and baseline", async () => {
+    answer = { status: 200, body: mppDoc };
+    sample = await converted(pm, mpp(), "project.mpp", { newCustomerName: `Mantri ${unique}` });
+    expect(sample).toMatchObject({ status: "previewed", error: null, converted: true, reader: "converted_schedule", needsProject: false, projectKey: "1", fileName: "project.mpp" });
+    const p = sample.preview!;
+    expect(p.levels.map((l) => l.role)).toEqual(["activity_only", "boq_group", "boq_item", "location", "sub_item"]);
+    expect(p.locations.map((l) => l.name)).toEqual(expect.arrayContaining(["Tower A", "Tower B", "Tower C", "Tower D", "Tower E", "Basement", "Ground floor", "Terrace", "LMR"]));
+    expect(p.locations[0]).toMatchObject({ name: "Flora residency", nodeType: "site", parentCode: null });
+    expect(p.boqItems).toHaveLength(59);
+    expect(p.activities).toMatchObject({ count: 166 });
+    expect(p.links).toBe(126);
+    expect(p.calendar).toEqual({ name: "Standard", workdays: ["mon", "tue", "wed", "thu", "fri"], holidays: [], hoursPerDay: 8, holidaysLeftOut: 0 });
+    expect(p.baseline).toEqual({ present: true, name: null });
+    expect(p.dates).toEqual({ start: "2026-12-11", finish: "2027-11-05" });
+    expect(p.inferred.map((i) => i.key)).toEqual(expect.arrayContaining(["baseline_from_file", "calendar_from_file", "locations_added", "floor_ranges", "dates_from_file"]));
+    expect(p.issues.map((i) => i.kind)).toEqual(expect.arrayContaining(["duplicate_name", "possible_typo", "merged_names", "range"]));
+  });
+
+  it("changes the preview when the person changes an outline role", async () => {
+    const res = await pm.put(`/api/v1/project-imports/${sample.id}/roles`).send({ levels: { "5": "activity_only" }, branches: [{ under: "1.2.17", role: "activity_only" }] }).expect(200);
+    const p = (res.body as ProjectImportView).preview!;
+    expect(res.body.roles).toEqual({ levels: { "5": "activity_only" }, branches: [{ under: "1.2.17", role: "activity_only" }] });
+    expect(p.levels.find((l) => l.level === 5)).toMatchObject({ role: "activity_only", proposed: "sub_item" });
+    expect(p.outline.find((n) => n.outlineNumber === "1.2.17")).toMatchObject({ role: "activity_only", roleSource: "branch" });
+    expect(p.boqItems.some((b) => b.name === "upto 1.5 m depth")).toBe(false);
+    expect(p.boqItems.some((b) => b.name === "SWIMMING POOL")).toBe(false);
+    expect(p.boqItems.length).toBeLessThan(59);
+    // Back to the proposal for the commit.
+    expect((await pm.put(`/api/v1/project-imports/${sample.id}/roles`).send({}).expect(200)).body.preview.boqItems).toHaveLength(59);
+  });
+
+  it("commits the sample: the project with its locations, draft BOQ items, activities, links, calendar and baseline 1 from the file", async () => {
+    const done = await committed(pm, sample.id);
+    sample = done;
+    expect(done).toMatchObject({ status: "committed", error: null, result: { failure: null, baseline: { from: "file" }, calendar: { added: true } } });
+    const projectId = done.projectId!;
+    expect(done.result!.steps.map((s) => [s.entity, s.created, s.errors])).toEqual([
+      ["location_node", 23, 0],
+      ["boq_item", 59, 0],
+      ["activity", 166, 0],
+    ]);
+    expect(await count("location_nodes", projectId)).toBe(23);
+    expect(await count("boq_items", projectId, "rate is null and quantity is null and unit is null")).toBe(59);
+    expect(await count("activities", projectId)).toBe(166);
+    expect(Number((await db.query(`select count(*)::int as n from activity_dependencies d join activities a on a.id = d.successor_id where a.project_id = $1`, [projectId])).rows[0].n)).toBe(126);
+    expect(await count("activities", projectId, "link_location = 'TA' and link_items = '1.1.1.1'")).toBe(1);
+
+    // Baseline 1 holds the file's baseline dates: the root task's baseline finish, not its current one.
+    const base = (await db.query(`select b.name, b.active, ba.planned_start::text as start, ba.planned_finish::text as finish from baselines b join baseline_activities ba on ba.baseline_id = b.id join activities a on a.id = ba.activity_id where b.project_id = $1 and a.external_id = '1'`, [projectId])).rows;
+    const fileBaseline = mppDoc.projects[0]!.baselines[0]!.activities.find((a) => a.activityId === "1")!;
+    expect(base).toEqual([{ name: "Baseline 1", active: true, start: fileBaseline.start!.slice(0, 10), finish: fileBaseline.finish!.slice(0, 10) }]);
+
+    // The calendar of the file is the project's schedule calendar.
+    const settings = (await pm.get(`/api/v1/projects/${projectId}/settings`).expect(200)).body.effective;
+    const cal = settings.calendars.find((c: { key: string }) => c.key === settings.scheduleCalendar);
+    expect(cal).toMatchObject({ name: "Standard", workdays: ["mon", "tue", "wed", "thu", "fri"], holidays: [] });
+
+    // Data gaps: rates missing blocks bills; the calendar has no holidays.
+    const gaps = (await pm.get(`/api/v1/projects/${projectId}/gaps`).expect(200)).body.gaps as DataGap[];
+    expect(gaps.find((g) => g.rule === "boq_item_no_rate")).toMatchObject({ severity: "blocking", count: 46 }); // the leaf items: 59 less 2 trades and 11 items with sub-items
+    expect(gaps.map((g) => g.rule)).toEqual(expect.arrayContaining(["calendar_no_holidays"]));
+    expect(gaps.map((g) => g.rule)).not.toContain("contract_no_customer");
+    const bill = await pm.post(`/api/v1/projects/${projectId}/bills`).send({ billDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+    expect(bill.status, JSON.stringify(bill.body)).toBe(409);
+    expect(bill.body.gaps.map((g: DataGap) => g.rule)).toContain("boq_item_no_rate");
+
+    // The import log of the project shows the three steps.
+    const log = (await pm.get(`/api/v1/projects/${projectId}/imports`).expect(200)).body as { entity: string; fileName: string }[];
+    expect(log.map((b) => b.entity).sort()).toEqual(["activity", "boq_item", "location_node"]);
+    expect(log.find((b) => b.entity === "activity")!.fileName).toBe("project.mpp - Activities");
+    // The project import shows its steps as the import log does.
+    expect(done.batches.map((b) => [b.entity, b.status, b.counts.create])).toEqual([
+      ["location_node", "committed", 23],
+      ["boq_item", "committed", 59],
+      ["activity", "committed", 166],
+    ]);
+  });
+
+  it("refuses to revert once something else was added to the project, and changes nothing", async () => {
+    const projectId = sample.projectId!;
+    const root = (await db.query(`select id from location_nodes where project_id = $1 and parent_id is null`, [projectId])).rows[0].id;
+    const added = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: root, nodeType: "building", name: "Clubhouse", code: "CLUB" }).expect(201)).body;
+    const res = await pm.post(`/api/v1/project-imports/${sample.id}/revert`).expect(409);
+    expect(res.body.message).toBe("This import cannot be reverted: Locations were added to the project after the import.");
+    expect((await get(pm, sample.id)).status).toBe("committed");
+    expect(await count("activities", projectId)).toBe(166);
+    expect(await count("baselines", projectId)).toBe(1);
+    await pm.delete(`/api/v1/projects/${projectId}/locations/${added.id}`).expect(204);
+  });
+
+  it("reverts the commit: the steps are undone in reverse order and the project is archived with nothing left in it", async () => {
+    const projectId = sample.projectId!;
+    const res = await pm.post(`/api/v1/project-imports/${sample.id}/revert`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ status: "reverted", revertedBy: { name: "Vikram Shetty" } });
+    expect((await db.query(`select status from projects where id = $1`, [projectId])).rows[0].status).toBe("archived");
+    for (const table of ["location_nodes", "boq_items", "activities", "baselines"]) expect(await count(table, projectId)).toBe(0);
+    expect((await db.query(`select status from import_batches where parent_import_id = $1 order by created_at`, [sample.id])).rows.map((r) => r.status)).toEqual(["reverted", "reverted", "reverted"]);
+    await pm.post(`/api/v1/project-imports/${sample.id}/revert`).expect(409);
+  });
+
+  it("imports a P6 file: Activity IDs as codes, WBS nodes as BOQ items, its calendar with the holiday, baseline 1 from the file", async () => {
+    answer = { status: 200, body: fixture("p6-sample.json") };
+    const imp = await converted(pm, xer(), "p6-sample.xer", { name: "Tower block" });
+    expect(imp).toMatchObject({ status: "previewed", projectKey: "4321", preview: { activities: { count: 11 }, links: 13 } });
+    expect(imp.preview!.calendar).toMatchObject({ name: "Six day week", workdays: ["mon", "tue", "wed", "thu", "fri", "sat"], holidays: [{ date: "2027-01-26", name: "Holiday" }] });
+    const done = await committed(pm, imp.id);
+    expect(done.status, JSON.stringify(done.result?.failure)).toBe("committed");
+    const projectId = done.projectId!;
+    const acts = (await db.query(`select wbs, source_activity_id from activities where project_id = $1 order by wbs`, [projectId])).rows;
+    expect(acts).toHaveLength(11);
+    expect(acts.every((a) => a.wbs === a.source_activity_id)).toBe(true);
+    expect(done.result!.baseline).toMatchObject({ from: "file" });
+    const settings = (await pm.get(`/api/v1/projects/${projectId}/settings`).expect(200)).body.effective;
+    expect(settings.calendars.find((c: { key: string }) => c.key === settings.scheduleCalendar)).toMatchObject({ name: "Six day week", holidays: [{ date: "2027-01-26", name: "Holiday", everyYear: false }] });
+  });
+
+  it("asks which project of a file of several to import, and previews the one picked", async () => {
+    answer = { status: 200, body: p6Doc };
+    const imp = await converted(pm, xer(), "plant.xer");
+    expect(imp).toMatchObject({ status: "uploaded", converted: true, needsProject: true, projectKey: null, preview: null });
+    expect(imp.fileProjects).toEqual([
+      { key: "4711", code: "WTP-1", name: "Water treatment plant", activities: 3 },
+      { key: "4712", code: "WTP-2", name: "Pump house", activities: 1 },
+    ]);
+    expect((await pm.post(`/api/v1/project-imports/${imp.id}/commit`).expect(409)).body.message).toBe("Choose which schedule of the file to import first.");
+    await pm.put(`/api/v1/project-imports/${imp.id}/project`).send({ projectKey: "nope" }).expect(400);
+    const picked = (await pm.put(`/api/v1/project-imports/${imp.id}/project`).send({ projectKey: "4712" }).expect(200)).body as ProjectImportView;
+    expect(picked).toMatchObject({ status: "previewed", needsProject: false, projectKey: "4712", preview: { activities: { count: 1 } } });
+    const other = (await pm.put(`/api/v1/project-imports/${imp.id}/project`).send({ projectKey: "4711" }).expect(200)).body as ProjectImportView;
+    expect(other.preview!.activities.count).toBe(3);
+  });
+
+  it("keeps nothing when a step fails: the project and its earlier steps are removed and the reason is shown", async () => {
+    // Two activities with one Activity ID: the activity step refuses them, after locations and BOQ items were saved.
+    const doc = structuredClone(p6Doc);
+    doc.projects = [doc.projects[0]!];
+    doc.projects[0]!.activities[1]!.activityId = "A1000";
+    answer = { status: 200, body: doc };
+    const imp = await converted(pm, xer(), "broken.xer");
+    expect(imp.status).toBe("previewed");
+    const failed = await committed(pm, imp.id);
+    expect(failed).toMatchObject({ status: "failed", projectId: null, result: { steps: [], baseline: null, failure: { entity: "activity" } } });
+    expect(failed.error).toMatch(/could not be imported; nothing was kept/);
+    expect(failed.result!.failure!.rows.length).toBeGreaterThan(0);
+    expect((await db.query(`select count(*)::int as n from projects where code = $1`, [imp.project.code])).rows[0].n).toBe(0);
+    expect((await db.query(`select count(*)::int as n from import_batches where parent_import_id = $1`, [imp.id])).rows[0].n).toBe(0);
+    // A failed commit may be tried again.
+    expect((await pm.post(`/api/v1/project-imports/${imp.id}/commit`).expect(200)).body.status).toBe("committing");
+    await drainJobs(app);
+    expect((await get(pm, imp.id)).status).toBe("failed");
+  });
+
+  it("keeps project imports in their tenant and to roles that create projects", async () => {
+    const other = await loginAs(app, "owner@otherco.demo");
+    await other.get(`/api/v1/project-imports/${sample.id}`).expect(404);
+    await other.put(`/api/v1/project-imports/${sample.id}/roles`).send({}).expect(404);
+    await other.post(`/api/v1/project-imports/${sample.id}/revert`).expect(404);
+    expect(((await other.get("/api/v1/project-imports").expect(200)).body as { id: string }[]).map((i) => i.id)).not.toContain(sample.id);
+    expect(((await pm.get("/api/v1/project-imports").expect(200)).body as { id: string }[]).map((i) => i.id)).toContain(sample.id);
+    const site = await loginAs(app, "site@navkar.demo");
+    await site.get("/api/v1/project-imports").expect(403);
+    await upload(site, roadXml, "road.xml").expect(403);
+    // Someone else of the company sees the import but cannot continue it.
+    const admin = await loginAs(app, "admin@navkar.demo");
+    expect((await admin.get(`/api/v1/project-imports/${sample.id}`).expect(200)).body.mine).toBe(false);
+    await admin.put(`/api/v1/project-imports/${sample.id}/roles`).send({}).expect(403);
+  });
+
+  it("refuses a project code already used, and files that are not schedules", async () => {
+    const used = (await db.query(`select code from projects where tenant_id = (select tenant_id from memberships m join identities i on i.id = m.identity_id where i.email = 'pm@navkar.demo' limit 1) limit 1`)).rows[0].code;
+    expect((await upload(pm, roadXml, "road.xml", { code: used }).expect(409)).body.message).toBe(`Project code "${used}" is already used`);
+    expect((await upload(pm, Buffer.from("a,b\n1,2"), "boq.csv").expect(400)).body.message).toMatch(/This file type is not supported/);
+  });
+
+  it("reads MS Project XML without the converter, while other formats wait for it and fail with its message after the last retry", async () => {
+    answer = { status: 503, body: { error: "down" } };
+    const xml = await converted(pm, roadXml, "road.xml");
+    expect(xml).toMatchObject({ status: "previewed", reader: "msproject", error: null });
+    expect(xml.preview!.activities.count).toBeGreaterThan(0);
+
+    const waiting = await converted(pm, mpp(), "project.mpp");
+    expect(waiting).toMatchObject({ status: "uploaded", converted: false, error: "Schedule conversion is unavailable; upload MS Project XML." });
+    await new Promise((r) => setTimeout(r, 1500));
+    await drainJobs(app);
+    expect(await get(pm, waiting.id)).toMatchObject({ status: "failed", error: "Schedule conversion is unavailable; upload MS Project XML." });
+
+    answer = { status: 422, body: { error: "unreadable", message: "The file could not be read: not an MPP file." } };
+    expect(await converted(pm, mpp(), "bad.mpp")).toMatchObject({ status: "failed", error: "The file could not be read: not an MPP file." });
+  });
+});

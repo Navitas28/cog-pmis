@@ -889,7 +889,10 @@ A project import builds a whole project from one schedule file on top of the imp
    Issues are shown for the user to resolve, never fixed silently.
 4. Commit creates the project, sets the calendar from the file, and imports locations, BOQ items (draft) and activities as ordinary import batches, in that order, each with its own entry in the import log.
    No allocation is created without a quantity; activities keep their intended links as pending linked work.
-5. Reverting the project import reverts its batches in reverse order and archives the project when nothing else was added to it.
+   The file's calendar becomes the project's schedule calendar: a company calendar with the same working days and holidays is reused, else it is added to the company's calendars.
+   Baseline 1 takes the file's baseline dates, or the planned dates when the file has no baseline.
+   The commit is all or nothing: when a step fails (a batch with rows that cannot be imported), the new project is deleted with everything in it, and the import shows the reason and the rows; it can be committed again.
+5. Reverting the project import removes baseline 1, reverts its batches in reverse order and archives the project when nothing else was added to it; otherwise it is refused with the reason.
 
 A BOQ Excel imported afterwards fills unit, quantity and rate on the draft items, matched by code, then by name with the user confirming pairs (shortcut 91).
 

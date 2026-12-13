@@ -1,4 +1,4 @@
-import { resolveLabel, type ScheduleProject, type VerticalPack } from "@pmis/shared";
+import { CLASSIFY_ISSUE_KINDS, type ClassifyIssueKind, OUTLINE_ROLES, type OutlineRole, resolveLabel, type ScheduleProject, type VerticalPack } from "@pmis/shared";
 import { type LocationHit, LocationWordMatcher } from "./location-words";
 
 /**
@@ -7,8 +7,8 @@ import { type LocationHit, LocationWordMatcher } from "./location-words";
  * tree, the draft BOQ tree, the link text of every activity and the issues to show. It writes nothing.
  */
 
-export const OUTLINE_ROLES = ["boq_group", "boq_item", "sub_item", "location", "activity_only"] as const;
-export type OutlineRole = (typeof OUTLINE_ROLES)[number];
+export { CLASSIFY_ISSUE_KINDS, OUTLINE_ROLES };
+export type { ClassifyIssueKind, OutlineRole };
 const BOQ_ROLES: ReadonlySet<OutlineRole> = new Set(["boq_group", "boq_item", "sub_item"]);
 
 /**
@@ -101,8 +101,6 @@ export interface PlannedActivity {
   boqItems: string[];
 }
 
-export const CLASSIFY_ISSUE_KINDS = ["duplicate_name", "merged_names", "possible_typo", "range", "boq_only_line", "no_location"] as const;
-export type ClassifyIssueKind = (typeof CLASSIFY_ISSUE_KINDS)[number];
 
 export interface ClassifyIssue {
   kind: ClassifyIssueKind;
@@ -165,12 +163,16 @@ export function classifyOutline(input: ClassifyInput): ClassifyResult {
       const before = node.own.get(hit.nodeType);
       if (!before) node.own.set(hit.nodeType, hit);
       else if (before.key !== hit.key) {
-        const lower = compareOrder(hit.order, before.order) < 0 ? hit : before;
-        node.own.set(hit.nodeType, lower);
+        // "Ground floor to First Floor" is a range, placed at its lower end (shortcut 93); several locations named
+        // otherwise ("Above Terrace (LMR, etc.)") are placed at the highest, which the others qualify.
+        const range = isRange(node.name, before.raw, hit.raw);
+        const lowerFirst = compareOrder(hit.order, before.order) < 0;
+        const chosen = range === lowerFirst ? hit : before;
+        node.own.set(hit.nodeType, chosen);
         issues.push({
-          kind: "range",
+          kind: range ? "range" : "several_locations",
           severity: "note",
-          message: `${quoted(node.name)} names more than one ${label(hit.nodeType, "one").toLowerCase()}; it is placed at the lowest, ${lower.name}.`,
+          message: `${quoted(node.name)} names more than one ${label(hit.nodeType, "one").toLowerCase()}; it is placed at the ${range ? "lowest" : "highest"}, ${chosen.name}.`,
           activityIds: node.activityId ? [node.activityId] : [],
         });
       }
@@ -297,10 +299,15 @@ function proposeLevels(all: TreeNode[], overrides: RoleOverrides | undefined): L
   const numbers = [...byLevel.keys()].sort((a, b) => a - b);
   const locatedCount = (l: number) => byLevel.get(l)!.filter((n) => n.own.size).length;
   const isLocation = (l: number) => locatedCount(l) * 2 >= byLevel.get(l)!.length && locatedCount(l) > 0;
-  const plain = numbers.filter((l) => !isLocation(l));
+  // A lone top task over several branches stands for the whole project (MS Project files often have one) when the
+  // outline has more levels that are not locations than there are BOQ roles: as a group, sub-items would fall off.
+  const top = byLevel.get(1) ?? [];
+  const unlocated = numbers.filter((l) => !isLocation(l));
+  const wrapper = top.length === 1 && top[0]!.children.filter((c) => c.summary).length >= 2 && unlocated[0] === 1 && unlocated.length > 3;
+  const plain = wrapper ? unlocated.slice(1) : unlocated;
   const sequence: OutlineRole[] = plain.length === 1 ? ["boq_item"] : ["boq_group", "boq_item", "sub_item"];
   return numbers.map((level) => {
-    const proposed: OutlineRole = isLocation(level) ? "location" : (sequence[plain.indexOf(level)] ?? "activity_only");
+    const proposed: OutlineRole = wrapper && level === 1 ? "activity_only" : isLocation(level) ? "location" : (sequence[plain.indexOf(level)] ?? "activity_only");
     return { level, proposed, role: overrides?.levels?.[level] ?? proposed, nodeCount: byLevel.get(level)!.length, locatedCount: locatedCount(level) };
   });
 }
@@ -318,9 +325,32 @@ function resolveRoles(all: TreeNode[], levels: LevelRole[], overrides: RoleOverr
       }
     }
     const l = byLevel.get(n.level)!;
-    out.set(n, branch ? { role: branch.role, roleSource: "branch" } : { role: l.role, roleSource: overrides?.levels?.[n.level] ? "level" : "proposed" });
+    const chosen = branch ? { role: branch.role, roleSource: "branch" as const } : { role: l.role, roleSource: overrides?.levels?.[n.level] ? ("level" as const) : ("proposed" as const) };
+    // At a proposed location level, a task that names no location is a line of the BOQ item above it ("Porch slab"
+    // among floors), not a location to place work at.
+    if (chosen.role === "location" && chosen.roleSource === "proposed" && !n.own.size) chosen.role = boqRoleBelow(n, out);
+    out.set(n, chosen);
   }
   return out;
+}
+
+/** The BOQ role a task takes below its nearest BOQ ancestor: an item under a group, a sub-item under an item. */
+function boqRoleBelow(n: TreeNode, roles: Map<TreeNode, { role: OutlineRole }>): OutlineRole {
+  for (let up = n.parent; up; up = up.parent) {
+    const role = roles.get(up)?.role;
+    if (role === "boq_group") return "boq_item";
+    if (role === "boq_item" || role === "sub_item") return "sub_item";
+  }
+  return "boq_item";
+}
+
+/** Whether two location words of a name are the ends of a range: "Ground floor to First Floor". */
+function isRange(name: string, a: string, b: string): boolean {
+  const i = name.indexOf(a);
+  const j = name.indexOf(b);
+  if (i < 0 || j < 0) return false;
+  const between = i < j ? name.slice(i + a.length, j) : name.slice(j + b.length, i);
+  return /^\s*(to|upto|up to|till|until|-)\s*$/i.test(between);
 }
 
 function compareOrder(a: number | string, b: number | string): number {

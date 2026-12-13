@@ -301,12 +301,14 @@ export class ScheduleService {
    * own step, not the guarded "save baseline" action: the imported BOQ has no rates yet, so this baseline freezes dates
    * and no cost loading; once rates and quantities are in, the project manager saves a new baseline through freeze.
    * Only the project import calls this; every screen and API path saves through freeze.
+   * `dates` are the file's own baseline dates by activity id: those activities are frozen with them instead of their
+   * planned dates (a date left null keeps the planned one), so baseline 1 holds the baseline the file was planned to.
    */
-  async freezeImportBaseline(ctx: RequestContext, projectId: string, name?: string) {
-    return this.saveBaseline(ctx, projectId, name);
+  async freezeImportBaseline(ctx: RequestContext, projectId: string, opts: { name?: string; dates?: ReadonlyMap<string, { start: string | null; finish: string | null }> } = {}) {
+    return this.saveBaseline(ctx, projectId, opts.name, opts.dates);
   }
 
-  private async saveBaseline(ctx: RequestContext, projectId: string, name?: string) {
+  private async saveBaseline(ctx: RequestContext, projectId: string, name?: string, dates?: ReadonlyMap<string, { start: string | null; finish: string | null }>) {
     const project = await this.access.get(ctx, projectId);
     const settings = await this.settings.forProject(ctx, project);
     const check = await this.db.execute(sql`
@@ -323,6 +325,15 @@ export class ScheduleService {
     }
     return this.db.transaction(async (tx) => {
       const b = await freezeBaseline(tx, ctx.tenantId, projectId, ctx.identityId, trimmed || undefined, settings.costCurvesByCategory);
+      if (dates?.size) {
+        const ids = [...dates.keys()];
+        await tx.execute(sql`
+          update baseline_activities ba
+          set planned_start = coalesce(d.start, ba.planned_start), planned_finish = coalesce(d.finish, ba.planned_finish)
+          from unnest(${`{${ids.join(",")}}`}::uuid[], ${`{${ids.map((i) => dates.get(i)!.start ?? "NULL").join(",")}}`}::date[], ${`{${ids.map((i) => dates.get(i)!.finish ?? "NULL").join(",")}}`}::date[]) as d(activity_id, start, finish)
+          where ba.baseline_id = ${b.id} and ba.tenant_id = ${ctx.tenantId} and ba.activity_id = d.activity_id
+        `);
+      }
       const totals = await tx.execute(sql`select coalesce(sum(planned_value), 0)::text as v, count(*) filter (where planned_value = 0)::int as zero from baseline_activities ba join activities a on a.id = ba.activity_id where ba.baseline_id = ${b.id} and ba.tenant_id = ${ctx.tenantId} and not a.is_summary`);
       const result = { id: b.id, name: b.name, plannedValue: String(totals.rows[0]?.v ?? "0"), activitiesWithoutValue: Number(totals.rows[0]?.zero ?? 0) };
       await this.audit.record(ctx, { action: "freeze", entityType: "baseline", entityId: b.id, after: result }, tx);

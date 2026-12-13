@@ -179,7 +179,7 @@ export class ImportsService implements OnModuleInit {
       reader,
       ...layout,
       totalRows: dataRowCount(table, layout.headerRow),
-      // TODO(C2/C4): persist input.parentImportId as import_batches.parent_import_id once migration 0037 has landed.
+      parentImportId: input.parentImportId ?? null,
     });
     await this.runDryRun({ ...scope, batchId: batch.id }, batch, table);
     return this.view(ctx, await this.batch(ctx, batch.id));
@@ -501,7 +501,7 @@ export class ImportsService implements OnModuleInit {
     ctx: RequestContext,
     entity: EntityKey,
     projectId: string | null,
-    file: { name: string; bytes: Buffer; reader: ImportFileReader; sheet: string; headerRow: number; totalRows: number; mapping: Record<string, number> | null },
+    file: { name: string; bytes: Buffer; reader: ImportFileReader; sheet: string; headerRow: number; totalRows: number; mapping: Record<string, number> | null; parentImportId?: string | null },
   ): Promise<Batch> {
     const id = newId();
     const { reader } = file;
@@ -523,6 +523,7 @@ export class ImportsService implements OnModuleInit {
       headerRow: file.headerRow,
       mapping: file.mapping,
       totalRows: file.totalRows,
+      parentImportId: file.parentImportId ?? null,
     });
     await this.audit.record(ctx, { action: "upload_import", entityType: entity, entityId: id, after: { fileName: file.name, projectId } });
     return this.batch(ctx, id);

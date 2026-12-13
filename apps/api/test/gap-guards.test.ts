@@ -152,7 +152,7 @@ describe("data gap guards", () => {
         rules: [["boq_item_no_rate", 1]],
         message: "To save a baseline, first fix these: 1 BOQ item has no rate.",
       });
-      const imported = await app.get(ScheduleService).freezeImportBaseline(await ctxOf("pm@navkar.demo"), projectId, "Baseline 1 (from file)");
+      const imported = await app.get(ScheduleService).freezeImportBaseline(await ctxOf("pm@navkar.demo"), projectId, { name: "Baseline 1 (from file)" });
       expect(imported.name).toBe("Baseline 1 (from file)");
     });
     expect((await save("Contract").expect(201)).body).toMatchObject({ name: "Contract" });

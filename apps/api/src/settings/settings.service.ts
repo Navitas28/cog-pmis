@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import {
   applySettingsPatch,
+  type CalendarDef,
   DEFAULT_SETTINGS,
   keyFromLabel,
   resolveSettings,
@@ -19,6 +20,9 @@ import { projects, tenants } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** Most working calendars a company keeps (settings `calendars`). */
+const CALENDARS_MAX = 20;
 
 /**
  * Tenant and project settings (ADR 0010): built-in defaults, tenant overrides, project overrides.
@@ -139,6 +143,50 @@ export class SettingsService {
       await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "update_settings", entityType: "project", entityId: projectId, before, after }, tx);
       return { overrides: after, inherited: resolveSettings(tenant), effective };
+    });
+  }
+
+  /**
+   * Makes a working calendar the project's schedule calendar (a project import's calendar from the file, ADR 0026).
+   * Calendars are kept by the company (ADR 0014), so a company calendar with the same working days and holidays is
+   * reused, else the calendar is added to the company's list under a free name. Not a settings screen action: the
+   * caller decides who may do it (creating the project is enough). Answers null, changing nothing, when the company
+   * already keeps the most calendars it may and none matches.
+   */
+  async adoptCalendar(ctx: RequestContext, projectId: string, calendar: Omit<CalendarDef, "key">): Promise<{ key: string; name: string; added: boolean } | null> {
+    return this.db.transaction(async (tx) => {
+      const tenantBefore = await lockTenant(tx, ctx.tenantId);
+      const [row] = await tx
+        .select({ settings: projects.settings })
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)))
+        .for("update");
+      if (!row) return null;
+      const current = this.resolve(tenantBefore, {});
+      const same = (c: CalendarDef) =>
+        [...c.workdays].sort().join() === [...calendar.workdays].sort().join() &&
+        c.holidays.map((h) => `${h.date}${h.everyYear}`).sort().join() === calendar.holidays.map((h) => `${h.date}${h.everyYear}`).sort().join();
+      let chosen = current.calendars.find(same);
+      let added = false;
+      if (!chosen) {
+        if (current.calendars.length >= CALENDARS_MAX) return null;
+        const names = new Set(current.calendars.map((c) => c.name.trim().toLowerCase()));
+        const keys = new Set(current.calendars.map((c) => c.key));
+        const base = calendar.name.trim().slice(0, 50) || "Calendar";
+        let name = base;
+        for (let i = 2; names.has(name.toLowerCase()); i++) name = `${base} ${i}`;
+        chosen = { ...calendar, key: keyFromLabel(name, keys), name };
+        const tenantAfter: SettingsOverrides = { ...tenantBefore, calendars: [...current.calendars, chosen] };
+        check(() => resolveSettings(tenantAfter));
+        await tx.update(tenants).set({ settings: tenantAfter }).where(eq(tenants.id, ctx.tenantId));
+        await this.audit.record(ctx, { action: "update_settings", entityType: "tenant", entityId: ctx.tenantId, before: tenantBefore, after: tenantAfter }, tx);
+        added = true;
+      }
+      const before = row.settings;
+      const after: SettingsOverrides = { ...before, scheduleCalendar: chosen.key };
+      await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "update_settings", entityType: "project", entityId: projectId, before, after }, tx);
+      return { key: chosen.key, name: chosen.name, added };
     });
   }
 

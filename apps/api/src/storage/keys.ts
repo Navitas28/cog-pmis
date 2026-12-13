@@ -14,3 +14,9 @@ export const mediaPrefix = (tenantId: string, projectId: string, mediaId: string
  */
 export const importFileKey = (tenantId: string, projectId: string | null, batchId: string, ext: string) =>
   `${projectId ? projectPrefix(tenantId, projectId) : `${tenantId}/tenant/`}imports/${batchId}/source${ext}`;
+
+/**
+ * A project import's files (ADR 0026), kept before the project exists: `{tenantId}/tenant/project-imports/{importId}/`
+ * with the uploaded schedule as `source{ext}` and the converted schedule document as `schedule.json`.
+ */
+export const projectImportFileKey = (tenantId: string, importId: string, file: "schedule.json" | `source${string}`) => `${tenantId}/tenant/project-imports/${importId}/${file}`;

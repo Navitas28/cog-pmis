@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { BUILDING_PACK, parseScheduleDocument, ROAD_PACK } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 import { classifyOutline, toImportTables } from "./classify";
-import { EXCAVATION, msProjectDocument, reducedSample } from "./classify.fixtures";
+import { CONCRETE, EXCAVATION, msProjectDocument, reducedSample, type TaskSpec } from "./classify.fixtures";
 
 const classify = (doc: ReturnType<typeof msProjectDocument>, overrides = {}) => classifyOutline({ project: doc.projects[0]!, pack: BUILDING_PACK, overrides });
 
@@ -195,5 +197,90 @@ describe("classifyOutline", () => {
     ]);
     expect(result.locations.map((l) => l.name)).toEqual(["MPP as per BoQ", "Building", "Third floor", "LMR", "Tower B", "Twelfth floor"]);
     expect(result.issues).toEqual([]);
+  });
+
+  it("takes a lone top task over every branch as the project itself, not a BOQ group", () => {
+    const wrapped = msProjectDocument([["1", "Flora"], ...[...EXCAVATION, ...CONCRETE.slice(0, 11)].map(([n, name, extra]): TaskSpec => [`1.${n}`, name, extra])]);
+    const result = classify(wrapped);
+    expect(result.levels.map((l) => [l.level, l.role])).toEqual([
+      [1, "activity_only"],
+      [2, "boq_group"],
+      [3, "boq_item"],
+      [4, "location"],
+      [5, "sub_item"],
+    ]);
+    expect(result.boqItems.map((b) => b.code).slice(0, 4)).toEqual(["1.1", "1.1.1", "1.1.1.1", "1.1.1.2"]);
+    expect(result.boqItems.find((b) => b.code === "1")).toBeUndefined();
+  });
+
+  it("takes a task at a location level that names no location as a sub-item of its item", () => {
+    const result = classify(
+      msProjectDocument([
+        ["1", "Concrete"],
+        ["1.1", "Slabs"],
+        ["1.1.1", "Ground floor"],
+        ["1.1.2", "First floor"],
+        ["1.1.3", "Porch slab"],
+        ["1.2", "PCC"],
+        ["1.2.1", "Second floor"],
+        ["1.2.2", "1:4:8"],
+      ]),
+    );
+    expect(result.levels.map((l) => [l.level, l.role])).toEqual([
+      [1, "boq_group"],
+      [2, "boq_item"],
+      [3, "location"],
+    ]);
+    expect(result.boqItems.map((b) => [b.code, b.name, b.parentCode])).toEqual([
+      ["1", "Concrete", null],
+      ["1.1", "Slabs", "1"],
+      ["1.1.3", "Porch slab", "1.1"],
+      ["1.2", "PCC", "1"],
+      ["1.2.2", "1:4:8", "1.2"],
+    ]);
+    expect(result.outline.find((n) => n.outlineNumber === "1.1.3")).toMatchObject({ role: "sub_item", roleSource: "proposed" });
+    expect(result.activities.find((a) => a.outlineNumber === "1.1.3")).toMatchObject({ location: "S1", boqItems: ["1.1.3"] });
+    expect(result.issues.filter((i) => i.kind === "no_location")).toEqual([]);
+  });
+
+  it("places a task naming several floors without a range at the highest one", () => {
+    const result = classify(
+      msProjectDocument([
+        ["1", "Slabs"],
+        ["1.1", "Terrace floor"],
+        ["1.2", "Above Terrace (LMR, etc.)"],
+        ["1.3", "Ground floor to First Floor"],
+      ]),
+    );
+    const at = (n: string) => result.activities.find((a) => a.outlineNumber === n)!.location;
+    expect([at("1.1"), at("1.2"), at("1.3")]).toEqual(["FT", "FLMR", "FG"]);
+    expect(result.issues.map((i) => [i.kind, i.message])).toEqual(
+      expect.arrayContaining([
+        ["several_locations", '"Above Terrace (LMR, etc.)" names more than one floor; it is placed at the highest, LMR.'],
+        ["range", '"Ground floor to First Floor" names more than one floor; it is placed at the lowest, Ground floor.'],
+      ]),
+    );
+  });
+
+  it("classifies the sample project.mpp as converted: trades, items, towers and floors, sub-items", () => {
+    const doc = parseScheduleDocument(JSON.parse(readFileSync(path.join(__dirname, "../../test/fixtures/project-from-mpp.json"), "utf8")));
+    const result = classify(doc);
+    expect(result.levels.map((l) => [l.level, l.role])).toEqual([
+      [1, "activity_only"],
+      [2, "boq_group"],
+      [3, "boq_item"],
+      [4, "location"],
+      [5, "sub_item"],
+    ]);
+    const names = result.locations.map((l) => l.name);
+    expect(names).toEqual(expect.arrayContaining(["Tower A", "Tower B", "Tower C", "Tower D", "Tower E", "Basement", "Ground floor", "Eleventh floor", "Terrace", "LMR"]));
+    expect(result.locations).toHaveLength(23);
+    // 2 trades, 26 items and 31 sub-items; floor lines are where an item is done, not items of their own.
+    expect(result.boqItems.filter((b) => b.role === "boq_group")).toHaveLength(2);
+    expect(result.boqItems.filter((b) => b.role === "boq_item")).toHaveLength(26);
+    expect(result.boqItems).toHaveLength(59);
+    expect(result.activities).toHaveLength(166);
+    expect(result.activities.find((a) => a.name === "Above Terrace (LMR, etc.)")?.location).toBe("FLMR");
+    expect(result.issues.filter((i) => i.kind === "no_location")).toEqual([]);
   });
 });
