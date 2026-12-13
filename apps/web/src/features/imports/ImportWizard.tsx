@@ -1,4 +1,4 @@
-import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportRowsPage, isBlocking } from "@pmis/shared";
+import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportRowsPage, type ImportUpload, isBlocking, isImportAnalysis } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
@@ -31,7 +31,9 @@ export const EXCEL_FORMATS: ImportFormats = { extensions: [".xlsx", ".xls"], lab
 /**
  * The generic import wizard (domain model 20.2, ADR 0021) for any entity with an import adapter: upload, match
  * columns (saved per person), dry run with per-cell errors, confirm. Large files are checked and saved in the
- * background; the wizard follows their status, and the import log keeps them if the wizard is closed.
+ * background; the wizard follows their status, and the import log keeps them if the wizard is closed. A file that has
+ * to be converted first (a schedule from MS Project or Primavera P6) is read in the background too: the upload step
+ * follows the batch until it is read, then shows the columns.
  */
 export function ImportWizard({
   entity,
@@ -61,6 +63,8 @@ export function ImportWizard({
   const [filter, setFilter] = useState<Filter>("all");
   const [offset, setOffset] = useState(0);
   const [dragOver, setDragOver] = useState(false);
+  /** The uploaded batch while its file is read in the background. */
+  const [reading, setReading] = useState<ImportBatchView | null>(null);
   /** Grouped fields the person added to choose a column for. */
   const [added, setAdded] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
@@ -92,10 +96,24 @@ export function ImportWizard({
   };
 
   const upload = useMutation({
-    mutationFn: (f: File) => {
+    mutationFn: async (f: File) => {
       const fd = new FormData();
       fd.append("file", f);
-      return api.post<ImportAnalysis>(paths.upload, fd);
+      const up = await api.post<ImportUpload>(paths.upload, fd);
+      if (isImportAnalysis(up)) return up;
+      // Converted in the background: follow the batch until its file is read.
+      let v = up.batch;
+      try {
+        while (v.reading) {
+          setReading(v);
+          await new Promise((r) => setTimeout(r, 1500));
+          v = await api.get<ImportBatchView>(`/imports/batches/${v.id}`);
+        }
+      } finally {
+        setReading(null);
+      }
+      if (v.status === "failed") throw new Error(v.error ?? "The file could not be read.");
+      return api.get<ImportAnalysis>(`/imports/batches/${v.id}/analysis`);
     },
     onSuccess: (a) => {
       setAnalysis(a);
@@ -241,6 +259,12 @@ export function ImportWizard({
             {extensionList}. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
           </p>
           <input ref={input} type="file" accept={formats.extensions.join(",")} className="hidden" aria-label="File to import" onChange={(e) => pick(e.target.files?.[0])} />
+          {reading && (
+            <p className="mt-5 flex items-center gap-2 text-sm text-muted" role="status">
+              <Loader2 className="size-4 animate-spin text-brand-600" />
+              {reading.error ?? `Reading ${fileName}. Large schedules can take a minute.`}
+            </p>
+          )}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button variant="primary" loading={upload.isPending} onClick={() => input.current?.click()}>
               Choose file

@@ -42,6 +42,8 @@ How we read these files, where the Java runs and what format comes back are expe
   Asta Powerproject and Phoenix are added only when a customer asks.
 - **Hosting.** The service runs as `schedule-converter` in `docker-compose.yml` on port 9095 with a healthcheck, built by a multi-stage Dockerfile with a jlink runtime.
   The API calls it from the import job, never from the request (ADR 0020), at `SCHEDULE_CONVERTER_URL`.
+  An upload of a converted format is stored and answered at once with the batch "uploaded" and `reading` (no sheet yet); a background job converts it once, keeps the schedule document beside the file (`read.json`) and finds the sheet, and every later step reads that document.
+  The import screen follows the batch until it is read, then asks for the mapping step.
   The same jar has a CLI entry point (`convert <in> <out>`), so it can later run as a child process, on a function platform or on a container platform without new code.
 - **Security controls.** Uploads are hostile until proven otherwise, and a parser of a binary format is the first thing to break.
   - Format allowlist checked before reading (above).

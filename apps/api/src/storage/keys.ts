@@ -20,3 +20,6 @@ export const importFileKey = (tenantId: string, projectId: string | null, batchI
  * with the uploaded schedule as `source{ext}` and the converted schedule document as `schedule.json`.
  */
 export const projectImportFileKey = (tenantId: string, importId: string, file: "schedule.json" | `source${string}`) => `${tenantId}/tenant/project-imports/${importId}/${file}`;
+
+/** What a reader's prepare step made of an imported file (a converted schedule document), beside it: `.../read.json`. */
+export const importReadKey = (fileKey: string) => `${fileKey.slice(0, fileKey.lastIndexOf("/") + 1)}read.json`;

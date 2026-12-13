@@ -1,4 +1,4 @@
-import { ENTITY_DEFINITIONS, type EntityKey, type FieldDef, type ImportAction, type ImportStatus, valueLabel } from "@pmis/shared";
+import { ENTITY_DEFINITIONS, type EntityKey, type FieldDef, type ImportAction, type ImportBatchView, type ImportStatus, valueLabel } from "@pmis/shared";
 import { formatDate } from "@/lib/format";
 
 /** Where an entity's import starts, its template downloads and its log lives, for a project or the whole company. */
@@ -60,3 +60,10 @@ export const STATUS_TONE: Record<ImportStatus, "brand" | "ok" | "neutral" | "bad
 
 /** A background step is running: the screen polls the batch. */
 export const isRunning = (s: ImportStatus) => s === "validating" || s === "committing";
+
+/** A batch's status badge: a file still being read in the background, or one that could not be read, says so. */
+export function batchStatus(b: Pick<ImportBatchView, "status" | "reading" | "sheet">): { label: string; tone: (typeof STATUS_TONE)[ImportStatus] } {
+  if (b.reading) return { label: "Reading file", tone: "brand" };
+  if (b.status === "failed" && b.sheet === null) return { label: "Not read", tone: "bad" };
+  return { label: STATUS_LABEL[b.status], tone: STATUS_TONE[b.status] };
+}

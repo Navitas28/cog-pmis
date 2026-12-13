@@ -195,7 +195,7 @@ describe("derived import batches", () => {
     const file = tableJsonBytes([{ name: "Locations", rows: [["Code", "Name", "Type"], ["X", "X", "site"]] }]);
     const res = await pm.post(`/api/v1/projects/${projectId}/imports/location_node`).attach("file", file, "tables.json");
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe("This file cannot be imported. Upload .xlsx or .xls.");
+    expect(res.body.message).toBe("This file cannot be imported. Upload a .xlsx or .xls file.");
   });
 
   it("keeps derived batches in their tenant", async () => {

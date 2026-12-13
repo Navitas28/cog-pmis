@@ -46,7 +46,9 @@ describe("committed schedule documents of the converter", () => {
       const doc = parseScheduleDocument(JSON.parse(readFileSync(path.join(fixtures, name), "utf8")));
       for (const s of scheduleSheets(doc)) {
         const t = scheduleDocumentToActivityTable(doc, s.projectId);
-        expect(t.rows.length - 1).toBeLessThanOrEqual(s.activities);
+        // Activities, and the P6 WBS nodes above them as summary rows ("WBS:<id>").
+        const activityRows = t.rows.slice(1).filter((r) => !String(r[1]).startsWith("WBS:"));
+        expect(activityRows.length).toBeLessThanOrEqual(s.activities);
         const keys = t.rows.slice(1).map((r) => String(r[1]).toLowerCase());
         // Every activity has its own code, so nothing collides on the business key.
         expect(new Set(keys).size).toBe(keys.length);

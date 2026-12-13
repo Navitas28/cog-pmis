@@ -1,6 +1,6 @@
 import { resolveLabel } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
-import { type ActivityRowIn, compareWbs, parsePredecessor, prepareActivities } from "./activity-rows";
+import { type ActivityRowIn, compareWbs, outlineParents, parsePredecessor, prepareActivities } from "./activity-rows";
 
 const label = (key: string, form: "one" | "many") => resolveLabel(key, { vertical: "building" }, form);
 
@@ -34,6 +34,42 @@ describe("activity rows of a schedule import", () => {
       ["1.2", "2026-10-21", "2026-11-10", "1.1FS+2d"],
       // Outline order, and the first link of a pair wins.
       ["2", "2026-11-12", "2026-11-25", "1.1SS, 1.2"],
+    ]);
+  });
+
+  it("places activities under the parents they name unless their codes say otherwise, and refuses unknown, own and looping parents", () => {
+    const nodes = (list: [string, string | null][]) => new Map(list.map(([wbs, parent]) => [wbs.toLowerCase(), { wbs, parent }]));
+    // A P6 Activity ID with a dot still sits under its WBS node; a parent that is a dotted ancestor follows the code.
+    const { parents, loops } = outlineParents(nodes([["WBS:1", null], ["CIV", "WBS:1"], ["CIV.10", "WBS:1"], ["1", null], ["1.2", null], ["1.2.3", "1"]]));
+    expect(Object.fromEntries(parents)).toEqual({ "wbs:1": null, civ: "wbs:1", "civ.10": "wbs:1", "1": null, "1.2": "1", "1.2.3": "1.2" });
+    expect(loops).toEqual([]);
+    expect(outlineParents(nodes([["X", "Y"], ["Y", "X"], ["Z", "X"]])).loops.sort()).toEqual(["x", "y"]);
+
+    const rs = rows([
+      { ...act("WBS:7", "Civil", null, null), parent: null },
+      { ...act("A10", "Dig", "2026-10-01", "2026-10-05"), parent: "wbs:7" },
+      { ...act("A20", "Pour", "2026-10-06", "2026-10-09"), parent: "WBS:9" },
+      { ...act("A30", "Cure", "2026-10-10", "2026-10-12"), parent: "A30" },
+    ]);
+    prepareActivities(rs, [], { label });
+    expect(issues(rs)).toEqual([
+      [4, "parent", "Parent WBS:9 of activity A20 is neither in the file nor in the schedule."],
+      [5, "parent", "Activity A30 cannot be its own parent."],
+    ]);
+    // The parent is written as its code; the WBS node spans its activity.
+    expect(rs.slice(0, 2).map((r) => [r.row.wbs, r.row.parent, r.row.plannedStart, r.row.plannedFinish])).toEqual([
+      ["WBS:7", null, "2026-10-01", "2026-10-05"],
+      ["A10", "WBS:7", "2026-10-01", "2026-10-05"],
+    ]);
+
+    const loop = rows([
+      { ...act("P", "One", "2026-10-01", "2026-10-05"), parent: "Q" },
+      { ...act("Q", "Two", "2026-10-01", "2026-10-05"), parent: "P" },
+    ]);
+    prepareActivities(loop, [], { label });
+    expect(issues(loop)).toEqual([
+      [2, "parent", "Activities P, Q are under each other in a loop. Change one of their parents."],
+      [3, "parent", "Activities P, Q are under each other in a loop. Change one of their parents."],
     ]);
   });
 

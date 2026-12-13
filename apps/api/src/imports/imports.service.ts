@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, type OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException, type OnModuleInit } from "@nestjs/common";
 import { DiscoveryService } from "@nestjs/core";
 import {
   type Action,
@@ -18,6 +18,7 @@ import {
   type ImportBatchView,
   type ImportRowsPage,
   type ImportStatus,
+  type ImportUpload,
   importFields,
   seesDefinedField,
   type VerticalKey,
@@ -31,25 +32,43 @@ import { projectLabels, tenantLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { newId } from "../common/tree";
 import { identities, importBatches, importBatchRows, importMappings } from "../db/schema";
-import { JobsService } from "../jobs/jobs.service";
+import { DEFAULT_QUEUE_OPTIONS, type JobInfo, JobsService } from "../jobs/jobs.service";
+import type { QueueOptions } from "pg-boss";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { loadAccess } from "../roles/access";
-import { importFileKey } from "../storage/keys";
+import { importFileKey, importReadKey } from "../storage/keys";
 import { SettingsService } from "../settings/settings.service";
 import { StorageService } from "../storage/storage.service";
 import { type BatchRecords, type DbOrTx, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
 import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, validateRows } from "./engine";
 import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
+import { CONVERSION_UNAVAILABLE, isRetryableConversionError, ScheduleConversionError } from "./readers/schedule-converter.client";
 import { type DerivedTable, TableJsonReader, tableJsonBytes } from "./readers/table-json.reader";
 
 /** The job queue of large dry runs and commits (ADR 0020). */
 export const IMPORT_QUEUE = "imports";
 
-/** A job: the batch and which step to run. The job rebuilds the person's role from the batch's membership. */
+/**
+ * Retry policy of the import queue: the jobs' default (three retries, 30 s to 4 min apart). Only reading a file that
+ * needs converting is retried, while the converter is down or busy; dry runs and commits record their failure on the
+ * batch instead.
+ */
+export const IMPORT_QUEUE_POLICY: QueueOptions = {};
+
+/** Replaces IMPORT_QUEUE_POLICY (tests retry without waiting). */
+export const IMPORT_QUEUE_OPTIONS = Symbol("IMPORT_QUEUE_OPTIONS");
+
+/** What a batch says while its reading waits to be tried again. */
+const READ_RETRYING = "Schedule conversion is unavailable just now; trying again shortly.";
+
+/**
+ * A job: the batch and which step to run. The job rebuilds the person's role from the batch's membership. "read" reads
+ * an upload whose reader has a prepare step (a schedule file to convert), so the request never waits on it.
+ */
 export interface ImportJob {
   batchId: string;
   tenantId: string;
-  step: "dry_run" | "commit";
+  step: "read" | "dry_run" | "commit";
 }
 
 type Batch = typeof importBatches.$inferSelect;
@@ -107,6 +126,7 @@ export class ImportsService implements OnModuleInit {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    @Inject(IMPORT_QUEUE_OPTIONS) private readonly policy: QueueOptions,
   ) {}
 
   async onModuleInit() {
@@ -117,7 +137,7 @@ export class ImportsService implements OnModuleInit {
       this.adapters.set(adapter.entity, adapter);
     }
     for (const w of this.discovery.getProviders({ metadataKey: RegisterImportReader.KEY })) this.readers.push(w.instance as ImportFileReader);
-    await this.jobs.work<ImportJob>(IMPORT_QUEUE, (job) => this.runJob(job));
+    await this.jobs.work<ImportJob>(IMPORT_QUEUE, (job, info) => this.runJob(job, info), this.policy);
   }
 
   /** Entities that have an adapter, so the screens offer imports only for them. */
@@ -125,9 +145,9 @@ export class ImportsService implements OnModuleInit {
     return ENTITY_KEYS.filter((k) => this.adapters.has(k));
   }
 
-  /** File extensions people may upload for an entity. */
+  /** File extensions people may upload for an entity, each once. */
   extensions(entity: EntityKey): string[] {
-    return this.readersOf(entity).flatMap((r) => [...r.extensions]);
+    return [...new Set(this.readersOf(entity).flatMap((r) => [...r.extensions]))];
   }
 
   /** Readers that take uploads of an entity; hidden readers only read derived batches. */
@@ -137,8 +157,12 @@ export class ImportsService implements OnModuleInit {
 
   // ---------- Steps ----------
 
-  /** Stores and reads an uploaded file, and answers with what the mapping step needs. */
-  async upload(ctx: RequestContext, entity: string, projectId: string | null, file: { originalname: string; buffer: Buffer; size: number } | undefined): Promise<ImportAnalysis> {
+  /**
+   * Stores and reads an uploaded file, and answers with what the mapping step needs. A file whose reader has a prepare
+   * step (a schedule file the converter turns into a schedule document) is read by a background job instead: the
+   * answer is the batch, "uploaded" and `reading`, and the mapping step follows once the job has read it.
+   */
+  async upload(ctx: RequestContext, entity: string, projectId: string | null, file: { originalname: string; buffer: Buffer; size: number } | undefined): Promise<ImportUpload> {
     const adapter = this.adapter(entity);
     const scope = await this.scope(ctx, adapter, projectId, "");
     this.require(ctx, scope.definition, "create");
@@ -146,7 +170,12 @@ export class ImportsService implements OnModuleInit {
     if (file.size > IMPORT_MAX_BYTES) throw new BadRequestException(`The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     const name = file.originalname || "import";
     const reader = this.readersOf(adapter.entity).find((r) => r.accepts({ name, bytes: file.buffer }));
-    if (!reader) throw new BadRequestException(`This file cannot be imported. Upload ${this.extensions(adapter.entity).join(" or ")}.`);
+    if (!reader) throw new BadRequestException(`This file cannot be imported. Upload ${anyOf(this.extensions(adapter.entity))} file.`);
+    if (reader.prepare) {
+      const batch = await this.createBatch(ctx, adapter.entity, projectId, { name, bytes: file.buffer, reader, sheet: null, headerRow: 0, totalRows: 0, mapping: null });
+      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "read" });
+      return { batch: await this.view(ctx, batch) };
+    }
     const book = await this.open(reader, file.buffer);
     const tables = book.sheets.map((s) => ({ name: s, table: readTable(book, s) }));
     const layout = detectLayout(scope.definition, tables, scope.label);
@@ -189,7 +218,7 @@ export class ImportsService implements OnModuleInit {
   async analysis(ctx: RequestContext, batchId: string, layout: { sheet?: string; headerRow?: number }): Promise<ImportAnalysis> {
     const batch = await this.owned(ctx, batchId);
     const scope = await this.batchScope(ctx, batch);
-    const book = await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey));
+    const book = await this.bookOf(batch);
     const sheet = layout.sheet ?? batch.sheet ?? book.sheets[0]!;
     if (!book.sheets.includes(sheet)) throw new BadRequestException(`The file has no sheet "${sheet}".`);
     return this.analysisOf(ctx, batch, scope, book, { sheet, headerRow: layout.headerRow ?? (sheet === batch.sheet ? batch.headerRow : null) });
@@ -204,7 +233,7 @@ export class ImportsService implements OnModuleInit {
     if (!DRY_RUN_FROM.includes(batch.status as ImportStatus)) throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
-    const book = await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey));
+    const book = await this.bookOf(batch);
     const table = this.checkedLayout(ctx, scope, book, input);
     const headers = headerCells(table, input.headerRow);
 
@@ -404,7 +433,7 @@ export class ImportsService implements OnModuleInit {
   }
 
   private async runDryRun(scope: ImportScope, batch: Batch, table?: ImportTable) {
-    const t = table ?? readTable(await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey)), batch.sheet!);
+    const t = table ?? readTable(await this.bookOf(batch), batch.sheet!);
     const { rows, warnings: found } = await this.plan(scope, batch, t, this.db);
     const warnings = [
       ...ignoredColumns(scope.definition, headerCells(t, batch.headerRow), scope.label, scope.ctx.access.fields).map((c) => `Column "${c.header}" is not read: your role does not see this field.`),
@@ -425,7 +454,7 @@ export class ImportsService implements OnModuleInit {
 
   private async runCommit(scope: ImportScope, batch: Batch) {
     const adapter = this.adapter(batch.entity);
-    const table = readTable(await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey)), batch.sheet!);
+    const table = readTable(await this.bookOf(batch), batch.sheet!);
     await this.db.transaction(async (tx) => {
       const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
       if (!locked || !["validated", "committing"].includes(locked.status)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
@@ -446,25 +475,55 @@ export class ImportsService implements OnModuleInit {
     });
   }
 
+  /**
+   * Reads an upload in the background: runs its reader's prepare step (the conversion), keeps the result beside the
+   * file, and finds the sheet and header row, as an upload in the request does. The batch stays "uploaded".
+   */
+  private async runRead(scope: ImportScope, batch: Batch) {
+    const reader = this.reader(batch.reader);
+    const prepared = await reader.prepare!({ name: batch.fileName, bytes: await this.storage.get(batch.fileKey) });
+    const book = await this.open(reader, prepared);
+    const tables = book.sheets.map((s) => ({ name: s, table: readTable(book, s) }));
+    const layout = detectLayout(scope.definition, tables, scope.label);
+    const table = tables.find((t) => t.name === layout.sheet)!.table;
+    await this.storage.put(importReadKey(batch.fileKey), prepared, "application/json", "private, no-store");
+    await this.db
+      .update(importBatches)
+      .set({ sheet: layout.sheet, headerRow: layout.headerRow, totalRows: dataRowCount(table, layout.headerRow), error: null })
+      .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId), eq(importBatches.status, "uploaded"), isNull(importBatches.sheet)));
+  }
+
   /** A background step. Safe to run twice: it only acts while the batch still waits for it. */
-  private async runJob({ batchId, tenantId, step }: ImportJob) {
+  private async runJob({ batchId, tenantId, step }: ImportJob, job?: JobInfo) {
     const [batch] = await this.db.select().from(importBatches).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
-    if (!batch || batch.status !== (step === "dry_run" ? "validating" : "committing")) return;
+    if (!batch) return;
+    if (step === "read" ? !isReading(batch) : batch.status !== (step === "dry_run" ? "validating" : "committing")) return;
     try {
       const access = await loadAccess(this.db, tenantId, batch.membershipId);
       if (!access) throw new Error("The person who started this import is no longer an active member.");
       const ctx: RequestContext = { tenantId, identityId: batch.identityId, membershipId: batch.membershipId, role: access.role.key, source: "ui", access };
       const scope = await this.batchScope(ctx, batch);
       this.require(ctx, scope.definition, "create");
-      if (step === "dry_run") await this.runDryRun(scope, batch);
+      if (step === "read") await this.runRead(scope, batch);
+      else if (step === "dry_run") await this.runDryRun(scope, batch);
       else await this.runCommit(scope, batch);
     } catch (e) {
-      const message = e instanceof HttpException || e instanceof Error ? e.message : String(e);
-      if (!(e instanceof HttpException)) this.log.error(`Import ${batchId} ${step} failed: ${message}`);
-      // A failed dry run can be run again; a failed commit leaves the batch validated, to confirm again.
+      const retryable = isRetryableConversionError(e) || isRetryableConversionError((e as Error)?.cause);
+      if (step === "read" && retryable) {
+        const limit = this.policy.retryLimit ?? DEFAULT_QUEUE_OPTIONS.retryLimit ?? 0;
+        if ((job?.retryCount ?? limit) < limit) {
+          // The converter is down or busy: the queue tries again; the batch says so meanwhile.
+          await this.db.update(importBatches).set({ error: READ_RETRYING }).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
+          throw new Error(`Import ${batchId}: reading the file failed on attempt ${(job?.retryCount ?? 0) + 1}, trying again`, { cause: e });
+        }
+      }
+      const message = step === "read" && retryable ? CONVERSION_UNAVAILABLE : e instanceof HttpException || e instanceof Error ? e.message : String(e);
+      if (!(e instanceof HttpException) && !(e instanceof ScheduleConversionError)) this.log.error(`Import ${batchId} ${step} failed: ${message}`);
+      // A failed dry run can be run again; a failed commit leaves the batch validated, to confirm again; a file that
+      // could not be read is uploaded again.
       await this.db
         .update(importBatches)
-        .set({ status: step === "dry_run" ? "failed" : "validated", error: message })
+        .set({ status: step === "commit" ? "validated" : "failed", error: message })
         .where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
     }
   }
@@ -501,7 +560,7 @@ export class ImportsService implements OnModuleInit {
     ctx: RequestContext,
     entity: EntityKey,
     projectId: string | null,
-    file: { name: string; bytes: Buffer; reader: ImportFileReader; sheet: string; headerRow: number; totalRows: number; mapping: Record<string, number> | null; parentImportId?: string | null },
+    file: { name: string; bytes: Buffer; reader: ImportFileReader; sheet: string | null; headerRow: number; totalRows: number; mapping: Record<string, number> | null; parentImportId?: string | null },
   ): Promise<Batch> {
     const id = newId();
     const { reader } = file;
@@ -557,8 +616,18 @@ export class ImportsService implements OnModuleInit {
     try {
       return await reader.open(bytes, { maxRows: IMPORT_MAX_ROWS });
     } catch (e) {
-      throw new BadRequestException((e as Error).message);
+      throw new BadRequestException((e as Error).message, { cause: e });
     }
+  }
+
+  /**
+   * A stored batch's file, opened: what its reader's prepare step kept, for readers that have one, else the upload.
+   * Refuses while the file is still being read, and when it could not be read.
+   */
+  private async bookOf(batch: Batch): Promise<ImportWorkbook> {
+    if (batch.sheet === null) throw new ConflictException(isReading(batch) ? "The file is still being read." : "The file could not be read. Upload it again.");
+    const reader = this.reader(batch.reader);
+    return this.open(reader, await this.storage.get(reader.prepare ? importReadKey(batch.fileKey) : batch.fileKey));
   }
 
   private require(ctx: RequestContext, def: EntityDefinition, action: Action) {
@@ -622,7 +691,7 @@ export class ImportsService implements OnModuleInit {
       .from(importMappings)
       .where(and(eq(importMappings.tenantId, ctx.tenantId), eq(importMappings.identityId, ctx.identityId ?? ""), eq(importMappings.entity, batch.entity)));
     const sameLayout = batch.mapping && batch.sheet === layout.sheet && batch.headerRow === headerRow;
-    const mapping = sameLayout ? batch.mapping! : suggestMapping(scope.definition, headers, scope.label, ctx.access.fields, saved?.mapping ?? null);
+    const mapping = sameLayout ? batch.mapping! : suggestMapping(scope.definition, headers, scope.label, ctx.access.fields, saved?.mapping ?? null, table.exactColumns);
     // Cells of columns the role does not see (rates, amounts for a role without contract money) stay out of the sample.
     const hidden = hiddenColumns(scope.definition, headers, scope.label, ctx.access.fields);
     const sample: (string | null)[][] = [];
@@ -688,6 +757,7 @@ export class ImportsService implements OnModuleInit {
       counts: { create: b.createCount, update: b.updateCount, skip: b.skipCount, error: b.errorCount },
       warnings: b.warnings,
       background: b.totalRows > IMPORT_JOB_THRESHOLD,
+      reading: isReading(b),
       createdBy: { id: b.identityId, name: name(b.identityId) },
       createdAt: b.createdAt.toISOString(),
       validatedAt: iso(b.validatedAt),
@@ -717,6 +787,14 @@ function dataRowCount(table: ImportTable, headerRow: number): number {
     n++;
   }
   return n;
+}
+
+/** Whether a batch's file is still being read by its background job: uploaded, no sheet yet. */
+const isReading = (b: Batch) => b.status === "uploaded" && b.sheet === null;
+
+/** Extensions as people read them: "a .xlsx, .xls or .xml" (file formats, not domain words). */
+function anyOf(extensions: readonly string[]): string {
+  return `a ${extensions.length > 1 ? `${extensions.slice(0, -1).join(", ")} or ${extensions.at(-1)}` : (extensions[0] ?? "supported")}`;
 }
 
 const countColumns = (c: Record<ImportAction, number>) => ({ createCount: c.create, updateCount: c.update, skipCount: c.skip, errorCount: c.error });

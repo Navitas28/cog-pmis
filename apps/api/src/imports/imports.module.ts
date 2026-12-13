@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
 import { ImportsController } from "./imports.controller";
-import { ImportsService } from "./imports.service";
+import { IMPORT_QUEUE_OPTIONS, IMPORT_QUEUE_POLICY, ImportsService } from "./imports.service";
 import { scheduleConverterConfig } from "../env";
 import { ConvertedScheduleReader } from "./readers/converted-schedule.reader";
 import { ExcelReader } from "./readers/excel.reader";
@@ -19,6 +19,7 @@ import { TableJsonReader } from "./readers/table-json.reader";
   controllers: [ImportsController],
   providers: [
     ImportsService,
+    { provide: IMPORT_QUEUE_OPTIONS, useValue: IMPORT_QUEUE_POLICY },
     ExcelReader,
     MsProjectReader,
     ConvertedScheduleReader,
