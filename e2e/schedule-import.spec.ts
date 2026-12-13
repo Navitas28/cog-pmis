@@ -268,6 +268,8 @@ test("project manager imports an MS Project .mpp schedule, and importing it agai
   await page.screenshot({ path: "test-results/schedule-import-mpp-check.png" });
   await first.getByRole("button", { name: "Import 166 rows" }).click();
   await expect(page.getByText("Imported: 166 new, 0 updated.")).toBeVisible({ timeout: 60_000 });
+  await expect(first).toBeHidden();
+  await expect(page.getByRole("row", { name: "EXCAVATION" })).toBeVisible();
   await page.screenshot({ path: "test-results/schedule-mpp.png", fullPage: true });
 
   const again = await check();
