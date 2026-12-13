@@ -1,4 +1,5 @@
 import { accessBeyond, ADMIN_ROLE, formatPhone, isWithin, normalizePhone } from "@pmis/shared";
+import { countryName, PhoneCountrySelect, phonePlaceholder, useRememberedPhoneCountry } from "@/components/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Lock, Plus, Users } from "lucide-react";
@@ -233,16 +234,18 @@ function AddMemberModal({ roles, assignable, onClose, onDone }: { roles: RoleVie
   const offered = roles.filter((r) => assignable(r.key));
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [country, setCountry] = useRememberedPhoneCountry();
+  const e164 = normalizePhone(phone, country);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState(() => (offered.find((r) => r.key !== ADMIN_ROLE) ?? offered[0])?.key ?? "");
   const [projectIds, setProjectIds] = useState<string[]>([]);
   const [touched, setTouched] = useState({ phone: false, email: false });
   const allProjects = roles.find((r) => r.key === role)?.allProjects;
-  const phoneError = touched.phone && phone.trim() && !normalizePhone(phone) ? "This is not a phone number. Give an Indian mobile number, or + and the country code." : undefined;
+  const phoneError = touched.phone && phone.trim() && !e164 ? `This is not a mobile number in ${countryName(country)}. Pick the right country code.` : undefined;
   const emailError = touched.email && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? "This is not an email address" : undefined;
-  const ready = name.trim() && normalizePhone(phone) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && role;
+  const ready = name.trim() && e164 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && role;
   const add = useMutation({
-    mutationFn: () => api.post<MemberView>("/members", { name: name.trim(), phone, email: email.trim(), role, projectIds: allProjects ? [] : projectIds }),
+    mutationFn: () => api.post<MemberView>("/members", { name: name.trim(), phone: e164, email: email.trim(), role, projectIds: allProjects ? [] : projectIds }),
     onSuccess: async (m) => {
       // Non-breaking spaces keep the number on one line in the toast.
       toast("ok", `${m.name} added. They sign in with a code sent to ${formatPhone(m.phone!).replace(/ /g, "\u00a0")}.`);
@@ -276,8 +279,20 @@ function AddMemberModal({ roles, assignable, onClose, onDone }: { roles: RoleVie
           <Input autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Mobile number" hint="The sign-in code goes here." error={phoneError}>
-            <Input type="tel" inputMode="tel" autoComplete="off" placeholder="98450 12345" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, phone: true }))} />
+          <Field label="Mobile number" hint="The sign-in code goes here." error={phoneError} htmlFor="member-phone">
+            <div className="flex gap-2">
+              <PhoneCountrySelect value={country} onChange={setCountry} className="h-10 rounded-lg border border-line bg-white px-3" />
+              <Input
+                id="member-phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                placeholder={phonePlaceholder(country)}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                onBlur={() => setTouched((t) => ({ ...t, phone: true }))}
+              />
+            </div>
           </Field>
           <Field label="Email" hint="Notifications go here." error={emailError}>
             <Input type="email" autoComplete="off" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, email: true }))} />

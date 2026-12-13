@@ -1,3 +1,4 @@
+import { percentOfShare, roundPercent } from "../common/percent";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { formatChainageRange, getPack, type ObservationInput, observationInput, type Side, stagesFor } from "@pmis/shared";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
@@ -271,11 +272,11 @@ export class ObservationsService {
       // figure to compare, since activity progress comes from its linked work.
       const rangeShare = percentOfRange ? coveredShareWithin(coverage.get(String(r.allocation_id)) ?? [], (r.alloc_side as Side | null) ?? null, Number(r.from_chainage), Number(r.to_chainage)) : null;
       const reportedPercent = rangeShare !== null
-        ? Math.round(rangeShare * 10_000) / 100
+        ? percentOfShare(rangeShare)
         : r.allocation_id === null
           ? null
           : allocated > 0
-            ? Math.round((Math.min(Number(r.done), allocated) / allocated) * 10_000) / 100
+            ? percentOfShare(Math.min(Number(r.done), allocated) / allocated)
             : 0;
       const estimatedPercent = Number(r.estimated_percent);
       return {
@@ -307,7 +308,7 @@ export class ObservationsService {
         estimatedPercent,
         reportedPercent,
         /** Reported minus AI estimate, in percentage points, as of now. */
-        variance: reportedPercent === null ? null : Math.round((reportedPercent - estimatedPercent) * 100) / 100,
+        variance: reportedPercent === null ? null : roundPercent(reportedPercent - estimatedPercent),
         confidence: Number(r.confidence),
         modelName: String(r.model_name),
         modelVersion: String(r.model_version),

@@ -7,6 +7,8 @@
  * be added. AI figures cover only the allocations that have an AI estimate, so unseen work never dilutes them.
  */
 
+import { percentOf } from "../common/percent";
+
 export interface PositionItemInput {
   id: string;
   parentId: string | null;
@@ -91,7 +93,7 @@ export interface AllocationPositionRow extends WorkFigures, MoneyFigures {
 }
 
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
-const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 10_000) / 100 : null);
+const pct = percentOf;
 
 function work(t: { base: number; planned: number; reported: number; aiBase: number; ai: number; aiReported: number }): WorkFigures {
   const aiPercent = pct(t.ai, t.aiBase);
@@ -99,7 +101,7 @@ function work(t: { base: number; planned: number; reported: number; aiBase: numb
     plannedPercent: pct(t.planned, t.base),
     reportedPercent: pct(t.reported, t.base),
     aiPercent,
-    aiVariance: t.aiBase > 0 ? Math.round(((t.aiReported - t.ai) / t.aiBase) * 10_000) / 100 : null,
+    aiVariance: percentOf(t.aiReported - t.ai, t.aiBase),
   };
 }
 

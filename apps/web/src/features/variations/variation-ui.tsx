@@ -2,12 +2,13 @@ import { decimal, stepsForAmount, VARIATION_REASONS, type VariationLineInput } f
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Send } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
-import { Button, Field, Input, Select } from "@/components/ui";
+import { Badge, Button, Field, Input, Select } from "@/components/ui";
 import { textareaClass, useApproverText } from "@/features/approvals/approval-ui";
 import { api } from "@/lib/api";
-import { formatMoney, formatMoneyShort, formatQty } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import { formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, ApprovalWorkflowRow, BoqRow, VariationDetail, VariationLine, VariationSummaryRow } from "@/lib/types";
 
@@ -80,50 +81,158 @@ export const emptyLine = (kind: LineKind, over: Partial<LineDraft> = {}): LineDr
   ...over,
 });
 
-/** A number typed by the user, kept as exact decimal text (the API checks the number of decimals). */
-const NUMBER = /^\d+(\.\d+)?$/;
-const isNumber = (v: string) => NUMBER.test(v.trim());
+/** Numbers typed by the user, kept as exact decimal text: quantities have at most 4 decimals and rates 2, as the API takes them. */
+const QUANTITY = /^\d{1,15}(\.\d{1,4})?$/;
+const RATE = /^\d{1,15}(\.\d{1,2})?$/;
+const quantityProblem = (v: string, what: string) => (!v.trim() ? `Enter ${what}` : QUANTITY.test(v.trim()) ? null : "Enter a quantity such as 120 or 12.5, with at most 4 decimals");
+const rateProblem = (v: string, what: string) => (!v.trim() ? `Enter ${what}` : RATE.test(v.trim()) ? null : "Enter a rate such as 1150 or 1150.50, with at most 2 decimals");
 
 /** The API payload for a line, or the reason it is not complete yet. */
 export function linePayload(d: LineDraft, items: BoqRow[]): VariationLineInput | string {
   const note = d.note.trim() || undefined;
   if (d.kind === "new_item") {
-    if (!d.name.trim() || !d.unit.trim() || !isNumber(d.quantity) || !isNumber(d.rate)) return "Give the new item a description, unit, quantity and rate";
+    if (!d.name.trim() || !d.unit.trim()) return "Give the new item a description and a unit";
+    const problem = quantityProblem(d.quantity, "the quantity") ?? rateProblem(d.rate, "the rate");
+    if (problem) return problem;
+    if (decimal.cmp(d.quantity.trim(), "0") <= 0) return "The quantity must be above zero";
     return { kind: "new_item", parentItemId: d.parentItemId || null, code: d.code.trim() || undefined, name: d.name.trim(), unit: d.unit.trim(), quantity: d.quantity.trim(), rate: d.rate.trim(), note };
   }
   const item = items.find((i) => i.id === d.boqItemId);
   if (!item) return "Choose an item";
   if (d.kind === "cancel") return { kind: "cancel", boqItemId: item.id, note };
   if (d.kind === "rate") {
-    if (!isNumber(d.rate)) return "Enter the new rate";
+    const problem = rateProblem(d.rate, "the new rate");
+    if (problem) return problem;
+    if (item.rate !== null && decimal.cmp(d.rate.trim(), item.rate) === 0) return "The new rate is the same as the current one";
     return { kind: "rate", boqItemId: item.id, rate: d.rate.trim(), effectiveDate: d.effectiveDate, note };
   }
-  if (!isNumber(d.quantity)) return "Enter the new quantity";
+  const problem = quantityProblem(d.quantity, "the new quantity");
+  if (problem) return problem;
   const change = decimal.sub(d.quantity.trim(), item.quantity ?? "0");
   if (decimal.cmp(change, "0") === 0) return "The new quantity is the same as the current one";
   return { kind: "quantity", boqItemId: item.id, quantityChange: change, note };
 }
 
+/** What a complete line does to the contract, in words: "520 m3 to 560 m3" and "+40 m3, +₹2,24,000". */
+export interface LineEffect {
+  summary: string;
+  detail: string | null;
+  /** up: adds to the contract; down: takes away from it. */
+  direction: "up" | "down" | "none";
+}
+
+const direction = (v: string): LineEffect["direction"] => (decimal.cmp(v, "0") > 0 ? "up" : decimal.cmp(v, "0") < 0 ? "down" : "none");
+const signedRate = (v: string) => `${decimal.cmp(v, "0") > 0 ? "+" : ""}${formatRate(v)}`;
+
+/**
+ * The effect of a line, valued as the API values it (ADR 0012): a quantity change at the current rate, a rate change
+ * over the current quantity, a new item at its quantity and rate, a cancellation at minus the item's value. Exact
+ * decimals. Money is left out when the role does not see the item's rate (ADR 0019). The reason when not complete.
+ */
+export function lineEffect(d: LineDraft, items: BoqRow[]): LineEffect | string {
+  const payload = linePayload(d, items);
+  if (typeof payload === "string") return payload;
+  if (payload.kind === "new_item") {
+    const value = decimal.mul(payload.quantity, payload.rate);
+    return { summary: `${formatQty(payload.quantity, 4)} ${payload.unit} at ${formatRate(payload.rate)} per ${payload.unit}`, detail: signedMoney(value), direction: "up" };
+  }
+  const item = items.find((i) => i.id === payload.boqItemId)!;
+  const unit = item.unit ? ` ${item.unit}` : "";
+  const now = item.quantity ?? "0";
+  const money = (change: string) => (item.rate === null ? [] : [signedMoney(decimal.mul(change, item.rate))]);
+  if (payload.kind === "rate") {
+    if (item.rate === null) return { summary: `New rate ${formatRate(payload.rate)} per ${item.unit ?? "unit"}`, detail: null, direction: "none" };
+    const diff = decimal.sub(payload.rate, item.rate);
+    return {
+      summary: `${formatRate(item.rate)} to ${formatRate(payload.rate)} per ${item.unit ?? "unit"}`,
+      detail: `${signedRate(diff)} per ${item.unit ?? "unit"}, ${signedMoney(decimal.mul(now, diff))} over ${formatQty(now, 4)}${unit}`,
+      direction: direction(diff),
+    };
+  }
+  const change = payload.kind === "cancel" ? decimal.neg(now) : payload.quantityChange;
+  return {
+    summary: `${formatQty(now, 4)}${unit} to ${formatQty(decimal.add(now, change), 4)}${unit}`,
+    detail: [`${signedQty(change)}${unit}`, ...money(change)].join(", "),
+    direction: direction(change),
+  };
+}
+
+/** The effect of the line as the person types, or what is still missing. */
+function EffectNote({ effect }: { effect: LineEffect | string }) {
+  const done = typeof effect !== "string";
+  return (
+    <div
+      role="status"
+      aria-label="Effect of this line"
+      className={cn("rounded-lg border px-4 py-3 text-sm sm:col-span-2", !done ? "border-line bg-slate-50 text-muted" : effect.direction === "down" ? "border-amber-200 bg-amber-50" : "border-brand-100 bg-brand-50")}
+    >
+      {done ? (
+        <>
+          <span className="font-medium text-ink">{effect.summary}</span>
+          {effect.detail && " "}
+          {effect.detail && <span className={cn("font-medium tabular-nums", effect.direction === "down" ? "text-amber-700" : "text-brand-700")}>({effect.detail})</span>}
+        </>
+      ) : (
+        effect
+      )}
+    </div>
+  );
+}
+
+/**
+ * How much of a line is fixed by where it was started. none: everything is chosen here (the variations list, "Add
+ * line"). item: the item is fixed and the kind of change is chosen (a BOQ row's "Raise variation"). line: both are
+ * fixed (an edit of a quantity or rate in the BOQ grid, "Cancel item").
+ */
+export type LineLock = "none" | "item" | "line";
+
+/** The item a line was started on, read-only: what it is now and why it cannot be changed here. */
+function FixedItem({ item, kind }: { item: BoqRow; kind: LineKind | null }) {
+  const L = useLabels();
+  const unit = item.unit ? ` ${item.unit}` : "";
+  return (
+    <div className="rounded-lg border border-line bg-slate-50 px-4 py-3 sm:col-span-2" aria-label="Line started from">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {kind && <Badge tone="brand">{LINE_KIND[kind]}</Badge>}
+        <span className="text-[0.9375rem] font-medium text-ink">
+          {item.code} {item.name}
+        </span>
+      </div>
+      <p className="mt-1 text-[0.8125rem] text-muted">
+        Now {formatQty(item.quantity, 4)}
+        {unit}
+        {item.rate !== null && ` at ${formatRate(item.rate)} per ${item.unit ?? "unit"}`}. Fixed here: started from this {inSentence(L("boq"))} row.
+      </p>
+    </div>
+  );
+}
+
 /** Fields of one variation line. Items that can change are confirmed leaf items; new items go under a group. */
-export function LineFields({ value, onChange, items }: { value: LineDraft; onChange: (d: LineDraft) => void; items: BoqRow[] }) {
+export function LineFields({ value, onChange, items, lock = "none" }: { value: LineDraft; onChange: (d: LineDraft) => void; items: BoqRow[]; lock?: LineLock }) {
   const L = useLabels();
   const set = (k: keyof LineDraft) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const confirmed = items.filter((i) => i.isLeaf && i.status === "confirmed");
   const groups = items.filter((i) => !i.isLeaf);
   const item = items.find((i) => i.id === value.boqItemId);
+  const fixedItem = lock !== "none" && value.kind !== "new_item" && item ? item : null;
+  // A fixed item changes in quantity or rate, or is cancelled; a new item is not a change of it.
+  const kinds = (Object.keys(LINE_KIND) as LineKind[]).filter((k) => !fixedItem || k !== "new_item");
   return (
-    <div className="grid grid-cols-2 gap-4">
-      <div className="col-span-2">
-        <Field label="Change">
-          <Select aria-label="Change" value={value.kind} onChange={(e) => onChange(emptyLine(e.target.value as LineKind, { boqItemId: value.boqItemId }))}>
-            {(Object.keys(LINE_KIND) as LineKind[]).map((k) => (
-              <option key={k} value={k}>
-                {LINE_KIND[k]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {fixedItem && <FixedItem item={fixedItem} kind={lock === "line" ? value.kind : null} />}
+      {!(fixedItem && lock === "line") && (
+        <div className="sm:col-span-2">
+          <Field label="Change">
+            <Select aria-label="Change" value={value.kind} onChange={(e) => onChange(emptyLine(e.target.value as LineKind, { boqItemId: value.boqItemId }))}>
+              {kinds.map((k) => (
+                <option key={k} value={k}>
+                  {LINE_KIND[k]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
       {value.kind === "new_item" ? (
         <>
           <Field label="Group" hint={`Optional. Where the new item goes in the ${L("boq")}.`}>
@@ -139,7 +248,7 @@ export function LineFields({ value, onChange, items }: { value: LineDraft; onCha
           <Field label="Code" hint="Leave empty for the next number">
             <Input value={value.code} onChange={set("code")} />
           </Field>
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <Field label="Description">
               <Input value={value.name} onChange={set("name")} />
             </Field>
@@ -150,32 +259,34 @@ export function LineFields({ value, onChange, items }: { value: LineDraft; onCha
           <Field label="Quantity">
             <Input type="number" min="0" step="any" value={value.quantity} onChange={set("quantity")} />
           </Field>
-          <Field label="Rate">
+          <Field label="Rate" hint={value.unit.trim() ? `Per ${value.unit.trim()}` : undefined}>
             <Input type="number" min="0" step="any" value={value.rate} onChange={set("rate")} />
           </Field>
         </>
       ) : (
         <>
-          <div className="col-span-2">
-            <Field label={L("boq_item")}>
-              <Select aria-label={L("boq_item")} value={value.boqItemId} onChange={set("boqItemId")}>
-                <option value="">Choose a confirmed item</option>
-                {confirmed.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.code} {i.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+          {!fixedItem && (
+            <div className="sm:col-span-2">
+              <Field label={L("boq_item")}>
+                <Select aria-label={L("boq_item")} value={value.boqItemId} onChange={set("boqItemId")}>
+                  <option value="">Choose a confirmed item</option>
+                  {confirmed.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.code} {i.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          )}
           {value.kind === "quantity" && (
-            <Field label="New quantity" hint={item ? `Now ${formatQty(item.quantity, 4)} ${item.unit ?? ""}` : undefined}>
+            <Field label="New quantity" hint={item ? `The total once approved, in ${item.unit ?? "units"}. Now ${formatQty(item.quantity, 4)}.` : "The total once approved"}>
               <Input type="number" min="0" step="any" value={value.quantity} onChange={set("quantity")} />
             </Field>
           )}
           {value.kind === "rate" && (
             <>
-              <Field label="New rate" hint={item?.rate ? `Now ${formatMoney(item.rate)}` : undefined}>
+              <Field label="New rate" hint={item?.rate ? `Per ${item.unit ?? "unit"}. Now ${formatRate(item.rate)}.` : undefined}>
                 <Input type="number" min="0" step="any" value={value.rate} onChange={set("rate")} />
               </Field>
               <Field label="Effective from" hint="Work from this day is valued at the new rate">
@@ -184,14 +295,15 @@ export function LineFields({ value, onChange, items }: { value: LineDraft; onCha
             </>
           )}
           {value.kind === "cancel" && item && (
-            <p className="col-span-2 rounded-lg bg-slate-50 px-4 py-3 text-sm text-muted">
+            <p className="text-sm text-muted sm:col-span-2">
               {item.code} leaves the contract once approved: its quantity goes to zero and it shows as Cancelled. It is never deleted.
             </p>
           )}
         </>
       )}
-      <div className="col-span-2">
-        <Field label="Note" hint="Optional">
+      <EffectNote effect={lineEffect(value, items)} />
+      <div className="sm:col-span-2">
+        <Field label="Line note" hint="Optional. Kept with this line only, for example the measurement behind it.">
           <Input value={value.note} onChange={set("note")} />
         </Field>
       </div>
@@ -199,20 +311,34 @@ export function LineFields({ value, onChange, items }: { value: LineDraft; onCha
   );
 }
 
+/** A heading for one part of a form, with what belongs in it. */
+function FormSection({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h3 className="text-[0.9375rem] font-semibold text-ink">{title}</h3>
+      <p className="mb-4 mt-0.5 text-[0.8125rem] text-muted">{hint}</p>
+      {children}
+    </section>
+  );
+}
+
 /**
  * Raises a draft variation with its first line, from the BOQ (an edit on a confirmed item, a new item, a
- * cancellation) or from the variations list. Opens the variation afterwards.
+ * cancellation) or from the variations list. Opens the variation afterwards, where more lines are added: one line
+ * here keeps the form short, and the draft page already adds, shows and removes lines with their values.
  */
-export function RaiseVariationModal({ projectId, items, initial, onClose }: { projectId: string; items: BoqRow[]; initial: LineDraft; onClose: () => void }) {
+export function RaiseVariationModal({ projectId, items, initial, lock = "none", onClose }: { projectId: string; items: BoqRow[]; initial: LineDraft; lock?: LineLock; onClose: () => void }) {
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
-  const [reason, setReason] = useState<string>(VARIATION_REASONS[0].key);
+  // No reason is taken for granted: it is on the record the customer sees.
+  const [reason, setReason] = useState("");
   const [customerReference, setCustomerReference] = useState("");
   const [line, setLine] = useState<LineDraft>(initial);
   const payload = linePayload(line, items);
+  const missing = !title.trim() ? "Give the variation a title" : !reason ? "Choose a reason" : typeof payload === "string" ? payload : null;
   const create = useMutation({
     mutationFn: () => api.post<VariationDetail>(`/projects/${projectId}/variations`, { title: title.trim(), reason, customerReference: customerReference.trim() || null, lines: [payload] }),
     onSuccess: async (v) => {
@@ -225,49 +351,56 @@ export function RaiseVariationModal({ projectId, items, initial, onClose }: { pr
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim() && typeof payload !== "string") create.mutate();
+    if (!missing) create.mutate();
   };
+  const variation = inSentence(L("variation"));
   return (
     <Modal
       open
       onClose={onClose}
       size="lg"
-      title={`Raise ${inSentence(L("variation"))}`}
-      subtitle={`Confirmed ${inSentence(L("boq_item", "many"))} change only through a ${inSentence(L("variation"))}. It starts as a draft; add more lines, then submit it for ${inSentence(L("approval"))}.`}
+      title={`Raise ${variation}`}
+      subtitle={`Confirmed ${inSentence(L("boq_item", "many"))} change only through a ${variation}. It starts as a draft; nothing on the contract changes until it is approved.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" loading={create.isPending} disabled={!title.trim() || typeof payload === "string"} title={typeof payload === "string" ? payload : undefined} onClick={submit}>
+          <Button variant="primary" loading={create.isPending} disabled={!!missing} title={missing ?? undefined} onClick={submit}>
             Raise draft
           </Button>
         </>
       }
     >
       <form onSubmit={submit} className="space-y-6">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="col-span-2">
-            <Field label="Title">
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Extra plaster to lift lobbies" autoFocus />
+        <FormSection title={`The ${variation}`} hint={`What the change is about and why, as the ${inSentence(L("customer"))} will read it.`}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Field label="Title">
+                <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Extra plaster to lift lobbies" autoFocus />
+              </Field>
+            </div>
+            <Field label="Reason">
+              <Select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} className={cn(!reason && "text-muted")}>
+                <option value="" disabled>
+                  Choose why it changes
+                </option>
+                {VARIATION_REASONS.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={`${L("customer")} reference`} hint="Optional. Their instruction letter or drawing revision.">
+              <Input value={customerReference} onChange={(e) => setCustomerReference(e.target.value)} placeholder="SD/VO/001" />
             </Field>
           </div>
-          <Field label="Reason">
-            <Select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}>
-              {VARIATION_REASONS.map((r) => (
-                <option key={r.key} value={r.key}>
-                  {r.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={`${L("customer")} reference`} hint="Optional. Instruction letter or drawing revision.">
-            <Input value={customerReference} onChange={(e) => setCustomerReference(e.target.value)} />
-          </Field>
-        </div>
+        </FormSection>
         <div className="border-t border-line pt-5">
-          <p className="mb-4 text-sm font-medium">First line</p>
-          <LineFields value={line} onChange={setLine} items={items} />
+          <FormSection title="First line" hint="One change to one item. Add more lines - other items, new items, rate changes - on the draft after it is raised.">
+            <LineFields value={line} onChange={setLine} items={items} lock={lock} />
+          </FormSection>
         </div>
       </form>
     </Modal>

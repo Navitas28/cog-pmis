@@ -69,12 +69,25 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
 ));
 Select.displayName = "Select";
 
-export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
+/** `htmlFor`: the field holds more than one control, so the label names the one with this id instead of wrapping them. */
+export function Field({ label, hint, error, htmlFor, children }: { label: string; hint?: string; error?: string; htmlFor?: string; children: ReactNode }) {
+  const note = error ? <span className="mt-1 block text-[0.8125rem] text-bad">{error}</span> : hint ? <span className="mt-1 block text-[0.8125rem] text-muted">{hint}</span> : null;
+  if (htmlFor) {
+    return (
+      <div>
+        <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-ink">
+          {label}
+        </label>
+        {children}
+        {note}
+      </div>
+    );
+  }
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-[0.8125rem] text-bad">{error}</span> : hint ? <span className="mt-1 block text-[0.8125rem] text-muted">{hint}</span> : null}
+      {note}
     </label>
   );
 }

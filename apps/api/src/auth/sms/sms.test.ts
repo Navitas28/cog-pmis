@@ -12,17 +12,31 @@ describe("phone numbers", () => {
     }
   });
 
-  it("keeps other countries given with a plus", () => {
-    expect(normalizePhone("+44 7700 900123")).toBe("+447700900123");
+  it("keeps other countries given with a plus or 00", () => {
+    expect(normalizePhone("+44 7911 123456")).toBe("+447911123456");
+    expect(normalizePhone("00971 55 818 6685")).toBe("+971558186685");
+  });
+
+  it("reads a number without a country code in the picked country", () => {
+    for (const typed of ["055 818 6685", "55 818 6685", "558186685", "971558186685", "+971 55 818 6685"]) {
+      expect(normalizePhone(typed, "AE")).toBe("+971558186685");
+    }
+    expect(normalizePhone("07911 123456", "GB")).toBe("+447911123456");
+    expect(normalizePhone("(415) 555-0123", "US")).toBe("+14155550123");
+    // An Indian mobile is not a UAE number, and a country not offered falls back to India.
+    expect(normalizePhone("98450 12345", "AE")).toBeNull();
+    expect(normalizePhone("98450 12345", "XX")).toBe("+919845012345");
   });
 
   it("refuses what is not a mobile number", () => {
     for (const typed of ["", "12345", "5845012345", "+0123456789", "98450 1234x", "+1234567", "+1234567890123456"]) expect(normalizePhone(typed)).toBeNull();
   });
 
-  it("formats Indian numbers in two groups of five", () => {
+  it("formats numbers the international way of their country", () => {
     expect(formatPhone("+919845012345")).toBe("+91 98450 12345");
-    expect(formatPhone("+447700900123")).toBe("+447700900123");
+    expect(formatPhone("+447911123456")).toBe("+44 7911 123456");
+    expect(formatPhone("+971558186685")).toBe("+971 55 818 6685");
+    expect(formatPhone("+0123")).toBe("+0123");
   });
 });
 

@@ -197,6 +197,8 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
                         inputMode="decimal"
                         className="w-20 text-right tabular"
                         value={r[k] ?? ""}
+                        // An empty number counts as one; the placeholder says so where it is typed.
+                        placeholder={k === "nos" && r.mode === "dims" ? "1" : undefined}
                         disabled={r.mode === "qty"}
                         onChange={(e) => set(r.id, { [k]: e.target.value })}
                       />
@@ -271,7 +273,7 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
               </tfoot>
             </table>
           </div>
-          <p className="mt-2 text-[0.8125rem] text-muted">Dimensions left empty are not counted. A deduction, such as an opening, is a row with negative nos.</p>
+          <p className="mt-2 text-[0.8125rem] text-muted">Nos is how many identical pieces (empty counts as 1); dimensions left empty are not counted. Choose Quantity under Entry to type a total instead. A deduction, such as an opening, is a row with negative nos.</p>
         </div>
 
         <Field label="Note" hint={correction ? "A correction (negative total) needs a note." : "Optional."}>

@@ -1,3 +1,4 @@
+import { percentOf } from "../common/percent";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { type CostCurve, getPack, type ProgressInput, type ProgressSource, type RangeAction, type Side, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
@@ -16,7 +17,7 @@ import { rollUp } from "./rollup";
 const EPS = 1e-6;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
-const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 10_000) / 100 : null);
+const pct = percentOf;
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The per-allocation part of a new entry; date, source and author are shared by the whole update. */

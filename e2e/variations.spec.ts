@@ -45,6 +45,50 @@ async function approveAs(browser: Browser, task: string) {
   await qs.page.close();
 }
 
+test("the raise form starts empty, shows the effect as it is filled in, and fixes only what the start fixes", async ({ browser }, info) => {
+  const pm = await as(browser, "pm@navkar.demo");
+  await openBoq(pm.page);
+  const row = await boqRow(pm.page, "2.1");
+  await row.pinned.getByRole("checkbox").first().check();
+  await pm.page.getByRole("button", { name: "Raise variation" }).click();
+  const dialog = pm.page.getByRole("dialog");
+  const effect = dialog.getByRole("status", { name: "Effect of this line" });
+  // Started on a row: the item is fixed, the kind of change is still a choice. No quantity is assumed.
+  await expect(dialog.getByLabel("Line started from")).toContainText("2.1 PCC M10 below foundations");
+  await expect(dialog.getByRole("combobox", { name: "BOQ item" })).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: "Change" }).locator("option")).toHaveText(["Quantity change", "Rate change", "Cancel item"]);
+  const quantity = dialog.getByRole("spinbutton", { name: /^New quantity/ });
+  await expect(quantity).toHaveValue("");
+  await expect(effect).toHaveText("Enter the new quantity");
+  await quantity.fill("520");
+  await expect(effect).toHaveText("The new quantity is the same as the current one");
+  await quantity.fill("500.5");
+  await expect(effect).toHaveText("520 m3 to 500.5 m3 (-19.5 m3, -₹1,09,200)");
+  await quantity.fill("12.12345");
+  await expect(effect).toHaveText("Enter a quantity such as 120 or 12.5, with at most 4 decimals");
+
+  await dialog.getByRole("combobox", { name: "Change" }).selectOption("rate");
+  await dialog.getByRole("spinbutton", { name: /^New rate/ }).fill("6000");
+  await expect(effect).toHaveText("₹5,600.00 to ₹6,000.00 per m3 (+₹400.00 per m3, +₹2,08,000 over 520 m3)");
+  await pm.page.screenshot({ path: info.outputPath("raise-rate-change.png") });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  // From the variations list nothing is fixed: the change and the item are chosen.
+  await pm.page.getByRole("link", { name: "Variations", exact: true }).click();
+  await pm.page.getByRole("button", { name: "Raise variation" }).click();
+  await expect(dialog.getByLabel("Line started from")).toHaveCount(0);
+  await expect(effect).toHaveText("Choose an item");
+  await dialog.getByRole("combobox", { name: "Change" }).selectOption("new_item");
+  await dialog.getByLabel("Description").fill("Plinth protection, PCC 75 mm");
+  await dialog.getByLabel("Unit").fill("m2");
+  await dialog.getByRole("spinbutton", { name: /^Quantity/ }).fill("300");
+  await dialog.getByRole("spinbutton", { name: /^Rate/ }).fill("450");
+  await expect(effect).toHaveText("300 m2 at ₹450.00 per m2 (+₹1,35,000)");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  pm.noErrors();
+  await pm.page.close();
+});
+
 test("editing quantity on a confirmed item offers a variation; approved, it changes current values but never the original", async ({ browser }, info) => {
   const pm = await as(browser, "pm@navkar.demo");
   await openBoq(pm.page);
@@ -56,14 +100,31 @@ test("editing quantity on a confirmed item offers a variation; approved, it chan
 
   const dialog = pm.page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Raise variation" })).toBeVisible();
-  await expect(dialog.getByLabel("New quantity")).toHaveValue("560");
+  // The edited item and the kind of change are fixed by the cell, shown read-only with the item as it stands.
+  const fixed = dialog.getByRole("region", { name: "First line" }).getByLabel("Line started from");
+  await expect(fixed).toContainText("Quantity change");
+  await expect(fixed).toContainText("2.1 PCC M10 below foundations");
+  await expect(fixed).toContainText("Now 520 m3 at ₹5,600.00 per m3. Fixed here: started from this BOQ row.");
+  await expect(dialog.getByRole("combobox", { name: "Change" })).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: "BOQ item" })).toHaveCount(0);
+  await expect(dialog.getByRole("spinbutton", { name: /^New quantity/ })).toHaveValue("560");
+  await expect(dialog.getByRole("status", { name: "Effect of this line" })).toHaveText("520 m3 to 560 m3 (+40 m3, +₹2,24,000)");
   // Nothing was saved: the grid still shows the confirmed quantity.
   await expect(pcc.locator('[col-id="quantity"]')).toHaveText("520");
-  await dialog.getByLabel("Title").fill("Deeper PCC below footings");
-  await dialog.getByLabel("Reason").selectOption({ label: "Site condition" });
+  // Variation fields sit in their own section; the reason is chosen, never assumed.
+  const header = dialog.getByRole("region", { name: "The variation" });
+  await header.getByLabel("Title").fill("Deeper PCC below footings");
+  await expect(header.getByRole("combobox", { name: "Reason" })).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Raise draft" })).toBeDisabled();
+  await header.getByRole("combobox", { name: "Reason" }).selectOption({ label: "Site condition" });
+  await header.getByRole("textbox", { name: /^Customer reference/ }).fill("SD/VO/003");
+  await dialog.getByRole("textbox", { name: /^Line note/ }).fill("Soft strata found at 1.2 m");
+  await pm.page.screenshot({ path: info.outputPath("raise-variation.png") });
   await dialog.getByRole("button", { name: "Raise draft" }).click();
 
   await expect(pm.page.getByRole("heading", { name: "Variation V-003" })).toBeVisible();
+  await expect(pm.page.getByText("SD/VO/003", { exact: true })).toBeVisible();
+  await expect(pm.page.getByRole("row", { name: "Quantity change 2.1" })).toContainText("Soft strata found at 1.2 m");
   await pm.page.getByRole("button", { name: "Add line" }).click();
   const add = pm.page.getByRole("dialog");
   await add.getByLabel("Change").selectOption("new_item");
@@ -115,7 +176,11 @@ test("cancels a confirmed item through a variation; it shows as Cancelled and is
   await pm.page.getByRole("button", { name: "Cancel item" }).click();
   const dialog = pm.page.getByRole("dialog");
   await expect(dialog.getByText("2.5 leaves the contract once approved")).toBeVisible();
+  await expect(dialog.getByLabel("Line started from")).toContainText("Cancel item");
+  // 300 m2 at 450 leaves the contract.
+  await expect(dialog.getByRole("status", { name: "Effect of this line" })).toHaveText("300 m2 to 0 m2 (-300 m2, -₹1,35,000)");
   await dialog.getByLabel("Title").fill("Plinth protection by the landscaping contractor");
+  await dialog.getByRole("combobox", { name: "Reason" }).selectOption({ label: "Customer instruction" });
   await dialog.getByRole("button", { name: "Raise draft" }).click();
   await expect(pm.page.getByRole("heading", { name: "Variation V-004" })).toBeVisible();
   await pm.page.getByRole("button", { name: "Submit for approval" }).click();

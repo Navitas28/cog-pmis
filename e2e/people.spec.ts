@@ -36,7 +36,7 @@ test("admin adds a site engineer on one project, who signs in by phone, then mov
   // A mistyped number is caught before saving.
   await dialog.getByLabel("Mobile number").fill("12345");
   await dialog.getByLabel("Email").click();
-  await expect(dialog.getByText(/This is not a phone number/)).toBeVisible();
+  await expect(dialog.getByText("This is not a mobile number in India. Pick the right country code.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Add user" })).toBeDisabled();
   await dialog.getByLabel("Mobile number").fill("90000 00077");
   await dialog.getByLabel("Email").fill("suresh@navkar.demo");
@@ -87,4 +87,46 @@ test("admin adds a site engineer on one project, who signs in by phone, then mov
 
   noErrors();
   await suresh.close();
+});
+
+test("a person with a UAE number is added with its country code and signs in by picking it", async ({ page, browser }) => {
+  const noErrors = watchConsole(page);
+  await login(page, "admin@navkar.demo");
+  await page.goto("/settings/users");
+  await page.getByRole("button", { name: "Add user" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Omar Haddad");
+  // The local number with its trunk 0, as people in the Emirates write it.
+  await dialog.getByLabel("Mobile number").fill("050 000 0078");
+  await dialog.getByLabel("Email").click();
+  await expect(dialog.getByText("This is not a mobile number in India. Pick the right country code.")).toBeVisible();
+  await dialog.getByLabel(/^Country code/).selectOption("AE");
+  await expect(dialog.getByText(/This is not a mobile number/)).toHaveCount(0);
+  await expect(dialog.getByText("+971", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Email").fill("omar@navkar.demo");
+  await dialog.getByLabel("Role").selectOption({ label: "Site engineer" });
+  await dialog.getByRole("checkbox", { name: /SH-17 Widening/ }).check();
+  await page.screenshot({ path: "test-results/people-add-uae.png", fullPage: true });
+  await dialog.getByRole("button", { name: "Add user" }).click();
+  await expect(page.getByText("Omar Haddad added. They sign in with a code sent to +971\u00a050\u00a0000\u00a00078.")).toBeVisible();
+  await expect(page.getByRole("row", { name: "Omar Haddad" })).toContainText("+971 50 000 0078");
+
+  const omar = await browser.newPage();
+  await omar.goto("/login");
+  await oneAtATime("login-+971500000078", async () => {
+    await omar.getByLabel(/^Country code/).selectOption("AE");
+    await omar.getByLabel("Mobile number").fill("050 000 0078");
+    await omar.screenshot({ path: "test-results/login-phone-uae.png" });
+    await omar.getByRole("button", { name: "Send code" }).click();
+    await expect(omar.getByText("We sent a 6-digit code to +971 50 000 0078")).toBeVisible();
+    await omar.getByRole("button", { name: "Use code" }).click();
+    await omar.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(omar.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+  });
+  // The picked country is remembered on this device for the next sign-in.
+  await omar.goto("/login");
+  await expect(omar.getByLabel(/^Country code/)).toHaveValue("AE");
+
+  noErrors();
+  await omar.close();
 });

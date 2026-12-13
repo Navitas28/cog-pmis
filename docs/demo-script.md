@@ -45,6 +45,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   Optional, as the director: Company settings > Approvals adds a director step from an amount, for example 1 crore.
 - Mention the Excel import (BOQ page, Excel menu, "Import BOQ items"): columns matched by their headers and remembered per person, quantity columns per tower matched to the locations by name, a check of every row (new, update, no change, errors, and notes such as a total row left out) before anything is saved, and the import log, where an import can be reverted as a whole (sample files in `docs/samples`; `sample-tower-boq.xls` shows the messy layouts it reads).
 - Variations: in the BOQ, edit the quantity of a confirmed item: instead of saving, the screen offers "Raise variation" with the new quantity.
+  The form keeps the variation (title, reason, customer reference) apart from its first line, shows the edited item read-only, and spells out the effect as you type ("520 m3 to 560 m3 (+40 m3, +₹2,24,000)").
   Add a new item line (it is non-tendered), submit, and approve it as `qs@navkar.demo`: the current quantity changes, the original stays.
   The Variations screen shows original, approved, pending, rejected and revised contract value; V-001 is approved and V-002 (plaster to lift lobbies) waits for `pm@navkar.demo`.
   Item position: plaster shows "+2,400 pending" and "600 ahead of approval": work placed before the variation is approved, never billed until it is.

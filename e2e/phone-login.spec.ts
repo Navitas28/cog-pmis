@@ -23,7 +23,7 @@ async function phoneSignIn(page: Page) {
   // A number that is not a mobile number never leaves the screen.
   await page.getByLabel("Mobile number").fill("12345");
   await page.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Enter a valid mobile number, for example 98450 12345.");
+  await expect(page.getByRole("alert")).toHaveText("Enter a valid mobile number. Pick the country code first if it is not yours.");
 
   await page.getByLabel("Mobile number").fill("90000 00002");
   await page.getByRole("button", { name: "Send code" }).click();

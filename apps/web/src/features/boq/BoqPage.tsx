@@ -17,7 +17,7 @@ import { api, ApiError, downloadFile } from "@/lib/api";
 import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
-import { emptyLine, type LineDraft, RaiseVariationModal } from "@/features/variations/variation-ui";
+import { emptyLine, type LineDraft, type LineLock, RaiseVariationModal } from "@/features/variations/variation-ui";
 import { type BoqItemStatus, categoriesOf, decimal, ENTITY_DEFINITIONS, getPack, stagesFor } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
 import { CategoryChangeModal, type CategoryChange, STAGED_CATEGORY_CHANGE } from "./CategoryChangeModal";
@@ -88,7 +88,8 @@ export function BoqPage() {
   const [importing, setImporting] = useState<"boq_item" | "allocation" | null>(null);
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);
-  const [raise, setRaise] = useState<LineDraft | null>(null);
+  /** A variation being raised: its first line and how much of it is fixed by where it was started. */
+  const [raise, setRaise] = useState<{ line: LineDraft; lock: LineLock } | null>(null);
   /** A category change waiting for confirmation: the item has progress recorded by stage. */
   const [categoryChange, setCategoryChange] = useState<CategoryChange | null>(null);
   // The vertical pack's item categories; a pack without any (roads) shows no category column.
@@ -271,7 +272,7 @@ export function BoqPage() {
       // Never saved: the grid goes back to the confirmed value and the change becomes a variation line.
       e.node.setDataValue(field, e.oldValue, "revert");
       if (e.newValue === null) return;
-      setRaise(field === "quantity" ? emptyLine("quantity", { boqItemId: e.data.id, quantity: String(e.newValue) }) : emptyLine("rate", { boqItemId: e.data.id, rate: String(e.newValue) }));
+      setRaise({ line: field === "quantity" ? emptyLine("quantity", { boqItemId: e.data.id, quantity: String(e.newValue) }) : emptyLine("rate", { boqItemId: e.data.id, rate: String(e.newValue) }), lock: "line" });
       return;
     }
     // Totals up the tree change at once; the saved BOQ that comes back confirms them.
@@ -324,7 +325,7 @@ export function BoqPage() {
           )}
           {contractConfirmed
             ? canRaise && (
-                <Button onClick={() => setRaise(emptyLine("new_item"))}>
+                <Button onClick={() => setRaise({ line: emptyLine("new_item"), lock: "none" })}>
                   <Plus className="size-4" /> Add item
                 </Button>
               )
@@ -361,16 +362,16 @@ export function BoqPage() {
                     </Button>
                   )}
                   {one && contractConfirmed && !one.isLeaf && canRaise && (
-                    <Button size="sm" onClick={() => setRaise(emptyLine("new_item", { parentItemId: one.id }))}>
+                    <Button size="sm" onClick={() => setRaise({ line: emptyLine("new_item", { parentItemId: one.id }), lock: "none" })}>
                       <Plus className="size-4" /> Add item here
                     </Button>
                   )}
                   {one?.isLeaf && one.status === "confirmed" && canRaise && (
                     <>
-                      <Button size="sm" onClick={() => setRaise(emptyLine("quantity", { boqItemId: one.id }))}>
+                      <Button size="sm" onClick={() => setRaise({ line: emptyLine("quantity", { boqItemId: one.id }), lock: "item" })}>
                         <FilePen className="size-4" /> Raise {inSentence(L("variation"))}
                       </Button>
-                      <Button size="sm" onClick={() => setRaise(emptyLine("cancel", { boqItemId: one.id }))}>
+                      <Button size="sm" onClick={() => setRaise({ line: emptyLine("cancel", { boqItemId: one.id }), lock: "line" })}>
                         <Ban className="size-4" /> Cancel item
                       </Button>
                     </>
@@ -408,7 +409,7 @@ export function BoqPage() {
       {importing && <ImportWizard entity={importing} projectId={projectId} onClose={() => setImporting(null)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} categories={categories} onClose={() => setAddOpen(null)} onDone={refresh} />}
       {categoryChange && <CategoryChangeModal projectId={projectId} change={categoryChange} item={rows.find((r) => r.id === categoryChange.id) ?? null} onClose={() => setCategoryChange(null)} onDone={refresh} />}
-      {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise} onClose={() => setRaise(null)} />}
+      {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise.line} lock={raise.lock} onClose={() => setRaise(null)} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}
     </Page>
   );

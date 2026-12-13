@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { formatPhone, normalizePhone, OTP_LENGTH } from "@pmis/shared";
+import { formatPhone, normalizePhone, OTP_LENGTH, phoneCountryOf } from "@pmis/shared";
 import { Activity, ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Layers, type LucideIcon, MessageSquareText, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
+import { PhoneCountrySelect, phonePlaceholder, useRememberedPhoneCountry } from "@/components/phone";
 import { Button, Select } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -87,6 +88,7 @@ export function LoginPage() {
   const { next } = useSearch({ strict: false }) as { next?: string };
   const [mode, setMode] = useState<Mode>("phone");
   const [phone, setPhone] = useState("");
+  const [country, setCountry] = useRememberedPhoneCountry();
   const [sent, setSent] = useState<CodeSent | null>(null);
   const [code, setCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
@@ -149,11 +151,14 @@ export function LoginPage() {
 
   function sendCode(e?: FormEvent) {
     e?.preventDefault();
-    const normal = normalizePhone(phone);
+    const normal = normalizePhone(phone, country);
     if (!normal) {
-      setError("Enter a valid mobile number, for example 98450 12345.");
+      setError("Enter a valid mobile number. Pick the country code first if it is not yours.");
       return;
     }
+    // A number typed with its own "+" code picks that country for next time.
+    const typed = phoneCountryOf(normal);
+    if (typed && typed !== country) setCountry(typed);
     return run(async () => {
       const res = await api.post<CodeSent>("/auth/otp/request", { phone: normal });
       setSent(res);
@@ -253,20 +258,24 @@ export function LoginPage() {
 
           {mode === "phone" && (
             <form onSubmit={sendCode} className="mt-8 space-y-6" noValidate>
-              <AuthField label="Mobile number">
-                <div className="relative">
+              <AuthField label="Mobile number" htmlFor="login-phone">
+                <div className="flex gap-2">
+                  <PhoneCountrySelect value={country} onChange={setCountry} className="h-11 rounded-xl border border-transparent bg-slate-50 px-4" />
+                  <div className="relative flex-1">
                   <Smartphone className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
                   <input
+                    id="login-phone"
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
                     required
                     autoFocus
-                    placeholder="98450 12345"
+                    placeholder={phonePlaceholder(country)}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className={cn(inputClass, "pl-12")}
                   />
+                  </div>
                 </div>
               </AuthField>
               <ErrorNote error={error} />
@@ -438,10 +447,22 @@ const linkClass =
 const inputClass =
   "h-11 w-full rounded-xl border border-transparent bg-slate-50 px-4 text-[0.9375rem] text-ink placeholder:text-slate-400 transition-colors focus:border-brand-500 focus:bg-white focus:ring-3 focus:ring-brand-100 focus:outline-none";
 
-function AuthField({ label, children }: { label: string; children: ReactNode }) {
+/** `htmlFor`: the field holds more than one control, so the label names the one with this id instead of wrapping them. */
+function AuthField({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+  const labelClass = "mb-2 block text-xs font-semibold tracking-[0.08em] text-muted uppercase";
+  if (htmlFor) {
+    return (
+      <div>
+        <label htmlFor={htmlFor} className={labelClass}>
+          {label}
+        </label>
+        {children}
+      </div>
+    );
+  }
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-semibold tracking-[0.08em] text-muted uppercase">{label}</span>
+      <span className={labelClass}>{label}</span>
       {children}
     </label>
   );

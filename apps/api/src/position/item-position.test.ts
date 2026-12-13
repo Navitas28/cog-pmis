@@ -50,7 +50,7 @@ describe("item position", () => {
       plannedPercent: 60,
     });
     // AI over a1 (40,000) and a3 (100,000): sees 30,000 + 50,000 = 80,000 of 140,000; site reports 90,000.
-    expect(item("2")).toMatchObject({ aiPercent: 57.14, aiVariance: 7.14 });
+    expect(item("2")).toMatchObject({ aiPercent: 57.1429, aiVariance: 7.1429 });
   });
 
   describe("with variations", () => {
