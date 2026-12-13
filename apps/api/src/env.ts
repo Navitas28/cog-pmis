@@ -21,6 +21,8 @@ const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   // Small pools, so a dev API restarting beside another client stays within a shared pooler's limit (ADR 0024).
   DATABASE_POOL_MAX: "5",
   JOBS_POOL_MAX: "2",
+  // The schedule converter from docker compose (ADR 0025); when it is not running, MS Project XML still imports.
+  SCHEDULE_CONVERTER_URL: "http://localhost:9095",
 };
 
 /**
@@ -57,4 +59,31 @@ export function trustProxyHops(value: string | undefined): number | undefined {
     throw new Error(`TRUST_PROXY must be the number of proxies in front of the API (0, 1, 2 ...), not "${value}"`);
   }
   return Number(value.trim());
+}
+
+/** How long the API waits for the schedule converter by default: a little longer than the converter's own limit. */
+export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
+
+/**
+ * SCHEDULE_CONVERTER_URL: the schedule converter service (ADR 0025), for example http://localhost:9095. Optional:
+ * without it only MS Project XML imports, and other schedule formats say conversion is unavailable.
+ * SCHEDULE_CONVERTER_TIMEOUT_MS: how long one conversion may take, in milliseconds. Throws on a value that is not a
+ * URL or a number, so the API refuses to start.
+ */
+export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
+  const raw = env.SCHEDULE_CONVERTER_URL?.trim();
+  let url: string | null = null;
+  if (raw) {
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
+    url = raw.replace(/\/+$/, "");
+  }
+  const t = env.SCHEDULE_CONVERTER_TIMEOUT_MS?.trim();
+  if (t && !/^\d{3,7}$/.test(t)) throw new Error(`SCHEDULE_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
+  return { url, timeoutMs: t ? Number(t) : SCHEDULE_CONVERTER_TIMEOUT_MS };
 }

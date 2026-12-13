@@ -3,7 +3,7 @@ import { ACTIVITY_DEFINITION, type CostCurve, type EntityDefinition } from "@pmi
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "../common/tree";
 import { formatDate } from "../common/dates";
-import { activities, activityAllocations, activityDependencies, allocations, projects } from "../db/schema";
+import { activities, type ActivitySourceFields, activityAllocations, activityDependencies, allocations, projects } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 import type { ValidatedRow } from "../imports/engine";
 import { uuidArray } from "../imports/sql";
@@ -23,12 +23,33 @@ const COLUMNS = {
   owner: "ownerName",
   costCurve: "costCurve",
   externalId: "externalId",
+  sourceActivityId: "sourceActivityId",
   location: "linkLocation",
   boqItems: "linkItems",
 } as const;
 
 /**
- * Imports schedule activities (domain model 11) from Excel or MS Project XML, matched by WBS code (ADR 0021). The file
+ * The source fields of an activity (activity codes and UDFs of its schedule file) as one text, keys sorted, or null
+ * when there are none: how the schedule file readers write them (schedule-activity-table.ts), how an import compares
+ * them with what is saved, and how a revert writes them back. Throws when the text is not such a JSON object.
+ */
+export function sourceFieldsText(v: unknown): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  const parsed = (typeof v === "string" ? JSON.parse(v) : v) as Partial<ActivitySourceFields> | null;
+  const ok = (o: unknown): o is Record<string, unknown> => !!o && typeof o === "object" && !Array.isArray(o);
+  if (!ok(parsed) || !ok(parsed.codes ?? {}) || !ok(parsed.udfs ?? {})) throw new Error("not an object of codes and udfs");
+  const codes = Object.entries(parsed.codes ?? {});
+  const udfs = Object.entries(parsed.udfs ?? {});
+  if (codes.some(([, x]) => typeof x !== "string") || udfs.some(([, x]) => x !== null && !["string", "number", "boolean"].includes(typeof x))) throw new Error("a code that is not text, or a UDF that is not a plain value");
+  if (!codes.length && !udfs.length) return null;
+  const sorted = (e: [string, unknown][]) => Object.fromEntries([...e].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return JSON.stringify({ codes: sorted(codes), udfs: sorted(udfs) });
+}
+
+/**
+ * Imports schedule activities (domain model 11) from Excel and schedule files (MS Project XML; MPP, MPX, XER and PMXML
+ * through the converter, ADR 0025), matched by WBS code, which for a P6 file is the Activity ID (ADR 0021). Schedule
+ * files also give the Activity ID and the activity codes and UDFs (source fields), owned by the file. The file
  * owns names, planned dates, owners, predecessors and, when it has the columns, links to the work by location and BOQ
  * items; actual dates stay as recorded. Rows may name activities already in the schedule as parents and predecessors.
  * After every write the outline is worked out again over the whole schedule (parents by code, summaries spanning their
@@ -48,6 +69,18 @@ export class ActivityImportAdapter implements ImportAdapter {
         // The work the location and items link to, as the prepare step resolves them; compared and restored, never mapped.
         { key: "linkedWork", label: "Linked work", type: "text", source: "system", exported: false },
         { key: "externalId", label: "Unique ID", type: "text", source: "input", exported: false, validation: { maxLength: 100 }, aliases: ["uid", "task uid"], help: "The task's id in MS Project, kept with the {activity}" },
+        // Schedule files read through the converter (ADR 0025): the P6 Activity ID, and the file's activity codes and UDFs.
+        { key: "sourceActivityId", label: "Activity ID", type: "text", source: "input", exported: false, matchExact: true, validation: { maxLength: 100 }, help: "The Activity ID of a Primavera P6 file, kept with the {activity}" },
+        {
+          key: "sourceFields",
+          label: "Source fields",
+          type: "text",
+          source: "input",
+          exported: false,
+          matchExact: true,
+          validation: { maxLength: 100_000 },
+          help: "The activity codes and UDFs of the schedule file, as its reader writes them",
+        },
       ],
     };
   }
@@ -55,7 +88,7 @@ export class ActivityImportAdapter implements ImportAdapter {
   async load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]> {
     const res = await db.execute(sql`
       select a.id, a.wbs, a.name, a.planned_start::text as planned_start, a.planned_finish::text as planned_finish, a.owner_name, a.cost_curve,
-             a.external_id, a.link_location, a.link_items,
+             a.external_id, a.source_activity_id, a.source_fields, a.link_location, a.link_items,
              coalesce((
                select json_agg(json_build_object('wbs', p.wbs, 'kind', d.kind, 'lagDays', d.lag_days))
                from activity_dependencies d join activities p on p.id = d.predecessor_id and p.tenant_id = d.tenant_id
@@ -85,6 +118,8 @@ export class ActivityImportAdapter implements ImportAdapter {
           location: text(r.link_location),
           boqItems: text(r.link_items),
           externalId: text(r.external_id),
+          sourceActivityId: text(r.source_activity_id),
+          sourceFields: sourceFieldsText(r.source_fields),
           linkedWork: linkedWorkText(r.links as { allocationId: string; weight: string }[]),
         },
       };
@@ -92,6 +127,7 @@ export class ActivityImportAdapter implements ImportAdapter {
   }
 
   async prepare(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[], db: DbOrTx): Promise<string[]> {
+    this.prepareSourceFields(scope, rows, existing);
     const wantsLinks = rows.some((r) => "location" in r.row || "boqItems" in r.row);
     const links = wantsLinks ? await ActivityLinks.load(db, scope.ctx.tenantId, scope.project!.id, scope.label) : null;
     const [project] = await db
@@ -185,11 +221,42 @@ export class ActivityImportAdapter implements ImportAdapter {
     await this.rebuildOutline(tx, scope);
   }
 
+  /**
+   * Source fields in one form, so a file that writes them in another order is a skip; an Activity ID another
+   * activity of the project already has, or another row gives, is an error (each is unique in the project).
+   */
+  private prepareSourceFields(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[]) {
+    const A = scope.label("activity", "one");
+    const owner = new Map<string, string>();
+    for (const e of existing) if (e.values.sourceActivityId) owner.set(String(e.values.sourceActivityId).toLowerCase(), String(e.values.wbs));
+    // Rows take over the Activity IDs of the activities they are.
+    const rowKeys = new Set(rows.map((r) => key(r.row.wbs)));
+    for (const [id, wbs] of owner) if (rowKeys.has(key(wbs))) owner.delete(id);
+    for (const r of rows) {
+      if ("sourceFields" in r.row) {
+        try {
+          r.row.sourceFields = sourceFieldsText(r.row.sourceFields);
+        } catch {
+          r.issues.push({ field: "sourceFields", column: null, message: 'Source fields must be written as {"codes":{...},"udfs":{...}}, as schedule files give them.' });
+        }
+      }
+      const id = text(r.row.sourceActivityId);
+      if (!id) continue;
+      const other = owner.get(id.toLowerCase());
+      if (other !== undefined && key(other) !== key(r.row.wbs)) r.issues.push({ field: "sourceActivityId", column: null, message: `Activity ID ${id} is already used by ${A.toLowerCase()} ${other}.` });
+      else owner.set(id.toLowerCase(), String(r.row.wbs));
+    }
+  }
+
   /** The activity columns of the fields in `values`. */
   private columns(values: Record<string, unknown>): Partial<typeof activities.$inferInsert> {
     const set: Record<string, unknown> = {};
     for (const [field, column] of Object.entries(COLUMNS)) if (field in values) set[column] = field === "name" ? String(values[field]) : text(values[field]);
     if ("costCurve" in set) set.costCurve = set.costCurve as CostCurve | null;
+    if ("sourceFields" in values) {
+      const t = sourceFieldsText(values.sourceFields);
+      set.sourceFields = t ? (JSON.parse(t) as ActivitySourceFields) : null;
+    }
     return set as Partial<typeof activities.$inferInsert>;
   }
 

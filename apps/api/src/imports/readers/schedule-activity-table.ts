@@ -1,0 +1,170 @@
+/**
+ * The one way a schedule document (ADR 0025) becomes the activity table of the import engine, for every schedule
+ * format: MS Project XML read in TypeScript, and MPP, MPX, XER and PMXML through the converter.
+ *
+ * Columns, named so the activity definition's labels and aliases match them:
+ * - Unique ID: the activity's id in the file (MS Project UID, P6 task_id), kept as the activity's external id.
+ * - WBS: the business key and outline code. P6: the Activity ID, because the WBS code of an activity is its WBS node's
+ *   and many activities share it, and the Activity ID is what stays the same when the file is exported again.
+ *   MS Project: the task's WBS code, else its outline number, else its UID (what the MS Project XML reader always did).
+ * - Name, Start, Finish (the scheduled dates, as days).
+ * - Predecessors: written "A1000SS+3d", by the predecessor's WBS column, so they name rows of the same table. Lags are
+ *   turned from hours into working days of the calendar the link is counted on (elapsed: 24 hours a day), rounded to
+ *   whole days. A link to a task the table leaves out (the project summary task) reads "UID 0", which the import reports.
+ * - Resource Names: the first resource assigned.
+ * - One column per activity UDF with a value, named by the UDF (an MS Project custom field named "Location" or
+ *   "BOQ items" links activities to the work).
+ * - Activity ID (P6), when any activity has one.
+ * - One column per activity code type with a value, holding the value's code.
+ * - Source fields: the codes and UDFs of the activity as JSON (`{"codes":{...},"udfs":{...}}`, keys sorted), which the
+ *   activity import keeps with the activity as the file's own fields.
+ * Columns for codes and UDFs no activity uses are left out.
+ *
+ * Not read yet (shortcut 86 and the plan's out-of-scope list): durations (finishes are always in the file), baselines,
+ * constraints, actual dates and progress; P6 WBS nodes do not become activities, so P6 activities import flat.
+ */
+import type { ScheduleActivity, ScheduleCalendar, ScheduleDocument, ScheduleProject } from "@pmis/shared";
+import type { ImportCell, ImportTable } from "./reader";
+
+/** Formats whose files are MS Project's, whose task 0 is the project summary task. */
+const MS_PROJECT_FORMATS = new Set(["mpp", "mpx", "mspdi"]);
+/** Hours of a working day when the file names no calendar. */
+const DEFAULT_HOURS_PER_DAY = 8;
+
+/** A project of a document as a sheet the import offers: one sheet per project, so a file of several asks which. */
+export interface ScheduleSheet {
+  sheet: string;
+  projectId: string;
+  code: string | null;
+  name: string;
+  activities: number;
+}
+
+/** The sheets of a document: one per project, named by its code and name, every name different. */
+export function scheduleSheets(doc: ScheduleDocument): ScheduleSheet[] {
+  const used = new Set<string>();
+  return doc.projects.map((p) => {
+    const base = (projectTitle(p) || `Project ${p.id}`).slice(0, 180);
+    let sheet = base;
+    for (let n = 2; used.has(sheet.toLowerCase()); n++) sheet = `${base} (${n})`;
+    used.add(sheet.toLowerCase());
+    return { sheet, projectId: p.id, code: p.code ?? null, name: p.name, activities: activitiesOf(doc, p).length };
+  });
+}
+
+/**
+ * The activity table of one project of the document (see the file comment for the columns). `projectId` is the id of
+ * the project in the document; it may be left out when the document has one project. Throws an Error with a message
+ * for people when the project is unknown, not chosen, or has more than `maxRows` activities.
+ */
+export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId?: string, opts: { maxRows?: number } = {}): ImportTable {
+  const project = projectOf(doc, projectId);
+  const acts = activitiesOf(doc, project);
+  if (opts.maxRows !== undefined && acts.length > opts.maxRows) throw new Error(`The schedule has more than ${opts.maxRows.toLocaleString("en-IN")} tasks. Split the file and import the parts one after another.`);
+
+  const keyOf = new Map(acts.map((a) => [a.id, a.activityId ?? a.wbsCode ?? a.outlineNumber ?? a.id]));
+
+  // Hours per day of each calendar, for lags.
+  const calendars = new Map(project.calendars.map((c) => [c.id, c]));
+  const hoursPerDay = (c: ScheduleCalendar | undefined) => c?.hoursPerDay ?? calendars.get(project.defaultCalendarId ?? "")?.hoursPerDay ?? project.calendars[0]?.hoursPerDay ?? DEFAULT_HOURS_PER_DAY;
+  const byId = new Map(project.activities.map((a) => [a.id, a]));
+  const calendarOf = (a: ScheduleActivity | undefined) => calendars.get(a?.calendarId ?? "");
+  const predecessors = new Map<string, string[]>();
+  for (const r of project.relationships) {
+    if (!keyOf.has(r.successorId)) continue;
+    const pred = keyOf.get(r.predecessorId);
+    let token: string;
+    if (!pred) token = `UID ${r.predecessorId}`;
+    else {
+      const hpd = r.lagCalendar === "elapsed" ? 24 : r.lagCalendar === "predecessor" ? hoursPerDay(calendarOf(byId.get(r.predecessorId))) : r.lagCalendar === "successor" ? hoursPerDay(calendarOf(byId.get(r.successorId))) : hoursPerDay(undefined);
+      const lag = Math.round(r.lagHours / hpd) || 0;
+      token = `${pred}${r.type === "FS" && !lag ? "" : r.type}${lag > 0 ? `+${lag}d` : lag < 0 ? `${lag}d` : ""}`;
+    }
+    predecessors.set(r.successorId, [...(predecessors.get(r.successorId) ?? []), token]);
+  }
+
+  const resources = new Map(project.resources.map((r) => [r.id, r.name]));
+  const owner = new Map<string, string>();
+  for (const a of project.assignments) {
+    const name = resources.get(a.resourceId);
+    if (name && !owner.has(a.activityId)) owner.set(a.activityId, name);
+  }
+
+  // Column names: the fixed ones, then UDFs and codes in the file's order, each name used once.
+  const headers: string[] = ["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names"];
+  const taken = new Set(headers.map((h) => h.toLowerCase()));
+  const nameOnce = (name: string, kind: string) => {
+    let n = name.trim() || kind;
+    if (taken.has(n.toLowerCase())) n = `${n} (${kind})`;
+    for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${name.trim() || kind} (${kind} ${i})`;
+    taken.add(n.toLowerCase());
+    return n;
+  };
+  const usedUdfs = new Set(acts.flatMap((a) => (a.udfs ?? []).map((u) => u.udfId)));
+  const usedCodes = new Set(acts.flatMap((a) => (a.codes ?? []).map((c) => c.typeId)));
+  const udfs = project.udfDefinitions.filter((u) => u.subject === "activity" && usedUdfs.has(u.id)).map((u) => ({ id: u.id, name: u.name, column: nameOnce(u.name, "UDF") }));
+  const hasActivityId = acts.some((a) => a.activityId);
+  if (hasActivityId) taken.add("activity id");
+  const codes = project.activityCodes.filter((t) => usedCodes.has(t.id)).map((t) => ({ id: t.id, name: t.name, column: nameOnce(t.name, "code"), values: new Map(t.values.map((v) => [v.id, v.code])) }));
+  const hasSourceFields = udfs.length > 0 || codes.length > 0;
+  headers.push(...udfs.map((u) => u.column), ...(hasActivityId ? ["Activity ID"] : []), ...codes.map((c) => c.column), ...(hasSourceFields ? ["Source fields"] : []));
+
+  const rows: ImportCell[][] = [headers];
+  for (const a of acts) {
+    const udfValues = new Map((a.udfs ?? []).map((u) => [u.udfId, u.value]));
+    const codeValues = new Map((a.codes ?? []).map((c) => [c.typeId, c.valueId]));
+    const udfCells = udfs.map((u) => cell(udfValues.get(u.id)));
+    const codeCells = codes.map((c) => {
+      const v = codeValues.get(c.id);
+      return v === undefined ? null : (c.values.get(v) ?? null);
+    });
+    const source = { codes: sorted(codes.flatMap((c, i) => (codeCells[i] === null ? [] : [[c.name, codeCells[i] as string]]))), udfs: sorted(udfs.flatMap((u, i) => (udfCells[i] === null ? [] : [[u.name, udfCells[i]]]))) };
+    const anySource = Object.keys(source.codes).length > 0 || Object.keys(source.udfs).length > 0;
+    rows.push([
+      a.id,
+      keyOf.get(a.id)!,
+      a.name.trim(),
+      day(a.start ?? a.plannedStart),
+      day(a.finish ?? a.plannedFinish),
+      predecessors.get(a.id)?.join(", ") ?? null,
+      owner.get(a.id) ?? null,
+      ...udfCells,
+      ...(hasActivityId ? [a.activityId ?? null] : []),
+      ...codeCells,
+      ...(hasSourceFields ? [anySource ? JSON.stringify(source) : null] : []),
+    ]);
+  }
+  return { rows, texts: rows.map((r) => r.map((c) => (c === null ? null : String(c)))) };
+}
+
+function projectOf(doc: ScheduleDocument, projectId: string | undefined): ScheduleProject {
+  if (projectId === undefined) {
+    if (doc.projects.length === 1) return doc.projects[0]!;
+    throw new Error(`The file has ${doc.projects.length} projects: ${doc.projects.map((p) => projectTitle(p) || p.id).join(", ")}. Choose one.`);
+  }
+  const p = doc.projects.find((x) => x.id === projectId);
+  if (!p) throw new Error(`The file has no project "${projectId}".`);
+  return p;
+}
+
+const projectTitle = (p: ScheduleProject) => [p.code, p.name].filter((x) => x && x.trim()).join(" ").trim();
+
+/** The activities that become rows: not MS Project's project summary task (task 0), not blank ones. */
+function activitiesOf(doc: ScheduleDocument, p: ScheduleProject): ScheduleActivity[] {
+  const ms = MS_PROJECT_FORMATS.has(doc.source.format);
+  return p.activities.filter((a) => a.name.trim() && !(ms && a.id === "0"));
+}
+
+/** A local date and time ("2027-01-04T08:00:00") as its day. */
+const day = (v: string | undefined) => (v ? v.slice(0, 10) : null);
+
+/** A UDF value as a cell: text trimmed (blank is none), numbers and flags as they are. */
+function cell(v: string | number | boolean | undefined): ImportCell {
+  if (v === undefined) return null;
+  if (typeof v === "string") return v.trim() || null;
+  return v;
+}
+
+function sorted<T>(entries: [string, T][]): Record<string, T> {
+  return Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
