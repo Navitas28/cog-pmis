@@ -795,7 +795,10 @@ Vertical packs adding their own widgets, and layouts per role or per person, com
   - Cash flow vs budget: every project's monthly cash flow (received and paid, the default actual bases) added up, cumulative, against the baselines' planned value and budget cost.
   - Approvals waiting: pending requests whose current step the caller may decide, across their projects.
   - AI-vs-reported variance alerts and overdue recovery actions, in needs attention; my tasks.
-- **Project manager (project overview):** widgets `status`, `period`, `my_tasks`, `milestones`, `hindrances`, `spatial`, `s_curve`, `cash_flow`.
+  - Projects with blocking data gaps the caller can see, in needs attention and as a "Setup incomplete" badge on the project card (ADR 0026).
+- **Project manager (project overview):** widgets `setup`, `status`, `period`, `my_tasks`, `milestones`, `hindrances`, `spatial`, `s_curve`, `cash_flow`.
+  - Project setup: the open data gaps the role can see, grouped by the area where each is fixed, with how many gap rules are done and a link to fix each (ADR 0026).
+    The widget hides once nothing is missing.
   - Physical S-curve (plan, target, achieved) and financial S-curve (baseline, actual, forecast).
     The target line joins each period's achieved-before-it plus its targets, at the period's end.
   - Spatial viewer thumbnail, latest photos and AI observations.

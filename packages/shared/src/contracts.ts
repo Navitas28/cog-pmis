@@ -175,7 +175,7 @@ export type ProjectHealth = (typeof PROJECT_HEALTH)[number];
 // The delayed and critical thresholds are settings (settings.ts).
 
 /** What the home screen lists under "Needs attention", worst first. */
-export const ATTENTION_KINDS = ["critical", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;
+export const ATTENTION_KINDS = ["critical", "blocking_gaps", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
 // ---------- Files and photos (ADR 0008) ----------

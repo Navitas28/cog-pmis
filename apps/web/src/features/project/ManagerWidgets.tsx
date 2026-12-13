@@ -1,12 +1,59 @@
 import { useNavigate } from "@tanstack/react-router";
-import { CalendarClock, Flag, OctagonAlert } from "lucide-react";
-import { Badge, Card, CardBody, CardHeader, EmptyState, PillAction } from "@/components/ui";
+import { AlertTriangle, CalendarClock, Flag, OctagonAlert } from "lucide-react";
+import { Badge, Card, CardBody, CardHeader, EmptyState, PillAction, ProgressBar } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { Hindrance, Milestone } from "./home-types";
+import type { Hindrance, Milestone, ProjectSetup } from "./home-types";
+import { setupView } from "./project-setup";
 
 const SHOWN = 6;
+
+/**
+ * Project setup (ADR 0023, 0026): what the project still lacks, by the area where each gap is fixed, with a link to the
+ * filtered screen for each. Blocking gaps say which actions they stop. Hidden once nothing is missing.
+ */
+export function ProjectSetupCard({ projectId, setup }: { projectId: string; setup: ProjectSetup | null }) {
+  const L = useLabels();
+  const navigate = useNavigate();
+  const v = setupView(setup, L);
+  if (!v) return null;
+  return (
+    <Card>
+      <CardHeader title={`${L("project")} setup`} subtitle="Fill in what is missing so every figure is complete and nothing is held up." />
+      <CardBody className="pt-1">
+        <div className="mb-2 flex items-center justify-between gap-4 text-sm">
+          <span className="font-medium">{v.summary}</span>
+          <span className="tabular text-muted">{v.percent}%</span>
+        </div>
+        <ProgressBar value={v.percent} />
+        <div className={cn("mt-6 grid gap-x-10 gap-y-5", v.groups.length > 1 && "xl:grid-cols-2")}>
+          {v.groups.map((g) => (
+            <section key={g.area} aria-label={`${L("project")} setup: ${g.title}`} className="min-w-0">
+              <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-muted">{g.title}</h3>
+              <ul className="mt-1 divide-y divide-line">
+                {g.items.map((i) => (
+                  <li key={i.rule} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" aria-label={i.message}>
+                    <span className={cn("grid size-8 shrink-0 place-items-center rounded-full", i.blocking ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>
+                      {i.blocking ? <OctagonAlert className="size-4" /> : <AlertTriangle className="size-4" />}
+                    </span>
+                    <div className="min-w-48 flex-1">
+                      <p className="text-sm font-medium text-ink">{i.message}</p>
+                      {i.blocks && <p className="text-[0.8125rem] text-muted">{i.blocks}</p>}
+                    </div>
+                    <PillAction className="ml-11 shrink-0 sm:ml-0" onClick={() => navigate({ to: i.fix.to, params: { projectId }, search: i.fix.search })}>
+                      {i.fix.label}
+                    </PillAction>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
 
 /**
  * Milestones (domain model 19): the last ones reached and the next ones ahead, with the date reached or projected

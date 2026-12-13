@@ -39,6 +39,7 @@ export const WIDGETS = {
     { key: "my_tasks", title: "My {task:many}", description: "{approval:many}, {recovery_action:many} and other work assigned to you", area: "side" },
   ],
   project: [
+    { key: "setup", title: "{project} setup", description: "What the {project} still lacks, by area, with a link to fix each; hidden once nothing is missing", area: "full" },
     { key: "status", title: "{project} status", description: "Value, progress and projected finish", area: "full" },
     { key: "period", title: "This {period}", description: "{target} against achieved in the latest {period}", area: "half" },
     { key: "my_tasks", title: "My {task:many}", description: "Your open {task:many} on this {project}", area: "half" },

@@ -22,6 +22,12 @@ export interface GapRule {
    * (GapScope); project-wide rules ignore them.
    */
   count(scope: GapRuleScope): Promise<number>;
+  /**
+   * The same count for many projects of one tenant in one query, keyed by project id (projects with 0 may be left out).
+   * Required of blocking rules, so the portfolio can mark projects with blocking gaps at a fixed cost per rule, not
+   * per project.
+   */
+  countByProject?(tenantId: string, projectIds: readonly string[]): Promise<Map<string, number>>;
 }
 
 export const RegisterGapRule = DiscoveryService.createDecorator<void>();

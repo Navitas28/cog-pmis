@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ATTENTION_KINDS, type ProjectHealth, type WidgetArea, widgetDef, type WidgetKey } from "@pmis/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, ChevronRight, FolderKanban, Lock, MapPin, Plus, ScanEye, TrendingDown } from "lucide-react";
+import { AlertTriangle, ChevronRight, FolderKanban, Lock, MapPin, OctagonAlert, Plus, ScanEye, TrendingDown } from "lucide-react";
 import { lazy, type ReactNode, Suspense } from "react";
 import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
@@ -78,12 +78,15 @@ function HomeBody({ home, director }: { home: PortfolioHome; director: boolean }
               {list.length === 0 ? (
                 <EmptyState icon={FolderKanban} title={`No ${inSentence(L("project", "many"))} yet`} body="Projects you are added to appear here." />
               ) : (
-                <div className="grid gap-5 2xl:grid-cols-2">
-                  {list.map((p) => (
-                    <LabelScope key={p.id} vertical={p.vertical}>
-                      <ProjectCard p={p} />
-                    </LabelScope>
-                  ))}
+                // Two cards a row only when each card has room for its figures (a container query, not the screen width).
+                <div className="@container">
+                  <div className="grid gap-5 @[66rem]:grid-cols-2">
+                    {list.map((p) => (
+                      <LabelScope key={p.id} vertical={p.vertical}>
+                        <ProjectCard p={p} blockingGaps={home.attention.find((a) => a.projectId === p.id && a.kind === "blocking_gaps")?.count ?? 0} />
+                      </LabelScope>
+                    ))}
+                  </div>
                 </div>
               )}
             </CardBody>
@@ -156,7 +159,8 @@ function Summary({ home, director }: { home: PortfolioHome; director: boolean })
   );
 }
 
-function ProjectCard({ p }: { p: HomeProject }) {
+/** A project's card. blockingGaps: open blocking data gaps the caller can see, from the needs attention list (ADR 0026). */
+function ProjectCard({ p, blockingGaps }: { p: HomeProject; blockingGaps: number }) {
   const L = useLabels();
   const seesMoney = useAccess().sees("contract_money");
   const gap = p.plannedPercent === null ? null : p.progressPercent - p.plannedPercent;
@@ -169,12 +173,14 @@ function ProjectCard({ p }: { p: HomeProject }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="truncate text-[1.0625rem] font-semibold text-ink">{p.name}</h3>
-            <Badge tone="brand">{L(p.vertical)}</Badge>
+            <Badge tone="brand" className="shrink-0">
+              {L(p.vertical)}
+            </Badge>
           </div>
           <p className="mt-1 flex items-center gap-1 truncate text-sm text-muted">
             <MapPin className="size-3.5 shrink-0" />
             <span className="truncate">
-              {[...new Set([p.groupName, p.city].filter(Boolean))].join(", ")} · {p.code}
+              {[[...new Set([p.groupName, p.city].filter(Boolean))].join(", "), p.code].filter(Boolean).join(" · ")}
             </span>
           </p>
           {p.customerName && (
@@ -183,6 +189,11 @@ function ProjectCard({ p }: { p: HomeProject }) {
             </p>
           )}
         </div>
+        {blockingGaps > 0 && (
+          <Badge tone="bad" className="shrink-0">
+            <span title={`${blockingGaps} blocking data ${blockingGaps === 1 ? "gap" : "gaps"}: see ${inSentence(L("project"))} setup`}>Setup incomplete</span>
+          </Badge>
+        )}
         <Badge tone={healthTone[p.health]}>{L(p.health)}</Badge>
         <ChevronRight className="size-5 shrink-0 text-slate-400 transition-colors group-hover:text-brand-600" />
       </div>
@@ -262,6 +273,13 @@ function AttentionItem({ a }: { a: Home["attention"][number] }) {
   const spec: Record<Home["attention"][number]["kind"], { icon: ReactNode; text: string; to: string; tone: string }> = {
     critical: { icon: <TrendingDown className="size-4" />, text: `${L("critical")}: well behind the baseline plan`, to: "/projects/$projectId", tone: "bg-red-50 text-red-700" },
     delayed: { icon: <TrendingDown className="size-4" />, text: `${L("delayed")}: behind the baseline plan`, to: "/projects/$projectId", tone: "bg-amber-50 text-amber-700" },
+    // The project overview's setup widget lists the gaps with a link to fix each.
+    blocking_gaps: {
+      icon: <OctagonAlert className="size-4" />,
+      text: `Setup incomplete: ${n} blocking data ${n === 1 ? "gap" : "gaps"}`,
+      to: "/projects/$projectId",
+      tone: "bg-red-50 text-red-700",
+    },
     overdue_action: {
       icon: <AlertTriangle className="size-4" />,
       text: `${n} ${inSentence(L("recovery_action", n === 1 ? "one" : "many"))} overdue`,
