@@ -173,6 +173,23 @@ describe("pending linked work", () => {
     expect((await p.links())["2"]).toEqual([f2]);
   });
 
+  it("deletes a draft item activities name: refused while it is assigned, then audited, and the activities keep the name as pending", async () => {
+    const p = await setup(pm, "PL8");
+    const f1 = await p.assign("B.1", "F1");
+    const refused = await pm.delete(p.url(`/boq/items/${p.items["B.1"]}`)).expect(409);
+    expect(refused.body.message).toMatch(/quantities assigned to locations/);
+    await pm.delete(p.url(`/allocations/${f1}`)).expect(204);
+    await pm.delete(p.url(`/boq/items/${p.items["B.1"]}`)).expect(204);
+    const audit = (await db.query(`select action from audit_log where entity_type = 'boq_item' and entity_id = $1`, [p.items["B.1"]])).rows.map((r) => r.action);
+    expect(audit).toContain("delete");
+    const named = (await db.query(`select link_items from activities where project_id = $1 and wbs = '3'`, [p.projectId])).rows[0].link_items;
+    expect(named).toBe("B.1");
+    // An item added again with the same code links the activity once its quantity is placed.
+    p.items["B.1"] = (await pm.post(p.url("/boq/items")).send({ code: "B.1", name: "Brickwork", unit: "cum", quantity: 50, rate: 5200 }).expect(201)).body.id;
+    const again = await p.assign("B.1", "F1");
+    expect((await p.links())["3"]).toEqual([again]);
+  });
+
   it("never links another tenant's activities", async () => {
     const mine = await setup(pm, "PL7");
     const theirs = await setup(other, "PL7");

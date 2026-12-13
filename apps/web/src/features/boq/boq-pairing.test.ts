@@ -1,6 +1,6 @@
 import type { BoqPairingView } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
-import { candidateRows, initialChoices, pairsToSave } from "./boq-pairing";
+import { candidateRows, initialChoices, pairsToSave, undecidedPairs } from "./boq-pairing";
 
 const view: BoqPairingView = {
   batchId: "b",
@@ -41,5 +41,16 @@ describe("BOQ pairing step", () => {
   it("saves the chosen pairs, and names a row chosen for two draft items", () => {
     expect(pairsToSave(view, { d1: "EXV-1", d2: "", d4: "CON-15.a" })).toEqual({ pairs: [{ key: "EXV-1", recordId: "d1" }, { key: "CON-15.a", recordId: "d4" }], twice: [] });
     expect(pairsToSave(view, { d4: "CON-15.a", d5: "CON-15.a" }).twice).toEqual(["CON-15.a"]);
+  });
+
+  it("counts the pairs not decided yet: proposed or changed but not confirmed; a cleared proposal is a decision", () => {
+    // As loaded: the name proposal for d2 waits for confirmation.
+    expect(undecidedPairs(view, initialChoices(view))).toEqual({ count: 1, rows: 1 });
+    // A tie chosen by hand waits too.
+    expect(undecidedPairs(view, { ...initialChoices(view), d4: "CON-15.a" })).toEqual({ count: 2, rows: 2 });
+    // Leaving the proposal unpaired, with nothing confirmed for it, decides it: nothing waits.
+    expect(undecidedPairs(view, { d1: "EXV-1", d2: "" })).toEqual({ count: 0, rows: 0 });
+    // Unpairing a confirmed pair waits for confirmation, and moves no row of the file to new.
+    expect(undecidedPairs(view, { d1: "", d2: "" })).toEqual({ count: 1, rows: 0 });
   });
 });

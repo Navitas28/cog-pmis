@@ -3,7 +3,7 @@
  * pastel stat tiles, outlined pill actions). Keep new screens on these components.
  */
 import { ChevronRight, EyeOff, FileText, Loader2, type LucideIcon } from "lucide-react";
-import { type ButtonHTMLAttributes, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { type ButtonHTMLAttributes, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, cloneElement, isValidElement, useId, useState } from "react";
 import { cn } from "@/lib/cn";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "pill";
@@ -69,9 +69,62 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
 ));
 Select.displayName = "Select";
 
+/**
+ * A `Select` of tree nodes (locations): the open list indents each option by its depth, the closed control shows the
+ * chosen name alone, without the indent. A native select shows the chosen option's own text, so that option drops its
+ * indent while the list is closed.
+ */
+export function TreeSelect({
+  options,
+  value,
+  onChange,
+  children,
+  ...props
+}: Omit<SelectHTMLAttributes<HTMLSelectElement>, "onChange" | "value"> & {
+  options: readonly { value: string; label: ReactNode; depth: number }[];
+  value: string;
+  onChange: (value: string) => void;
+  /** Options before the tree, such as "Choose". */
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Select
+      {...props}
+      value={value}
+      onChange={(e) => {
+        setOpen(false);
+        onChange(e.target.value);
+      }}
+      // The list opens on a press or from the keyboard; the indent is back before it draws.
+      onMouseDown={() => setOpen(true)}
+      onKeyDown={(e) => {
+        if (e.key === " " || e.key === "Enter" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) setOpen(true);
+      }}
+      onBlur={() => setOpen(false)}
+    >
+      {children}
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.value === value && !open ? "" : "\u00a0".repeat(o.depth * 3)}
+          {o.label}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 /** `htmlFor`: the field holds more than one control, so the label names the one with this id instead of wrapping them. */
 export function Field({ label, hint, error, htmlFor, children }: { label: string; hint?: string; error?: string; htmlFor?: string; children: ReactNode }) {
-  const note = error ? <span className="mt-1 block text-[0.8125rem] text-bad">{error}</span> : hint ? <span className="mt-1 block text-[0.8125rem] text-muted">{hint}</span> : null;
+  // The hint or error describes the control (aria-describedby); it is not part of its name.
+  const noteId = useId();
+  const text = error ?? hint;
+  const note = text ? (
+    <span id={noteId} className={cn("mt-1 block text-[0.8125rem]", error ? "text-bad" : "text-muted")}>
+      {text}
+    </span>
+  ) : null;
+  const described = text && isValidElement<{ "aria-describedby"?: string }>(children) ? cloneElement(children, { "aria-describedby": [children.props["aria-describedby"], noteId].filter(Boolean).join(" ") }) : children;
   if (htmlFor) {
     return (
       <div>
@@ -84,11 +137,13 @@ export function Field({ label, hint, error, htmlFor, children }: { label: string
     );
   }
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
-      {children}
+    <div>
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
+        {described}
+      </label>
       {note}
-    </label>
+    </div>
   );
 }
 

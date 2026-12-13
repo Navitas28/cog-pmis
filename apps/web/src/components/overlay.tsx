@@ -1,5 +1,5 @@
 import { CheckCircle2, X, XCircle } from "lucide-react";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { gapConflicts } from "@/lib/gap-conflicts";
@@ -67,34 +67,108 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: { o
   );
 }
 
-type Toast = { id: number; kind: "ok" | "error"; text: string };
+type Toast = { id: number; kind: "ok" | "error"; text: string; at: number };
 const ToastCtx = createContext<(kind: Toast["kind"], text: string) => void>(() => {});
+const ToastControl = createContext<{ onNavigate: () => void; setClearance: (key: string, px: number) => void }>({ onNavigate: () => {}, setClearance: () => {} });
 
+/** How long a success message stays; an error stays until closed or the screen changes. */
+const OK_MS = 4000;
+/** A message shown with a change of screen (saved, then moved on) belongs to the new screen. */
+const WITH_NAVIGATION_MS = 1000;
+
+/**
+ * Messages at the bottom right. Success messages go after a few seconds; errors stay until closed or until the person
+ * moves to another screen. A bar fixed to the bottom of the screen (a save bar) lifts them clear (`useToastClearance`).
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((kind: Toast["kind"], text: string) => {
-    // A change refused for data gaps already shows its gaps with fix links (GapConflictDialog); skip its plain message.
-    if (kind === "error" && gapConflicts.covers(text)) return;
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 7000 : 4000);
-  }, []);
+  const [clearances, setClearances] = useState<Record<string, number>>({});
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const push = useCallback(
+    (kind: Toast["kind"], text: string) => {
+      // A change refused for data gaps already shows its gaps with fix links (GapConflictDialog); skip its plain message.
+      if (kind === "error" && gapConflicts.covers(text)) return;
+      const id = Date.now() + Math.random();
+      setToasts((t) => [...t, { id, kind, text, at: Date.now() }]);
+      if (kind === "ok") setTimeout(() => dismiss(id), OK_MS);
+    },
+    [dismiss],
+  );
+  const control = useMemo(
+    () => ({
+      onNavigate: () => setToasts((t) => (t.length ? t.filter((x) => Date.now() - x.at < WITH_NAVIGATION_MS) : t)),
+      setClearance: (key: string, px: number) =>
+        setClearances((c) => {
+          if ((c[key] ?? 0) === px) return c;
+          const { [key]: _, ...rest } = c;
+          return px ? { ...rest, [key]: px } : rest;
+        }),
+    }),
+    [],
+  );
+  const lift = Math.max(0, ...Object.values(clearances));
   return (
     <ToastCtx.Provider value={push}>
-      {children}
-      {createPortal(
-        <div className="fixed bottom-6 right-6 z-[60] space-y-2">
-          {toasts.map((t) => (
-            <div key={t.id} role="status" className="flex max-w-md items-start gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm shadow-lg">
-              {t.kind === "ok" ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" /> : <XCircle className="mt-0.5 size-5 shrink-0 text-bad" />}
-              <span>{t.text}</span>
-            </div>
-          ))}
-        </div>,
-        document.body,
-      )}
+      <ToastControl.Provider value={control}>
+        {children}
+        {createPortal(
+          <div className="fixed right-6 z-[60] space-y-2 transition-[bottom]" style={{ bottom: 24 + lift }}>
+            {toasts.map((t) => (
+              <div key={t.id} role="status" className="flex max-w-md items-start gap-3 rounded-xl border border-line bg-white py-3 pl-4 pr-2 text-sm shadow-lg">
+                {t.kind === "ok" ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" /> : <XCircle className="mt-0.5 size-5 shrink-0 text-bad" />}
+                <span className="min-w-0 flex-1 pt-px">{t.text}</span>
+                <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-slate-100 hover:text-ink">
+                  <X className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
+      </ToastControl.Provider>
     </ToastCtx.Provider>
   );
+}
+
+/** Clears the messages of the screen left behind; mounted once inside the router. */
+export function useToastsFollowNavigation(pathname: string) {
+  const { onNavigate } = useContext(ToastControl);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    onNavigate();
+  }, [pathname, onNavigate]);
+}
+
+/** Keeps messages clear of a bar fixed to the bottom of the screen while it is shown; returns the ref callback for the bar. */
+export function useToastClearance<T extends HTMLElement>() {
+  const { setClearance } = useContext(ToastControl);
+  const key = useId();
+  const [el, ref] = useState<T | null>(null);
+  useEffect(() => {
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      // Only while the bar sits at the bottom of the screen (a sticky bar scrolled to its place).
+      const atBottom = r.height > 0 && r.bottom >= window.innerHeight - 2 && r.top < window.innerHeight;
+      setClearance(key, atBottom ? Math.ceil(window.innerHeight - r.top) : 0);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    window.addEventListener("resize", update);
+    document.addEventListener("scroll", update, { capture: true, passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      document.removeEventListener("scroll", update, { capture: true });
+      setClearance(key, 0);
+    };
+  }, [el, key, setClearance]);
+  return ref;
 }
 
 export const useToast = () => useContext(ToastCtx);

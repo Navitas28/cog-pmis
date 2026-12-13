@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import { issueGroups, type LocationTreeNode, locationTree } from "./outline";
-import { issueKindWords, ROLE_CHIP, roleLabel, WEEKDAY_SHORT } from "./words";
+import { countsInWords, issueKindWords, ROLE_CHIP, roleLabel, WEEKDAY_SHORT } from "./words";
 
 const FIRST_ITEMS = 40;
 
@@ -186,7 +186,7 @@ function BoqItemsCard({ preview }: { preview: ProjectImportPreview }) {
     <Card>
       <CardHeader
         title={`Draft ${inSentence(L("boq_item", "many"))}`}
-        subtitle={`${count("boq_group")} ${inSentence(L("boq_group", count("boq_group") === 1 ? "one" : "many"))}, ${count("boq_item")} ${inSentence(L("boq_item", count("boq_item") === 1 ? "one" : "many"))} and ${count("sub_item")} ${inSentence(L("sub_item", count("sub_item") === 1 ? "one" : "many"))}, with codes from the outline. Unit, quantity and rate stay empty until you fill them or import the ${L("boq")}.`}
+        subtitle={`${countsInWords([["boq_group", count("boq_group")], ["boq_item", count("boq_item")], ["sub_item", count("sub_item")]], L)}, with codes from the outline. Unit, quantity and rate stay empty until you fill them or import the ${L("boq")}.`}
       />
       <CardBody>
         {items.length === 0 ? (

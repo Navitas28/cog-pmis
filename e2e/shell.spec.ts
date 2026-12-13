@@ -46,6 +46,11 @@ test("on a short screen the project navigation scrolls above the footer and keep
     const footer = (await sidebar.getByText("Log out").boundingBox())!;
     expect(nav.y + nav.height).toBeLessThan(footer.y);
     await expect(logout).toBeInViewport();
+    // From a common laptop screen up, the whole navigation fits: its last item is not cut by the footer line.
+    if (height >= 900) {
+      const last = (await sidebar.getByRole("navigation").getByRole("link").last().boundingBox())!;
+      expect(last.y + last.height).toBeLessThanOrEqual(nav.y + nav.height);
+    }
   }
   // The screen open, here reached by its address, scrolls into view inside the navigation, clear of the footer line.
   await page.setViewportSize({ width: 1440, height: 768 });

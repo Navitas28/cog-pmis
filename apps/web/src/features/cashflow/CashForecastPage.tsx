@@ -102,7 +102,7 @@ export function CashForecastPage() {
             </p>
             <p>
               <span className="text-muted">Completion, for {inSentence(L("retention"))} released at completion: </span>
-              {formatDate(f.completion)} ({f.completionSource === "projected" ? "projected finish of the schedule" : f.completionSource === "planned" ? "planned end of the project" : "today, without a schedule or planned end"})
+              {formatDate(f.completion)} ({f.completionSource === "projected" ? "projected finish of the schedule" : f.completionSource === "planned" ? "planned finish of the project" : "today, without a schedule or planned end"})
             </p>
             <p className="text-muted">Work is billed at the end of the month it is done in, certified after the certification days and paid after the credit days. Anything already due is expected today.</p>
           </CardBody>

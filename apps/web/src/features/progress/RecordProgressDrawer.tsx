@@ -3,7 +3,7 @@ import { categoriesOf, getPack, parseChainage, type RangeAction, SIDES, type Sid
 import { Camera, X } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
-import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, Select } from "@/components/ui";
+import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, Select, TreeSelect } from "@/components/ui";
 import { api, dataGapConflictOf } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatQty, todayIso } from "@/lib/format";
@@ -239,23 +239,17 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
           ) : (
             <>
               <Field label={L("location")}>
-                <Select
+                <TreeSelect
                   value={locationId}
-                  onChange={(e) => {
-                    setLocationId(e.target.value);
+                  onChange={(id) => {
+                    setLocationId(id);
                     setRows({});
                   }}
                   required
+                  options={withWork.map((l) => ({ value: l.id, label: `${l.name}${parentNameIfAmbiguous(l)}`, depth: l.depth }))}
                 >
                   <option value="">Choose</option>
-                  {withWork.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {"\u00a0".repeat(l.depth * 3)}
-                      {l.name}
-                      {parentNameIfAmbiguous(l)}
-                    </option>
-                  ))}
-                </Select>
+                </TreeSelect>
               </Field>
               {locationId && here.length === 0 && <p className="text-sm text-muted">No work is placed directly here. Choose a {inSentence(L("location"))} further down.</p>}
               <ul className="space-y-3">

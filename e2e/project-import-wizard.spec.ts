@@ -24,7 +24,8 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   await page.getByLabel("Project name").fill("Tower block from MS Project");
   await page.getByLabel("Project code").fill(code);
   await page.getByLabel("Schedule file").setInputFiles(SCHEDULE);
-  await expect(page.getByText("tower-block-schedule.xml")).toBeVisible();
+  // The file picked, in the form (the list of earlier project imports below may name the same file).
+  await expect(page.locator("form").getByText("tower-block-schedule.xml", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Upload and check" }).click();
 
   // Outline roles, as suggested from the file: trade, item, then floors as locations.
@@ -81,5 +82,40 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   await page.getByRole("button", { name: "Revert import" }).click();
   await expect(page.getByText(`The project ${code} is archived.`)).toBeVisible();
   await expect(row).toContainText("Reverted");
+  consoleClean();
+});
+
+test("two quick role picks both stay, when the first one reaches the server last", async ({ page }) => {
+  const consoleClean = watchConsole(page);
+  await login(page);
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("button", { name: /^Building/ }).click();
+  await page.getByRole("tab", { name: "Create from a schedule file" }).click();
+  await page.getByLabel("Project name").fill("Tower block, quick picks");
+  await page.getByLabel("Project code").fill(uniqueCode("TQ"));
+  await page.getByLabel("Schedule file").setInputFiles(SCHEDULE);
+  await page.getByRole("button", { name: "Upload and check" }).click();
+  await expect(page.getByRole("heading", { name: "Outline levels" })).toBeVisible();
+
+  // A busy server or network: the first role change reaches the API after the second.
+  let first = true;
+  await page.route("**/api/v1/project-imports/*/roles", async (route) => {
+    if (first) {
+      first = false;
+      await new Promise((r) => setTimeout(r, 1_500));
+    }
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Change role: FINISHES" }).click();
+  await page.getByLabel("This line").selectOption("activity_only");
+  await page.getByLabel("Level 2 lines in this branch").selectOption("activity_only");
+  const finishes = page.getByRole("tree", { name: "Outline" }).getByRole("treeitem", { name: "2 FINISHES" });
+  await expect(finishes.getByText("set for this branch")).toHaveCount(2);
+  await expect(tileValue(page, "Draft BOQ items")).toHaveText("3");
+  // What was saved, as the next visit shows it.
+  await page.waitForTimeout(2_000);
+  await page.reload();
+  await expect(finishes.getByText("set for this branch")).toHaveCount(2);
+  await expect(tileValue(page, "Draft BOQ items")).toHaveText("3");
   consoleClean();
 });

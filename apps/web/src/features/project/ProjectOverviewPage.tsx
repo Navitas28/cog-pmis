@@ -161,12 +161,17 @@ function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: Pro
             </>
           )}
           <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
-          <StatTile
-            tone="peach"
-            label={projectedFinish ? "Projected finish" : "Finish"}
-            value={formatDate(projectedFinish ?? p.endDate)}
-            sub={projectedFinish && p.endDate ? `Contract finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
-          />
+          {/* The projected finish first, as on the schedule and cash forecast screens; the planned finish under it. */}
+          {forecast.isPending || projectedFinish ? (
+            <StatTile
+              tone="peach"
+              label="Projected finish"
+              value={forecast.isPending ? "-" : formatDate(projectedFinish)}
+              sub={p.endDate ? `Planned finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
+            />
+          ) : (
+            <StatTile tone="peach" label="Planned finish" value={formatDate(p.endDate)} sub={`No ${inSentence(L("schedule"))} to project from yet`} />
+          )}
         </div>
         <div className="mt-7">
           <div className="mb-2 flex justify-between text-sm">

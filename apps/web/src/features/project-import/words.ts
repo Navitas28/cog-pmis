@@ -21,6 +21,18 @@ export function roleLabel(role: OutlineRole, L: L): string {
   }
 }
 
+/**
+ * Counts in words, from the labels: "2 BOQ groups and 3 BOQ items". Kinds there are none of are left out; when there
+ * is nothing at all, the last kind says so ("0 BOQ items").
+ */
+export function countsInWords(counts: readonly (readonly [key: string, n: number])[], L: L): string {
+  const word = ([key, n]: readonly [string, number]) => `${n} ${inSentence(L(key, n === 1 ? "one" : "many"))}`;
+  const some = counts.filter(([, n]) => n > 0);
+  if (!some.length) return counts.length ? word(counts[counts.length - 1]!) : "";
+  const words = some.map(word);
+  return words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 /** Pastel chip colours per role, so a level's role reads at a glance down the outline. */
 export const ROLE_CHIP: Record<OutlineRole, string> = {
   boq_group: "bg-violet-100 text-violet-800",

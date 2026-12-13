@@ -67,6 +67,8 @@ export function ImportWizard({
   const [reading, setReading] = useState<ImportBatchView | null>(null);
   /** Grouped fields the person added to choose a column for. */
   const [added, setAdded] = useState<string[]>([]);
+  // BOQ merge (plan C7, P3): the import waits while pairs are not decided; the pairing panel says why.
+  const [pairingBlock, setPairingBlock] = useState<string | null>(null);
   /** The project picked on the project step, before the columns of its sheet are read. */
   const [project, setProject] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -237,9 +239,11 @@ export function ImportWizard({
         <Button disabled={!checked || commit.isPending} onClick={() => setStep("map")}>
           Back to columns
         </Button>
-        <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite === 0} loading={commit.isPending || b?.status === "committing"} onClick={() => commit.mutate()}>
-          {!checked ? "Import" : toWrite === 0 ? "Nothing to import" : `Import ${toWrite.toLocaleString("en-IN")} ${toWrite === 1 ? "row" : "rows"}`}
-        </Button>
+        <span className="inline-flex" title={pairingBlock ?? undefined /* plan C7, P3 */}>
+          <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite === 0 || !!pairingBlock} loading={commit.isPending || b?.status === "committing"} onClick={() => commit.mutate()}>
+            {!checked ? "Import" : toWrite === 0 ? "Nothing to import" : `Import ${toWrite.toLocaleString("en-IN")} ${toWrite === 1 ? "row" : "rows"}`}
+          </Button>
+        </span>
       </>
     ) : undefined;
 
@@ -522,7 +526,7 @@ export function ImportWizard({
             </div>
           )}
           {/* BOQ merge (plan C7): pair rows with draft items whose codes came from a schedule. */}
-          {entity === "boq_item" && b.status === "validated" && <BoqPairingPanel batchId={b.id} />}
+          {entity === "boq_item" && b.status === "validated" && <BoqPairingPanel batchId={b.id} onBlockChange={setPairingBlock} onImportWithoutPairing={() => commit.mutate()} importing={commit.isPending} />}
           {b.error && (
             <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
               <XCircle className="mt-0.5 size-5 shrink-0" />

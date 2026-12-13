@@ -69,6 +69,10 @@ export function SchedulePage() {
   const shown = comparing ? compared : curve;
   const shownBaseline = (comparing && baselines.data!.find((b) => b.id === compareId)) || active;
   const f = forecast.data;
+  // Under a fix link the counts are of the activities it shows, so the chip, the segments and the rows agree.
+  const inFilter = fix.rule ? rows.filter((r) => r.gaps.includes(fix.rule!)) : null;
+  const allCount = inFilter ? inFilter.length : tasks.length;
+  const criticalCount = inFilter ? inFilter.filter((r) => r.critical && !r.isSummary).length : (f?.criticalCount ?? 0);
 
   return (
     <Page
@@ -163,8 +167,8 @@ export function SchedulePage() {
                   value={criticalOnly ? "critical" : "all"}
                   onChange={(v) => setCriticalOnly(v === "critical")}
                   options={[
-                    { value: "all", label: `All ${tasks.length}` },
-                    { value: "critical", label: `Critical ${f?.criticalCount ?? 0}` },
+                    { value: "all", label: `All ${allCount}` },
+                    { value: "critical", label: `Critical ${criticalCount}` },
                   ]}
                 />
               }
@@ -172,7 +176,7 @@ export function SchedulePage() {
             <CardBody className="px-0 pb-2">
               {fix.rule && (
                 <div className="px-7 pb-4">
-                  <FixFilterChip rule={fix.rule} count={rows.filter((r) => r.gaps.includes(fix.rule!)).length} onClear={fix.clear} />
+                  <FixFilterChip rule={fix.rule} count={allCount} onClear={fix.clear} />
                 </div>
               )}
               <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} onDetail={setDetailFor} />
@@ -300,7 +304,8 @@ function ActivityTable({
             const moved = r.projectedStart !== baseStart || r.projectedFinish !== baseFinish;
             return (
               <tr key={r.id} className={cn("h-[3.25rem] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
-                <td className="px-7 py-2.5">
+                {/* max-w-0 lets the column keep its share: long names and notes truncate instead of widening the table. */}
+                <td className="max-w-0 px-7 py-2.5">
                   <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : r.depth * 20 }}>
                     {r.isSummary ? (
                       <button onClick={() => toggle(r.id)} className="rounded p-0.5 text-muted hover:bg-slate-200" aria-label={collapsed.has(r.id) ? `Expand ${r.name}` : `Collapse ${r.name}`}>
@@ -314,13 +319,14 @@ function ActivityTable({
                       type="button"
                       onClick={() => onDetail(r)}
                       aria-label={`Details of ${r.name}`}
+                      title={r.name}
                       className={cn("min-w-0 truncate text-left decoration-brand-300 underline-offset-4 hover:text-brand-700 hover:underline", r.isSummary && "font-semibold")}
                     >
                       {r.name}
                     </button>
                   </div>
                   {rowNote(r) && (
-                    <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: (flat ? 0 : r.depth * 20) + 84 }}>
+                    <p className="mt-0.5 truncate text-xs text-muted" title={rowNote(r)} style={{ paddingLeft: (flat ? 0 : r.depth * 20) + 84 }}>
                       {rowNote(r)}
                     </p>
                   )}
