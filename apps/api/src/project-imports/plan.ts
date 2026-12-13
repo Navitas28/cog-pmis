@@ -1,5 +1,6 @@
 import {
   IMPORT_MAX_ROWS,
+  type ProjectImportCalendar,
   type ProjectImportFileProject,
   type ProjectImportPreview,
   type RoleOverridesInput,

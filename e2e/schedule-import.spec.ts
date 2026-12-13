@@ -210,7 +210,8 @@ test("project manager imports a Primavera P6 XER: BoQ Item UDFs wait as pending 
     await expect(page.getByText("Project settings saved")).toBeVisible();
     await login(page, "admin@navkar.demo");
     await page.getByRole("link", { name: "Company settings" }).click();
-    await page.getByRole("group", { name: "Calendars", exact: true }).getByLabel(/Use the built-in default/).check();
+    // Only the calendar this import added goes: a project import may have added others, which its projects use.
+    await page.getByRole("group", { name: "Calendars", exact: true }).getByRole("button", { name: "Remove Six day week" }).click();
     await page.getByRole("button", { name: "Save settings" }).click();
     await expect(page.getByText("Company settings saved")).toBeVisible();
   });

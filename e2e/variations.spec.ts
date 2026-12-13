@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { boqExcel, login, pick, tileValue, watchConsole } from "./helpers";
+import { boqExcel, login, oneAtATime, pick, tileValue, watchConsole } from "./helpers";
 
 /**
  * Backlog C2: variations (ADR 0012) on the seeded building project, which has V-001 approved and V-002 waiting.
@@ -210,16 +210,19 @@ test("re-importing the confirmed BOQ with changed quantities creates a draft var
   const file = Buffer.from(await wb.xlsx.writeBuffer());
 
   const pm = await as(browser, "pm@navkar.demo");
-  await openBoq(pm.page);
-  await boqExcel(pm.page, "Import BOQ items");
-  await pm.page.locator('input[type="file"]').setInputFiles({ name: "boq-rev-2.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: file });
-  await pm.page.getByRole("button", { name: "Check rows" }).click();
-  // Each changed row says its change goes to a draft variation; nothing on the contract is written.
-  await expect(pm.page.getByRole("row", { name: "Row 4" })).toContainText("On the confirmed contract: the quantity change of +300 goes to a draft variation.");
-  await expect(pm.page.getByRole("row", { name: "Row 6" })).toContainText("On the confirmed contract: the new rate 195 goes to a draft variation.");
-  await pm.page.screenshot({ path: info.outputPath("import-confirmed.png") });
-  await pm.page.getByRole("button", { name: "Import 2 rows" }).click();
-  await expect(pm.page.getByText("Imported: 0 new, 2 updated, 3 unchanged.")).toBeVisible();
+  // A BOQ waiting for approval refuses imports, and approvals.spec.ts submits this one: one at a time.
+  await oneAtATime("whitefield-boq", async () => {
+    await openBoq(pm.page);
+    await boqExcel(pm.page, "Import BOQ items");
+    await pm.page.locator('input[type="file"]').setInputFiles({ name: "boq-rev-2.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: file });
+    await pm.page.getByRole("button", { name: "Check rows" }).click();
+    // Each changed row says its change goes to a draft variation; nothing on the contract is written.
+    await expect(pm.page.getByRole("row", { name: "Row 4" })).toContainText("On the confirmed contract: the quantity change of +300 goes to a draft variation.");
+    await expect(pm.page.getByRole("row", { name: "Row 6" })).toContainText("On the confirmed contract: the new rate 195 goes to a draft variation.");
+    await pm.page.screenshot({ path: info.outputPath("import-confirmed.png") });
+    await pm.page.getByRole("button", { name: "Import 2 rows" }).click();
+    await expect(pm.page.getByText("Imported: 0 new, 2 updated, 3 unchanged.")).toBeVisible();
+  });
 
   await pm.page.getByRole("link", { name: "Variations", exact: true }).click();
   await pm.page.getByRole("row", { name: /V-005 Changes from boq-rev-2\.xlsx/ }).getByRole("link", { name: "V-005" }).click();

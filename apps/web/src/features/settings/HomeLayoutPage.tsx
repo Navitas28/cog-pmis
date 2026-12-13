@@ -58,6 +58,9 @@ function LayoutEditor({ layout, isDefault, canEdit }: { layout: HomeLayout; isDe
   };
   const done = async (message: string) => {
     toast("ok", message);
+    // Every screen may show widgets. A read still in flight from before the save (a slow home screen) would land after
+    // the invalidation and be taken as fresh, showing the old layout: cancel those first, then read again.
+    await qc.cancelQueries();
     await qc.invalidateQueries();
   };
   const save = useMutation({
