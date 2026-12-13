@@ -37,6 +37,9 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
 - **Multi-project files.** An XER or PMXML may hold several projects; the user picks one, both for a project import and for a schedule import into an existing project.
 - **Calendar.** The working days and holidays come from the file's project calendar.
   A calendar with no holidays is accepted, with a warning gap (below).
+  A schedule imported into an existing project keeps the project's calendar by default.
+  When the file's calendar has other working days or holidays, the check step says so and offers "Use the file's calendar for this project", which on commit sets it the same way a project import does (a matching company calendar is reused, else one is added), in the import's transaction, audited as a settings change.
+  It needs the right to edit the project.
 
 ### Outline roles
 

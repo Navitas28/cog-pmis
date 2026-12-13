@@ -250,7 +250,7 @@ export class ObservationsService {
     const res = await this.db.execute(sql`
       select o.*, ST_Y(o.position) as lat, ST_X(o.position) as lng,
              b.code as item_code, b.name as item_name, b.unit, a.quantity as allocated, a.layer as alloc_layer, a.side as alloc_side,
-             ac.wbs as activity_wbs, ac.name as activity_name,
+             coalesce(nullif(ac.source_fields->>'wbsCode', ''), ac.wbs) as activity_wbs, ac.name as activity_name,
              n.name as location_name, n.code as location_code, an.name as allocation_location_name, i.name as reviewer,
              coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done,
              (o.status in ('pending_review', 'shown') and (${outdatedByProgress} or ${outdatedByNewer})) as stale

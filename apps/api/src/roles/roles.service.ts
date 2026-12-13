@@ -375,9 +375,12 @@ export class RolesService {
     throw new ForbiddenException(`Your own role does not have ${parts.join("; ")}, so you cannot ${what}.`);
   }
 
-  /** Role changes and member role changes are serialised per tenant, so the last-admin check cannot race. */
+  /**
+   * Role changes and member role changes are serialised per tenant, so the last-admin check cannot race. "No key
+   * update" so the lock does not wait for the company's other writes (see the settings service's lockTenant).
+   */
   private async lockTenant(tx: Tx, tenantId: string) {
-    await tx.execute(sql`select id from tenants where id = ${tenantId} for update`);
+    await tx.execute(sql`select id from tenants where id = ${tenantId} for no key update`);
   }
 
   private async refuseDuplicateName(tx: Tx, tenantId: string, name: string, except: string | null) {

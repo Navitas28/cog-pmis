@@ -35,7 +35,11 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   await expect(drawer.getByRole("img", { name: "site-photo.jpg" })).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   // Photos are processed on the server (thumbnail and preview); allow for a busy local S3 server.
-  await expect(page.getByText("Progress update saved: 2 entries, 2 photos")).toBeVisible({ timeout: 20_000 });
+  const saved = page.getByRole("status").filter({ hasText: "Progress update saved: 2 entries, 2 photos" });
+  await expect(saved).toBeVisible({ timeout: 20_000 });
+  // A toast never takes a click meant for what is under it (a drawer's Save button sat right under them).
+  const box = (await saved.boundingBox())!;
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('[role="status"]'), [box.x + box.width / 2, box.y + box.height / 2])).toBe(false);
 
   await expect(row("Floor 1")).toContainText("%");
   await expect(row("Floor 1")).not.toContainText("0.0%");

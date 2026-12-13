@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { parseScheduleDocument, type ScheduleDocument } from "@pmis/shared";
 import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./reader";
 import { scheduleDocumentToActivityTable, scheduleSheets } from "./schedule-activity-table";
+import { calendarOf } from "./schedule-calendar";
 import { ScheduleConverterClient } from "./schedule-converter.client";
 
 /** The sheet of a file with one project, as MS Project XML has. */
@@ -66,16 +67,24 @@ export class ConvertedScheduleReader implements ImportFileReader {
   /** Opens a converted file: the schedule document `prepare` returned. */
   async open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook> {
     const doc = documentOf(bytes);
-    const sheets = doc.projects.length === 1 ? [{ sheet: SHEET, projectId: doc.projects[0]!.id }] : scheduleSheets(doc);
+    const all = scheduleSheets(doc);
+    const sheets = doc.projects.length === 1 ? [{ ...all[0]!, sheet: SHEET }] : all;
     const tables = new Map<string, ImportTable>();
+    const of = (sheet: string) => {
+      const s = sheets.find((x) => x.sheet === sheet);
+      if (!s) throw new Error(`The file has no sheet "${sheet}".`);
+      return s;
+    };
     return {
       sheets: sheets.map((s) => s.sheet),
       table: (sheet) => {
-        const s = sheets.find((x) => x.sheet === sheet);
-        if (!s) throw new Error(`The file has no sheet "${sheet}".`);
+        const s = of(sheet);
         if (!tables.has(sheet)) tables.set(sheet, scheduleDocumentToActivityTable(doc, s.projectId, { maxRows: opts.maxRows }));
         return tables.get(sheet)!;
       },
+      // The activities of each project, for the project picker.
+      sheetRows: Object.fromEntries(sheets.map((s) => [s.sheet, s.activities])),
+      calendar: (sheet) => calendarOf(doc.projects.find((p) => p.id === of(sheet).projectId)!),
     };
   }
 }

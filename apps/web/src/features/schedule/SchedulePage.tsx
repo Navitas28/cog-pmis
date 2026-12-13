@@ -309,7 +309,7 @@ function ActivityTable({
                     ) : (
                       <span className="w-5 shrink-0" />
                     )}
-                    <span className="tabular min-w-12 shrink-0 whitespace-nowrap text-[0.8125rem] text-muted">{r.wbs}</span>
+                    <span className="tabular min-w-12 shrink-0 whitespace-nowrap text-[0.8125rem] text-muted">{r.code}</span>
                     <button
                       type="button"
                       onClick={() => onDetail(r)}

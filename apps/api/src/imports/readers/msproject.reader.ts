@@ -3,6 +3,7 @@ import { SCHEDULE_DOCUMENT_VERSION, type ScheduleActivity, type ScheduleCalendar
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { type ImportFileReader, type ImportWorkbook, RegisterImportReader } from "./reader";
 import { scheduleDocumentToActivityTable } from "./schedule-activity-table";
+import { calendarOf } from "./schedule-calendar";
 
 /** MS Project link types: 0 finish-to-finish, 1 finish-to-start, 2 start-to-finish, 3 start-to-start. */
 const LINK_KIND: Record<string, ScheduleRelationship["type"]> = { "0": "FF", "1": "FS", "2": "SF", "3": "SS" };
@@ -70,6 +71,7 @@ export class MsProjectReader implements ImportFileReader {
         if (sheet !== SHEET) throw new Error(`The file has no sheet "${sheet}".`);
         return table;
       },
+      calendar: () => (doc.projects[0] ? calendarOf(doc.projects[0]) : null),
     };
   }
 }

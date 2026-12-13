@@ -11,7 +11,7 @@ import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
 import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
-import { compareWbs, type Predecessor, predecessorList } from "./activity-rows";
+import { activityCode, compareWbs, type Predecessor, predecessorList } from "./activity-rows";
 import { mixedFractionAt } from "./cost-loading";
 import { pendingLinkedWork } from "./pending-links";
 import type { DependencyKind } from "./schedule-calc";
@@ -27,7 +27,10 @@ export interface SetLinksInput {
 export interface ActivityRow {
   id: string;
   parentId: string | null;
+  /** The business key imports match by (ADR 0021). */
   wbs: string;
+  /** The code people see (activityCode): the WBS, or a P6 WBS summary's WBS code. */
+  code: string;
   name: string;
   depth: number;
   isSummary: boolean;
@@ -167,6 +170,7 @@ export class ScheduleService {
           id: a.id,
           parentId: a.parentId,
           wbs: a.wbs,
+          code: activityCode(a),
           name: a.name,
           depth,
           isSummary: a.isSummary,

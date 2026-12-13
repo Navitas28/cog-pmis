@@ -3,6 +3,7 @@
  * import wizard and log.
  */
 import type { EntityKey, FieldType } from "./entities/definition.js";
+import type { Weekday } from "./settings.js";
 
 /**
  * Data rows above which the dry run and the commit run as background jobs (ADR 0020) and the screen follows their
@@ -115,6 +116,32 @@ export interface ImportAnalysis {
   mapping: Record<string, number>;
   /** Columns matching fields the caller's role does not see: never read (ADR 0019). */
   ignored: { column: number; header: string }[];
+  /**
+   * Rows each sheet holds, by sheet, when the reader knows them without the mapping: a schedule file of several
+   * projects (one sheet per project) counts each project's activities for the project picker. Null otherwise.
+   */
+  sheetRows: Record<string, number> | null;
+  /**
+   * A schedule file's calendar, when it differs from the project's schedule calendar in working days or holidays (the
+   * calendar the project's dates are worked out on, ADR 0014). The check step offers to use it for the project
+   * (`adoptCalendar` on commit, as a project import does, ADR 0026). Null when they match or the file has none.
+   */
+  calendar: ImportCalendarChoice | null;
+}
+
+/** The file's calendar against the project's schedule calendar, as the check step shows them. */
+export interface ImportCalendarChoice {
+  /** The file's project calendar: its name in the file, working days, hours in a working day and holidays. */
+  file: { name: string; workdays: Weekday[]; hoursPerDay: number; holidays: number };
+  project: { name: string; workdays: Weekday[]; holidays: number };
+  /** The caller may change the project's calendar (projects edit), so the check step offers it. */
+  canAdopt: boolean;
+}
+
+/** What confirming a checked import may also do. */
+export interface ImportCommitInput {
+  /** Use the schedule file's calendar for the project (ImportAnalysis.calendar). Off unless asked. */
+  adoptCalendar?: boolean;
 }
 
 /**

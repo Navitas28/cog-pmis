@@ -1,5 +1,5 @@
 import { type INestApplication } from "@nestjs/common";
-import type { Pool } from "pg";
+import { Client, type Pool } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PG_POOL } from "../src/common/db.module";
@@ -18,6 +18,29 @@ describe("database pool", () => {
   afterAll(async () => {
     vi.restoreAllMocks();
     await app.close();
+  });
+
+  it("keeps running when the database drops a connection in use between the queries of a transaction (a server restart)", async () => {
+    const crashes: unknown[] = [];
+    const onCrash = (e: unknown) => crashes.push(e);
+    process.on("uncaughtException", onCrash);
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const pid = (await client.query("select pg_backend_pid() as pid")).rows[0].pid as number;
+      const admin = new Client({ connectionString: process.env.DATABASE_URL });
+      await admin.connect();
+      await admin.query("select pg_terminate_backend($1)", [pid]);
+      await admin.end();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(crashes).toEqual([]);
+      await expect(client.query("select 1")).rejects.toThrow();
+    } finally {
+      client.release(true);
+      process.off("uncaughtException", onCrash);
+    }
+    // The pool goes on with new connections.
+    await request(app.getHttpServer()).get("/api/v1/health").expect(200);
   });
 
   it("reports health with the pool's counts, without signing in", async () => {

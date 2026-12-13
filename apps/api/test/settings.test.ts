@@ -245,6 +245,24 @@ describe("settings", () => {
     expect((await projectSettings(building)).overrides).toEqual({ costCurvesByCategory: { finishes: "back_loaded" } });
   });
 
+  it("saves settings while other work of the company is being written: the tenant lock does not wait for it", async () => {
+    // Another person's long import holds its new rows' tenant reference (a key share lock on the tenant row) until it
+    // commits; a settings save must not queue behind it, nor behind every write that follows.
+    const busy = new Client({ connectionString: process.env.DATABASE_URL });
+    await busy.connect();
+    try {
+      await busy.query("begin");
+      await busy.query(`insert into audit_log (tenant_id, action, entity_type, entity_id, source) select id, 'probe', 'tenant', id, 'ui' from tenants where code = 'navkar'`);
+      const started = Date.now();
+      const patched = admin.patch("/api/v1/settings").send({ set: { aiVarianceThresholdPts: 7 } }).timeout(5_000);
+      await expect(patched).resolves.toMatchObject({ status: 200 });
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      await busy.query("rollback");
+      await busy.end();
+    }
+  });
+
   it("refuses a patch that is inconsistent, ambiguous or not allowed", async () => {
     const bad = await pm.patch(`/api/v1/projects/${building}/settings`).send({ set: { statusDelayedPts: 20 } }).expect(400);
     expect(bad.body.message).toMatch(/critical threshold must be more than the delayed/);

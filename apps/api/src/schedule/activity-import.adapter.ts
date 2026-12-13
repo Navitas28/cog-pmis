@@ -29,9 +29,9 @@ const COLUMNS = {
 } as const;
 
 /**
- * The source fields of an activity (activity codes and UDFs of its schedule file) as one text, keys sorted, or null
- * when there are none: how the schedule file readers write them (schedule-activity-table.ts), how an import compares
- * them with what is saved, and how a revert writes them back. Throws when the text is not such a JSON object.
+ * The source fields of an activity (activity codes and UDFs of its schedule file, and a P6 WBS summary's WBS code) as
+ * one text, keys sorted, or null when there are none: how the schedule file readers write them
+ * (schedule-activity-table.ts), how an import compares them with what is saved, and how a revert writes them back. Throws when the text is not such a JSON object.
  */
 export function sourceFieldsText(v: unknown): string | null {
   if (v === null || v === undefined || v === "") return null;
@@ -41,9 +41,11 @@ export function sourceFieldsText(v: unknown): string | null {
   const codes = Object.entries(parsed.codes ?? {});
   const udfs = Object.entries(parsed.udfs ?? {});
   if (codes.some(([, x]) => typeof x !== "string") || udfs.some(([, x]) => x !== null && !["string", "number", "boolean"].includes(typeof x))) throw new Error("a code that is not text, or a UDF that is not a plain value");
-  if (!codes.length && !udfs.length) return null;
+  if (parsed.wbsCode !== undefined && parsed.wbsCode !== null && typeof parsed.wbsCode !== "string") throw new Error("a WBS code that is not text");
+  const wbsCode = parsed.wbsCode?.trim() || null;
+  if (!codes.length && !udfs.length && !wbsCode) return null;
   const sorted = (e: [string, unknown][]) => Object.fromEntries([...e].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-  return JSON.stringify({ codes: sorted(codes), udfs: sorted(udfs) });
+  return JSON.stringify({ codes: sorted(codes), udfs: sorted(udfs), ...(wbsCode ? { wbsCode } : {}) });
 }
 
 /**

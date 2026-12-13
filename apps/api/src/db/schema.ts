@@ -435,11 +435,14 @@ export const boqRevisions = pgTable(
 
 /**
  * Activity code assignments (code type name to value name, for example Tower: A) and UDF values (UDF name to value;
- * dates as ISO text) of an activity, as its schedule file holds them.
+ * dates as ISO text) of an activity, as its schedule file holds them. A summary made from a Primavera P6 WBS node,
+ * whose WBS is the node's stable key ("WBS:5001"), has the node's WBS code ("TWR-01.SUB") as `wbsCode`: the code
+ * people see for it (activityCode).
  */
 export type ActivitySourceFields = {
   codes: Record<string, string>;
   udfs: Record<string, string | number | boolean | null>;
+  wbsCode?: string;
 };
 
 export const activities = pgTable(

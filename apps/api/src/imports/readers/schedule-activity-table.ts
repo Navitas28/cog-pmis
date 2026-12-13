@@ -22,7 +22,9 @@
  * - Activity ID (P6), when any activity has one.
  * - One column per activity code type with a value, holding the value's code.
  * - Source fields: the codes and UDFs of the activity as JSON (`{"codes":{...},"udfs":{...}}`, keys sorted), which the
- *   activity import keeps with the activity as the file's own fields.
+ *   activity import keeps with the activity as the file's own fields. A WBS summary's holds the node's WBS code
+ *   (`{"codes":{},"udfs":{},"wbsCode":"TWR-01.SUB"}`, see wbsCodes), the code people see for it on the schedule, while
+ *   its WBS column stays the key that matches it on re-import.
  * Columns for codes and UDFs no activity uses are left out.
  *
  * Not read yet (shortcut 86 and the plan's out-of-scope list): durations (finishes are always in the file), baselines,
@@ -114,7 +116,13 @@ export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId
   const hasActivityId = acts.some((a) => a.activityId);
   if (hasActivityId) taken.add("activity id");
   const codes = project.activityCodes.filter((t) => usedCodes.has(t.id)).map((t) => ({ id: t.id, name: t.name, column: nameOnce(t.name, "code"), values: new Map(t.values.map((v) => [v.id, v.code])) }));
-  const hasSourceFields = udfs.length > 0 || codes.length > 0;
+  // A WBS summary keeps the node's WBS code to show people ("TWR-01.SUB"), apart from its key, which matches it.
+  const nodeCode = wbsCodes(project.wbs);
+  const nodeSource = (n: ScheduleWbsNode) => {
+    const wbsCode = nodeCode.get(n.id);
+    return wbsCode ? JSON.stringify({ codes: {}, udfs: {}, wbsCode }) : null;
+  };
+  const hasSourceFields = udfs.length > 0 || codes.length > 0 || [...outline.nodes.values()].some((n) => nodeCode.has(n.id));
   headers.push(...udfs.map((u) => u.column), ...(hasActivityId ? ["Activity ID"] : []), ...codes.map((c) => c.column), ...(hasSourceFields ? ["Source fields"] : []));
 
   const rows: ImportCell[][] = [headers];
@@ -123,7 +131,9 @@ export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId
   for (const item of outline.rows) {
     if ("node" in item) {
       const n = item.node;
-      rows.push([null, wbsNodeKey(n.id), n.name.trim() || n.code || wbsNodeKey(n.id), null, null, null, null, parentOf(n.parentId), ...Array<null>(width - 8).fill(null)]);
+      const row: ImportCell[] = [null, wbsNodeKey(n.id), n.name.trim() || nodeCode.get(n.id) || wbsNodeKey(n.id), null, null, null, null, parentOf(n.parentId), ...Array<null>(width - 8).fill(null)];
+      if (hasSourceFields) row[width - 1] = nodeSource(n);
+      rows.push(row);
       continue;
     }
     const a = item.activity;
@@ -190,6 +200,34 @@ function wbsOutline(project: ScheduleProject, acts: ScheduleActivity[]): { activ
   // Activities of nodes in a loop of parents, which no walk reaches, sit under no node.
   for (const a of acts) if (a.wbsId && all.has(a.wbsId) && !nodes.has(a.wbsId)) rows.push({ activity: a });
   return { activities: acts, nodes, rows };
+}
+
+/**
+ * The WBS code people know each node by: its full code (`path`) when the file gives it, else the codes of its parents
+ * and its own joined by dots, else its own code; nodes with no code are left out.
+ */
+function wbsCodes(nodes: ScheduleWbsNode[]): Map<string, string> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out = new Map<string, string>();
+  for (const n of nodes) {
+    const path = n.path?.trim();
+    if (path) {
+      out.set(n.id, path);
+      continue;
+    }
+    const own = n.code?.trim();
+    if (!own) continue;
+    const parts = [own];
+    const seen = new Set([n.id]);
+    for (let p = byId.get(n.parentId ?? ""); p && !seen.has(p.id); p = byId.get(p.parentId ?? "")) {
+      seen.add(p.id);
+      const code = p.code?.trim();
+      if (!code) break;
+      parts.unshift(code);
+    }
+    out.set(n.id, parts.join("."));
+  }
+  return out;
 }
 
 type OutlineRow = { node: ScheduleWbsNode } | { activity: ScheduleActivity };

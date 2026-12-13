@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { login, newProject, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { login, newProject, oneAtATime, pick, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog F1c: the schedule imports through the generic import wizard from Excel and MS Project XML, a re-import
@@ -121,7 +121,9 @@ test("project manager imports a Primavera P6 XML schedule: the file is converted
   await expect(page.getByText("Imported: 15 new, 0 updated.")).toBeVisible();
   // Activities sit under their WBS nodes: the top node open, the nodes under it folded.
   const activities = page.getByRole("table").last();
-  await expect(activities.getByRole("row", { name: "Substructure" })).toContainText("WBS:5001");
+  // A WBS node shows its WBS code, never the key re-imports match it by.
+  await expect(activities.getByRole("row", { name: "Substructure" })).toContainText("TWR-01.SUB");
+  await expect(activities.getByRole("row", { name: "Substructure" })).not.toContainText("WBS:");
   await expect(activities.getByRole("row", { name: "Site handover" })).toContainText("A1000");
   await activities.getByRole("button", { name: "Expand Foundations" }).click();
   await expect(activities.getByRole("row", { name: "Raft Tower A" })).toContainText("A1040");
@@ -186,9 +188,33 @@ test("project manager imports a Primavera P6 XER: BoQ Item UDFs wait as pending 
   // Not an error: this project has no BOQ item 2.1 yet, so the activity keeps it until the item has work assigned.
   await expect(dialog.getByRole("note", { name: "Warnings" })).toContainText("BOQ item 2.1 Earthwork excavation upto 1.5 m is not in the project yet. Activity A1010 keeps it as pending linked work");
   await expect(dialog.getByRole("row", { name: "Row 5" })).toContainText("Tower: A · BoQ Item: 2.1 Earthwork excavation upto 1.5 m · Planned Quantity: 1250.5");
+  // The file's calendar has its own holiday, unlike the company's six-day week: offered, off by default.
+  const calendar = dialog.getByRole("note", { name: "Calendar" });
+  await expect(calendar).toContainText(/The file's "Six day week" works Mon, Tue, Wed, Thu, Fri, Sat, 8 hours a day, with 1 holiday\./);
+  const useFile = calendar.getByRole("checkbox", { name: "Use the file's calendar for this project" });
+  await expect(useFile).not.toBeChecked();
   await page.screenshot({ path: "test-results/schedule-import-converted-check.png" });
-  await dialog.getByRole("button", { name: "Import 15 rows" }).click();
-  await expect(page.getByText("Imported: 15 new, 0 updated.")).toBeVisible();
+  // Using it adds the calendar to the company's list, which other specs change too: one at a time, and put back.
+  await oneAtATime("tenant-settings", async () => {
+    await useFile.check();
+    await page.screenshot({ path: "test-results/schedule-import-calendar-choice.png" });
+    await dialog.getByRole("button", { name: "Import 15 rows" }).click();
+    await expect(page.getByText("Imported: 15 new, 0 updated.")).toBeVisible();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    const projectCalendar = page.getByRole("group", { name: "Calendar", exact: true });
+    await expect(projectCalendar.getByLabel("Calendar", { exact: true }).locator("option:checked")).toHaveText("Six day week");
+    await projectCalendar.getByLabel(/Use the company setting/).check();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByText("Project settings saved")).toBeVisible();
+    await login(page, "admin@navkar.demo");
+    await page.getByRole("link", { name: "Company settings" }).click();
+    await page.getByRole("group", { name: "Calendars", exact: true }).getByLabel(/Use the built-in default/).check();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByText("Company settings saved")).toBeVisible();
+  });
+  await login(page);
+  await pick(page, "Switch project", `XER ${code}`);
+  await page.getByRole("link", { name: "Schedule", exact: true }).click();
 
   const activities = page.getByRole("table").last();
   await activities.getByRole("button", { name: "Expand Excavation" }).click();
@@ -228,6 +254,9 @@ test("project manager picks one project of a P6 file that holds two", async ({ p
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[type="file"]').setInputFiles({ name: "two.xer", mimeType: "application/octet-stream", buffer: twoProjectXer() });
   await expect(dialog.getByText("This file holds 2 projects. Choose the one to import.")).toBeVisible({ timeout: 30_000 });
+  // Each card counts its project's activities.
+  await expect(dialog.getByText("TWR-01 Tower block demo").locator("..")).toContainText("11 activities");
+  await expect(dialog.getByText("PH-02 Pump house").locator("..")).toContainText("1 activity");
   await page.screenshot({ path: "test-results/schedule-import-converted-project.png" });
   await dialog.getByText("PH-02 Pump house").click();
   await expect(dialog.getByRole("radio", { name: "PH-02 Pump house" })).toBeChecked();
@@ -265,6 +294,11 @@ test("project manager imports an MS Project .mpp schedule, and importing it agai
   };
   const first = await check();
   await expect(tileValue(page, "New activities")).toHaveText("166");
+  // The file works a five-day week, the project the company's six-day calendar: the check step says so and offers the
+  // file's calendar, off by default (the P6 XER test uses it).
+  const calendar = first.getByRole("note", { name: "Calendar" });
+  await expect(calendar).toContainText(/The file's "Standard" works Mon, Tue, Wed, Thu, Fri, 8 hours a day/);
+  await expect(calendar.getByRole("checkbox", { name: "Use the file's calendar for this project" })).not.toBeChecked();
   await page.screenshot({ path: "test-results/schedule-import-mpp-check.png" });
   await first.getByRole("button", { name: "Import 166 rows" }).click();
   await expect(page.getByText("Imported: 166 new, 0 updated.")).toBeVisible({ timeout: 60_000 });
@@ -274,6 +308,8 @@ test("project manager imports an MS Project .mpp schedule, and importing it agai
 
   const again = await check();
   await expect(tileValue(page, "No change")).toHaveText("166");
+  // Left off, the project kept its calendar, so the choice is offered again.
+  await expect(again.getByRole("note", { name: "Calendar" })).toBeVisible();
   await expect(tileValue(page, "New activities")).toHaveText("0");
   await expect(tileValue(page, "Updates")).toHaveText("0");
   await expect(again.getByRole("button", { name: "Nothing to import" })).toBeDisabled();

@@ -90,6 +90,12 @@ export function itemsText(v: unknown): string | null {
 export const wbsKey = (wbs: unknown) => String(wbs ?? "").trim().toLowerCase();
 const key = wbsKey;
 /** A value as text, or null when empty. */
+/**
+ * The code people see for an activity: its WBS, except for a summary made from a Primavera P6 WBS node, whose WBS is
+ * the node's stable key ("WBS:5001", which re-imports match by) and which shows the node's WBS code ("TWR-01.SUB").
+ */
+export const activityCode = (a: { wbs: string; sourceFields?: { wbsCode?: string } | null }) => a.sourceFields?.wbsCode || a.wbs;
+
 export const textOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
 const str = textOrNull;
 

@@ -126,8 +126,9 @@ describe("schedule import through the converter", () => {
       { wbs: "A1000", external_id: "101", source_activity_id: "A1000", source_fields: { codes: { Structure: "CLR" }, udfs: { "Concrete grade note": "RCC", "Planned m3": 120.5 } } },
       { wbs: "A1010", external_id: "102", source_activity_id: "A1010", source_fields: { codes: { Structure: "CLR" }, udfs: {} } },
       { wbs: "A1020", external_id: "103", source_activity_id: "A1020", source_fields: { codes: { Structure: "FLT" }, udfs: {} } },
-      { wbs: "WBS:w1", external_id: null, source_activity_id: null, source_fields: null },
-      { wbs: "WBS:w2", external_id: null, source_activity_id: null, source_fields: null },
+      // WBS summaries keep the node's WBS code, which the schedule shows for them in place of their key.
+      { wbs: "WBS:w1", external_id: null, source_activity_id: null, source_fields: { codes: {}, udfs: {}, wbsCode: "WTP-1" } },
+      { wbs: "WBS:w2", external_id: null, source_activity_id: null, source_fields: { codes: {}, udfs: {}, wbsCode: "WTP-1.CIV" } },
     ]);
   });
 
@@ -198,6 +199,58 @@ describe("schedule import through the converter", () => {
     expect(a.mapping.location).toBe(a.headers.indexOf("Location"));
   });
 
+  it("counts the activities of each project of the file for the project picker", async () => {
+    answer(OK);
+    const a = await read(xer(), "plant.xer");
+    expect(a.sheetRows).toEqual({ "WTP-1 Water treatment plant": 3, "WTP-2 Pump house": 1 });
+  });
+
+  it("offers the file's calendar when it differs from the project's, and uses it for the project only when asked, audited", async () => {
+    const p = (await pm.post("/api/v1/projects").send({ code: `CAL-${unique}`, name: "Calendar choice", vertical: "building", startDate: "2027-01-01", endDate: "2027-12-31" }).expect(201)).body.id as string;
+    const calendarOfProject = async () => {
+      const s = (await pm.get(`/api/v1/projects/${p}/settings`).expect(200)).body.effective as { scheduleCalendar: string; calendars: { key: string; name: string; workdays: string[]; holidays: { date: string }[] }[] };
+      return s.calendars.find((c) => c.key === s.scheduleCalendar)!;
+    };
+    const before = await calendarOfProject();
+    // The company calendar this adds is put back at the end, for the test files after this one.
+    const tenantSettings = (await db.query(`select settings from tenants where id = (select tenant_id from projects where id = $1)`, [p])).rows[0].settings;
+    const check = async () => {
+      answer(OK);
+      const up = await pm.post(`/api/v1/projects/${p}/imports/activity`).attach("file", xer(), "plant.xer").expect(201);
+      await drainJobs(app);
+      const a = (await pm.get(`/api/v1/imports/batches/${up.body.batch.id}/analysis`).query({ sheet: "WTP-1 Water treatment plant" }).expect(200)).body;
+      await pm.post(`/api/v1/imports/batches/${a.batch.id}/dry-run`).send({ sheet: a.sheet, headerRow: a.headerRow, mapping: a.mapping }).expect(200);
+      return a;
+    };
+
+    // The file works Mondays, 10 hours a day, with Republic Day off; the project keeps the company's calendar.
+    const first = await check();
+    expect(first.calendar).toEqual({
+      file: { name: "Site 10 hour day", workdays: ["mon"], hoursPerDay: 10, holidays: 1 },
+      project: { name: before.name, workdays: before.workdays, holidays: before.holidays.length },
+      canAdopt: true,
+    });
+    // Off by default: the import leaves the project's calendar alone.
+    await pm.post(`/api/v1/imports/batches/${first.batch.id}/commit`).expect(200);
+    expect((await calendarOfProject()).key).toBe(before.key);
+
+    // Asked for: the project takes the file's calendar, as a project import does, and the change is audited.
+    const second = await check();
+    expect(second.calendar).not.toBeNull();
+    const done = await pm.post(`/api/v1/imports/batches/${second.batch.id}/commit`).send({ adoptCalendar: true }).expect(200);
+    expect(done.body.status).toBe("committed");
+    const after = await calendarOfProject();
+    expect(after).toMatchObject({ workdays: ["mon"], holidays: [{ date: "2027-01-26" }] });
+    const audit = (await db.query(`select after from audit_log where action = 'update_settings' and entity_type = 'project' and entity_id = $1 order by at desc limit 1`, [p])).rows[0];
+    expect(audit.after.scheduleCalendar).toBe(after.key);
+
+    // Now the calendars match: nothing to offer.
+    expect((await check()).calendar).toBeNull();
+
+    await pm.patch(`/api/v1/projects/${p}/settings`).send({ reset: ["scheduleCalendar"] }).expect(200);
+    await db.query(`update tenants set settings = $2 where id = (select tenant_id from projects where id = $1)`, [p, tenantSettings]);
+  });
+
   it("places P6 activities under their WBS nodes as summaries, and matches them by Activity ID when one moves to another WBS node", async () => {
     const tower = (await pm.post("/api/v1/projects").send({ code: `P6-${unique}`, name: "P6 outline", vertical: "building", startDate: "2027-01-01", endDate: "2027-12-31" }).expect(201)).body.id as string;
     const towerUrl = `/api/v1/projects/${tower}/imports/activity`;
@@ -245,8 +298,21 @@ describe("schedule import through the converter", () => {
       { wbs: "A1100", name: "Structure complete", is_summary: false, parent: "WBS:5004", start: "2027-03-11", finish: "2027-03-11" },
     ]);
 
+    // People see a WBS summary by its WBS code and name, never by its key; activities by their Activity ID.
+    const shown = new Map(((await pm.get(`/api/v1/projects/${tower}/activities`).expect(200)).body as { wbs: string; code: string; name: string }[]).map((x) => [x.wbs, x]));
+    expect(shown.get("WBS:5001")).toMatchObject({ code: "TWR-01.SUB", name: "Substructure" });
+    expect(shown.get("WBS:5003")).toMatchObject({ code: "TWR-01.SUB.FDN", name: "Foundations" });
+    expect(shown.get("A1030")).toMatchObject({ code: "A1030" });
+
     const again = await check(p6Sample);
     expect(again.dry.counts).toEqual({ create: 0, update: 0, skip: 15, error: 0 });
+
+    // A node given a new code in P6 is the same summary (matched by its key): only the code it shows changes.
+    const recoded = structuredClone(p6Sample);
+    recoded.projects[0]!.wbs.find((n) => n.id === "5003")!.path = "TWR-01.SUB.RAFT";
+    const recode = await check(recoded);
+    expect(recode.dry.counts).toEqual({ create: 0, update: 1, skip: 14, error: 0 });
+    expect(recode.rows.find((r) => r.action === "update")!.businessKey).toBe("WBS:5003");
 
     // PCC Tower A moves from Foundations to Excavation: the activity updates (no duplicate), the two summaries follow.
     const moved = structuredClone(p6Sample);

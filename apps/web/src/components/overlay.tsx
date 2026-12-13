@@ -83,7 +83,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={push}>
       {children}
       {createPortal(
-        <div className="fixed bottom-6 right-6 z-[60] space-y-2">
+        // Bottom center, away from the right-aligned footers of drawers and dialogs, and never in the way of a click:
+        // toasts only tell, so a click on one goes to what is under it.
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-[60] flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2">
           {toasts.map((t) => (
             <div key={t.id} role="status" className="flex max-w-md items-start gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm shadow-lg">
               {t.kind === "ok" ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" /> : <XCircle className="mt-0.5 size-5 shrink-0 text-bad" />}
