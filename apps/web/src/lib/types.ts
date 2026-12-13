@@ -114,7 +114,10 @@ export interface AllocationRow {
 export interface ActivityRow {
   id: string;
   parentId: string | null;
+  /** The business key imports match by (for a Primavera P6 WBS summary its stable key, "WBS:5001"). */
   wbs: string;
+  /** The code people see: the WBS, or a P6 WBS summary's WBS code ("TWR-01.SUB"). */
+  code: string;
   name: string;
   depth: number;
   isSummary: boolean;
@@ -146,7 +149,7 @@ export interface ActivityRow {
   /** From the schedule file (ADR 0025): the P6 Activity ID, the task's id in the file, its activity codes (by code type, the value's code) and UDFs. */
   sourceActivityId: string | null;
   externalId: string | null;
-  sourceFields: { codes: Record<string, string>; udfs: Record<string, string | number | boolean | null> } | null;
+  sourceFields: { codes: Record<string, string>; udfs: Record<string, string | number | boolean | null>; wbsCode?: string } | null;
   /** The location and BOQ items it is meant for, as imported; pending linked work while they have no allocation. */
   linkLocation: string | null;
   linkItems: string | null;

@@ -8,6 +8,7 @@ import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/
 import { api, downloadFile, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels, withLabels } from "@/lib/labels";
+import { CalendarChoice } from "./CalendarChoice";
 import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, importPaths, isRunning } from "./imports";
 import { sourceFieldsLine } from "./source-fields";
 
@@ -71,6 +72,8 @@ export function ImportWizard({
   const [pairingBlock, setPairingBlock] = useState<string | null>(null);
   /** The project picked on the project step, before the columns of its sheet are read. */
   const [project, setProject] = useState<string | null>(null);
+  /** Use the schedule file's calendar for the project on import (offered on the check step when they differ). */
+  const [adoptCalendar, setAdoptCalendar] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const batchId = analysis?.batch.id ?? null;
   // The files the entity's import reads, from the API's readers (Excel; schedules also MS Project and Primavera P6).
@@ -156,7 +159,7 @@ export function ImportWizard({
   // A large file is saved in the background: follow the batch until the job is done.
   const commit = useMutation({
     mutationFn: async () => {
-      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`);
+      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {});
       qc.setQueryData(["import-batch", batchId], v);
       while (isRunning(v.status)) {
         await new Promise((r) => setTimeout(r, 1500));
@@ -324,7 +327,14 @@ export function ImportWizard({
                 <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", project === s ? "bg-brand-600 text-white" : "bg-brand-100 text-brand-600")}>
                   <FolderKanban className="size-4" />
                 </span>
-                <span className="min-w-0 truncate font-medium">{s}</span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{s}</span>
+                  {analysis.sheetRows?.[s] !== undefined && (
+                    <span className="block text-[0.8125rem] text-muted">
+                      {analysis.sheetRows[s].toLocaleString("en-IN")} {inSentence(L(def.labelKey, analysis.sheetRows[s] === 1 ? "one" : "many"))}
+                    </span>
+                  )}
+                </span>
               </label>
             ))}
           </div>
@@ -506,6 +516,7 @@ export function ImportWizard({
               sub={b.counts.error ? "These rows are not imported" : "Every row can be imported"}
             />
           </div>
+          {analysis?.calendar && b.status === "validated" && <CalendarChoice calendar={analysis.calendar} checked={adoptCalendar} onChange={setAdoptCalendar} />}
           {b.warnings.length > 0 && (
             <div role="note" aria-label="Warnings" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />

@@ -87,7 +87,7 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
       open
       onClose={onClose}
       title={`Link work to ${activity.name}`}
-      subtitle={`${activity.wbs} · ${selected?.size ?? 0} selected${seesValue ? ` · ${formatMoneyShort(value)}` : ""}`}
+      subtitle={`${activity.code} · ${selected?.size ?? 0} selected${seesValue ? ` · ${formatMoneyShort(value)}` : ""}`}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>

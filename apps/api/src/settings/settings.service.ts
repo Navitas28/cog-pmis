@@ -5,6 +5,7 @@ import {
   DEFAULT_SETTINGS,
   keyFromLabel,
   resolveSettings,
+  sameWorkingCalendar,
   type Settings,
   settingsOverrides,
   type SettingsOverrides,
@@ -150,11 +151,13 @@ export class SettingsService {
    * Makes a working calendar the project's schedule calendar (a project import's calendar from the file, ADR 0026).
    * Calendars are kept by the company (ADR 0014), so a company calendar with the same working days and holidays is
    * reused, else the calendar is added to the company's list under a free name. Not a settings screen action: the
-   * caller decides who may do it (creating the project is enough). Answers null, changing nothing, when the company
-   * already keeps the most calendars it may and none matches.
+   * caller decides who may do it (creating the project is enough; for a schedule imported into a project, editing the
+   * project). Answers null, changing nothing, when the company already keeps the most calendars it may and none
+   * matches. `tx` runs it inside the caller's transaction, so it is kept or undone with the caller's work.
    */
-  async adoptCalendar(ctx: RequestContext, projectId: string, calendar: Omit<CalendarDef, "key">): Promise<{ key: string; name: string; added: boolean } | null> {
-    return this.db.transaction(async (tx) => {
+  async adoptCalendar(ctx: RequestContext, projectId: string, calendar: Omit<CalendarDef, "key">, opts: { tx?: Tx } = {}): Promise<{ key: string; name: string; added: boolean } | null> {
+    const run = <T>(fn: (tx: Tx) => Promise<T>) => (opts.tx ? opts.tx.transaction(fn) : this.db.transaction(fn));
+    return run(async (tx) => {
       const tenantBefore = await lockTenant(tx, ctx.tenantId);
       const [row] = await tx
         .select({ settings: projects.settings })
@@ -163,10 +166,7 @@ export class SettingsService {
         .for("update");
       if (!row) return null;
       const current = this.resolve(tenantBefore, {});
-      const same = (c: CalendarDef) =>
-        [...c.workdays].sort().join() === [...calendar.workdays].sort().join() &&
-        c.holidays.map((h) => `${h.date}${h.everyYear}`).sort().join() === calendar.holidays.map((h) => `${h.date}${h.everyYear}`).sort().join();
-      let chosen = current.calendars.find(same);
+      let chosen = current.calendars.find((c) => sameWorkingCalendar(c, calendar));
       let added = false;
       if (!chosen) {
         if (current.calendars.length >= CALENDARS_MAX) return null;
@@ -212,8 +212,13 @@ export class SettingsService {
   }
 }
 
+/**
+ * Locks the tenant row against other settings and role writes, and reads its settings. "No key update", not "update":
+ * every write of the company's data holds a key share lock on the tenant row (its tenant_id reference) until it
+ * commits, which an update lock would wait for, and starve behind while writes keep coming (a 10,000-row import).
+ */
 async function lockTenant(tx: Tx, tenantId: string): Promise<SettingsOverrides> {
-  const [row] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).for("update");
+  const [row] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).for("no key update");
   return row?.settings ?? {};
 }
 

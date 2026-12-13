@@ -26,4 +26,9 @@ describe("source fields of a schedule file", () => {
     expect(sourceFieldsLine({ codes: { Tower: "A" }, udfs: { "Planned Quantity": 980 } })).toBe("Tower: A · Planned Quantity: 980");
     expect(sourceFieldsLine(null)).toBe("");
   });
+
+  it("names a Primavera P6 WBS summary by its WBS code first", () => {
+    expect(sourceFieldsLine('{"codes":{},"udfs":{},"wbsCode":"TWR-01.SUB"}')).toBe("WBS code: TWR-01.SUB");
+    expect(sourceFieldList({ codes: { Tower: "A" }, udfs: {}, wbsCode: " " })).toEqual([{ kind: "code", name: "Tower", value: "A" }]);
+  });
 });

@@ -77,7 +77,7 @@ const OK_MS = 4000;
 const WITH_NAVIGATION_MS = 1000;
 
 /**
- * Messages at the bottom right. Success messages go after a few seconds; errors stay until closed or until the person
+ * Messages at the bottom center. Success messages go after a few seconds; errors stay until closed or until the person
  * moves to another screen. A bar fixed to the bottom of the screen (a save bar) lifts them clear (`useToastClearance`).
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -112,12 +112,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <ToastControl.Provider value={control}>
         {children}
         {createPortal(
-          <div className="fixed right-6 z-[60] space-y-2 transition-[bottom]" style={{ bottom: 24 + lift }}>
+          // Bottom center, away from the right-aligned footers of drawers and dialogs, and never in the way of a click:
+          // a click on a message goes to what is under it; only its dismiss button takes clicks.
+          <div className="pointer-events-none fixed left-1/2 z-[60] flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2 transition-[bottom]" style={{ bottom: 24 + lift }}>
             {toasts.map((t) => (
               <div key={t.id} role="status" className="flex max-w-md items-start gap-3 rounded-xl border border-line bg-white py-3 pl-4 pr-2 text-sm shadow-lg">
                 {t.kind === "ok" ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" /> : <XCircle className="mt-0.5 size-5 shrink-0 text-bad" />}
                 <span className="min-w-0 flex-1 pt-px">{t.text}</span>
-                <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-slate-100 hover:text-ink">
+                <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-slate-100 hover:text-ink">
                   <X className="size-4" />
                 </button>
               </div>

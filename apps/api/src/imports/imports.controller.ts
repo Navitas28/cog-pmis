@@ -16,6 +16,7 @@ const dryRunInput = z.object({
   headerRow: z.number().int().min(0).max(1000),
   mapping: z.record(z.string().max(100), z.number().int().min(0).max(1000)),
 });
+const commitInput = z.object({ adoptCalendar: z.boolean().optional() }).strict();
 const rowsQuery = z.object({
   action: z.enum(IMPORT_ACTIONS).optional(),
   offset: z.coerce.number().int().min(0).default(0),
@@ -86,8 +87,8 @@ export class ImportsController {
   @Post("imports/batches/:batchId/commit")
   @SignedIn()
   @HttpCode(200)
-  commit(@Ctx() ctx: RequestContext, @Param("batchId") batchId: string) {
-    return this.imports.commit(ctx, batchId);
+  commit(@Ctx() ctx: RequestContext, @Param("batchId") batchId: string, @Body() body: unknown) {
+    return this.imports.commit(ctx, batchId, parseInput(commitInput, body ?? {}));
   }
 
   @Post("imports/batches/:batchId/revert")

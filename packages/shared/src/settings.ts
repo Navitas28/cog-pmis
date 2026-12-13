@@ -78,6 +78,13 @@ export const calendarDef = z.object({
 });
 export type CalendarDef = z.infer<typeof calendarDef>;
 
+/** Whether two working calendars have the same working days and the same holidays (whatever their names). */
+export function sameWorkingCalendar(a: Pick<CalendarDef, "workdays" | "holidays">, b: Pick<CalendarDef, "workdays" | "holidays">): boolean {
+  const days = (c: Pick<CalendarDef, "workdays">) => [...c.workdays].sort().join();
+  const offs = (c: Pick<CalendarDef, "holidays">) => c.holidays.map((h) => `${h.date}${h.everyYear}`).sort().join();
+  return days(a) === days(b) && offs(a) === offs(b);
+}
+
 const pts = (what: string) => z.number().min(0, `${what} cannot be negative`).max(100, `${what} can be at most 100`);
 const confidence = z
   .number()

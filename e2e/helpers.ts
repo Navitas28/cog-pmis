@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEMO_PASSWORD, demoUser } from "../apps/api/src/db/seed/users";
@@ -31,9 +31,14 @@ export async function login(page: Page, email = "pm@navkar.demo") {
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
 }
 
-/** Runs `fn` while holding a lock file shared by all Playwright workers of this stack. A lock older than a minute is stale. */
+/**
+ * Runs `fn` while holding a lock file shared by all Playwright workers of this stack. The holder touches the lock while
+ * `fn` runs, however long that takes on a busy machine; a lock untouched for a minute is stale (its worker died).
+ * The time a test waits for the lock is added to its timeout.
+ */
 export async function oneAtATime(name: string, fn: () => Promise<void>) {
   const lock = path.join(tmpdir(), `pmis-${process.env.E2E_DATABASE || "pmis_e2e"}-${name}.lock`);
+  const waitFrom = Date.now();
   for (;;) {
     try {
       await writeFile(lock, String(process.pid), { flag: "wx" });
@@ -44,9 +49,17 @@ export async function oneAtATime(name: string, fn: () => Promise<void>) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
+  // Time spent waiting for another test's turn is not this test's: its timeout grows by it.
+  const waited = Date.now() - waitFrom;
+  if (waited > 1_000) test.info().setTimeout(test.info().timeout + waited);
+  const heartbeat = setInterval(() => {
+    const now = new Date();
+    utimes(lock, now, now).catch(() => {});
+  }, 10_000);
   try {
     await fn();
   } finally {
+    clearInterval(heartbeat);
     await rm(lock, { force: true });
   }
 }

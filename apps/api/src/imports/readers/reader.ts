@@ -7,7 +7,7 @@
  * A reader is a Nest provider marked with @RegisterImportReader(); the engine finds every marked provider at start.
  */
 import { DiscoveryService } from "@nestjs/core";
-import type { EntityKey } from "@pmis/shared";
+import type { EntityKey, ProjectImportCalendar } from "@pmis/shared";
 
 /** A cell: numbers stay numbers, dates are YYYY-MM-DD text, booleans stay booleans, everything else is trimmed text. */
 export type ImportCell = string | number | boolean | null;
@@ -30,6 +30,10 @@ export interface ImportWorkbook {
   sheets: string[];
   /** A sheet's cells. Throws an Error with a message for people when the sheet cannot be read or is too large. */
   table(sheet: string): ImportTable;
+  /** Rows each sheet holds, when the reader knows them without reading the sheets (a schedule's projects). */
+  sheetRows?: Readonly<Record<string, number>>;
+  /** The working calendar of a sheet's schedule (schedule files), or null when it has none. */
+  calendar?(sheet: string): ProjectImportCalendar | null;
 }
 
 export interface ImportFileReader {

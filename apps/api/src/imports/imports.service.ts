@@ -16,11 +16,15 @@ import {
   type ImportAction,
   type ImportAnalysis,
   type ImportBatchView,
+  type ImportCalendarChoice,
+  type ImportCommitInput,
   type ImportFormatsView,
   type ImportRowsPage,
   type ImportStatus,
   type ImportUpload,
   importFields,
+  sameWorkingCalendar,
+  scheduleCalendarOf,
   seesDefinedField,
   type VerticalKey,
   withLabels,
@@ -70,6 +74,8 @@ export interface ImportJob {
   batchId: string;
   tenantId: string;
   step: "read" | "dry_run" | "commit";
+  /** A commit that also uses the schedule file's calendar for the project (ImportCommitInput). */
+  adoptCalendar?: boolean;
 }
 
 type Batch = typeof importBatches.$inferSelect;
@@ -272,12 +278,19 @@ export class ImportsService implements OnModuleInit {
    * Confirms a validated batch: saves its create and update rows, planned again against the records as they are now.
    * Large batches are saved by a background job (the batch answers "committing") unless `inline`, which saves in this
    * call whatever the size: for callers that are a background job already and chain on the result (a project import).
+   * `adoptCalendar` also makes the schedule file's calendar the project's schedule calendar, in the same transaction
+   * (as a project import sets it, ADR 0026), for people who may edit the project.
    */
-  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean } = {}): Promise<ImportBatchView> {
+  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean } & ImportCommitInput = {}): Promise<ImportBatchView> {
     const batch = await this.owned(ctx, batchId);
     if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
+    const adoptCalendar = !!opts.adoptCalendar;
+    if (adoptCalendar) {
+      if (!scope.project) throw new BadRequestException("Only a schedule imported into a project can set its calendar.");
+      if (!can(ctx.access, "projects", "edit")) throw new ForbiddenException("Your role does not allow changing the calendar of this project.");
+    }
     if (batch.totalRows > IMPORT_JOB_THRESHOLD && !opts.inline) {
       const [moved] = await this.db
         .update(importBatches)
@@ -285,9 +298,9 @@ export class ImportsService implements OnModuleInit {
         .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId), eq(importBatches.status, "validated")))
         .returning({ id: importBatches.id });
       if (!moved) throw new ConflictException("This import is already being saved.");
-      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit" });
+      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit", ...(adoptCalendar ? { adoptCalendar } : {}) });
     } else {
-      await this.runCommit(scope, batch);
+      await this.runCommit(scope, batch, { adoptCalendar });
     }
     return this.view(ctx, await this.batch(ctx, batch.id));
   }
@@ -463,9 +476,12 @@ export class ImportsService implements OnModuleInit {
     });
   }
 
-  private async runCommit(scope: ImportScope, batch: Batch) {
+  private async runCommit(scope: ImportScope, batch: Batch, opts: { adoptCalendar?: boolean } = {}) {
     const adapter = this.adapter(batch.entity);
-    const table = readTable(await this.bookOf(batch), batch.sheet!);
+    const book = await this.bookOf(batch);
+    const table = readTable(book, batch.sheet!);
+    const calendar = opts.adoptCalendar ? (book.calendar?.(batch.sheet!) ?? null) : null;
+    if (opts.adoptCalendar && !calendar) throw new BadRequestException("This file has no working calendar to use for the project.");
     await this.db.transaction(async (tx) => {
       const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
       if (!locked || !["validated", "committing"].includes(locked.status)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
@@ -477,6 +493,12 @@ export class ImportsService implements OnModuleInit {
       const missing = write.find((r) => !r.recordId && !(r.action === "create" && r.writtenElsewhere && r.issues.some((i) => i.level === "warning")));
       if (missing) throw new Error(`The ${batch.entity} import adapter did not report the record of row ${missing.rowNumber}`);
       await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows);
+      if (calendar) {
+        // The settings service audits the project's new calendar (and the company calendar it adds, if any).
+        const holidays = calendar.holidays.map((h) => ({ date: h.date, name: h.name, everyYear: false }));
+        const adopted = await this.settings.adoptCalendar(scope.ctx, scope.project!.id, { name: calendar.name, workdays: calendar.workdays, holidays }, { tx });
+        if (!adopted) throw new ConflictException("The company keeps the most calendars it may, and none matches the file's. Import without the file's calendar, or remove a company calendar first.");
+      }
       const counts = countActions(rows);
       await tx
         .update(importBatches)
@@ -505,7 +527,7 @@ export class ImportsService implements OnModuleInit {
   }
 
   /** A background step. Safe to run twice: it only acts while the batch still waits for it. */
-  private async runJob({ batchId, tenantId, step }: ImportJob, job?: JobInfo) {
+  private async runJob({ batchId, tenantId, step, adoptCalendar }: ImportJob, job?: JobInfo) {
     const [batch] = await this.db.select().from(importBatches).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
     if (!batch) return;
     if (step === "read" ? !isReading(batch) : batch.status !== (step === "dry_run" ? "validating" : "committing")) return;
@@ -517,7 +539,7 @@ export class ImportsService implements OnModuleInit {
       this.require(ctx, scope.definition, "create");
       if (step === "read") await this.runRead(scope, batch);
       else if (step === "dry_run") await this.runDryRun(scope, batch);
-      else await this.runCommit(scope, batch);
+      else await this.runCommit(scope, batch, { adoptCalendar });
     } catch (e) {
       const retryable = isRetryableConversionError(e) || isRetryableConversionError((e as Error)?.cause);
       if (step === "read" && retryable) {
@@ -733,6 +755,21 @@ export class ImportsService implements OnModuleInit {
       })),
       mapping,
       ignored: ignoredColumns(scope.definition, headers, scope.label, ctx.access.fields),
+      sheetRows: book.sheetRows ? { ...book.sheetRows } : null,
+      calendar: await this.calendarChoice(ctx, scope, book, layout.sheet),
+    };
+  }
+
+  /** A schedule file's calendar against the project's schedule calendar, when they differ (ImportAnalysis.calendar). */
+  private async calendarChoice(ctx: RequestContext, scope: ImportScope, book: ImportWorkbook, sheet: string): Promise<ImportCalendarChoice | null> {
+    const file = book.calendar?.(sheet) ?? null;
+    if (!file || !scope.project) return null;
+    const own = scheduleCalendarOf(await this.settings.forProject(ctx, await this.access.get(ctx, scope.project.id)));
+    if (sameWorkingCalendar(own, { workdays: file.workdays, holidays: file.holidays.map((h) => ({ ...h, everyYear: false })) })) return null;
+    return {
+      file: { name: file.name, workdays: file.workdays, hoursPerDay: file.hoursPerDay, holidays: file.holidays.length },
+      project: { name: own.name, workdays: own.workdays, holidays: own.holidays.length },
+      canAdopt: can(ctx.access, "projects", "edit"),
     };
   }
 

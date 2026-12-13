@@ -159,8 +159,9 @@ export async function liveActivityFigures(
   // Remaining work is scheduled from the day after asOf, or from today while the period is still running.
   const dataDate = a.asOf < a.today ? addDays(a.asOf, 1) : a.today;
   const forecast = await projectForecast(db, tenantId, projectId, { calendar: a.calendar, dataDate, progressThrough: a.asOf });
+  // The code people see (activityCode): a P6 WBS summary by its WBS code, never by its key.
   const acts = await db.execute(sql`
-    select act.id, act.wbs, act.name, act.is_summary, act.sort, act.planned_start::text as planned_start, act.planned_finish::text as planned_finish,
+    select act.id, coalesce(nullif(act.source_fields->>'wbsCode', ''), act.wbs) as wbs, act.name, act.is_summary, act.sort, act.planned_start::text as planned_start, act.planned_finish::text as planned_finish,
            ba.planned_start::text as base_start, ba.planned_finish::text as base_finish, (ba.activity_id is not null) as in_baseline
     from activities act
     left join (baseline_activities ba join baselines bl on bl.id = ba.baseline_id and bl.project_id = ${projectId} and bl.tenant_id = ${tenantId} and ${baseline})

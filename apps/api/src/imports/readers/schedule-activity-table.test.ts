@@ -47,8 +47,8 @@ describe("Schedule document to activity table", () => {
     const t = scheduleDocumentToActivityTable(p6, "4711");
     expect(t.rows[0]).toEqual(["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names", "Parent", "Structure", "Concrete m3", "Activity ID", "Area", "Source fields"]);
     expect(t.rows.slice(1)).toEqual([
-      // The WBS node the activities sit under, as their summary.
-      [null, "WBS:w1", "Civil works", null, null, null, null, null, null, null, null, null, null],
+      // The WBS node the activities sit under, as their summary: keyed by its id, its WBS code kept to show people.
+      [null, "WBS:w1", "Civil works", null, null, null, null, null, null, null, null, null, '{"codes":{},"udfs":{},"wbsCode":"PLANT-1.CIV"}'],
       ["101", "A1000", "Excavation", "2027-01-04", "2027-01-20", null, null, "WBS:w1", "Clarifier", 12.5, "A1000", "CLR", '{"codes":{"Area":"CLR"},"udfs":{"Concrete m3":12.5,"Structure":"Clarifier"}}'],
       ["102", "A1010", "PCC", "2027-01-15", "2027-01-28", "A1000SS+3d", "Civil crew", "WBS:w1", null, null, "A1010", "FLT", '{"codes":{"Area":"FLT"},"udfs":{}}'],
       ["103", "A1020", "Curing", "2027-01-29", "2027-02-04", "A1010FS+2d, A1000FF-2d", null, "WBS:w1", null, null, "A1020", null, null],
@@ -87,6 +87,27 @@ describe("Schedule document to activity table", () => {
       ["WBS:w2", null],
       ["WBS:w3", "WBS:w2"],
       ["S1", "WBS:w3"],
+    ]);
+  });
+
+  it("gives each WBS summary its WBS code to show people: the node's path, else its parents' codes and its own joined by dots", () => {
+    const node = (wbs: ScheduleProject["wbs"]) =>
+      scheduleDocumentToActivityTable({ ...p6, projects: [{ ...plant, relationships: [], activityCodes: [], udfDefinitions: [], wbs, activities: [{ id: "1", activityId: "S1", wbsId: wbs.at(-1)!.id, name: "Slab", summary: false, milestone: false }] }] })
+        .rows.map((r, _, all) => [r[1], all[0]!.at(-1) === "Source fields" ? r.at(-1) : "no column"])
+        .slice(1);
+    expect(node([{ id: "w1", code: "STR", path: "TWR-01.STR", name: "Structure" }])).toEqual([
+      ["WBS:w1", '{"codes":{},"udfs":{},"wbsCode":"TWR-01.STR"}'],
+      ["S1", null],
+    ]);
+    expect(node([{ id: "w1", code: "STR", name: "Structure" }, { id: "w2", parentId: "w1", code: "SLB", name: "Slabs" }])).toEqual([
+      ["WBS:w1", '{"codes":{},"udfs":{},"wbsCode":"STR"}'],
+      ["WBS:w2", '{"codes":{},"udfs":{},"wbsCode":"STR.SLB"}'],
+      ["S1", null],
+    ]);
+    // A node with no code has nothing to show but its name.
+    expect(node([{ id: "w1", name: "Structure" }])).toEqual([
+      ["WBS:w1", "no column"],
+      ["S1", "no column"],
     ]);
   });
 

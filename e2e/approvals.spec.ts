@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { login, pick, watchConsole } from "./helpers";
+import { login, oneAtATime, pick, watchConsole } from "./helpers";
 
 /**
  * Backlog C1: BOQ confirmation through the approval engine (ADR 0011), on the seeded building project. The seed leaves
@@ -35,71 +35,76 @@ function statusCell(page: Page, code: string) {
 test("a rejection with a comment returns the BOQ to Draft and the comment is in the history", async ({ browser }) => {
   // The seed's draft section is submitted and rejected first; the next test submits it again and approves it.
   // (Once a BOQ is confirmed, new items come through variations, ADR 0012.)
-  const qs = await as(browser, "qs@navkar.demo");
-  await openBoq(qs.page);
-  await qs.page.getByRole("button", { name: "Submit for approval" }).click();
-  await qs.page.getByRole("dialog").getByRole("button", { name: "Submit" }).click();
-  await expect(qs.page.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
-  qs.noErrors();
+  // While it waits for approval, no import may change the BOQ (variations.spec.ts imports into it): one at a time.
+  await oneAtATime("whitefield-boq", async () => {
+    const qs = await as(browser, "qs@navkar.demo");
+    await openBoq(qs.page);
+    await qs.page.getByRole("button", { name: "Submit for approval" }).click();
+    await qs.page.getByRole("dialog").getByRole("button", { name: "Submit" }).click();
+    await expect(qs.page.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+    qs.noErrors();
 
-  const pm = await as(browser, "pm@navkar.demo");
-  await pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" }).getByRole("link", { name: /^Review/ }).click();
-  const reject = pm.page.getByRole("button", { name: "Reject" });
-  await expect(reject).toBeDisabled();
-  await pm.page.getByLabel("Comment").fill("Paver area is wrong; check against drawing L-02");
-  await reject.click();
-  await expect(pm.page.getByText("Rejected by Vikram Shetty", { exact: false })).toBeVisible();
-  pm.noErrors();
+    const pm = await as(browser, "pm@navkar.demo");
+    await pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" }).getByRole("link", { name: /^Review/ }).click();
+    const reject = pm.page.getByRole("button", { name: "Reject" });
+    await expect(reject).toBeDisabled();
+    await pm.page.getByLabel("Comment").fill("Paver area is wrong; check against drawing L-02");
+    await reject.click();
+    await expect(pm.page.getByText("Rejected by Vikram Shetty", { exact: false })).toBeVisible();
+    pm.noErrors();
 
-  await qs.page.reload();
-  const banner = qs.page.getByRole("status").filter({ hasText: "Rejected by Vikram Shetty: back in draft" });
-  await expect(banner).toBeVisible();
-  await expect(banner.getByText("Paver area is wrong; check against drawing L-02")).toBeVisible();
-  const history = qs.page.locator("section", { has: qs.page.getByRole("heading", { name: "Approval history" }) });
-  await expect(history.getByText("Paver area is wrong; check against drawing L-02")).toBeVisible();
-  await statusCell(qs.page, "6.1").toHaveText("Draft");
-  qs.noErrors();
-  await qs.page.close();
-  await pm.page.close();
+    await qs.page.reload();
+    const banner = qs.page.getByRole("status").filter({ hasText: "Rejected by Vikram Shetty: back in draft" });
+    await expect(banner).toBeVisible();
+    await expect(banner.getByText("Paver area is wrong; check against drawing L-02")).toBeVisible();
+    const history = qs.page.locator("section", { has: qs.page.getByRole("heading", { name: "Approval history" }) });
+    await expect(history.getByText("Paver area is wrong; check against drawing L-02")).toBeVisible();
+    await statusCell(qs.page, "6.1").toHaveText("Draft");
+    qs.noErrors();
+    await qs.page.close();
+    await pm.page.close();
+  });
 });
 
 test("submit the building BOQ; the approver sees it in Approvals waiting on the home screen, approves it, and the items become Confirmed", async ({ browser }) => {
-  const qs = await as(browser, "qs@navkar.demo");
-  await openBoq(qs.page);
-  await statusCell(qs.page, "6.1").toHaveText("Draft");
-  await qs.page.getByRole("button", { name: "Submit for approval" }).click();
-  const dialog = qs.page.getByRole("dialog");
-  await expect(dialog.getByText("Any project manager on the project")).toBeVisible();
-  await dialog.getByLabel("Note for the approver").fill("External development as agreed with the customer");
-  await dialog.getByRole("button", { name: "Submit" }).click();
-  await expect(qs.page.getByRole("status").filter({ hasText: "Waiting for approval: Project manager" })).toBeVisible();
-  await statusCell(qs.page, "6.1").toHaveText("Waiting for approval");
-  await expect(qs.page.getByRole("button", { name: "Submit for approval" })).toHaveCount(0);
+  await oneAtATime("whitefield-boq", async () => {
+    const qs = await as(browser, "qs@navkar.demo");
+    await openBoq(qs.page);
+    await statusCell(qs.page, "6.1").toHaveText("Draft");
+    await qs.page.getByRole("button", { name: "Submit for approval" }).click();
+    const dialog = qs.page.getByRole("dialog");
+    await expect(dialog.getByText("Any project manager on the project")).toBeVisible();
+    await dialog.getByLabel("Note for the approver").fill("External development as agreed with the customer");
+    await dialog.getByRole("button", { name: "Submit" }).click();
+    await expect(qs.page.getByRole("status").filter({ hasText: "Waiting for approval: Project manager" })).toBeVisible();
+    await statusCell(qs.page, "6.1").toHaveText("Waiting for approval");
+    await expect(qs.page.getByRole("button", { name: "Submit for approval" })).toHaveCount(0);
 
-  // The submitter cannot approve their own submission.
-  await qs.page.getByRole("status").getByRole("link", { name: "Open approval" }).click();
-  await expect(qs.page.getByText("You submitted this request, so someone else must decide it.")).toBeVisible();
-  await expect(qs.page.getByText("Waiting for Vikram Shetty")).toBeVisible();
-  await expect(qs.page.getByRole("button", { name: "Approve" })).toHaveCount(0);
-  qs.noErrors();
+    // The submitter cannot approve their own submission.
+    await qs.page.getByRole("status").getByRole("link", { name: "Open approval" }).click();
+    await expect(qs.page.getByText("You submitted this request, so someone else must decide it.")).toBeVisible();
+    await expect(qs.page.getByText("Waiting for Vikram Shetty")).toBeVisible();
+    await expect(qs.page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    qs.noErrors();
 
-  const pm = await as(browser, "pm@navkar.demo");
-  const task = pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" });
-  await expect(task).toBeVisible();
-  await task.getByRole("link", { name: /^Review/ }).click();
-  await expect(pm.page.getByRole("heading", { name: "Approval", exact: true })).toBeVisible();
-  await expect(pm.page.getByText("External development as agreed with the customer")).toBeVisible();
-  await pm.page.getByRole("button", { name: "Approve" }).click();
-  await expect(pm.page.getByText("Approved by Vikram Shetty", { exact: false })).toBeVisible();
+    const pm = await as(browser, "pm@navkar.demo");
+    const task = pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" });
+    await expect(task).toBeVisible();
+    await task.getByRole("link", { name: /^Review/ }).click();
+    await expect(pm.page.getByRole("heading", { name: "Approval", exact: true })).toBeVisible();
+    await expect(pm.page.getByText("External development as agreed with the customer")).toBeVisible();
+    await pm.page.getByRole("button", { name: "Approve" }).click();
+    await expect(pm.page.getByText("Approved by Vikram Shetty", { exact: false })).toBeVisible();
 
-  await pm.page.getByRole("link", { name: "Open BOQ" }).click();
-  await statusCell(pm.page, "6.1").toHaveText("Confirmed");
-  await statusCell(pm.page, "6.2").toHaveText("Confirmed");
-  await pm.page.getByRole("link", { name: "Portfolio", exact: true }).click();
-  await expect(pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" })).toHaveCount(0);
-  pm.noErrors();
-  await qs.page.close();
-  await pm.page.close();
+    await pm.page.getByRole("link", { name: "Open BOQ" }).click();
+    await statusCell(pm.page, "6.1").toHaveText("Confirmed");
+    await statusCell(pm.page, "6.2").toHaveText("Confirmed");
+    await pm.page.getByRole("link", { name: "Portfolio", exact: true }).click();
+    await expect(pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" })).toHaveCount(0);
+    pm.noErrors();
+    await qs.page.close();
+    await pm.page.close();
+  });
 });
 
 test("admin adds a director step above an amount, then goes back to the default", async ({ page }) => {

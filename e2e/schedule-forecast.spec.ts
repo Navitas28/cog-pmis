@@ -83,10 +83,13 @@ test("a project picks a company calendar; the forecast follows it", async ({ pag
     await page.getByRole("link", { name: "Company settings" }).click();
     const calendars = setting("Calendars");
     await expect(calendars.getByLabel("Calendar name").first()).toHaveValue("Six-day week");
-    await expect(calendars.getByLabel("Holiday 1 name")).toHaveValue("Republic Day");
+    await expect(calendars.getByLabel("Holiday 1 name").first()).toHaveValue("Republic Day");
+    // A schedule import may have added the calendar of its file already: add after whatever the company keeps.
+    const builtIn = await calendars.getByLabel(/Use the built-in default/).isChecked();
     await calendars.getByLabel(/Use the built-in default/).uncheck();
+    const kept = await calendars.getByRole("group", { name: /^Calendar \d+$/ }).count();
     await calendars.getByRole("button", { name: "Add a calendar" }).click();
-    const added = calendars.getByRole("group", { name: "Calendar 2" });
+    const added = calendars.getByRole("group", { name: `Calendar ${kept + 1}`, exact: true });
     await added.getByLabel("Calendar name").fill("Seven-day week");
     await added.getByRole("button", { name: "Sun" }).click();
     await expect(added.getByRole("button", { name: "Sun" })).toHaveAttribute("aria-pressed", "true");
@@ -113,7 +116,8 @@ test("a project picks a company calendar; the forecast follows it", async ({ pag
     await save("Project settings saved");
     await login(page, "admin@navkar.demo");
     await page.getByRole("link", { name: "Company settings" }).click();
-    await setting("Calendars").getByLabel(/Use the built-in default/).check();
+    if (builtIn) await setting("Calendars").getByLabel(/Use the built-in default/).check();
+    else await setting("Calendars").getByRole("button", { name: "Remove Seven-day week" }).click();
     await save("Company settings saved");
     noErrors();
   });

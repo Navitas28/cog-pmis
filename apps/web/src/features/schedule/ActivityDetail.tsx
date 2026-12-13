@@ -24,7 +24,7 @@ export function ActivityDetail({ activity: a, canLink, onLink, onClose }: { acti
       open
       onClose={onClose}
       title={a.name}
-      subtitle={`${L("activity")} ${a.wbs}${a.isSummary ? ", a summary of the ones under it" : ""}`}
+      subtitle={`${L("activity")} ${a.code}${a.isSummary ? ", a summary of the ones under it" : ""}`}
       footer={
         <>
           <Button onClick={onClose}>Close</Button>
@@ -38,8 +38,8 @@ export function ActivityDetail({ activity: a, canLink, onLink, onClose }: { acti
     >
       <div className="space-y-6">
         <Section title="Schedule">
-          {/* A P6 activity's WBS column is its Activity ID: shown once. */}
-          {a.wbs !== a.sourceActivityId && <Fact label="WBS" value={a.wbs} />}
+          {/* A P6 activity's WBS column is its Activity ID: shown once. A P6 WBS summary shows its WBS code, not its key. */}
+          {a.code !== a.sourceActivityId && <Fact label="WBS" value={a.code} />}
           {a.sourceActivityId && <Fact label="Activity ID" value={a.sourceActivityId} />}
           {a.externalId && <Fact label="Unique ID" value={a.externalId} />}
           <Fact label="Planned" value={a.plannedStart ? `${formatDate(a.plannedStart)} - ${formatDate(a.plannedFinish)}` : "-"} />
