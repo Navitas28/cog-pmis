@@ -128,10 +128,10 @@ The plan for this work (`docs/plans/project-import-and-data-gaps.md`) listed the
 ## Acceptance
 
 - `npm run check` passes.
-- Converter: with `docker compose up -d`, `curl --data-binary @docs/samples/project.mpp localhost:9095/convert` returns a schedule document with 167 activities that passes the zod schema.
+- Converter: with `docker compose up -d`, `curl --data-binary @docs/samples/project.mpp localhost:9095/convert` returns a schedule document with 166 activities (167 tasks less the project summary task) that passes the zod schema.
 - P6: the sample XER keeps Activity IDs, activity codes, UDFs and start-to-start lags through to the schedule screen.
 - Converter stopped: an `.xml` import still works, and an `.mpp` upload shows "Schedule conversion is unavailable; upload MS Project XML".
-- The classifier on the sample file gives towers A to E and floors from Basement to Terrace and LMR as locations, about 120 draft BOQ items with no rate, 167 activities and 126 links.
+- The classifier on the sample file gives towers A to E and floors from Basement to Terrace and LMR as locations, about 120 draft BOQ items with no rate, 166 activities and 126 links.
 - The gaps endpoint on that project lists "BOQ items with no rate" as blocking, and creating a bill returns 409 with the gap list.
 - End to end: create a project from `project.mpp`; the money page shows the banner and "Create bill" is disabled; import the BOQ Excel and enter allocation quantities; the banner clears and bills are allowed.
 - Importing `project.mpp` again into the project shows every activity as "No change".
