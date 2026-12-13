@@ -321,7 +321,7 @@ const STEPS = [
       { t: "Company workspace", s: "One company per login",
         d: ["Each login belongs to one company (the tenant).", "Users never see another company's data.", "Vendors and customers log in to the same workspace with restricted access."] },
       { t: "Role-based home", s: "What I see depends on my role",
-        d: ["Director: portfolio dashboard across all projects.", "Project manager: my projects, approvals waiting, delays.", "Site engineer: today's work, my tasks, progress entry.", "Vendor: my orders, my snags, my bills.", "Customer: progress, reports and approvals shared with them.", "Details in step 15."] }
+        d: ["Director: portfolio dashboard across all projects.", "Project manager: my projects, approvals waiting, delays.", "Site engineer: today's work, my tasks, progress entry.", "Vendor: my orders, my snags, my bills.", "Customer: progress, reports and approvals shared with them.", "Details in step 16."] }
     ]
   },
   {
@@ -360,6 +360,26 @@ const STEPS = [
   },
   {
     phase: "Project setup",
+    title: "Or start from your schedule file",
+    summary: "Already planned the project in MS Project or Primavera? Upload that file and the project is created from it: locations, draft BOQ items, activities, links, calendar and baseline. Fill in the rest later, in any order.",
+    who: ["Project manager", "Planning engineer"],
+    common: [
+      { t: "Upload the schedule file", s: "MS Project or Primavera P6",
+        d: ["New project > \"Create from a schedule file\", with the project name and code.", "Takes the file as the planner saved it: MS Project (.mpp, .mpx, .xml) or Primavera P6 (.xer, .xml).", "When the file holds several projects, pick the one to import."],
+        ex: "project.mpp: 166 tasks, 126 links, a baseline and a five-day calendar" },
+      { t: "What each outline level stands for", s: "Suggested, change if wrong", k: "decision",
+        d: ["The system suggests what each level of the outline is: a BOQ group, a BOQ item, a sub-item, a location, or an activity only.", "Change a whole level, or just one branch where the file is laid out differently.", "Every line still becomes an activity, so the schedule matches the file."],
+        ex: "Level 2 EXCAVATION, CONCRETE = BOQ group; level 3 General Excavation = BOQ item; level 4 Tower A = location" },
+      { t: "Preview", s: "Nothing is created yet", k: "gate",
+        d: ["Shows the location tree, draft BOQ items, activities and links before anything is saved.", "Points out what to check: likely typos (\"Tird floor\" placed at Third floor), floor ranges, names used twice, spellings taken as one location.", "Floors named in task names (\"Slab - Ground floor\") become locations, using the words of the project type."] },
+      { t: "Create project", s: "One step, undone as a whole",
+        d: ["Creates the project, its locations, draft BOQ items, activities with their links, the calendar from the file and baseline 1 from the file's baseline.", "Each part is an ordinary import in the import log.", "Undo the whole import while nothing else was added to the project."] },
+      { t: "Project setup list", s: "What is still missing",
+        d: ["The project home lists what is missing, with a button to fix each: rates, quantities, units, the customer, work still to link, holidays.", "The project is usable straight away; only bills, BOQ approval, progress on items with no unit or quantity, and a new baseline wait until their data is in.", "Then import the contract BOQ (step 6): its rows pair with the draft items even when the codes differ."] }
+    ]
+  },
+  {
+    phase: "Project setup",
     title: "Define where the work happens",
     summary: "Break the site into locations. All cost, progress, quality and AI results link to these locations.",
     who: ["Project manager", "Planning engineer"],
@@ -391,7 +411,7 @@ const STEPS = [
       { t: "Customer contract", s: "Value, retention, advance, tax",
         d: ["Item-rate or lump-sum with milestones.", "Retention % and advance recovery are applied automatically in every bill."] },
       { t: "Import BOQ", s: "Excel with column matching", k: "excel",
-        d: ["Upload any Excel; match columns once, saved for next time.", "Preview shows errors row by row before anything is saved.", "Or copy from item library or another project.", "Edit afterwards in the Excel-like grid editor."] },
+        d: ["Upload any Excel; match columns once, saved for next time.", "Preview shows errors row by row before anything is saved.", "Or copy from item library or another project.", "Edit afterwards in the Excel-like grid editor.", "After a project from a schedule file (step 4), the rows fill in the draft items: matched by code, or paired by name when the codes differ, each pair with its reason, confirmed by you before anything is saved."] },
       { t: "Sub-items", s: "Item > sub-item > sub-sub-item", k: "excel",
         d: ["Any item can be broken into sub-items, to any depth.", "Example: Excavation > Soft soil, Hard rock, Disposal. Each sub-item has its own quantity and rate.", "Parent amount is always the sum of its sub-items.", "Progress, measurement and billing happen on the lowest level; parents roll up.", "In Excel, levels come from the item code (1, 1.1, 1.1.2) or an indent column."],
         ex: "1 Earthwork > 1.1 Excavation > 1.1.1 Soft soil, 1.1.2 Hard rock" },
@@ -418,7 +438,7 @@ const STEPS = [
       { t: "Allocate by chainage + layer", s: "Quantity per range", k: "excel",
         d: ["Example: DBM 50 mm, km 0+000 to 12+000, both sides.", "Ranges can cross stretch boundaries; the system splits them."] },
       { t: "Stage = layer", s: "Layer sequence from the Road template",
-        d: ["Progress for roads is reported as layer done over a chainage range.", "The layer order also drives the quality gates in step 11."] }
+        d: ["Progress for roads is reported as layer done over a chainage range.", "The layer order also drives the quality gates in step 12."] }
     ]
   },
   {
@@ -428,7 +448,7 @@ const STEPS = [
     who: ["Planning engineer"],
     common: [
       { t: "Import or build", s: "MS Project, Primavera, Excel", k: "excel",
-        d: ["Import runs through a separate integration, so the planner can keep using their tool.", "Primavera keeps owning planned dates; actual progress is owned here, so sync never overwrites site data."] },
+        d: ["Upload the file as saved in MS Project (.mpp, .mpx, .xml) or Primavera P6 (.xer, .xml), or an Excel sheet.", "Importing the same file again changes only what changed; Primavera Activity IDs, activity codes and lags are kept.", "Activities that name work not in the BOQ yet wait for it and link by themselves once it is.", "Primavera keeps owning planned dates; actual progress is owned here, so sync never overwrites site data."] },
       { t: "Link activities to BOQ", s: "Activity > allocations",
         d: ["When linked, activity progress fills in automatically from site progress.", "Non-site activities too: approvals, design, procurement."] },
       { t: "Cost-load the schedule", s: "Spread BOQ value over dates",
@@ -595,7 +615,7 @@ const STEPS = [
     who: ["Finance", "Project manager", "Director"],
     common: [
       { t: "Baseline cash flow", s: "From cost-loaded schedule", k: "excel",
-        d: ["Monthly and cumulative planned amounts, generated from the baseline schedule (step 7).", "Or uploaded from Excel."] },
+        d: ["Monthly and cumulative planned amounts, generated from the baseline schedule (step 8).", "Or uploaded from Excel."] },
       { t: "Actual cash flow", s: "From bills and payments",
         d: ["Monthly and cumulative actual amounts, filled automatically.", "Actual basis can be switched: billed, certified by customer, received, or paid."] },
       { t: "Forecast", s: "Actual so far + remaining plan",
@@ -698,7 +718,9 @@ const CROSS = {
     { t: "Documents and drawings", s: "Versions and approvals",
       d: ["Only the latest approved drawing shows to site by default.", "Transmittals and letters logged against the project."] },
     { t: "Integrations", s: "MS Project, Primavera, Photon",
-      d: ["Each external system plugs in through its own connector.", "New systems can be added without changing the core product."] }
+      d: ["Each external system plugs in through its own connector.", "New systems can be added without changing the core product."] },
+    { t: "Missing data shown, not hidden", s: "On every page it affects", k: "gate",
+      d: ["A project may be incomplete for a while, for example right after it is created from a schedule file.", "Each page says what is missing (\"46 BOQ items have no rate\") with a button that opens the rows to fix.", "Money totals are marked partial while rates or quantities are missing.", "Only actions where missing data would do harm wait: bills, BOQ approval, progress on items with no unit or quantity, and a new baseline. The button says why."] }
   ]
 };
 
@@ -708,8 +730,20 @@ const main = $("#main");
 const rail = $("#rail");
 let vertical = "both";
 let presentIdx = 0;
-const NOTE_KEY = "cog-pmis-flow-notes-v1";
-const notes = JSON.parse(localStorage.getItem(NOTE_KEY) || "{}");
+const NOTE_KEY = "cog-pmis-flow-notes-v2";
+const notes = JSON.parse(localStorage.getItem(NOTE_KEY) || "null") || migrateNotes();
+
+/* Notes are keyed by step number. Version 2 added step 4 (start from a schedule file), so notes saved before it move down one step. */
+function migrateNotes() {
+  const old = JSON.parse(localStorage.getItem("cog-pmis-flow-notes-v1") || "{}");
+  const moved = {};
+  Object.keys(old).forEach(k => {
+    const [s, lane, i] = k.split(":");
+    moved[s !== "x" && +s >= 3 ? `${+s + 1}:${lane}:${i}` : k] = old[k];
+  });
+  if (Object.keys(moved).length) localStorage.setItem(NOTE_KEY, JSON.stringify(moved));
+  return moved;
+}
 
 const arrowSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
