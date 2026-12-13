@@ -34,6 +34,8 @@ export interface ImportFileReader {
   readonly extensions: readonly string[];
   /** The entities whose files it reads; every entity when left out. */
   readonly entities?: readonly EntityKey[];
+  /** Never offered for uploads: only the API's own callers create its batches (derived batches). */
+  readonly hidden?: boolean;
   /** Whether it reads this file, judged by its first bytes (and name only where the format has no signature). */
   accepts(file: { name: string; bytes: Buffer }): boolean;
   /** Opens the file. Throws an Error with a message for people when it cannot. `maxRows` caps the rows of a table. */

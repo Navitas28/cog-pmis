@@ -96,6 +96,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Business key | The fields that identify a row of an entity within its project or tenant, such as an item code or a WBS code, so a re-import updates the row instead of adding a copy. |
 | Import template | An empty Excel sheet generated from an entity definition: the columns a role may fill, with a guidance row and drop-downs of allowed values. |
 | Import batch | One file imported into one entity: the file as uploaded, its column mapping, what each row did (create, update, skip or error) with the values before for updates, and its status. Listed in the import log; a batch can be reverted as a whole while its records are not used downstream (domain model 20.2). |
+| Derived batch | An import batch whose file the system builds itself instead of a person uploading it: named tables of cells with a preset column mapping, run through the same dry run, commit and revert. A project import makes one per entity (domain model 20.2). |
 | Import mapping | Which column of a file fills which field of an entity. Each person's last mapping per entity is saved and suggested for their next file. |
 | Import adapter | The part of an entity's module that the import engine calls to load, check, write and revert its records, and to say what uses them downstream (ADR 0021). |
 | Schedule document | One schedule file read into our own neutral form, whatever tool wrote it (MS Project, Primavera P6): its projects, WBS, activities, links, calendars, codes, user-defined fields and baselines, with durations and lags in hours. What every schedule import and project import reads (ADR 0025). |
@@ -846,6 +847,9 @@ The grid editor (20.4) is not built yet (shortcut 87).
 6. Import log kept per project (and for company records such as parties): each batch records what every row did and, for updates, the values before.
    A whole batch can be reverted: created records are deleted and updated ones get their values back.
    A revert is refused, with the reason, when a record it would touch was changed or deleted since, or when its records are used downstream (a location with quantities assigned, a party named on a contract).
+
+A derived batch runs tables the system built (a project import's locations, BOQ items and activities) through the same steps: its tables are kept in object storage as the batch's file, its mapping is preset and never saved as the person's, and its dry run and confirm run straight away, whatever the size, because its caller is a background job already.
+It shows in the import log and reverts like any batch; its file format is never offered for uploads.
 
 Matching by business key makes re-uploads update rather than duplicate.
 Importing needs the create action on the entity's module, and rows that change existing records need edit too.
