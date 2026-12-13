@@ -146,8 +146,8 @@ Status as merged on the `project-import` branch (plan items up to E1 and the P3 
 Checked items are proven by the tests named; open items say what is left.
 The customer walkthrough is `docs/demo-script.md`, sections 2a and 3a.
 
-- [ ] `npm run check` passes.
-  Open: it passed for each work item at its merge; it is confirmed again on the final branch once P2 (schedule WBS display codes, calendar adoption on schedule import, e2e flakes) is merged.
+- [x] `npm run check` passes.
+  Passed on the final branch with every work item merged (754 API, 66 web and 14 shared tests), and the full `npm run e2e` passed (87 tests) with the schedule converter running.
 - [x] Converter: with `docker compose up -d`, `curl --data-binary @docs/samples/project.mpp localhost:9095/convert` returns a schedule document with 166 activities (167 tasks less the project summary task) that passes the zod schema.
   Proven by `services/schedule-converter/src/test/java/com/cognecto/pmis/converter/SchedulePipelineTest.java` (166 activities, 126 links, 3 calendars, a baseline, checked against the shared JSON Schema), by `apps/api/test/schedule-fixtures.test.ts` (the committed `project-from-mpp.json` parses with the zod schema) and by `apps/api/test/schedule-converter-live.test.ts` against the running service.
 - [x] P6: the sample XER keeps Activity IDs, activity codes, UDFs and start-to-start lags through to the schedule screen.
