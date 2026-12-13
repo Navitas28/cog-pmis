@@ -49,7 +49,7 @@ export function ProjectSettingsPage() {
       title={L("settings")}
       subtitle={`${project.data?.name ?? ""}. Settings not set here follow the ${inSentence(L("tenant"))} settings.${canEdit ? "" : " Your role cannot change these."}`}
     >
-      {project.data && <ProjectCustomerCard projectId={projectId} customerPartyId={project.data.customerPartyId} canEdit={canEdit} focus={fix.rule === "contract_no_customer"} />}
+      {project.data && <ProjectCustomerCard key={project.data.customerPartyId ?? "none"} projectId={projectId} customerPartyId={project.data.customerPartyId} canEdit={canEdit} focus={fix.rule === "contract_no_customer"} />}
       {settings.isLoading ? (
         <PageLoading />
       ) : settings.error ? (

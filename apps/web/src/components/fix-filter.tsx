@@ -5,7 +5,7 @@
 import { gapMessage, type GapRuleKey } from "@pmis/shared";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ListFilter, X } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { fixLinkRule } from "@/lib/fix-links";
 import { useLabels } from "@/lib/labels";
 
@@ -18,11 +18,23 @@ export function useFixFilter(path: string): { rule: GapRuleKey | null; clear: ()
   return { rule, clear };
 }
 
-/** "3 BOQ items have no rate", with a button that shows every row again. */
+/**
+ * "3 BOQ items have no rate", with a button that shows every row again. Arriving low on the page (below the banner,
+ * tiles and charts), it scrolls up into view, so the filtered rows are what the fix link shows first.
+ */
 export function FixFilterChip({ rule, count, onClear }: { rule: GapRuleKey; count: number; onClear: () => void }) {
   const L = useLabels();
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
+  }, [rule]);
   return (
-    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 pl-3 pr-1 text-[0.8125rem] font-medium text-brand-700" role="status">
+    <span
+      ref={ref}
+      className="inline-flex h-8 scroll-mt-44 items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 pl-3 pr-1 text-[0.8125rem] font-medium text-brand-700"
+      role="status"
+    >
       <ListFilter className="size-4 shrink-0" aria-hidden />
       <span className="tabular">{gapMessage(rule, count, L)}</span>
       <button

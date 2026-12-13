@@ -47,7 +47,7 @@ export function LocationsPage() {
   return (
     <Page
       title={L("location", "many")}
-      subtitle={isRoad ? "Packages, stretches and structures along the chainage" : "Break the site down to the level where work is tracked"}
+      subtitle={isRoad ? `${listOf(pack.nodeTypes.slice(0, 3).map((t) => L(t.key, "many")))} along the ${inSentence(L("chainage"))}` : `Break the ${inSentence(L(pack.rootNodeType))} down to the level where work is tracked`}
       actions={
         <>
           <ImportButton entity="location_node" projectId={projectId} invalidate={["locations", projectId]} />
@@ -108,6 +108,14 @@ export function LocationsPage() {
       {dialog && <LocationDialog dialog={dialog} pack={pack} projectId={projectId} onClose={() => setDialog(null)} />}
     </Page>
   );
+}
+
+/** "Packages, stretches and segments": labels as a list, the first as it starts a sentence, the rest inside it. */
+function listOf(labels: string[]) {
+  const [first, ...rest] = labels;
+  if (!first) return "";
+  const inner = rest.map(inSentence);
+  return inner.length ? `${[first, ...inner.slice(0, -1)].join(", ")} and ${inner.at(-1)}` : first;
 }
 
 /** `gap`: a fix-link filter, showing only the locations that gap rule counts, under their parents, all open. */

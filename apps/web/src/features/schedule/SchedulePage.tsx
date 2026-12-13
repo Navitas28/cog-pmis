@@ -114,7 +114,7 @@ export function SchedulePage() {
               valueTone={f?.delayDays && f.delayDays > 0 ? "warn" : undefined}
               sub={f ? delayText(f.delayDays, active ? `the ${inSentence(L("baseline"))}` : "plan") : undefined}
             />
-            <StatTile tone="peach" label="Achieved to date" value={formatPercent(c?.achievedPercentToDate)} sub={`Planned ${formatPercent(c?.plannedPercentToDate)}, weighted by value`} />
+            <StatTile tone="peach" label="Achieved to date" value={formatPercent(c?.achievedPercentToDate)} sub={c?.plannedPercentToDate == null ? "Weighted by value" : `Planned ${formatPercent(c.plannedPercentToDate)}, weighted by value`} />
           </div>
 
           <Card>

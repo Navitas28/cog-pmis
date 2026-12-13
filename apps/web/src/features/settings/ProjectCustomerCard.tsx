@@ -11,6 +11,7 @@ const NEW = "__new";
  * The project's customer (plan B5): the party of the upstream contract, the one running bills go to. Set here when
  * the project was created without one, or changed while no bill has gone out. `focus` scrolls to the card and puts
  * the cursor in the picker: the customer gap's fix link opens the settings this way.
+ * Key it by the saved customer, so the picker starts again from the saved one when it changes.
  */
 export function ProjectCustomerCard({ projectId, customerPartyId, canEdit, focus }: { projectId: string; customerPartyId: string | null; canEdit: boolean; focus: boolean }) {
   const L = useLabels();
@@ -21,8 +22,6 @@ export function ProjectCustomerCard({ projectId, customerPartyId, canEdit, focus
   const [newName, setNewName] = useState("");
   const pickerRef = useRef<HTMLSelectElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  // Follows the saved customer when it changes (saved here or elsewhere).
-  useEffect(() => setChoice(customerPartyId ?? ""), [customerPartyId]);
   useEffect(() => {
     if (!focus) return;
     cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -59,12 +58,12 @@ export function ProjectCustomerCard({ projectId, customerPartyId, canEdit, focus
               </div>
               <p className="mt-1 text-[0.8125rem] text-muted">
                 {customerPartyId
-                  ? `It changes only while no ${inSentence(L("running_bill"))} has gone to the ${inSentence(L("customer"))}.`
+                  ? `Can change until the first ${inSentence(L("running_bill"))} goes out.`
                   : `Needed before the first ${inSentence(L("running_bill"))}.`}
               </p>
             </div>
             {canEdit ? (
-              <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-3 self-start">
                 <Select ref={pickerRef} aria-label={L("customer")} className="w-72" value={choice} onChange={(e) => setChoice(e.target.value)}>
                   {!customerPartyId && <option value="">Select</option>}
                   {customers.data?.map((c) => (
@@ -82,7 +81,7 @@ export function ProjectCustomerCard({ projectId, customerPartyId, canEdit, focus
                 </Button>
               </div>
             ) : (
-              <p className="self-center text-[0.9375rem] text-ink">{current?.name ?? "None yet"}</p>
+              <p className="self-start pt-2 text-[0.9375rem] text-ink">{current?.name ?? "None yet"}</p>
             )}
           </form>
         </CardBody>
