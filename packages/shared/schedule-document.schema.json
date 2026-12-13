@@ -1,0 +1,920 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "mpp",
+            "mpx",
+            "mspdi",
+            "xer",
+            "pmxml"
+          ]
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "application": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "applicationVersion": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "converter": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "format",
+        "fileName"
+      ],
+      "additionalProperties": false
+    },
+    "projects": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+          },
+          "finish": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+          },
+          "statusDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+          },
+          "currency": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3
+          },
+          "defaultCalendarId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "calendars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "parentId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "hoursPerDay": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 24
+                },
+                "hoursPerWeek": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 168
+                },
+                "daysPerMonth": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 31
+                },
+                "week": {
+                  "maxItems": 7,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "enum": [
+                          "monday",
+                          "tuesday",
+                          "wednesday",
+                          "thursday",
+                          "friday",
+                          "saturday",
+                          "sunday"
+                        ]
+                      },
+                      "hours": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-4]):[0-5]\\d$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-4]):[0-5]\\d$"
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "hours"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "to": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "working": {
+                        "type": "boolean"
+                      },
+                      "hours": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-4]):[0-5]\\d$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-4]):[0-5]\\d$"
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "working"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "hoursPerDay",
+                "week",
+                "exceptions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "wbs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "parentId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "code": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "activities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "guid": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "activityId": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "wbsId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "parentId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "wbsCode": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "outlineNumber": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "outlineLevel": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "summary": {
+                  "type": "boolean"
+                },
+                "milestone": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "task",
+                    "resource_dependent",
+                    "level_of_effort",
+                    "start_milestone",
+                    "finish_milestone",
+                    "wbs_summary"
+                  ]
+                },
+                "calendarId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "start": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "finish": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "plannedStart": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "plannedFinish": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "actualStart": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "actualFinish": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "durationHours": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "remainingDurationHours": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "actualDurationHours": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "totalFloatHours": {
+                  "type": "number"
+                },
+                "constraint": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "as_soon_as_possible",
+                        "as_late_as_possible",
+                        "must_start_on",
+                        "must_finish_on",
+                        "start_no_earlier_than",
+                        "start_no_later_than",
+                        "finish_no_earlier_than",
+                        "finish_no_later_than",
+                        "start_on",
+                        "finish_on",
+                        "mandatory_start",
+                        "mandatory_finish"
+                      ]
+                    },
+                    "date": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                "secondaryConstraint": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "as_soon_as_possible",
+                        "as_late_as_possible",
+                        "must_start_on",
+                        "must_finish_on",
+                        "start_no_earlier_than",
+                        "start_no_later_than",
+                        "finish_no_earlier_than",
+                        "finish_no_later_than",
+                        "start_on",
+                        "finish_on",
+                        "mandatory_start",
+                        "mandatory_finish"
+                      ]
+                    },
+                    "date": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                "percentComplete": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "percentCompleteType": {
+                  "type": "string",
+                  "enum": [
+                    "duration",
+                    "physical",
+                    "units"
+                  ]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 20000
+                },
+                "codes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "typeId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "valueId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "typeId",
+                      "valueId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "udfs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "udfId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "udfId",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "summary",
+                "milestone"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "predecessorId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "successorId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "FS",
+                    "SS",
+                    "FF",
+                    "SF"
+                  ]
+                },
+                "lagHours": {
+                  "type": "number"
+                },
+                "lagCalendar": {
+                  "type": "string",
+                  "enum": [
+                    "predecessor",
+                    "successor",
+                    "project",
+                    "elapsed"
+                  ]
+                }
+              },
+              "required": [
+                "predecessorId",
+                "successorId",
+                "type",
+                "lagHours"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "activityCodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "global",
+                    "enterprise",
+                    "project"
+                  ]
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "parentId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "code": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "sequence": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "values"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "udfDefinitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "subject": {
+                  "type": "string",
+                  "enum": [
+                    "activity",
+                    "wbs",
+                    "resource",
+                    "assignment",
+                    "project"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "dataType": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "integer",
+                    "cost",
+                    "date",
+                    "flag",
+                    "duration"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "subject",
+                "name",
+                "dataType"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "code": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "labor",
+                    "material",
+                    "equipment",
+                    "cost"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "calendarId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "udfs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "udfId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "udfId",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "activityId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "resourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "plannedUnits": {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?$"
+                },
+                "actualUnits": {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?$"
+                },
+                "remainingUnits": {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?$"
+                },
+                "plannedCost": {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?$"
+                },
+                "actualCost": {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?$"
+                }
+              },
+              "required": [
+                "activityId",
+                "resourceId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "baselines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "savedAt": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "activities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "activityId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "start": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                      },
+                      "finish": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$"
+                      },
+                      "durationHours": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "cost": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$"
+                      }
+                    },
+                    "required": [
+                      "activityId"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "index",
+                "activities"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "calendars",
+          "wbs",
+          "activities",
+          "relationships",
+          "activityCodes",
+          "udfDefinitions",
+          "resources",
+          "assignments",
+          "baselines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "source",
+    "projects",
+    "warnings"
+  ],
+  "additionalProperties": false,
+  "title": "ScheduleDocument",
+  "description": "Neutral schedule format, version 1. Generated from packages/shared/src/schedule-document.ts; do not edit."
+}
