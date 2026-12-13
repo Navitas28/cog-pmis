@@ -6,6 +6,7 @@ import { moneyPosition } from "../billing/money";
 import { CashFlowService } from "../cashflow/cash-flow.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
+import { GapsService } from "../gaps/gaps.service";
 import type { RequestContext } from "../common/request-context";
 import { latestAiEstimates, outdatedByNewer, outdatedByProgress } from "../observations/ai-estimate";
 import { liveFigures, periodTotals, snapshotFigures } from "../periods/periods";
@@ -32,6 +33,7 @@ export class HomeService {
     private readonly settings: SettingsService,
     private readonly approvals: ApprovalsService,
     private readonly cashFlows: CashFlowService,
+    private readonly gaps: GapsService,
   ) {}
 
   async portfolio(ctx: RequestContext) {
@@ -45,7 +47,7 @@ export class HomeService {
       // Cost to date comes from cash records, so it needs cash view like the cash flow report.
       widgets.includes("cost_risk") && can(ctx.access, "cash", "view") ? this.costRisk(ctx, idSql, list) : null,
     ]);
-    const [settingsBy, plan, cash, pending, overdue, tz, periodRows] = await Promise.all([
+    const [settingsBy, plan, cash, pending, overdue, tz, periodRows, blockingGaps] = await Promise.all([
       this.settings.forProjects(ctx, ids),
       this.db.execute(sql`
         select b.project_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
@@ -72,6 +74,7 @@ export class HomeService {
         from periods where tenant_id = ${ctx.tenantId} and project_id in (${idSql})
         order by project_id, start_date desc
       `),
+      this.gaps.blockingCounts(ctx, ids),
     ]);
 
     const timezone = new Map((tz.rows as Record<string, unknown>[]).map((r) => [String(r.id), String(r.timezone)]));
@@ -129,6 +132,8 @@ export class HomeService {
       if (p.period?.status === "open" && p.period.end < todayIn(timezone.get(p.id) ?? "UTC")) attention.push({ kind: "period_to_close", ...base, count: 1, periodId: p.period.id });
       if (p.aiFlags) attention.push({ kind: "ai_variance", ...base, count: p.aiFlags });
       if (p.pendingReview) attention.push({ kind: "pending_review", ...base, count: p.pendingReview });
+      // Open blocking data gaps the caller can see (ADR 0026): the project cannot bill or record progress until fixed.
+      if (blockingGaps.has(p.id)) attention.push({ kind: "blocking_gaps", ...base, count: blockingGaps.get(p.id)! });
     }
     return { today, widgets, projects, money, attention, approvals: approvalsWaiting, cashFlow, costRisk };
   }

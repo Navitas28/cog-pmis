@@ -50,15 +50,35 @@ export class GapsService implements OnModuleInit {
     }
     const missing = GAP_RULE_KEYS.filter((k) => !this.rules.has(k));
     if (missing.length) throw new Error(`No gap rule for ${missing.join(", ")}`);
+    const unbatched = GAP_RULE_KEYS.filter((k) => GAP_RULES[k].severity === "blocking" && !this.rules.get(k)!.countByProject);
+    if (unbatched.length) throw new Error(`Blocking gap rule ${unbatched.join(", ")} has no countByProject`);
   }
 
   /** The project's open gaps the caller may see (module view, and the sensitivity tag of money rules), blocking first. */
   async check(ctx: RequestContext, projectId: string, area?: GapArea): Promise<DataGap[]> {
     await this.access.get(ctx, projectId);
-    const defs = GAP_RULE_KEYS.map((k) => GAP_RULES[k]).filter(
+    return this.open(ctx.tenantId, projectId, this.visible(ctx, area), {});
+  }
+
+  /** The rules whose gaps the caller may see (module view, and the sensitivity tag of money rules), optionally of one area. */
+  visible(ctx: RequestContext, area?: GapArea): GapRuleDef[] {
+    return GAP_RULE_KEYS.map((k) => GAP_RULES[k]).filter(
       (d) => (!area || d.areas.includes(area)) && can(ctx.access, d.module, "view") && (!d.needs || sees(ctx.access, d.needs)),
     );
-    return this.open(ctx.tenantId, projectId, defs, {});
+  }
+
+  /**
+   * Per project, how many blocking gaps the caller may see are open; projects with none are left out. For the portfolio:
+   * one query per blocking rule, whatever the number of projects. The caller must already have checked access to the
+   * projects (ProjectsService.list does).
+   */
+  async blockingCounts(ctx: RequestContext, projectIds: readonly string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (!projectIds.length) return out;
+    const defs = this.visible(ctx).filter((d) => d.severity === "blocking");
+    const counts = await Promise.all(defs.map((d) => this.rules.get(d.key)!.countByProject!(ctx.tenantId, projectIds)));
+    for (const byProject of counts) for (const [id, n] of byProject) if (n > 0) out.set(id, (out.get(id) ?? 0) + 1);
+    return out;
   }
 
   /**

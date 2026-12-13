@@ -96,6 +96,8 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
 - **Money gaps and field visibility.** A rule about money fields is skipped for a role that cannot see them (ADR 0019): someone who cannot see rates is never told rates are missing.
   The guard still applies to them.
 - **One service, three views.** `GapsService.check(ctx, projectId, area?)` serves the endpoint `GET /api/v1/projects/:projectId/gaps?area=`, the server guards and the "Project setup" home widget (ADR 0023); the portfolio marks projects with blocking gaps in its attention list.
+  The widget groups gaps by their rule's first area (where the gap is fixed), counts as done the visible rules with nothing open, and hides once nothing is missing.
+  The portfolio cannot afford one `check` per project, so every blocking rule also counts many projects in one grouped query (`countByProject`, required at start), and `GapsService.blockingCounts` marks the portfolio at a fixed cost per rule.
 - **One banner on the web.** One hook and one banner component serve every affected page (BOQ, billing, cash flow, position, schedule, progress, periods), with buttons for blocked actions disabled and a tooltip that names the gap.
   Money totals show a "partial" marker while money gaps are open.
   Every mutation that can close a gap refreshes the gaps.

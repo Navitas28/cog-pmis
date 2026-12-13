@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { type Db, InjectDb } from "../../common/db.module";
 import { boqItems } from "../../db/schema";
 import { type GapRule, type GapRuleScope, RegisterGapRule } from "../gap-rule";
-import { countBoqItems } from "./boq-items";
+import { countBoqItems, countBoqItemsByProject } from "./boq-items";
 
 /** BOQ items with no unit (or a blank one): their quantities cannot be read. */
 @Injectable()
@@ -14,5 +14,9 @@ export class BoqItemNoUnitRule implements GapRule {
 
   count(scope: GapRuleScope) {
     return countBoqItems(this.db, scope, sql`coalesce(trim(${boqItems.unit}), '') = ''`);
+  }
+
+  countByProject(tenantId: string, projectIds: readonly string[]) {
+    return countBoqItemsByProject(this.db, tenantId, projectIds, sql`coalesce(trim(${boqItems.unit}), '') = ''`);
   }
 }

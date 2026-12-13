@@ -58,8 +58,11 @@ describe("gap rule catalogue", () => {
 });
 
 describe("GapsService start", () => {
-  const start = (keys: GapRuleKey[]) => {
-    const providers = keys.map((key) => ({ name: key, instance: { key, count: async () => 0 } satisfies GapRule }));
+  const start = (keys: GapRuleKey[], unbatched: GapRuleKey[] = []) => {
+    const providers = keys.map((key) => ({
+      name: key,
+      instance: (unbatched.includes(key) ? { key, count: async () => 0 } : { key, count: async () => 0, countByProject: async () => new Map() }) satisfies GapRule,
+    }));
     const discovery = { getProviders: () => providers } as unknown as DiscoveryService;
     new GapsService({} as Db, discovery, {} as ProjectAccessService).onModuleInit();
   };
@@ -71,5 +74,9 @@ describe("GapsService start", () => {
     expect(() => start(GAP_RULE_KEYS.filter((k) => k !== "no_baseline"))).toThrow("No gap rule for no_baseline");
     expect(() => start([...GAP_RULE_KEYS, "no_baseline"])).toThrow("Two gap rules for no_baseline");
     expect(() => start([...GAP_RULE_KEYS, "made_up" as GapRuleKey])).toThrow("unknown rule key made_up");
+  });
+  it("refuses to start with a blocking rule that cannot count many projects at once, which the portfolio needs", () => {
+    expect(() => start([...GAP_RULE_KEYS], ["no_baseline"])).not.toThrow();
+    expect(() => start([...GAP_RULE_KEYS], ["boq_item_no_rate"])).toThrow("Blocking gap rule boq_item_no_rate has no countByProject");
   });
 });

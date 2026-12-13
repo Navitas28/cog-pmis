@@ -1,4 +1,4 @@
-import type { WidgetKey } from "@pmis/shared";
+import type { DataGap, GapArea, WidgetKey } from "@pmis/shared";
 
 /** A period on the S-curve's target line. Values are null for a role without contract money; the percent is not. */
 export interface TargetPoint {
@@ -39,12 +39,20 @@ export interface Hindrance {
   task: { id: string; title: string; dueDate: string | null; overdue: boolean; assigneeName: string | null };
 }
 
+/** The "Project setup" widget: open data gaps by the area where each is fixed, and how many visible rules are done. */
+export interface ProjectSetup {
+  total: number;
+  done: number;
+  groups: { area: GapArea; gaps: DataGap[] }[];
+}
+
 /** GET /projects/:projectId/home: the project overview's widgets and what no other endpoint serves (ADR 0023). */
 export interface ProjectHome {
   projectId: string;
   today: string;
   widgets: WidgetKey<"project">[];
   /** Null when the role cannot view the records or the layout hides the widget. */
+  setup: ProjectSetup | null;
   targets: TargetPoint[] | null;
   milestones: Milestone[] | null;
   hindrances: Hindrance[] | null;

@@ -15,7 +15,8 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, ScheduleForecast, VariationSummaryRow } from "@/lib/types";
 import { CashFlowCard } from "./CashFlowCard";
 import type { ProjectHome } from "./home-types";
-import { HindrancesCard, MilestonesCard } from "./ManagerWidgets";
+import { HindrancesCard, MilestonesCard, ProjectSetupCard } from "./ManagerWidgets";
+import { setupView } from "./project-setup";
 import { StackView } from "./StackView";
 import type { SpatialInfo } from "./SiteMap";
 import { useProject, useProjectId } from "./useProject";
@@ -61,6 +62,8 @@ function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary;
   const targets = useMemo(() => (home.targets ?? []).flatMap((t) => (t.targetPercent === null ? [] : [{ end: t.end, percent: t.targetPercent }])), [home.targets]);
   const node = (key: WidgetKey<"project">): ReactNode => {
     switch (key) {
+      case "setup":
+        return setupView(home.setup, L) ? <ProjectSetupCard projectId={projectId} setup={home.setup} /> : null;
       case "status":
         return <StatusCard project={p} curve={curve} />;
       case "period":
