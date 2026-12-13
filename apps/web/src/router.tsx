@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { PageLoading } from "@/components/ui";
 import { LoginPage, validateLoginSearch } from "@/features/auth/LoginPage";
 import { useMe } from "@/features/auth/session";
+import { validateFixSearch } from "@/lib/fix-links";
 import { PortfolioPage } from "@/features/portfolio/PortfolioPage";
 import { BoqPage } from "@/features/boq/BoqPage";
 import { LocationsPage } from "@/features/locations/LocationsPage";
@@ -69,13 +70,14 @@ const newProjectRoute = createRoute({ getParentRoute: () => appRoute, path: "/pr
 const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: () => <Outlet /> });
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: "/", component: ProjectOverviewPage });
 
-const locationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/locations", component: LocationsPage });
-const boqRoute = createRoute({ getParentRoute: () => projectRoute, path: "/boq", component: BoqPage });
-const scheduleRoute = createRoute({ getParentRoute: () => projectRoute, path: "/schedule", component: SchedulePage });
+// Pages a data gap links to read its filter from the search (fix links, ADR 0026).
+const locationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/locations", component: LocationsPage, validateSearch: validateFixSearch("/locations") });
+const boqRoute = createRoute({ getParentRoute: () => projectRoute, path: "/boq", component: BoqPage, validateSearch: validateFixSearch("/boq") });
+const scheduleRoute = createRoute({ getParentRoute: () => projectRoute, path: "/schedule", component: SchedulePage, validateSearch: validateFixSearch("/schedule") });
 const progressRoute = createRoute({ getParentRoute: () => projectRoute, path: "/progress", component: ProgressPage });
 const observationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/observations", component: ObservationsPage });
 const periodsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/periods", component: PeriodsPage });
-const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/settings", component: ProjectSettingsPage });
+const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/settings", component: ProjectSettingsPage, validateSearch: validateFixSearch("/settings") });
 const itemPositionRoute = createRoute({ getParentRoute: () => projectRoute, path: "/item-position", component: ItemPositionPage });
 const approvalRoute = createRoute({ getParentRoute: () => projectRoute, path: "/approvals/$requestId", component: ApprovalPage });
 const variationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations", component: VariationsPage });

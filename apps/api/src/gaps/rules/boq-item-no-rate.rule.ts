@@ -1,7 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { isNull } from "drizzle-orm";
 import { type Db, InjectDb } from "../../common/db.module";
-import { boqItems } from "../../db/schema";
 import { type GapRule, type GapRuleScope, RegisterGapRule } from "../gap-rule";
 import { countBoqItems, countBoqItemsByProject } from "./boq-items";
 
@@ -13,10 +11,10 @@ export class BoqItemNoRateRule implements GapRule {
   constructor(@InjectDb() private readonly db: Db) {}
 
   count(scope: GapRuleScope) {
-    return countBoqItems(this.db, scope, isNull(boqItems.rate));
+    return countBoqItems(this.db, scope, this.key);
   }
 
   countByProject(tenantId: string, projectIds: readonly string[]) {
-    return countBoqItemsByProject(this.db, tenantId, projectIds, isNull(boqItems.rate));
+    return countBoqItemsByProject(this.db, tenantId, projectIds, this.key);
   }
 }

@@ -179,6 +179,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "SettingsController.patchProject": ["project_manager"],
   "TasksController.create": "any",
   "TasksController.get": "any",
+  "ProjectsController.setCustomer": ["project_manager"],
 };
 
 /**

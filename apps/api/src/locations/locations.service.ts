@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { formatChainage, getPack } from "@pmis/shared";
+import { formatChainage, type GapRuleKey, getPack } from "@pmis/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -7,6 +7,7 @@ import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { locationWithoutAllocations } from "./location-gaps";
 
 export interface LocationRow {
   id: string;
@@ -20,6 +21,8 @@ export interface LocationRow {
   toChainage: string | null;
   side: string | null;
   allocationCount: number;
+  /** The gap rules that count this location (ADR 0026): location_no_allocations, the location page's fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 @Injectable()
@@ -35,7 +38,8 @@ export class LocationsService {
     const res = await this.db.execute(sql`
       select n.id, n.parent_id, n.node_type, n.code, n.name, n.sort, nlevel(n.path) - 1 as depth,
              n.from_chainage, n.to_chainage, n.side,
-             (select count(*) from allocations a where a.location_node_id = n.id)::int as allocation_count
+             (select count(*) from allocations a where a.location_node_id = n.id and a.tenant_id = n.tenant_id)::int as allocation_count,
+             ${locationWithoutAllocations("n")} as no_allocations
       from location_nodes n
       where n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
       order by n.from_chainage nulls first, n.sort, n.code
@@ -52,6 +56,7 @@ export class LocationsService {
       toChainage: (r.to_chainage as string) ?? null,
       side: (r.side as string) ?? null,
       allocationCount: Number(r.allocation_count),
+      gaps: r.no_allocations === true ? ["location_no_allocations"] : [],
     }));
   }
 

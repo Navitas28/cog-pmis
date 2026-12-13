@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { categoriesOf, getPack, type SettingsPatchInput } from "@pmis/shared";
 import { useMemo } from "react";
+import { useFixFilter } from "@/components/fix-filter";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
 import { ErrorNote, PageLoading } from "@/components/ui";
@@ -10,6 +11,7 @@ import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow, PeriodList, ProjectSettings } from "@/lib/types";
+import { ProjectCustomerCard } from "./ProjectCustomerCard";
 import { SettingsForm } from "./SettingsForm";
 
 /** Project settings: overrides of the company settings for this project. Project managers change them. */
@@ -40,11 +42,14 @@ export function ProjectSettingsPage() {
   });
   const canEdit = can("projects", "edit");
   const next = periods.data?.next;
+  // The customer gap's fix link (/settings?section=customer) opens the page at the customer.
+  const fix = useFixFilter("/settings");
   return (
     <Page
       title={L("settings")}
       subtitle={`${project.data?.name ?? ""}. Settings not set here follow the ${inSentence(L("tenant"))} settings.${canEdit ? "" : " Your role cannot change these."}`}
     >
+      {project.data && <ProjectCustomerCard key={project.data.customerPartyId ?? "none"} projectId={projectId} customerPartyId={project.data.customerPartyId} canEdit={canEdit} focus={fix.rule === "contract_no_customer"} />}
       {settings.isLoading ? (
         <PageLoading />
       ) : settings.error ? (

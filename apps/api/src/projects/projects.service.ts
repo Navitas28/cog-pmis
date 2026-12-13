@@ -1,11 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { getPack, type VerticalKey } from "@pmis/shared";
+import { getPack, type VerticalKey, withLabels } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
+import { ProjectAccessService } from "./project-access.service";
 
 export interface CreateProjectInput {
   code: string;
@@ -20,6 +22,9 @@ export interface CreateProjectInput {
   /** Road projects: total length in metres, used to create the alignment and the first package. */
   lengthM?: number;
 }
+
+/** The customer to set on a project: an existing party, or a new one by name. Exactly one of the two. */
+export type SetCustomerInput = { customerPartyId: string; newCustomerName?: undefined } | { newCustomerName: string; customerPartyId?: undefined };
 
 export interface ProjectSummary {
   id: string;
@@ -46,6 +51,7 @@ export class ProjectsService {
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly access: ProjectAccessService,
   ) {}
 
   /**
@@ -127,6 +133,45 @@ export class ProjectsService {
       }
       await this.audit.record(ctx, { action: "create", entityType: "project", entityId: projectId, after: project }, tx);
       return project!;
+    });
+  }
+
+  /**
+   * Sets or changes the project's customer: the party of its upstream contracts, the one running bills go to, and the
+   * project's own customer. Closes the contract_no_customer gap. Once a bill went to a customer, the customer stays:
+   * the claim is a record. Audited on the project.
+   */
+  async setCustomer(ctx: RequestContext, projectId: string, input: SetCustomerInput) {
+    const project = await this.access.get(ctx, projectId);
+    if (input.customerPartyId) {
+      const party = await this.db.query.parties.findFirst({ where: and(eq(parties.id, input.customerPartyId), eq(parties.tenantId, ctx.tenantId)) });
+      if (!party) throw new NotFoundException("Customer not found");
+    }
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    return this.db.transaction(async (tx) => {
+      // Locks the contracts, as creating a bill does, so a bill cannot go out to the old customer meanwhile.
+      await tx.execute(sql`select id from contracts where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and direction = 'upstream' for update`);
+      // A bill sent to another customer than the one asked for (a new customer is another one by definition).
+      const keep = input.customerPartyId ? sql`and c.party_id <> ${input.customerPartyId}` : sql``;
+      const billed = await tx.execute(sql`
+        select p.name from running_bills b
+        join contracts c on c.id = b.contract_id and c.tenant_id = b.tenant_id
+        join parties p on p.id = c.party_id and p.tenant_id = c.tenant_id
+        where c.project_id = ${projectId} and c.tenant_id = ${ctx.tenantId} and c.direction = 'upstream' and b.status in ('claimed', 'certified') ${keep}
+        limit 1
+      `);
+      const sentTo = (billed.rows[0] as { name: string } | undefined)?.name;
+      if (sentTo) throw new ConflictException(withLabels(`{running_bill:many} already went to ${sentTo}, so the {customer} cannot change.`, label));
+      let customerId: string;
+      if (input.newCustomerName !== undefined) {
+        customerId = newId();
+        await tx.insert(parties).values({ id: customerId, tenantId: ctx.tenantId, name: input.newCustomerName.trim(), roles: ["customer"] });
+      } else customerId = input.customerPartyId;
+      await tx.update(contracts).set({ partyId: customerId }).where(and(eq(contracts.projectId, projectId), eq(contracts.tenantId, ctx.tenantId), eq(contracts.direction, "upstream")));
+      await tx.update(projects).set({ customerPartyId: customerId }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "set_customer", entityType: "project", entityId: projectId, before: { customerPartyId: project.customerPartyId }, after: { customerPartyId: customerId } }, tx);
+      const [party] = await tx.select({ name: parties.name }).from(parties).where(and(eq(parties.id, customerId), eq(parties.tenantId, ctx.tenantId)));
+      return { customerPartyId: customerId, customerName: party!.name };
     });
   }
 

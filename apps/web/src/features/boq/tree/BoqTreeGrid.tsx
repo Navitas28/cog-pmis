@@ -67,10 +67,10 @@ export function SearchHighlight({ value }: ICellRendererParams<BoqRow>) {
   );
 }
 
-/** Shown when a search finds nothing. */
-function NoMatches() {
+/** Shown when a search or filter finds nothing; `text` replaces the search wording. */
+function NoMatches({ text }: { text?: string }) {
   const L = useLabels();
-  return <span className="text-muted">No {inSentence(L("boq_item", "many"))} match this search</span>;
+  return <span className="text-muted">{text ?? `No ${inSentence(L("boq_item", "many"))} match this search`}</span>;
 }
 
 export function BoqTreeGrid({
@@ -79,6 +79,7 @@ export function BoqTreeGrid({
   selectable,
   onSelectionChanged,
   onCellValueChanged,
+  noRowsText,
 }: {
   tree: TreeRows<BoqRow>;
   /** The columns after the code column. */
@@ -86,6 +87,8 @@ export function BoqTreeGrid({
   selectable: boolean;
   onSelectionChanged: (rows: BoqRow[]) => void;
   onCellValueChanged: (e: CellValueChangedEvent<BoqRow>) => void;
+  /** What an empty grid says, when it is not a search that found nothing. */
+  noRowsText?: string;
 }) {
   const columnDefs = useMemo<ColDef<BoqRow>[]>(
     () => [{ headerName: "Code", field: "code", colId: "code", pinned: "left", width: 170, cellRenderer: TreeCell }, ...columns],
@@ -126,6 +129,7 @@ export function BoqTreeGrid({
         animateRows={false}
         rowClassRules={ROW_CLASSES}
         noRowsOverlayComponent={NoMatches}
+        noRowsOverlayComponentParams={{ text: noRowsText }}
       />
     </TreeContext.Provider>
   );
@@ -139,7 +143,8 @@ const ROW_CLASSES = {
 
 /** Search box, and expand all / collapse all, for the toolbar above the grid. */
 export function TreeToolbar({ tree, search, onSearch, total }: { tree: TreeRows<BoqRow>; search: string; onSearch: (s: string) => void; total: number }) {
-  const found = tree.matches?.size ?? null;
+  // With a search only: a filter on its own says what it shows in its chip.
+  const found = tree.query ? (tree.matches?.size ?? null) : null;
   return (
     <>
       {found !== null && (

@@ -8,7 +8,7 @@
  * Domain words are {label key} placeholders filled by withLabels; {count} is the number of records the gap covers.
  */
 import { z } from "zod";
-import { type ModuleKey } from "./access.js";
+import { type Access, can, type ModuleKey, sees } from "./access.js";
 import { withLabels } from "./labels.js";
 import { type SensitivityTag } from "./sensitivity.js";
 
@@ -126,7 +126,7 @@ export const GAP_RULES: Record<GapRuleKey, GapRuleDef> = {
     blocks: ["bill_create", "bill_submit"],
     module: "projects",
     message: { one: "{count} {contract} has no {customer}", many: "{count} {contract:many} have no {customer}" },
-    fix: { path: "/settings", search: {}, label: "Set the {customer}" },
+    fix: { path: "/settings", search: { section: "customer" }, label: "Set the {customer}" },
   },
   activity_pending_link: {
     key: "activity_pending_link",
@@ -168,6 +168,12 @@ export const GAP_RULES: Record<GapRuleKey, GapRuleDef> = {
     fix: { path: "/locations", search: { allocations: "none" }, label: "Allocate {boq_item:many}" },
   },
 };
+
+/** Whether a role sees a rule's gap: it views the rule's module and sees the rule's sensitivity tag (rules about money fields). */
+export function seesGap(access: Pick<Access, "permissions" | "fields"> | null | undefined, rule: GapRuleKey): boolean {
+  const def = GAP_RULES[rule];
+  return can(access, def.module, "view") && (!def.needs || sees(access, def.needs));
+}
 
 /** One open gap of a project, as GET /projects/:projectId/gaps returns it. Texts come resolved with the project's labels. */
 export const dataGap = z.object({
