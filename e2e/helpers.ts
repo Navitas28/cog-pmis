@@ -1,8 +1,9 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEMO_PASSWORD, demoUser } from "../apps/api/src/db/seed/users";
+import { CONVERTER_ABSENT, converterUrl } from "./converter";
 
 /**
  * Signs a demo user in the way they would (ADR 0016): with the code for their phone, which the login screen shows
@@ -62,12 +63,20 @@ export function watchConsole(page: Page, expected: RegExp[] = []) {
 }
 
 /**
- * A unique project code, so a test can run again against the same stack (Playwright UI mode, --repeat-each).
- * Each `npm run e2e` starts from a fresh database, so nothing needs cleaning up afterwards.
+ * Skips the current test when the schedule converter (ADR 0025) is down, saying how to start it (e2e/global-setup.ts
+ * checks it once per run). For tests that upload MPP, XER, P6 XML or MPX files; MS Project XML needs no converter.
  */
+export function needsConverter() {
+  test.skip(!!process.env[CONVERTER_ABSENT], `The schedule converter is not running at ${converterUrl()}; start it with \`docker compose up -d\` to run this test.`);
+}
+
 /** Today at the site of every e2e project (Asia/Kolkata, the default), as the API reads it: never the UTC date. */
 export const siteToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
+/**
+ * A unique project code, so a test can run again against the same stack (Playwright UI mode, --repeat-each).
+ * Each `npm run e2e` starts from a fresh database, so nothing needs cleaning up afterwards.
+ */
 export const uniqueCode = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
 /** Chooses an option in a styled dropdown (components/dropdown.tsx), found by its accessible name. */

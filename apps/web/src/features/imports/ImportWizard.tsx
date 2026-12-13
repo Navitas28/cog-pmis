@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, FolderKanban, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
+import { BoqPairingPanel } from "@/features/boq/BoqPairingPanel";
 import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
 import { api, downloadFile, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -531,6 +532,8 @@ export function ImportWizard({
               )}
             </div>
           )}
+          {/* BOQ merge (plan C7): pair rows with draft items whose codes came from a schedule. */}
+          {entity === "boq_item" && b.status === "validated" && <BoqPairingPanel batchId={b.id} />}
           {b.error && (
             <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
               <XCircle className="mt-0.5 size-5 shrink-0" />

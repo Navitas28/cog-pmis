@@ -1,5 +1,5 @@
 import { CLASSIFY_ISSUE_KINDS, type ClassifyIssueKind, OUTLINE_ROLES, type OutlineRole, resolveLabel, type ScheduleProject, type VerticalPack } from "@pmis/shared";
-import { type LocationHit, LocationWordMatcher } from "./location-words";
+import { type LocationHit, type LocationLevelHit, LocationWordMatcher } from "./location-words";
 
 /**
  * The outline classifier of a project import (ADR 0026, plan C3): a pure function of one schedule document project,
@@ -168,6 +168,7 @@ export function classifyOutline(input: ClassifyInput): ClassifyResult {
         const range = isRange(node.name, before.raw, hit.raw);
         const lowerFirst = compareOrder(hit.order, before.order) < 0;
         const chosen = range === lowerFirst ? hit : before;
+        const other = chosen === hit ? before : hit;
         node.own.set(hit.nodeType, chosen);
         issues.push({
           kind: range ? "range" : "several_locations",
@@ -175,6 +176,15 @@ export function classifyOutline(input: ClassifyInput): ClassifyResult {
           message: `${quoted(node.name)} names more than one ${label(hit.nodeType, "one").toLowerCase()}; it is placed at the ${range ? "lowest" : "highest"}, ${chosen.name}.`,
           activityIds: node.activityId ? [node.activityId] : [],
         });
+        // The end not placed is checked for spelling too ("Tenth floor to Eleven floor").
+        if (other.typoOf) {
+          issues.push({
+            kind: "possible_typo",
+            severity: "warning",
+            message: `${quoted(other.raw)} in ${quoted(node.name)} may be a misspelling of ${quoted(other.typoOf.name)}.`,
+            activityIds: node.activityId ? [node.activityId] : [],
+          });
+        }
       }
     }
   }
@@ -185,6 +195,8 @@ export function classifyOutline(input: ClassifyInput): ClassifyResult {
   const tree = new LocationTree(pack, input.root ?? { code: null, name: input.rootName ?? project.name, nodeType: pack.rootNodeType }, label);
   const boq = new BoqPlan();
   const activities: PlannedActivity[] = [];
+
+  correctTypos(roots, tree);
 
   const walk = (node: TreeNode, ctx: { boqCode: string | null; repeated: boolean; chain: Map<string, LocationHit> }) => {
     const role = roleOf.get(node)!.role;
@@ -224,8 +236,46 @@ export function classifyOutline(input: ClassifyInput): ClassifyResult {
     locations: tree.rows(),
     boqItems: boq.rows(),
     activities,
-    issues,
+    issues: mergeIssues(issues),
   };
+}
+
+/** Each issue once: lines with the same name give the same issue, which then names all their activities. */
+function mergeIssues(issues: ClassifyIssue[]): ClassifyIssue[] {
+  const byText = new Map<string, ClassifyIssue>();
+  for (const i of issues) {
+    const key = `${i.kind}|${i.message}`;
+    const same = byText.get(key);
+    if (!same) byText.set(key, { ...i, activityIds: [...i.activityIds] });
+    else same.activityIds.push(...i.activityIds.filter((id) => !same.activityIds.includes(id)));
+  }
+  return [...byText.values()];
+}
+
+/**
+ * Takes a misspelt location ("Tird floor") as the level it likely means ("Third floor") when that location is
+ * planned from another line anyway, at the same place in the tree; otherwise the misspelling is kept as written.
+ */
+function correctTypos(roots: TreeNode[], tree: LocationTree) {
+  const chainOf = (parent: Map<string, LocationHit>, own: Map<string, LocationHit>) => new Map([...parent, ...own]);
+  const planned = new Set<string>();
+  const collect = (node: TreeNode, parent: Map<string, LocationHit>) => {
+    const chain = chainOf(parent, node.own);
+    if (node.own.size && ![...chain.values()].some((h) => h.typoOf)) tree.prefixes(chain).forEach((p) => planned.add(p));
+    node.children.forEach((c) => collect(c, chain));
+  };
+  roots.forEach((r) => collect(r, new Map()));
+  const correct = (node: TreeNode, parent: Map<string, LocationHit>) => {
+    for (const [type, hit] of node.own) {
+      if (!hit.typoOf) continue;
+      const fixed: LocationHit = { ...hit, ...hit.typoOf, typoOf: undefined, corrected: true };
+      const chain = chainOf(parent, new Map([...node.own, [type, fixed]]));
+      if (![...chain.values()].some((h) => h.typoOf) && planned.has(tree.prefixes(chain).at(-1)!)) node.own.set(type, fixed);
+    }
+    const chain = chainOf(parent, node.own);
+    node.children.forEach((c) => correct(c, chain));
+  };
+  roots.forEach((r) => correct(r, new Map()));
 }
 
 /** Rows for the import adapters, keyed by entity and by their definitions' field keys (ADR 0021). */
@@ -365,7 +415,9 @@ interface LocNode extends PlannedLocation {
   children: LocNode[];
   /** Spellings and the activities that used them, for the issues. */
   spellings: Map<string, Set<string>>;
-  typoOf?: string;
+  /** Misspellings taken as this level and the activities that used them. */
+  corrected: Map<string, Set<string>>;
+  typoOf?: LocationLevelHit;
   /** The project's own root, which is not planned again. */
   existing?: boolean;
 }
@@ -414,21 +466,44 @@ class LocationTree {
   /** The location a chain of named locations (one per node type) stands for, created with its parents when new. */
   place(chain: Map<string, LocationHit>, by: TreeNode): LocNode {
     let at = this.root();
-    const hits = [...chain.values()].filter((h) => this.depth.has(h.nodeType)).sort((a, b) => this.depth.get(a.nodeType)! - this.depth.get(b.nodeType)!);
-    for (const hit of hits) {
-      const path = this.pathBetween(at.nodeType, hit.nodeType);
-      if (!path) continue;
-      for (const between of path.slice(0, -1)) {
-        at = this.node(at, `added:${between}`, { nodeType: between, name: this.label(between, "one"), shortCode: "1", order: -1, added: true });
+    for (const step of this.steps(chain)) {
+      if (step.added) {
+        at = this.node(at, step.key, { nodeType: step.added, name: this.label(step.added, "one"), shortCode: "1", order: -1, added: true });
+        continue;
       }
+      const hit = step.hit!;
       at = this.node(at, hit.key, { nodeType: hit.nodeType, name: hit.name, shortCode: hit.shortCode, order: hit.order, added: false, typoOf: hit.typoOf });
       if (by.activityId) {
-        const users = at.spellings.get(hit.raw) ?? new Set<string>();
+        // A spelling taken as the level it likely means is reported as a possible typo, not as a merged name.
+        const spellings = hit.corrected ? at.corrected : at.spellings;
+        const users = spellings.get(hit.raw) ?? new Set<string>();
         users.add(by.activityId);
-        at.spellings.set(hit.raw, users);
+        spellings.set(hit.raw, users);
       }
     }
     return at;
+  }
+
+  /** The locations from the root a chain stands for, each as the keys of the path to it, shortest first. */
+  prefixes(chain: Map<string, LocationHit>): string[] {
+    const out = [this.rootSpec.nodeType];
+    for (const step of this.steps(chain)) out.push(`${out.at(-1)}|${step.key}`);
+    return out;
+  }
+
+  /** The nodes below the root a chain passes through: nodes the pack's tree needs between, and the named ones. */
+  private steps(chain: Map<string, LocationHit>): { key: string; added?: string; hit?: LocationHit }[] {
+    const out: { key: string; added?: string; hit?: LocationHit }[] = [];
+    let at = this.rootSpec.nodeType;
+    const hits = [...chain.values()].filter((h) => this.depth.has(h.nodeType)).sort((a, b) => this.depth.get(a.nodeType)! - this.depth.get(b.nodeType)!);
+    for (const hit of hits) {
+      const path = this.pathBetween(at, hit.nodeType);
+      if (!path) continue;
+      for (const between of path.slice(0, -1)) out.push({ key: `added:${between}`, added: between });
+      out.push({ key: hit.key, hit });
+      at = hit.nodeType;
+    }
+    return out;
   }
 
   rows(): PlannedLocation[] {
@@ -449,7 +524,10 @@ class LocationTree {
       if (spellings.length > 1) {
         out.push({ kind: "merged_names", severity: "note", message: `${spellings.map(quoted).join(", ")} were taken as one ${label("location", "one").toLowerCase()}, ${n.name}.`, activityIds: ids(n) });
       }
-      if (n.typoOf) out.push({ kind: "possible_typo", severity: "warning", message: `${quoted(n.name)} may be a misspelling of ${quoted(n.typoOf)}; it was kept as written.`, activityIds: ids(n) });
+      if (n.typoOf) out.push({ kind: "possible_typo", severity: "warning", message: `${quoted(n.name)} may be a misspelling of ${quoted(n.typoOf.name)}; it was kept as written.`, activityIds: ids(n) });
+      for (const [raw, users] of n.corrected) {
+        out.push({ kind: "possible_typo", severity: "warning", message: `${quoted(raw)} may be a misspelling of ${quoted(n.name)}; it was placed at ${n.name}.`, activityIds: [...users] });
+      }
     }
     return out;
   }
@@ -475,7 +553,7 @@ class LocationTree {
     return path;
   }
 
-  private node(parent: LocNode | null, key: string, v: { nodeType: string; name: string; shortCode: string; order: number | string; added: boolean; typoOf?: string }): LocNode {
+  private node(parent: LocNode | null, key: string, v: { nodeType: string; name: string; shortCode: string; order: number | string; added: boolean; typoOf?: LocationLevelHit }): LocNode {
     const fullKey = `${parent?.code ?? ""}|${key}`;
     const existing = this.byKey.get(fullKey);
     if (existing) return existing;
@@ -484,7 +562,7 @@ class LocationTree {
     let code = parent && !parent.added ? `${parent.code}-${own}` : own;
     for (let i = 2; this.codes.has(code); i++) code = v.added ? `${prefix}${i}` : `${own}-${i}`;
     this.codes.add(code);
-    const n: LocNode = { code, name: v.name, nodeType: v.nodeType, parentCode: parent?.code ?? null, added: v.added, order: v.order, children: [], spellings: new Map(), typoOf: v.typoOf };
+    const n: LocNode = { code, name: v.name, nodeType: v.nodeType, parentCode: parent?.code ?? null, added: v.added, order: v.order, children: [], spellings: new Map(), corrected: new Map(), typoOf: v.typoOf };
     parent?.children.push(n);
     this.byKey.set(fullKey, n);
     return n;

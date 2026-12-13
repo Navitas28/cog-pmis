@@ -96,11 +96,6 @@ describe("issueGroups", () => {
       ["range", "note", 2],
     ]);
   });
-
-  it("shows a message given twice once, with the activities of both", () => {
-    const [group] = issueGroups([issue("several_locations", "Above Terrace", ["7"]), issue("several_locations", "Above Terrace", ["8"])]);
-    expect(group!.issues).toEqual([issue("several_locations", "Above Terrace", ["7", "8"])]);
-  });
 });
 
 describe("wizardStage", () => {

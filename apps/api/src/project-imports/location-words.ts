@@ -13,9 +13,14 @@ export interface LocationHit {
   order: number | string;
   /** The words as the text wrote them. */
   raw: string;
-  /** When the words look like a misspelling of a level, that level's name ("Third floor" for "Tird floor"). */
-  typoOf?: string;
+  /** When the words look like a misspelling of a level, the location of that level ("Third floor" for "Tird floor"). */
+  typoOf?: LocationLevelHit;
+  /** True when misspelt words were taken as the level they likely mean (set by the classifier, not the matcher). */
+  corrected?: boolean;
 }
+
+/** The location of a level of the pack, as a hit names it. */
+export type LocationLevelHit = Pick<LocationHit, "key" | "name" | "shortCode" | "order">;
 
 interface Token {
   word: string;
@@ -87,7 +92,7 @@ export class LocationWordMatcher {
         for (let k = from; k <= to; k++) used.add(k);
         found.push({ at: from, hit: { nodeType: type.key, raw: text.slice(toks[from]!.start, toks[to]!.end), ...hit } });
       };
-      const level = (index: number) => {
+      const level = (index: number): LocationLevelHit => {
         const l = type.levels[index]!;
         return { key: `${type.key}:level:${l.code}`, name: l.name, shortCode: l.code, order: index };
       };
@@ -121,7 +126,7 @@ export class LocationWordMatcher {
             const guess = this.guess(type.levels, prev.word);
             if (guess !== null) {
               const words = `${prev.word} ${marker}`;
-              take(i - 1, i, { key: `${type.key}:typo:${words}`, name: capitalise(words), shortCode: prev.word.toUpperCase(), order: guess, typoOf: type.levels[guess]!.name });
+              take(i - 1, i, { key: `${type.key}:typo:${words}`, name: capitalise(words), shortCode: prev.word.toUpperCase(), order: guess, typoOf: level(guess) });
             }
           }
         } else if (next && IDENTIFIER.test(next.word)) {

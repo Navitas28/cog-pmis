@@ -64,7 +64,7 @@ export function ProjectCustomerCard({ projectId, customerPartyId, canEdit, focus
             </div>
             {canEdit ? (
               <div className="flex min-w-0 flex-wrap items-center gap-3 self-start">
-                <Select ref={pickerRef} aria-label={L("customer")} className="w-72" value={choice} onChange={(e) => setChoice(e.target.value)}>
+                <Select ref={pickerRef} aria-label={L("customer")} className="w-96 max-w-full" value={choice} onChange={(e) => setChoice(e.target.value)}>
                   {!customerPartyId && <option value="">Select</option>}
                   {customers.data?.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -74,7 +74,7 @@ export function ProjectCustomerCard({ projectId, customerPartyId, canEdit, focus
                   <option value={NEW}>+ Add new {inSentence(L("customer"))}</option>
                 </Select>
                 {choice === NEW && (
-                  <Input aria-label={`New ${inSentence(L("customer"))} name`} placeholder={`New ${inSentence(L("customer"))} name`} className="w-72" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={200} autoFocus />
+                  <Input aria-label={`New ${inSentence(L("customer"))} name`} placeholder={`New ${inSentence(L("customer"))} name`} className="w-96 max-w-full" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={200} autoFocus />
                 )}
                 <Button type="submit" variant="primary" disabled={!changed} loading={save.isPending}>
                   Save

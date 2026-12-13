@@ -51,8 +51,13 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
 - **Defaults** (decided with the product owner):
   - A floor range in a name ("Ground floor to First Floor") is placed at the lower floor (shortcut 93).
   - A BOQ item with no tower in its branch (for example concrete by floor only) is placed at the project's root location.
+  - The import keeps the file's dates exactly: on the file's start day the forecast gives every activity its finish in the file.
+    A file whose schedule starts before today is still forecast by ADR 0014, so work with no progress recorded runs from today and the projected finish can be later than the file's; the preview says so.
 - **BOQ items get codes from outline numbers and names only.** Unit, quantity and rate stay empty, and the item stays draft.
-- **Issues are shown, not fixed:** duplicate group names, near-duplicate location names ("Ground floor" and "Ground Floor" merged, typos such as "Tird floor" flagged), and tasks that look like BOQ-only lines (a staging line with no work of its own).
+- **Issues are shown, and fixed only where the fix is certain enough:** duplicate group names, near-duplicate location names ("Ground floor" and "Ground Floor" merged), and tasks that look like BOQ-only lines (a staging line with no work of its own).
+  A likely typo such as "Tird floor" is placed at the location it likely means ("Third floor") when that location is created from another line at the same place in the tree, so no misspelt location is created; otherwise it is kept as written.
+  Either way it is flagged, saying where it was placed, and both ends of a range are checked.
+  Each issue is given once, with every line it applies to.
 - **Every task becomes an activity**, whatever the role of its level, so the schedule matches the file; roles decide what else is created from it.
 
 ### Pending linked work

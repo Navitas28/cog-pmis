@@ -166,17 +166,16 @@ export async function checkDatabaseConnection(
 }
 
 /**
- * Errors of lost connections (the pooler, the network or a database restart closed one) are logged, not thrown:
- * without a listener node-postgres crashes the process. Every connection gets its own listener for its whole life,
- * because the pool's listens only while it is idle, and a connection in use can lose its server too (a transaction
- * between two queries when the database restarts): its caller gets the error from its next query. The pool replaces
- * lost connections.
+ * Lost connections (the pooler, the network or a database restart closed one) are logged, not thrown: without a
+ * listener node-postgres would crash the process. Every client logs its own loss, idle or checked out (for example
+ * between two queries of a transaction). An idle one is replaced on the next checkout; on a checked-out one the next
+ * query fails, and the request with it, but the process lives on. The pool repeats an idle client's error; it is
+ * logged once, by the client.
  */
 export function newPool(config: PoolConfig): Pool {
   const pool = new Pool(config);
   const name = String(config.application_name);
-  pool.on("connect", (client) => client.on("error", (e) => console.error(`Database connection lost (${name}): ${e.message}`)));
-  // The pool also reports an idle connection's error, which the connection's own listener has logged already.
+  pool.on("connect", (client) => client.on("error", (e: Error) => console.error(`Database connection lost (${name}): ${e.message}`)));
   pool.on("error", () => {});
   return pool;
 }

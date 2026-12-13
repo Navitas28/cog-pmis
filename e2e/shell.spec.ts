@@ -30,6 +30,32 @@ test("sidebar collapses to an icon rail, keeps navigation working and remembers 
   noErrors();
 });
 
+test("on a short screen the project navigation scrolls above the footer and keeps the screen open in view", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  const sidebar = page.getByRole("complementary", { name: "Main navigation" });
+  await page.getByRole("combobox", { name: "Switch project", exact: true }).click();
+  await page.getByRole("option").first().click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const reviews = sidebar.getByRole("link", { name: "Period reviews" });
+  const logout = sidebar.getByRole("button", { name: "Log out" });
+  // The navigation ends above the footer at every common laptop height: nothing of it is drawn over the footer.
+  for (const height of [768, 900, 1080]) {
+    await page.setViewportSize({ width: 1440, height });
+    const nav = (await sidebar.getByRole("navigation").boundingBox())!;
+    const footer = (await sidebar.getByText("Log out").boundingBox())!;
+    expect(nav.y + nav.height).toBeLessThan(footer.y);
+    await expect(logout).toBeInViewport();
+  }
+  // The screen open, here reached by its address, scrolls into view inside the navigation, clear of the footer line.
+  await page.setViewportSize({ width: 1440, height: 768 });
+  await page.goto(`${page.url().replace(/\/$/, "")}/periods`);
+  await expect(reviews).toBeInViewport({ ratio: 1 });
+  const nav = (await sidebar.getByRole("navigation").boundingBox())!;
+  await expect.poll(async () => { const r = (await reviews.boundingBox())!; return r.y + r.height <= nav.y + nav.height; }).toBe(true);
+  noErrors();
+});
+
 test("interactive controls show a pointer cursor", async ({ page }) => {
   await login(page);
   const cursor = (name: string) =>

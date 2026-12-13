@@ -5,6 +5,7 @@
  */
 import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
+import { DEFAULT_TIMEZONE } from "../common/dates";
 import {
   type AnyPgColumn,
   bigint,
@@ -179,7 +180,7 @@ export const projects = pgTable(
     packVersion: integer("pack_version").notNull().default(1),
     currency: text("currency").notNull().default("INR"),
     /** IANA timezone of the site; dates of work and capture days are read in it. */
-    timezone: text("timezone").notNull().default("Asia/Kolkata"),
+    timezone: text("timezone").notNull().default(DEFAULT_TIMEZONE),
     city: text("city"),
     startDate: date("start_date"),
     endDate: date("end_date"),
@@ -1076,6 +1077,12 @@ export const importBatches = pgTable(
      * import that a revert walks back through. Deleting the project removes both.
      */
     parentImportId: uuid("parent_import_id").references((): AnyPgColumn => projectImports.id),
+    /**
+     * Rows of the file a person paired with existing records whose business key differs (a BOQ file merged into the
+     * draft items of a project import, plan C7): the row's key as the file writes it and the record's id. The adapter
+     * matches each paired row to its record; the record keeps its own key. Empty for most batches.
+     */
+    pairs: jsonb("pairs").$type<{ key: string; recordId: string }[]>().notNull().default([]),
   },
   (t) => [
     index("import_batches_project").on(t.tenantId, t.projectId, t.createdAt),

@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { converterUrl } from "./e2e/converter";
 
 /**
  * End-to-end tests start their own stack (docs/backlog-shortcuts.md A2): a fresh `pmis_e2e` database on the local
@@ -7,6 +8,8 @@ import { defineConfig } from "@playwright/test";
  * Every setting the API reads is set here, so nothing in the repo-root .env (Supabase, the production bucket) applies.
  * Set E2E_BASE_URL to run the tests against a stack that is already running instead.
  * E2E_API_PORT, E2E_WEB_PORT, E2E_DATABASE and E2E_BUCKET move the stack, so several checkouts can run side by side.
+ * The schedule converter is the docker compose service (E2E_CONVERTER_URL moves it); the run goes on without it, and the
+ * tests that need it skip (e2e/global-setup.ts).
  */
 const API_PORT = Number(process.env.E2E_API_PORT || 3111);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT || 5190);
@@ -35,7 +38,7 @@ const apiEnv = {
   // Notification emails link to the web app of this stack (ADR 0022).
   APP_URL: `http://localhost:${WEB_PORT}`,
   // The schedule converter from docker compose (ADR 0025), for MPP, XER, P6 XML and MPX schedules.
-  SCHEDULE_CONVERTER_URL: "http://localhost:9095",
+  SCHEDULE_CONVERTER_URL: converterUrl(),
   JOBS_WORKERS: "true",
   JOBS_POLL_SECONDS: "1",
   // A fixed test key for secrets sealed in job payloads (ADR 0020).
@@ -46,6 +49,8 @@ const external = process.env.E2E_BASE_URL;
 
 export default defineConfig({
   testDir: "e2e",
+  // Checks the schedule converter is up; tests that need it skip with the reason when it is not (e2e/global-setup.ts).
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,
   // Saves that wait on the API (an alignment's PostGIS work, a settings save) can take over the 5 s default when the
   // machine is busy with other work; a wrong result still fails, only a slow one is given more time.
