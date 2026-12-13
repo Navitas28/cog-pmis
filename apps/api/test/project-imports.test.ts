@@ -9,7 +9,9 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/main";
+import { DB } from "../src/common/db.module";
 import { PROJECT_IMPORT_QUEUE_OPTIONS } from "../src/project-imports/project-imports.service";
+import { projectForecast } from "../src/schedule/forecast.service";
 import { drainJobs, loginAs, siteDay } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -136,11 +138,11 @@ describe("project import", () => {
     expect(done).toMatchObject({ status: "committed", error: null, result: { failure: null, baseline: { from: "file" }, calendar: { added: true } } });
     const projectId = done.projectId!;
     expect(done.result!.steps.map((s) => [s.entity, s.created, s.errors])).toEqual([
-      ["location_node", 23, 0],
+      ["location_node", 22, 0],
       ["boq_item", 59, 0],
       ["activity", 166, 0],
     ]);
-    expect(await count("location_nodes", projectId)).toBe(23);
+    expect(await count("location_nodes", projectId)).toBe(22);
     expect(await count("boq_items", projectId, "rate is null and quantity is null and unit is null")).toBe(59);
     expect(await count("activities", projectId)).toBe(166);
     expect(Number((await db.query(`select count(*)::int as n from activity_dependencies d join activities a on a.id = d.successor_id where a.project_id = $1`, [projectId])).rows[0].n)).toBe(126);
@@ -155,6 +157,15 @@ describe("project import", () => {
     const settings = (await pm.get(`/api/v1/projects/${projectId}/settings`).expect(200)).body.effective;
     const cal = settings.calendars.find((c: { key: string }) => c.key === settings.scheduleCalendar);
     expect(cal).toMatchObject({ name: "Standard", workdays: ["mon", "tue", "wed", "thu", "fri"], holidays: [] });
+
+    // The schedule calculation gives back the file's own dates: on the file's start day, before anything could be
+    // recorded, every activity is projected to finish on its finish in the file, and the project on 5 Nov 2027.
+    const file = new Map(mppDoc.projects[0]!.activities.map((a) => [a.id, a.finish!.slice(0, 10)]));
+    const tenantId = (await db.query(`select tenant_id from projects where id = $1`, [projectId])).rows[0].tenant_id;
+    const externalIds = new Map((await db.query(`select id, external_id from activities where project_id = $1`, [projectId])).rows.map((r) => [r.id, r.external_id]));
+    const onStart = await projectForecast(app.get(DB), tenantId, projectId, { calendar: cal, dataDate: "2026-12-11" });
+    expect(onStart).toMatchObject({ projectedFinish: "2027-11-05", baselineFinish: "2027-11-05", delayDays: 0 });
+    expect(onStart.activities.filter((a) => a.projectedFinish !== file.get(externalIds.get(a.id)))).toEqual([]);
 
     // Data gaps: rates missing blocks bills; the calendar has no holidays.
     const gaps = (await pm.get(`/api/v1/projects/${projectId}/gaps`).expect(200)).body.gaps as DataGap[];
@@ -171,7 +182,7 @@ describe("project import", () => {
     expect(log.find((b) => b.entity === "activity")!.fileName).toBe("project.mpp - Activities");
     // The project import shows its steps as the import log does.
     expect(done.batches.map((b) => [b.entity, b.status, b.counts.create])).toEqual([
-      ["location_node", "committed", 23],
+      ["location_node", "committed", 22],
       ["boq_item", "committed", 59],
       ["activity", "committed", 166],
     ]);

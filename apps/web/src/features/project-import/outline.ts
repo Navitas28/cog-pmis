@@ -49,16 +49,14 @@ export interface IssueGroup {
   issues: ProjectImportIssue[];
 }
 
-/** The preview's issues by kind, groups with a warning first; a message given twice is shown once. */
+/** The preview's issues by kind, groups with a warning first. The API gives each issue once. */
 export function issueGroups(issues: ProjectImportIssue[]): IssueGroup[] {
   const groups = new Map<ClassifyIssueKind, IssueGroup>();
   for (const i of issues) {
     const g = groups.get(i.kind) ?? { kind: i.kind, severity: "note", issues: [] };
     groups.set(i.kind, g);
     if (i.severity === "warning") g.severity = "warning";
-    const same = g.issues.find((x) => x.message === i.message);
-    if (same) same.activityIds = [...same.activityIds, ...i.activityIds.filter((id) => !same.activityIds.includes(id))];
-    else g.issues.push({ ...i, activityIds: [...i.activityIds] });
+    g.issues.push(i);
   }
   const rank = (g: IssueGroup) => (g.severity === "warning" ? 0 : 100) + KIND_ORDER.indexOf(g.kind);
   return [...groups.values()].sort((a, b) => rank(a) - rank(b));

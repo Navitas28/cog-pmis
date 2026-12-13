@@ -37,7 +37,7 @@ describe("classifyOutline", () => {
     expect(byWbs.get("1.1.2")).toMatchObject({ summary: true, location: null, boqItems: [] });
   });
 
-  it("places floors named in task names under the building, keeping typos as written and merging spellings", () => {
+  it("places floors named in task names under the building, keeping typos with no likely match as written and merging spellings", () => {
     const result = classify(reducedSample());
     expect(result.locations.map((l) => [l.code, l.name, l.parentCode])).toEqual([
       ["S1", "MPP as per BoQ", null],
@@ -262,6 +262,54 @@ describe("classifyOutline", () => {
     );
   });
 
+  it("places a misspelt location at the location it likely means when another line names that one", () => {
+    const result = classify(
+      msProjectDocument([
+        ["1", "Slabs"],
+        ["1.1", "Second floor"],
+        ["1.2", "Third floor"],
+        ["1.3", "Tird floor"],
+        ["1.4", "Eleven floor"],
+      ]),
+    );
+    const at = (n: string) => result.activities.find((a) => a.outlineNumber === n)!.location;
+    expect([at("1.2"), at("1.3"), at("1.4")]).toEqual(["F3", "F3", "FELEVEN"]);
+    expect(result.locations.map((l) => l.name)).toEqual(["MPP as per BoQ", "Building", "Second floor", "Third floor", "Eleven floor"]);
+    expect(result.issues.map((i) => [i.kind, i.message])).toEqual([
+      ["possible_typo", '"Tird floor" may be a misspelling of "Third floor"; it was placed at Third floor.'],
+      ["possible_typo", '"Eleven floor" may be a misspelling of "Eleventh floor"; it was kept as written.'],
+    ]);
+  });
+
+  it("checks both ends of a range for misspellings", () => {
+    const result = classify(
+      msProjectDocument([
+        ["1", "Slabs"],
+        ["1.1", "Tenth floor to Eleven floor"],
+        ["1.2", "Tenth floor"],
+      ]),
+    );
+    expect(result.activities.find((a) => a.outlineNumber === "1.1")!.location).toBe("F10");
+    expect(result.issues.map((i) => [i.kind, i.message])).toEqual(
+      expect.arrayContaining([["possible_typo", '"Eleven floor" in "Tenth floor to Eleven floor" may be a misspelling of "Eleventh floor".']]),
+    );
+  });
+
+  it("reports an issue once, with every line it applies to", () => {
+    const result = classify(
+      msProjectDocument([
+        ["1", "Slabs"],
+        ["1.1", "Above Terrace (LMR, etc.)"],
+        ["2", "Beams"],
+        ["2.1", "Above Terrace (LMR, etc.)"],
+      ]),
+    );
+    const idOf = (wbs: string) => result.activities.find((a) => a.outlineNumber === wbs)!.activityId;
+    expect(result.issues.filter((i) => i.kind === "several_locations")).toEqual([
+      { kind: "several_locations", severity: "note", message: '"Above Terrace (LMR, etc.)" names more than one floor; it is placed at the highest, LMR.', activityIds: [idOf("1.1"), idOf("2.1")] },
+    ]);
+  });
+
   it("classifies the sample project.mpp as converted: trades, items, towers and floors, sub-items", () => {
     const doc = parseScheduleDocument(JSON.parse(readFileSync(path.join(__dirname, "../../test/fixtures/project-from-mpp.json"), "utf8")));
     const result = classify(doc);
@@ -274,7 +322,16 @@ describe("classifyOutline", () => {
     ]);
     const names = result.locations.map((l) => l.name);
     expect(names).toEqual(expect.arrayContaining(["Tower A", "Tower B", "Tower C", "Tower D", "Tower E", "Basement", "Ground floor", "Eleventh floor", "Terrace", "LMR"]));
-    expect(result.locations).toHaveLength(23);
+    expect(result.locations).toHaveLength(22);
+    // "Tird floor" is placed at Third floor, which other lines name; "Eleven floor" is checked inside its range.
+    expect(names).not.toContain("Tird floor");
+    expect(result.activities.find((a) => a.name === "Tird floor")?.location).toBe("F3");
+    expect(result.issues.filter((i) => i.kind === "possible_typo").map((i) => [i.message, i.activityIds.length])).toEqual([
+      ['"Eleven floor" in "Tenth floor to Eleven floor" may be a misspelling of "Eleventh floor".', 2],
+      ['"Tird floor" may be a misspelling of "Third floor"; it was placed at Third floor.', 1],
+    ]);
+    // Lines of the same name give one issue each.
+    expect(result.issues.filter((i) => i.kind === "several_locations").map((i) => i.activityIds.length)).toEqual([2]);
     // 2 trades, 26 items and 31 sub-items; floor lines are where an item is done, not items of their own.
     expect(result.boqItems.filter((b) => b.role === "boq_group")).toHaveLength(2);
     expect(result.boqItems.filter((b) => b.role === "boq_item")).toHaveLength(26);
