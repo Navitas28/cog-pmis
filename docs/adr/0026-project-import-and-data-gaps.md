@@ -161,10 +161,10 @@ The customer walkthrough is `docs/demo-script.md`, sections 2a and 3a.
 - [x] End to end: create a project from `project.mpp`; the money page shows the banner and "Create bill" is disabled; import the BOQ Excel and enter allocation quantities; the banner clears and bills are allowed.
   Proven by `e2e/project-import.spec.ts` ("customer journey on project.mpp"; the button is "New bill"), with the BOQ Excel as a reduced copy of the customer's BOQ (`floraBoq` in `e2e/boq-fixtures.ts`).
   It needs the converter and `docs/samples/project.mpp`, which is kept out of git, and skips without them; the second test runs the same journey on MS Project XML everywhere.
-- [ ] Importing `project.mpp` again into the project shows every activity as "No change".
-  Partly proven: `e2e/schedule-import.spec.ts` ("imports an MS Project .mpp schedule, and importing it again changes nothing") imports it into an existing project twice, all 166 "No change" the second time.
-  Open: a schedule import of `project.mpp` into the project its project import created is checked by hand in plan item F1.
+- [x] Importing `project.mpp` again into the project shows every activity as "No change".
+  Proven by `e2e/schedule-import.spec.ts` ("imports an MS Project .mpp schedule, and importing it again changes nothing") imports it into an existing project twice, all 166 "No change" the second time.
+  Into the project its own project import created, checked by hand in plan item F1: 166 "No change", 0 new, 0 updates (`docs/plans/project-mpp-import-report.md`).
 - [x] Reverting the project import archives the project and leaves nothing behind.
   Proven by `apps/api/test/project-imports.test.ts` ("reverts the commit ..." and "refuses to revert once something else was added ...") and on screen by `e2e/project-import-wizard.spec.ts` ("creates a project from a schedule file, then reverts it").
-- [ ] By hand in the browser on `npm run dev`: create a project from `project.mpp`, check every page banner and the setup widget for pixel issues, fill the gaps and watch them clear.
-  Open: plan item F1, done last on the merged branch; its report goes to `docs/samples/project-mpp-import-report.md`.
+- [x] By hand in the browser: create a project from `project.mpp`, check every page banner and the setup widget for pixel issues, fill the gaps and watch them clear.
+  Done in plan item F1 on the merged branch; the report is `docs/plans/project-mpp-import-report.md` (not in `docs/samples/`, which is gitignored), and its fixes are follow-up item P4.
