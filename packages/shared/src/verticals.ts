@@ -15,7 +15,50 @@ export interface NodeTypeDef {
   linear?: boolean;
   /** Short code prefix used when generating node codes, for example "T" for tower. */
   codePrefix: string;
+  /** How schedule task names, WBS names and activity codes name a location of this type (project import, ADR 0026). */
+  words?: LocationWords;
 }
+
+/**
+ * The words that name locations of one node type in a schedule file (ADR 0026, shortcut 92). The outline classifier
+ * finds locations only through these, so core code holds no vertical words.
+ */
+export interface LocationWords {
+  /**
+   * Words that mark a location of this type. After a marker comes its identifier ("Tower A", "Block 2", "Floor 3");
+   * before it a level's word or number ("Ground floor", "3rd floor").
+   */
+  markers: string[];
+  /**
+   * Locations of this type known by name, in order from the bottom: the name shown, a short code, the words that name
+   * it, and its number when it has one ("3rd floor" is the level numbered 3). Words of a level that is not
+   * `standalone` name it only next to a marker ("First floor", never "First coat").
+   */
+  levels?: LocationLevelDef[];
+}
+
+export interface LocationLevelDef {
+  name: string;
+  code: string;
+  words: string[];
+  number?: number;
+  standalone?: boolean;
+}
+
+const ORDINAL_UNITS = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+const ORDINAL_TEENS = ["tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty"];
+const TENS_ORDINAL = ["", "", "twentieth", "thirtieth", "fortieth", "fiftieth", "sixtieth"];
+const ordinalWord = (n: number) => (n < 10 ? ORDINAL_UNITS[n]! : n < 20 ? ORDINAL_TEENS[n - 10]! : n % 10 === 0 ? TENS_ORDINAL[n / 10]! : `${TENS[Math.floor(n / 10)]}-${ORDINAL_UNITS[n % 10]}`);
+const ordinalSuffix = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th"));
+
+/** Floors of a building numbered 1 to 60: "First floor", known as "first" or "1st". */
+const numberedFloors = (): LocationLevelDef[] =>
+  Array.from({ length: 60 }, (_, i) => {
+    const n = i + 1;
+    const word = ordinalWord(n);
+    return { name: `${word[0]!.toUpperCase()}${word.slice(1)} floor`, code: String(n), words: [word, `${n}${ordinalSuffix(n)}`], number: n };
+  });
 
 export interface StageDef {
   key: string;
@@ -61,8 +104,23 @@ export const BUILDING_PACK: VerticalPack = {
   nodeTypes: [
     { key: "site", children: ["building"], codePrefix: "S" },
     { key: "building", children: ["tower", "floor"], codePrefix: "B" },
-    { key: "tower", children: ["floor"], codePrefix: "T" },
-    { key: "floor", children: ["unit", "zone"], codePrefix: "F" },
+    { key: "tower", children: ["floor"], codePrefix: "T", words: { markers: ["tower", "block", "wing"] } },
+    {
+      key: "floor",
+      children: ["unit", "zone"],
+      codePrefix: "F",
+      words: {
+        markers: ["floor", "level"],
+        levels: [
+          { name: "Basement", code: "B", words: ["basement", "cellar"], standalone: true },
+          { name: "Stilt", code: "S", words: ["stilt"], standalone: true },
+          { name: "Ground floor", code: "G", words: ["ground", "gf"], number: 0 },
+          ...numberedFloors(),
+          { name: "Terrace", code: "T", words: ["terrace"], standalone: true },
+          { name: "LMR", code: "LMR", words: ["lmr", "lift machine room"], standalone: true },
+        ],
+      },
+    },
     { key: "unit", children: ["zone"], codePrefix: "U" },
     { key: "zone", children: [], codePrefix: "Z" },
   ],
