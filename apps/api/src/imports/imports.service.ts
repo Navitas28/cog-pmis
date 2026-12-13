@@ -40,6 +40,7 @@ import { StorageService } from "../storage/storage.service";
 import { type BatchRecords, type DbOrTx, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
 import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, validateRows } from "./engine";
 import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
+import { type DerivedTable, TableJsonReader, tableJsonBytes } from "./readers/table-json.reader";
 
 /** The job queue of large dry runs and commits (ADR 0020). */
 export const IMPORT_QUEUE = "imports";
@@ -53,6 +54,28 @@ export interface ImportJob {
 
 type Batch = typeof importBatches.$inferSelect;
 
+/**
+ * A batch whose file the API builds itself (createDerivedBatch): named tables of cells, read with a preset mapping.
+ * A project import runs its location, BOQ item and activity tables through the engine this way (plan C1, C4).
+ */
+export interface DerivedBatchInput {
+  entity: EntityKey;
+  /** The project to import into; null for tenant entities (parties). */
+  projectId: string | null;
+  /** The file: one or more named tables, the header row among each table's rows. */
+  tables: readonly DerivedTable[];
+  /** The table to import; the first one when left out. */
+  sheet?: string;
+  /** 0-based row of the header in that table; 0 when left out. */
+  headerRow?: number;
+  /** Field key to 0-based column, as the mapping step saves it. Checked like a person's mapping; never saved as theirs. */
+  mapping: Record<string, number>;
+  /** Shown in the import log; "<entity>.json" when left out. */
+  fileName?: string;
+  /** The project import that made this batch, for the log and its revert. */
+  parentImportId?: string;
+}
+
 /** Statuses a dry run may start from. */
 const DRY_RUN_FROM: ImportStatus[] = ["uploaded", "validated", "failed"];
 
@@ -63,7 +86,7 @@ const SAMPLE_ROWS = 5;
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /** MIME type of a stored file by its extension. */
-const contentType = (key: string) => (key.endsWith(".xlsx") ? XLSX_TYPE : key.endsWith(".xml") ? "application/xml" : "application/octet-stream");
+const contentType = (key: string) => (key.endsWith(".xlsx") ? XLSX_TYPE : key.endsWith(".xml") ? "application/xml" : key.endsWith(".json") ? "application/json" : "application/octet-stream");
 
 /**
  * The metadata-driven import engine (domain model 20.2, ADR 0021): upload, column mapping with saved mappings, dry run
@@ -102,13 +125,14 @@ export class ImportsService implements OnModuleInit {
     return ENTITY_KEYS.filter((k) => this.adapters.has(k));
   }
 
-  /** File extensions the readers of an entity accept. */
+  /** File extensions people may upload for an entity. */
   extensions(entity: EntityKey): string[] {
     return this.readersOf(entity).flatMap((r) => [...r.extensions]);
   }
 
+  /** Readers that take uploads of an entity; hidden readers only read derived batches. */
   private readersOf(entity: EntityKey): ImportFileReader[] {
-    return this.readers.filter((r) => !r.entities || r.entities.includes(entity));
+    return this.readers.filter((r) => !r.hidden && (!r.entities || r.entities.includes(entity)));
   }
 
   // ---------- Steps ----------
@@ -128,27 +152,37 @@ export class ImportsService implements OnModuleInit {
     const layout = detectLayout(scope.definition, tables, scope.label);
     const table = tables.find((t) => t.name === layout.sheet)!.table;
 
-    const id = newId();
-    const ext = reader.extensions.find((e) => name.toLowerCase().endsWith(e)) ?? reader.extensions[0]!;
-    const key = importFileKey(ctx.tenantId, projectId, id, ext);
-    await this.storage.put(key, file.buffer, contentType(key), "private, no-store");
-    await this.db.insert(importBatches).values({
-      id,
-      tenantId: ctx.tenantId,
-      projectId,
-      entity: adapter.entity,
-      identityId: ctx.identityId!,
-      membershipId: ctx.membershipId!,
-      fileName: name.slice(0, 200),
-      fileKey: key,
-      fileSize: file.size,
-      reader: reader.key,
-      sheet: layout.sheet,
-      headerRow: layout.headerRow,
+    const batch = await this.createBatch(ctx, adapter.entity, projectId, { name, bytes: file.buffer, reader, sheet: layout.sheet, headerRow: layout.headerRow, totalRows: dataRowCount(table, layout.headerRow), mapping: null });
+    return this.analysisOf(ctx, batch, scope, book, layout);
+  }
+
+  /**
+   * A batch of tables the API built itself (a project import's locations, BOQ items or activities), checked at once:
+   * stores the tables as a file, creates the batch with the preset mapping and runs its dry run in this call, whatever
+   * its size (the caller is usually a background job already). Answers with the batch, "validated" with its counts;
+   * from there it is a batch like any other: `commit(ctx, id, { inline: true })`, `revert(ctx, id)`, the import log
+   * and its rows. Refuses a mapping the engine would refuse from a person, and tables the reader cannot read.
+   */
+  async createDerivedBatch(ctx: RequestContext, input: DerivedBatchInput): Promise<ImportBatchView> {
+    const adapter = this.adapter(input.entity);
+    const scope = await this.scope(ctx, adapter, input.projectId, "");
+    this.require(ctx, scope.definition, "create");
+    const reader = this.readers.find((r) => r instanceof TableJsonReader);
+    if (!reader) throw new Error("The table reader is not registered");
+    const bytes = tableJsonBytes(input.tables);
+    const book = await this.open(reader, bytes);
+    const layout = { sheet: input.sheet ?? book.sheets[0]!, headerRow: input.headerRow ?? 0, mapping: input.mapping };
+    const table = this.checkedLayout(ctx, scope, book, layout);
+    const batch = await this.createBatch(ctx, adapter.entity, input.projectId, {
+      name: input.fileName ?? `${adapter.entity}.json`,
+      bytes,
+      reader,
+      ...layout,
       totalRows: dataRowCount(table, layout.headerRow),
+      // TODO(C2/C4): persist input.parentImportId as import_batches.parent_import_id once migration 0037 has landed.
     });
-    await this.audit.record(ctx, { action: "upload_import", entityType: adapter.entity, entityId: id, after: { fileName: name, projectId } });
-    return this.analysisOf(ctx, await this.batch(ctx, id), scope, book, layout);
+    await this.runDryRun({ ...scope, batchId: batch.id }, batch, table);
+    return this.view(ctx, await this.batch(ctx, batch.id));
   }
 
   /** The mapping step again, for another sheet or header row (nothing is saved until the dry run). */
@@ -171,13 +205,8 @@ export class ImportsService implements OnModuleInit {
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
     const book = await this.open(this.reader(batch.reader), await this.storage.get(batch.fileKey));
-    if (!book.sheets.includes(input.sheet)) throw new BadRequestException(`The file has no sheet "${input.sheet}".`);
-    const table = readTable(book, input.sheet);
-    if (input.headerRow >= Math.max(table.rows.length, 1)) throw new BadRequestException("The header row is below the last row of the sheet.");
+    const table = this.checkedLayout(ctx, scope, book, input);
     const headers = headerCells(table, input.headerRow);
-    const columns = Math.max(headers.length, ...table.rows.map((r) => r.length));
-    const problems = mappingProblems(scope.definition, input.mapping, columns, scope.label, ctx.access.fields);
-    if (problems.length) throw new BadRequestException({ message: problems[0], issues: problems.map((message) => ({ path: "mapping", message })) });
 
     const toSave = mappingToSave(scope.definition, input.mapping, headers, scope.label);
     await this.db
@@ -199,13 +228,17 @@ export class ImportsService implements OnModuleInit {
     return this.view(ctx, await this.batch(ctx, batch.id));
   }
 
-  /** Confirms a validated batch: saves its create and update rows, planned again against the records as they are now. */
-  async commit(ctx: RequestContext, batchId: string): Promise<ImportBatchView> {
+  /**
+   * Confirms a validated batch: saves its create and update rows, planned again against the records as they are now.
+   * Large batches are saved by a background job (the batch answers "committing") unless `inline`, which saves in this
+   * call whatever the size: for callers that are a background job already and chain on the result (a project import).
+   */
+  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean } = {}): Promise<ImportBatchView> {
     const batch = await this.owned(ctx, batchId);
     if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
-    if (batch.totalRows > IMPORT_JOB_THRESHOLD) {
+    if (batch.totalRows > IMPORT_JOB_THRESHOLD && !opts.inline) {
       const [moved] = await this.db
         .update(importBatches)
         .set({ status: "committing", error: null })
@@ -462,6 +495,50 @@ export class ImportsService implements OnModuleInit {
   }
 
   // ---------- Helpers ----------
+
+  /** Stores a batch's file and creates the batch, "uploaded"; the dry run comes next. */
+  private async createBatch(
+    ctx: RequestContext,
+    entity: EntityKey,
+    projectId: string | null,
+    file: { name: string; bytes: Buffer; reader: ImportFileReader; sheet: string; headerRow: number; totalRows: number; mapping: Record<string, number> | null },
+  ): Promise<Batch> {
+    const id = newId();
+    const { reader } = file;
+    const ext = reader.extensions.find((e) => file.name.toLowerCase().endsWith(e)) ?? reader.extensions[0]!;
+    const key = importFileKey(ctx.tenantId, projectId, id, ext);
+    await this.storage.put(key, file.bytes, contentType(key), "private, no-store");
+    await this.db.insert(importBatches).values({
+      id,
+      tenantId: ctx.tenantId,
+      projectId,
+      entity,
+      identityId: ctx.identityId!,
+      membershipId: ctx.membershipId!,
+      fileName: file.name.slice(0, 200),
+      fileKey: key,
+      fileSize: file.bytes.length,
+      reader: reader.key,
+      sheet: file.sheet,
+      headerRow: file.headerRow,
+      mapping: file.mapping,
+      totalRows: file.totalRows,
+    });
+    await this.audit.record(ctx, { action: "upload_import", entityType: entity, entityId: id, after: { fileName: file.name, projectId } });
+    return this.batch(ctx, id);
+  }
+
+  /** The table a dry run reads, once its sheet, header row and mapping are checked; refuses them with a message for people. */
+  private checkedLayout(ctx: RequestContext, scope: ImportScope, book: ImportWorkbook, input: { sheet: string; headerRow: number; mapping: Record<string, number> }): ImportTable {
+    if (!book.sheets.includes(input.sheet)) throw new BadRequestException(`The file has no sheet "${input.sheet}".`);
+    const table = readTable(book, input.sheet);
+    if (input.headerRow >= Math.max(table.rows.length, 1)) throw new BadRequestException("The header row is below the last row of the sheet.");
+    const headers = headerCells(table, input.headerRow);
+    const columns = Math.max(headers.length, ...table.rows.map((r) => r.length));
+    const problems = mappingProblems(scope.definition, input.mapping, columns, scope.label, ctx.access.fields);
+    if (problems.length) throw new BadRequestException({ message: problems[0], issues: problems.map((message) => ({ path: "mapping", message })) });
+    return table;
+  }
 
   private adapter(entity: string): ImportAdapter {
     const a = this.adapters.get(entity as EntityKey);
