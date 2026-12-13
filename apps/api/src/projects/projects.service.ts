@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { getPack, type VerticalKey, withLabels } from "@pmis/shared";
+import { ARCHIVED_PROJECT_STATUS, getPack, inSentence, type VerticalKey, withLabels } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -8,6 +8,11 @@ import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
 import { ProjectAccessService } from "./project-access.service";
+
+/** Why a project code cannot be used again: another project has it, or an archived one keeps it reserved. */
+export function projectCodeTaken(code: string, status: string, projectLabel: string) {
+  return status === ARCHIVED_PROJECT_STATUS ? `${projectLabel} code "${code}" is kept by an archived ${inSentence(projectLabel)}` : `${projectLabel} code "${code}" is already used`;
+}
 
 export interface CreateProjectInput {
   code: string;
@@ -61,7 +66,7 @@ export class ProjectsService {
   async create(ctx: RequestContext, input: CreateProjectInput) {
     const pack = getPack(input.vertical);
     const exists = await this.db.query.projects.findFirst({ where: and(eq(projects.tenantId, ctx.tenantId), eq(projects.code, input.code)) });
-    if (exists) throw new ConflictException(`Project code "${input.code}" is already used`);
+    if (exists) throw new ConflictException(projectCodeTaken(input.code, exists.status, "Project"));
     if (input.customerPartyId) {
       const party = await this.db.query.parties.findFirst({ where: and(eq(parties.id, input.customerPartyId), eq(parties.tenantId, ctx.tenantId)) });
       if (!party) throw new NotFoundException("Customer not found");
@@ -202,7 +207,8 @@ export class ProjectsService {
   }
 
   /**
-   * Projects visible to the caller with headline figures.
+   * Projects visible to the caller with headline figures, archived projects left out (domain model 20.5): the
+   * portfolio, its counts and every project picker read this list.
    * Progress is value-weighted: achieved allocated value / total allocated value (domain model 8.4).
    */
   async list(ctx: RequestContext): Promise<ProjectSummary[]> {
@@ -228,7 +234,7 @@ export class ProjectsService {
       from projects p
       left join parties c on c.id = p.customer_party_id
       left join portfolio_groups g on g.id = p.portfolio_group_id
-      where p.tenant_id = ${ctx.tenantId} and ${memberFilter}
+      where p.tenant_id = ${ctx.tenantId} and p.status <> ${ARCHIVED_PROJECT_STATUS} and ${memberFilter}
       order by p.created_at
     `);
     return res.rows.map((r: Record<string, unknown>) => {

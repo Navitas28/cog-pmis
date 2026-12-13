@@ -11,6 +11,7 @@ import { BoqPage } from "@/features/boq/BoqPage";
 import { LocationsPage } from "@/features/locations/LocationsPage";
 import { NewProjectPage } from "@/features/project/NewProjectPage";
 import { ProjectImportPage } from "@/features/project-import/ProjectImportPage";
+import { ProjectGate } from "@/features/project/ProjectGate";
 import { ProjectOverviewPage } from "@/features/project/ProjectOverviewPage";
 import { ObservationsPage } from "@/features/observations/ObservationsPage";
 import { ItemPositionPage } from "@/features/position/ItemPositionPage";
@@ -76,7 +77,7 @@ const notificationPreferencesRoute = createRoute({ getParentRoute: () => appRout
 const openNotificationRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications/$notificationId", component: OpenNotificationPage });
 const newProjectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/new", component: NewProjectPage });
 const projectImportRoute = createRoute({ getParentRoute: () => appRoute, path: "/project-imports/$importId", component: ProjectImportPage });
-const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: () => <Outlet /> });
+const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: ProjectGate });
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: "/", component: ProjectOverviewPage });
 
 // Pages a data gap links to read its filter from the search (fix links, ADR 0026).

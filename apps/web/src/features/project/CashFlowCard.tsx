@@ -102,7 +102,11 @@ export function CashFlowCard({ projectId }: { projectId: string }) {
         ) : cf.error ? (
           <ErrorNote error={cf.error} />
         ) : cf.data!.periods.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted">{`No ${inSentence(L("baseline"))} and no recorded money movements yet.`}</p>
+          <p className="py-10 text-center text-sm text-muted">
+            {cf.data!.baseline
+              ? `${cf.data!.baseline.name} plans dates only, with no value of linked work, and no money movements are recorded yet. The ${inSentence(L("cash_flow"))} appears once a ${inSentence(L("baseline"))} is frozen with linked work that has quantities and rates, or money is recorded.`
+              : `No ${inSentence(L("baseline"))} and no recorded money movements yet.`}
+          </p>
         ) : (
           <>
             <CashFlowChart data={cf.data!} baselineLabel={L("baseline")} showNet={flows.net} />

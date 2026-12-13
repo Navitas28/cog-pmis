@@ -16,6 +16,8 @@ type Step = "upload" | "project" | "map" | "check";
 type Filter = ImportAction | "all";
 
 const PAGE = 100;
+/** The checked rows' issues column: pinned to the right edge with a soft edge, so it shows however many columns are mapped. */
+const ISSUES_COLUMN = "sticky right-0 w-[18rem] min-w-[18rem] shadow-[inset_1px_0_0_var(--color-line),-6px_0_8px_-6px_rgb(15_23_42/0.12)]";
 const STEPS: { key: Step; label: string }[] = [
   { key: "upload", label: "Choose file" },
   { key: "project", label: "Choose project" },
@@ -567,7 +569,7 @@ export function ImportWizard({
           </div>
           <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
             <table className="w-full text-sm" aria-label="Rows">
-              <thead className="sticky top-0 bg-slate-50 text-left text-[0.8125rem] text-muted">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[0.8125rem] text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Row</th>
                   <th className="px-3 py-2 font-medium">Result</th>
@@ -576,7 +578,8 @@ export function ImportWizard({
                       {f.header}
                     </th>
                   ))}
-                  <th className="px-3 py-2 font-medium">Issues</th>
+                  {/* Issues stay in view at the right edge while the mapped columns scroll under them. */}
+                  <th className={cn("px-3 py-2 font-medium bg-slate-50", ISSUES_COLUMN)}>Issues</th>
                 </tr>
               </thead>
               <tbody>
@@ -588,7 +591,7 @@ export function ImportWizard({
                   </tr>
                 )}
                 {rows.data?.rows.map((r) => (
-                  <tr key={r.rowNumber} aria-label={`Row ${r.rowNumber}`} className={cn("border-t border-line align-top", r.action === "error" && "bg-red-50/40")}>
+                  <tr key={r.rowNumber} aria-label={`Row ${r.rowNumber}`} className={cn("border-t border-line align-top", r.action === "error" ? "bg-red-50" : "bg-white")}>
                     <td className="tabular px-3 py-2 text-muted">{r.rowNumber}</td>
                     <td className="px-3 py-2">
                       {/* A skipped row with no record is not a record at all (a total, a note): left out, with the reason. */}
@@ -604,7 +607,7 @@ export function ImportWizard({
                         </td>
                       );
                     })}
-                    <td className="min-w-[16rem] px-3 py-2">
+                    <td className={cn("bg-inherit px-3 py-2", ISSUES_COLUMN)}>
                       {r.issues.map((x, i) => (
                         <div key={i} className={cn("flex items-start gap-1.5", isBlocking(x) ? "text-bad" : "text-amber-800")}>
                           {isBlocking(x) ? <XCircle className="mt-0.5 size-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />}

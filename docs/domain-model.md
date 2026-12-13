@@ -101,6 +101,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Import adapter | The part of an entity's module that the import engine calls to load, check, write and revert its records, and to say what uses them downstream (ADR 0021). |
 | Schedule document | One schedule file read into our own neutral form, whatever tool wrote it (MS Project, Primavera P6): its projects, WBS, activities, links, calendars, codes, user-defined fields and baselines, with durations and lags in hours. What every schedule import and project import reads (ADR 0025). |
 | Project import | Creating a whole project from one schedule file: the project, its location tree, draft BOQ items, activities with their links, the calendar and baseline 1, written as ordinary import batches and reverted as one (ADR 0026). |
+| Archived project | A project kept only for the record, after its project import was reverted: out of the project list, the portfolio and its counts, read only, its code reserved. |
 | BOQ pairing | The step of a BOQ import that pairs rows of the file with draft BOQ items whose codes differ (after a project import the drafts carry the schedule's outline numbers): by code, then proposed by name similarity with a score and its reasons, confirmed or changed by a person. A paired draft keeps its code and name and takes the row's unit, quantity and rate (domain model 20.5). |
 | Outline role | What one level or branch of a schedule's outline stands for in a project import: BOQ group, BOQ item, sub-item, location, or activity only. Proposed from the file and the vertical pack, changed by the user. Every task still becomes an activity. |
 | One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it, and ten wrong codes for one phone in a day lock the phone (ADR 0016). |
@@ -896,13 +897,16 @@ A project import builds a whole project from one schedule file on top of the imp
    Roles are proposed from the outline, WBS, activity codes and task names, using only the vertical pack's location words; the user can change a level and override a branch.
    Defaults: a floor range in a task name goes to the lower floor; a BOQ item with no tower in its branch goes to the project's root location (shortcut 93).
 3. The preview shows the location tree, draft BOQ items (codes from the outline, names only), activities and links, and the issues found: duplicate names, near-duplicate locations and typos, lines that look like BOQ-only lines.
-   Issues are shown for the user to resolve, never fixed silently.
+   Issues are shown for the user to resolve, never fixed silently: each says what the import does with the lines (a likely typo is placed at the location it most likely means), and the file itself is never changed.
 4. Commit creates the project, sets the calendar from the file, and imports locations, BOQ items (draft) and activities as ordinary import batches, in that order, each with its own entry in the import log.
    No allocation is created without a quantity; activities keep their intended links as pending linked work.
    The file's calendar becomes the project's schedule calendar: a company calendar with the same working days and holidays is reused, else it is added to the company's calendars.
    Baseline 1 takes the file's baseline dates, or the planned dates when the file has no baseline.
    The commit is all or nothing: when a step fails (a batch with rows that cannot be imported), the new project is deleted with everything in it, and the import shows the reason and the rows; it can be committed again.
 5. Reverting the project import removes baseline 1, reverts its batches in reverse order and archives the project when nothing else was added to it; otherwise it is refused with the reason.
+   An **archived project** is kept only for the record: it is left out of the project list, the project picker, the portfolio, its counts, map and attention list, nothing in it can change, and its code stays reserved.
+   A direct link to it still opens and says it is archived.
+6. Baseline 1 of an imported project holds dates only: its activities are not linked to work with quantities and rates yet, so it plans no value and the planned S-curve stays empty until a baseline is frozen with linked, priced work.
 
 A BOQ Excel imported afterwards fills unit, quantity and rate on the draft items (BOQ pairing, shortcut 91):
 
