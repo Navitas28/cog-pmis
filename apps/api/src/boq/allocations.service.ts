@@ -6,6 +6,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { allocations, locationNodes } from "../db/schema";
+import { linkPendingActivities } from "../schedule/pending-links";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { pendingQuantities } from "../variations/variation-store";
 import { assignable, doneRefusal, itemRefusal, rangeRefusal } from "./allocation-rules";
@@ -76,22 +77,27 @@ export class AllocationsService {
     const project = await this.access.get(ctx, projectId);
     const { item, node } = await this.validate(ctx, project.vertical, projectId, input);
     await this.ensureRemaining(ctx.tenantId, input.boqItemId, await this.limit(ctx, projectId, item), input.quantity);
-    const [row] = await this.db
-      .insert(allocations)
-      .values({
-        tenantId: ctx.tenantId,
-        projectId,
-        boqItemId: item.id,
-        locationNodeId: node.id,
-        quantity: String(input.quantity),
-        fromChainage: input.fromChainage !== undefined ? String(input.fromChainage) : node.fromChainage,
-        toChainage: input.toChainage !== undefined ? String(input.toChainage) : node.toChainage,
-        side: input.side ?? node.side,
-        layer: input.layer ?? null,
-      })
-      .returning();
-    await this.audit.record(ctx, { action: "create", entityType: "allocation", entityId: row!.id, after: row });
-    return row!;
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(allocations)
+        .values({
+          tenantId: ctx.tenantId,
+          projectId,
+          boqItemId: item.id,
+          locationNodeId: node.id,
+          quantity: String(input.quantity),
+          fromChainage: input.fromChainage !== undefined ? String(input.fromChainage) : node.fromChainage,
+          toChainage: input.toChainage !== undefined ? String(input.toChainage) : node.toChainage,
+          side: input.side ?? node.side,
+          layer: input.layer ?? null,
+        })
+        .returning();
+      await this.audit.record(ctx, { action: "create", entityType: "allocation", entityId: row!.id, after: row }, tx);
+      // Activities that name this work by location and items, and are linked to nothing yet, link to it (plan C6).
+      await linkPendingActivities(tx, { ctx, projectId, allocationIds: [row!.id], label, audit: this.audit });
+      return row!;
+    });
   }
 
   /**
@@ -139,6 +145,7 @@ export class AllocationsService {
     const rows = await this.db.transaction(async (tx) => {
       const out = await tx.insert(allocations).values(values).returning({ id: allocations.id });
       await this.audit.record(ctx, { action: "distribute", entityType: "allocation", entityId: item.id, after: { count: out.length, quantity: remaining } }, tx);
+      await linkPendingActivities(tx, { ctx, projectId, allocationIds: out.map((o) => o.id), label, audit: this.audit });
       return out;
     });
     return { created: rows.length, quantity: remaining };

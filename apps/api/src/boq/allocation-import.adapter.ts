@@ -1,10 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { decimal, inSentence } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { AuditService } from "../common/audit.service";
 import { newId } from "../common/tree";
 import { allocations } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type RowFill, type Tx } from "../imports/adapter";
 import { uuidArray } from "../imports/sql";
+import { AUTO_LINK_ACTION, linkPendingActivities } from "../schedule/pending-links";
 import { pendingQuantities } from "../variations/variation-store";
 import { assignable, doneRefusal, itemRefusal, leftToAssign, rangeRefusal } from "./allocation-rules";
 
@@ -42,6 +44,8 @@ const PLAIN = ["quantity", "fromChainage", "toChainage", "side", "layer"] as con
 @RegisterImportAdapter()
 export class AllocationImportAdapter implements ImportAdapter {
   readonly entity = "allocation" as const;
+
+  constructor(private readonly audit: AuditService) {}
 
   async load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]> {
     const res = await db.execute(sql`
@@ -192,11 +196,14 @@ export class AllocationImportAdapter implements ImportAdapter {
     });
     for (let i = 0; i < values.length; i += 500) await tx.insert(allocations).values(values.slice(i, i + 500));
     for (const r of rows.filter((x) => x.action === "update")) await this.write(tx, scope, r.recordId!, r.values);
+    // Activities that name the new work by location and items, and are linked to nothing yet, link to it (plan C6).
+    await linkPendingActivities(tx, { ctx: scope.ctx, projectId, allocationIds: values.map((v) => v.id), label: scope.label, audit: this.audit, importBatchId: scope.batchId });
   }
 
   /**
    * A created allocation is used once anything attaches to it: progress, measurements, bills, a baseline, a period's
-   * targets or review, an activity link, observations, comments or tasks. An updated quantity cannot go back below the
+   * targets or review, an activity link (other than the links this import made to pending activities), observations,
+   * comments or tasks. An updated quantity cannot go back below the
    * work done since, nor above what is left of its item.
    */
   async usage(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<string | null> {
@@ -214,7 +221,15 @@ export class AllocationImportAdapter implements ImportAdapter {
         exists (select 1 from baseline_allocations ba where ba.allocation_id = a.id and ba.tenant_id = a.tenant_id) as baselined,
         exists (select 1 from period_snapshots s where s.allocation_id = a.id and s.tenant_id = a.tenant_id) as reviewed,
         exists (select 1 from period_targets t where t.allocation_id = a.id and t.tenant_id = a.tenant_id) as targeted,
-        exists (select 1 from activity_allocations aa where aa.allocation_id = a.id and aa.tenant_id = a.tenant_id) as linked,
+        exists (
+          select 1 from activity_allocations aa where aa.allocation_id = a.id and aa.tenant_id = a.tenant_id
+            and not exists (
+              select 1 from audit_log l
+              where l.entity_type = 'activity' and l.entity_id = aa.activity_id and l.tenant_id = aa.tenant_id and l.action = ${AUTO_LINK_ACTION}
+                and l.after->>'importBatchId' = ${scope.batchId}
+                and l.after->'links' @> jsonb_build_array(jsonb_build_object('allocationId', aa.allocation_id::text))
+            )
+        ) as linked,
         exists (select 1 from observations o where o.allocation_id = a.id and o.tenant_id = a.tenant_id) as observed,
         exists (select 1 from comments c where c.entity_type = 'allocation' and c.entity_id = a.id and c.tenant_id = a.tenant_id) as commented,
         exists (select 1 from tasks k where k.entity_type = 'allocation' and k.entity_id = a.id and k.tenant_id = a.tenant_id) as tasked
@@ -279,6 +294,7 @@ export class AllocationImportAdapter implements ImportAdapter {
   async revert(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void> {
     for (const u of records.updated) await this.write(tx, scope, u.id, u.before);
     if (records.created.length) {
+      // Links to activities go with the allocations (on delete cascade); usage let through only the ones this import made.
       await tx.delete(allocations).where(and(eq(allocations.tenantId, scope.ctx.tenantId), eq(allocations.projectId, scope.project!.id), inArray(allocations.id, records.created)));
     }
   }
