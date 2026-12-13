@@ -39,8 +39,11 @@ async function approveAs(browser: Browser, task: string) {
   const qs = await as(browser, "qs@navkar.demo");
   await qs.page.getByRole("link", { name: "Portfolio", exact: true }).click();
   await qs.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: task }).getByRole("link", { name: /^Review/ }).click();
-  await qs.page.getByRole("button", { name: "Approve" }).click();
-  await expect(qs.page.getByText("Approved by Meera Iyer", { exact: false })).toBeVisible();
+  // An approved variation changes the BOQ, which approvals.spec.ts submits for approval meanwhile: one at a time.
+  await oneAtATime("whitefield-boq", async () => {
+    await qs.page.getByRole("button", { name: "Approve" }).click();
+    await expect(qs.page.getByText("Approved by Meera Iyer", { exact: false })).toBeVisible();
+  });
   qs.noErrors();
   await qs.page.close();
 }

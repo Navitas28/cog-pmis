@@ -34,9 +34,11 @@ export async function login(page: Page, email = "pm@navkar.demo") {
 /**
  * Runs `fn` while holding a lock file shared by all Playwright workers of this stack. The holder touches the lock while
  * `fn` runs, however long that takes on a busy machine; a lock untouched for a minute is stale (its worker died).
+ * The time a test waits for the lock is added to its timeout.
  */
 export async function oneAtATime(name: string, fn: () => Promise<void>) {
   const lock = path.join(tmpdir(), `pmis-${process.env.E2E_DATABASE || "pmis_e2e"}-${name}.lock`);
+  const waitFrom = Date.now();
   for (;;) {
     try {
       await writeFile(lock, String(process.pid), { flag: "wx" });
@@ -47,6 +49,9 @@ export async function oneAtATime(name: string, fn: () => Promise<void>) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
+  // Time spent waiting for another test's turn is not this test's: its timeout grows by it.
+  const waited = Date.now() - waitFrom;
+  if (waited > 1_000) test.info().setTimeout(test.info().timeout + waited);
   const heartbeat = setInterval(() => {
     const now = new Date();
     utimes(lock, now, now).catch(() => {});
