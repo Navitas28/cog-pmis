@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, HiddenForRole, Input, PageLoading, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { DataGapBanner, useGapBlocked } from "@/features/gaps";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -43,6 +44,7 @@ export function BillsPage() {
   const [creating, setCreating] = useState(false);
   const [editingTerms, setEditingTerms] = useState(false);
   const [advance, setAdvance] = useState(false);
+  const createBlock = useGapBlocked("bill_create");
 
   if (!seesMoney) {
     return (
@@ -75,12 +77,15 @@ export function BillsPage() {
       actions={
         canCreate &&
         terms.data?.contractId && (
-          <Button variant="primary" disabled={!!open} title={open ? `${billName(latest)} is not certified yet` : undefined} onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> New bill
-          </Button>
+          <span className="inline-flex" title={open ? `${billName(latest)} is not certified yet` : (createBlock.reason ?? undefined)}>
+            <Button variant="primary" disabled={!!open || createBlock.blocked} onClick={() => setCreating(true)}>
+              <Plus className="size-4" /> New bill
+            </Button>
+          </span>
         )
       }
     >
+      <DataGapBanner area="bills" />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-5">
         <StatTile tone="lavender" label="Claimed to date" value={formatMoneyShort(latestSent?.claimedAmount ?? 0)} sub={latestSent ? `On ${inSentence(billName(latestSent))}` : "Nothing sent yet"} />
         <StatTile

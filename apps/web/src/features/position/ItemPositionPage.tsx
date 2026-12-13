@@ -8,6 +8,7 @@ import { gridTheme } from "@/components/grid";
 import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { DataGapBanner } from "@/features/gaps";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { aiVarianceText, aiVarianceTone } from "@/lib/ai-variance";
 import { api } from "@/lib/api";
@@ -282,6 +283,7 @@ export function ItemPositionPage() {
 
   return (
     <Page title={L("item_position")} subtitle={`Scope, work and billing per ${inSentence(L("boq_item"))} as of ${formatDate(data.asOf)}. Normally certified is no more than measured, and measured no more than reported.`} wide>
+      <DataGapBanner area="position" />
       <Card>
         <CardHeader
           title={view === "item" ? `By ${inSentence(L("boq_item"))}` : `By ${inSentence(L("location"))}`}

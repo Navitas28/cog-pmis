@@ -11,6 +11,7 @@ import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
 import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
 import { useCommentCounts } from "@/features/collaboration/hooks";
+import { DataGapBanner, GapBlockedHint, PartialMarker, useGapBlocked } from "@/features/gaps";
 import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, ApiError, downloadFile } from "@/lib/api";
@@ -127,6 +128,7 @@ export function BoqPage() {
   });
   const approvals = useQuery({ queryKey: ["approvals", projectId, "boq"], queryFn: () => api.get<ApprovalRequestRow[]>(`/projects/${projectId}/approvals?recordType=boq`) });
   const [submitOpen, setSubmitOpen] = useState(false);
+  const submitBlock = useGapBlocked("boq_submit");
 
   const rows = useMemo(() => boq.data ?? [], [boq.data]);
   const tree = useTreeRows(rows, search, searchText);
@@ -319,9 +321,11 @@ export function BoqPage() {
       actions={
         <>
           {canEdit && drafts.length > 0 && !pending && (
-            <Button onClick={() => setSubmitOpen(true)}>
-              <Send className="size-4" /> Submit for {inSentence(L("approval"))}
-            </Button>
+            <GapBlockedHint reason={submitBlock.reason}>
+              <Button onClick={() => setSubmitOpen(true)} disabled={submitBlock.blocked}>
+                <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+              </Button>
+            </GapBlockedHint>
           )}
           {contractConfirmed
             ? canRaise && (
@@ -339,8 +343,9 @@ export function BoqPage() {
       }
       wide
     >
+      <DataGapBanner area="boq" />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : formatCount(leaves.length)} sub={`${formatCount(leaves.length)} ${inSentence(L("boq_item", "many"))}, ${formatCount(rows.length - leaves.length)} groups`} />
+        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? <>{formatMoneyShort(total)}<PartialMarker area="boq" /></> : formatCount(leaves.length)} sub={`${formatCount(leaves.length)} ${inSentence(L("boq_item", "many"))}, ${formatCount(rows.length - leaves.length)} groups`} />
         <StatTile tone="mint" label="Confirmed" value={confirmedShare} sub={seesContract ? "Share of value approved" : "Share of items approved"} />
         <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={assignedShare} sub={seesContract ? "Share of value placed" : "Share of items fully placed"} />
         <StatTile tone="peach" label="Items still to assign" value={formatCount(unassigned)} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />

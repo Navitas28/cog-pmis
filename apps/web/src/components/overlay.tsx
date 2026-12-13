@@ -2,6 +2,7 @@ import { CheckCircle2, X, XCircle } from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+import { gapConflicts } from "@/lib/gap-conflicts";
 
 function useEscape(onClose: () => void, open: boolean) {
   useEffect(() => {
@@ -72,6 +73,8 @@ const ToastCtx = createContext<(kind: Toast["kind"], text: string) => void>(() =
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const push = useCallback((kind: Toast["kind"], text: string) => {
+    // A change refused for data gaps already shows its gaps with fix links (GapConflictDialog); skip its plain message.
+    if (kind === "error" && gapConflicts.covers(text)) return;
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, kind, text }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 7000 : 4000);

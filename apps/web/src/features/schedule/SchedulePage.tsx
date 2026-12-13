@@ -10,6 +10,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field
 import { useAccess } from "@/features/auth/session";
 import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
 import { useCommentCounts } from "@/features/collaboration/hooks";
+import { DataGapBanner, useGapBlocked } from "@/features/gaps";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -48,6 +49,8 @@ export function SchedulePage() {
     enabled: compareId !== null,
   });
 
+  const freezeBlock = useGapBlocked("baseline_save");
+
   const refresh = async () => {
     await Promise.all(["activities", "baselines", "curve", "forecast"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
   };
@@ -73,13 +76,16 @@ export function SchedulePage() {
           {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly }} />}
           <ImportButton entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
           {canEdit && (
-            <Button variant="primary" disabled={!tasks.length} onClick={() => setFreezeOpen(true)}>
-              <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
-            </Button>
+            <span className="inline-flex" title={freezeBlock.reason ?? undefined}>
+              <Button variant="primary" disabled={!tasks.length || freezeBlock.blocked} onClick={() => setFreezeOpen(true)}>
+                <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
+              </Button>
+            </span>
           )}
         </>
       }
     >
+      <DataGapBanner area="schedule" />
       {rows.length === 0 ? (
         <EmptyState
           icon={CalendarRange}
