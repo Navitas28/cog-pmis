@@ -12,6 +12,7 @@ import {
 import type { ImportCell } from "../imports/readers/reader";
 import { scheduleDocumentToActivityTable, scheduleSheets } from "../imports/readers/schedule-activity-table";
 import type { DerivedTable } from "../imports/readers/table-json.reader";
+import { type OutlineNode, outlineParents, wbsKey } from "../schedule/activity-rows";
 import { type ClassifyLabel, classifyOutline, type RoleOverrides, toImportTables } from "./classify";
 
 /** Holidays a company calendar keeps at most (settings `calendarDef`). */
@@ -91,6 +92,8 @@ export function planProjectImport(input: PlanInput): ImportPlan {
   const activityMapping: Record<string, number> = { externalId: column("Unique ID"), wbs: column("WBS"), name: column("Name"), plannedStart: column("Start"), plannedFinish: column("Finish"), predecessors: column("Predecessors"), owner: column("Resource Names") };
   if (column("Activity ID") >= 0) activityMapping.sourceActivityId = column("Activity ID");
   if (column("Source fields") >= 0) activityMapping.sourceFields = column("Source fields");
+  // P6 files name each activity's WBS node, which the table holds as a summary row (MS Project outlines follow the codes).
+  if (column("Parent") >= 0) activityMapping.parent = column("Parent");
   activityMapping.location = header.length;
   activityMapping.boqItems = header.length + 1;
 
@@ -149,7 +152,7 @@ export function planProjectImport(input: PlanInput): ImportPlan {
     boqItems: result.boqItems.map(({ code, name, parentCode, role }) => ({ code, name, parentCode, role })),
     activities: {
       count: tableActivities,
-      summaries: result.activities.filter((a) => a.summary).length,
+      summaries: summaryCount(activity.rows, activityMapping),
       linked: result.activities.filter((a) => a.location || a.boqItems.length).length,
     },
     links: linkCount,
@@ -161,6 +164,18 @@ export function planProjectImport(input: PlanInput): ImportPlan {
     inferred,
   };
   return { preview, tables, baseline };
+}
+
+/** The rows of the activity table that other rows sit under, by the same outline rule the activity import applies. */
+function summaryCount(rows: readonly (readonly ImportCell[])[], mapping: Record<string, number>): number {
+  const nodes = new Map<string, OutlineNode>();
+  for (const row of rows.slice(1)) {
+    const wbs = String(row[mapping.wbs!] ?? "").trim();
+    if (!wbs) continue;
+    const parent = mapping.parent === undefined ? null : String(row[mapping.parent] ?? "").trim() || null;
+    nodes.set(wbsKey(wbs), { wbs, parent });
+  }
+  return new Set([...outlineParents(nodes).parents.values()].filter((p) => p !== null)).size;
 }
 
 /** The level keys of the stored overrides as the classifier takes them. */
