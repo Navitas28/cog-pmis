@@ -1,28 +1,24 @@
-import { and, count, eq, inArray, notInArray, type SQL } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
+import { BOQ_ITEM_GAPS, type BoqItemGapRule } from "../../boq/item-gaps";
 import type { Db } from "../../common/db.module";
-import { boqItems, contracts } from "../../db/schema";
+import { boqItems } from "../../db/schema";
 import type { GapRuleScope } from "../gap-rule";
 
 /**
- * Counts the BOQ items of the project's upstream contract that carry quantity and rate (leaf items still in the
- * contract: not cancelled, and not new items proposed on a variation, whose values are on the variation line) and match
- * `missing`. Narrows to scope.boqItemIds when given.
+ * Counts the BOQ items of the project the item rule holds for (BOQ_ITEM_GAPS, shared with the BOQ list's row marks).
+ * Narrows to scope.boqItemIds when given.
  */
-export async function countBoqItems(db: Db, scope: GapRuleScope, missing: SQL): Promise<number> {
+export async function countBoqItems(db: Db, scope: GapRuleScope, rule: BoqItemGapRule): Promise<number> {
   if (scope.boqItemIds && !scope.boqItemIds.length) return 0;
   const [row] = await db
     .select({ n: count() })
     .from(boqItems)
-    .innerJoin(contracts, and(eq(contracts.id, boqItems.contractId), eq(contracts.tenantId, boqItems.tenantId)))
     .where(
       and(
         eq(boqItems.tenantId, scope.tenantId),
         eq(boqItems.projectId, scope.projectId),
-        eq(contracts.direction, "upstream"),
-        eq(boqItems.isLeaf, true),
-        notInArray(boqItems.status, ["cancelled", "proposed"]),
         scope.boqItemIds ? inArray(boqItems.id, [...scope.boqItemIds]) : undefined,
-        missing,
+        BOQ_ITEM_GAPS[rule]("boq_items"),
       ),
     );
   return row?.n ?? 0;

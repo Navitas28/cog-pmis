@@ -110,7 +110,7 @@ describe("data gaps", () => {
           blocks: ["bill_create", "bill_submit"],
           count: 1,
           message: "1 contract has no customer",
-          fix: { path: "/settings", search: {}, label: "Set the customer" },
+          fix: { path: "/settings", search: { section: "customer" }, label: "Set the customer" },
         },
         {
           rule: "no_baseline",

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { CostCurve } from "@pmis/shared";
+import type { CostCurve, GapRuleKey } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -12,6 +12,7 @@ import { freezeBaseline } from "./baseline";
 import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
 import { compareWbs, type Predecessor, predecessorList } from "./activity-rows";
 import { mixedFractionAt } from "./cost-loading";
+import { pendingLinkedWork } from "./pending-links";
 import type { DependencyKind } from "./schedule-calc";
 
 export interface SetLinksInput {
@@ -53,6 +54,8 @@ export interface ActivityRow {
   plannedPercent: number | null;
   /** Value-weighted percent done from linked allocations. Null when nothing is linked. */
   donePercent: number | null;
+  /** The gap rules that count this activity (ADR 0026): activity_pending_link, the schedule page's fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -74,7 +77,7 @@ export class ScheduleService {
   /** Activities in outline order, with baseline dates, links, planned and done percent, and the forecast. */
   async list(ctx: RequestContext, projectId: string): Promise<ActivityRow[]> {
     await this.access.get(ctx, projectId);
-    const [acts, base, linkRows, depRows, forecast] = await Promise.all([
+    const [acts, base, linkRows, depRows, forecast, pendingRows] = await Promise.all([
       this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
       this.db.execute(sql`
         select ba.activity_id, ba.planned_start, ba.planned_finish,
@@ -99,7 +102,10 @@ export class ScheduleService {
         where p.project_id = ${projectId} and d.tenant_id = ${ctx.tenantId}
       `),
       this.forecasts.forProject(ctx, projectId),
+      // The activities the pending linked work gap counts, with the rule's own predicate.
+      this.db.execute(sql`select a.id from activities a where a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId} and ${pendingLinkedWork("a")}`),
     ]);
+    const pending = new Set(pendingRows.rows.map((r: Record<string, unknown>) => String(r.id)));
     const forecastOf = new Map(forecast.activities.map((f) => [f.id, f]));
     const baseOf = new Map(
       base.rows.map((r: Record<string, unknown>) => [
@@ -175,6 +181,7 @@ export class ScheduleService {
           // Without linked value, fall back to time: planned share of the activity's own dates.
           plannedPercent: value > 0 ? round((planned / value) * 100) : start && finish ? round(fraction * 100) : null,
           donePercent: value > 0 ? round((achieved / value) * 100) : null,
+          gaps: pending.has(a.id) ? ["activity_pending_link"] : [],
         };
       }
       return sum;

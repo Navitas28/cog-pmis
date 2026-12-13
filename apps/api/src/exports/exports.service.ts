@@ -3,6 +3,7 @@ import { ENTITY_DEFINITIONS, type EntityDefinition, type EntityKey, exportFields
 import { z } from "zod";
 import { AllocationsService } from "../boq/allocations.service";
 import { BoqService } from "../boq/boq.service";
+import { BOQ_ITEM_GAP_RULES } from "../boq/item-gaps";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { parseInput } from "../common/errors";
@@ -14,13 +15,16 @@ import { ProjectsService } from "../projects/projects.service";
 import { ScheduleService } from "../schedule/schedule.service";
 import { entityWorkbook, templateWorkbook } from "./entity-workbook";
 
-/** Filters of the entity's screen, as query parameters. `search` matches the definition's search fields. */
+/**
+ * Filters of the entity's screen, as query parameters. `search` matches the definition's search fields; `gap` keeps
+ * the rows a gap rule counts, the screen's fix-link filter (ADR 0026), by the rule marks of the list rows.
+ */
 const search = z.string().trim().max(200).optional();
 const FILTERS = {
-  boq_item: z.object({ search }),
+  boq_item: z.object({ search, gap: z.enum(BOQ_ITEM_GAP_RULES).optional() }),
   allocation: z.object({ search, boqItemId: z.string().uuid().optional(), locationNodeId: z.string().uuid().optional() }),
-  activity: z.object({ search, critical: z.enum(["true", "false"]).optional() }),
-  location_node: z.object({ search, nodeType: z.string().max(60).optional() }),
+  activity: z.object({ search, critical: z.enum(["true", "false"]).optional(), gap: z.literal("activity_pending_link").optional() }),
+  location_node: z.object({ search, nodeType: z.string().max(60).optional(), gap: z.literal("location_no_allocations").optional() }),
   party: z.object({ search, role: z.enum(PARTY_ROLES).optional() }),
 } satisfies Record<EntityKey, z.ZodType>;
 type Filters<K extends EntityKey> = z.infer<(typeof FILTERS)[K]>;
@@ -56,8 +60,10 @@ export class ExportsService {
   async exportProject(ctx: RequestContext, entity: Exclude<EntityKey, "party">, projectId: string, query: unknown): Promise<ExcelFile> {
     const project = await this.access.get(ctx, projectId);
     const def = ENTITY_DEFINITIONS[entity];
-    const filters = parseInput(FILTERS[entity], query);
-    const rows = searched(def, await this.projectRows(ctx, entity, projectId, filters), filters.search);
+    const filters = parseInput(FILTERS[entity] as z.ZodType<Filters<typeof entity>>, query);
+    const gap = "gap" in filters ? filters.gap : undefined;
+    const listed = await this.projectRows(ctx, entity, projectId, filters);
+    const rows = searched(def, gap ? listed.filter((r) => (r.gaps as string[]).includes(gap)) : listed, filters.search);
     const L = await projectLabels(this.db, ctx.tenantId, projectId);
     const fileName = safeName(`${project.code}-${def.fileName}.xlsx`);
     const file = await entityWorkbook(def, rows, { label: L.label, visible: ctx.access.fields });

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { COST_CURVE_LABELS } from "@pmis/shared";
+import { COST_CURVE_LABELS, type GapRuleKey } from "@pmis/shared";
 import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
+import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
@@ -37,6 +38,8 @@ export function SchedulePage() {
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
   const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
   const [criticalOnly, setCriticalOnly] = useState(false);
+  // A data gap's fix link (/schedule?linked=pending): only the activities the gap counts.
+  const fix = useFixFilter("/schedule");
   const [importOpen, setImportOpen] = useState(false);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [linkFor, setLinkFor] = useState<ActivityRow | null>(null);
@@ -70,7 +73,7 @@ export function SchedulePage() {
       subtitle={`${L("activity", "many")}, ${inSentence(L("baseline"))} and planned progress`}
       actions={
         <>
-          {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly }} />}
+          {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly, gap: fix.rule }} />}
           <ImportButton entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
           {canEdit && (
             <Button variant="primary" disabled={!tasks.length} onClick={() => setFreezeOpen(true)}>
@@ -161,7 +164,12 @@ export function SchedulePage() {
               }
             />
             <CardBody className="px-0 pb-2">
-              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} />
+              {fix.rule && (
+                <div className="px-7 pb-4">
+                  <FixFilterChip rule={fix.rule} count={rows.filter((r) => r.gaps.includes(fix.rule!)).length} onClear={fix.clear} />
+                </div>
+              )}
+              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} />
             </CardBody>
           </Card>
         </>
@@ -189,6 +197,7 @@ function ActivityTable({
   rows,
   today,
   criticalOnly,
+  gap,
   canEdit,
   seesValue,
   onLink,
@@ -196,6 +205,8 @@ function ActivityTable({
   rows: ActivityRow[];
   today: string | null;
   criticalOnly: boolean;
+  /** A fix-link filter: only the activities this gap rule counts, as a flat list like the critical ones. */
+  gap: GapRuleKey | null;
   canEdit: boolean;
   seesValue: boolean;
   onLink: (a: ActivityRow) => void;
@@ -206,12 +217,13 @@ function ActivityTable({
   const commentCounts = useCommentCounts(projectId, "activity");
   // Summaries below the top level start collapsed so long floor-by-floor programmes stay readable.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.isSummary && r.depth >= 1).map((r) => r.id)));
+  const flat = criticalOnly || gap !== null;
   const visible = useMemo(() => {
-    if (criticalOnly) return rows.filter((r) => r.critical && !r.isSummary);
+    if (criticalOnly || gap) return rows.filter((r) => (!criticalOnly || (r.critical && !r.isSummary)) && (!gap || r.gaps.includes(gap)));
     const hidden = new Set<string>();
     for (const r of rows) if (r.parentId && (collapsed.has(r.parentId) || hidden.has(r.parentId))) hidden.add(r.id);
     return rows.filter((r) => !hidden.has(r.id));
-  }, [rows, collapsed, criticalOnly]);
+  }, [rows, collapsed, criticalOnly, gap]);
   // One time scale for every row: from the earliest to the latest baseline or projected date.
   const scale = useMemo(() => {
     const days = rows.flatMap((r) => [r.baselineStart ?? r.plannedStart, r.baselineFinish ?? r.plannedFinish, r.projectedStart, r.projectedFinish]).filter((d): d is string => !!d).map(dayOf);
@@ -234,7 +246,12 @@ function ActivityTable({
   };
   const monthOf = (day: number) => new Date(day * DAY).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
-  if (!visible.length) return <p className="px-7 py-6 text-sm text-muted">No {inSentence(L("activity", "many"))} on the critical path.</p>;
+  if (!visible.length)
+    return (
+      <p className="px-7 py-6 text-sm text-muted">
+        {gap && !criticalOnly ? "Nothing left to fix here." : `No ${inSentence(L("activity", "many"))} on the critical path${gap ? " among these" : ""}.`}
+      </p>
+    );
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[70rem] text-sm">
@@ -264,7 +281,7 @@ function ActivityTable({
             return (
               <tr key={r.id} className={cn("h-[3.25rem] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
                 <td className="px-7 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: criticalOnly ? 0 : r.depth * 20 }}>
+                  <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : r.depth * 20 }}>
                     {r.isSummary ? (
                       <button onClick={() => toggle(r.id)} className="rounded p-0.5 text-muted hover:bg-slate-200" aria-label={collapsed.has(r.id) ? `Expand ${r.name}` : `Collapse ${r.name}`}>
                         {collapsed.has(r.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
@@ -276,7 +293,7 @@ function ActivityTable({
                     <span className={cn("truncate", r.isSummary && "font-semibold")}>{r.name}</span>
                   </div>
                   {(r.predecessors.length > 0 || r.owner || r.costCurve) && (
-                    <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: (criticalOnly ? 0 : r.depth * 20) + 84 }}>
+                    <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: (flat ? 0 : r.depth * 20) + 84 }}>
                       {[r.predecessors.length ? `After ${r.predecessors.join(", ")}` : null, r.owner, r.costCurve ? `${COST_CURVE_LABELS[r.costCurve]} cost loading` : null].filter(Boolean).join(" · ")}
                     </p>
                   )}

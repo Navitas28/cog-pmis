@@ -1,4 +1,4 @@
-import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, GapRuleKey, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -37,6 +37,8 @@ export interface Project {
   city: string | null;
   startDate: string | null;
   endDate: string | null;
+  /** The party of the upstream contract, the one running bills go to; null until set. */
+  customerPartyId: string | null;
   labelOverrides: Record<string, { one?: string; many?: string; short?: string }>;
   /** Effective settings: tenant defaults with this project's overrides (ADR 0010). */
   settings: Settings;
@@ -54,6 +56,8 @@ export interface LocationRow {
   toChainage: string | null;
   side: string | null;
   allocationCount: number;
+  /** The gap rules that count this location (ADR 0026), for the fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 export interface BoqRow {
@@ -83,6 +87,8 @@ export interface BoqRow {
   doneQuantity: string;
   doneAmount: string;
   allocationCount: number;
+  /** The gap rules about items that count this one and that the role sees (ADR 0026), for the fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 export interface AllocationRow {
@@ -135,6 +141,8 @@ export interface ActivityRow {
   value: string;
   plannedPercent: number | null;
   donePercent: number | null;
+  /** The gap rules that count this activity (ADR 0026), for the fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 /** An activity's links with their weights, its curve, and where else each allocation of the project is linked. */

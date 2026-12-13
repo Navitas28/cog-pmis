@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatChainage, getPack, parseChainage, type VerticalPack } from "@pmis/shared";
+import { formatChainage, type GapRuleKey, getPack, parseChainage, type VerticalPack } from "@pmis/shared";
 import { ChevronDown, ChevronRight, Copy, MapPinned, Pencil, Plus, Scissors, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
+import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Select, StatTile } from "@/components/ui";
@@ -11,6 +12,7 @@ import { ImportButton } from "@/features/imports/ImportButton";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { keepWithAncestors } from "@/lib/fix-links";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationRow } from "@/lib/types";
 
@@ -28,6 +30,8 @@ export function LocationsPage() {
   const { can } = useAccess();
   const locations = useQuery({ queryKey: ["locations", projectId], queryFn: () => api.get<LocationRow[]>(`/projects/${projectId}/locations`) });
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // A data gap's fix link (/locations?allocations=none): only the locations the gap counts, each under its parents.
+  const fix = useFixFilter("/locations");
 
   if (project.isLoading || locations.isLoading) return <PageLoading />;
   if (project.error || locations.error) return <ErrorNote error={project.error ?? locations.error} />;
@@ -46,7 +50,7 @@ export function LocationsPage() {
       actions={
         <>
           <ImportButton entity="location_node" projectId={projectId} invalidate={["locations", projectId]} />
-          {rows.length > 0 && <ExportButton entity="location_node" path={`/projects/${projectId}/locations/export`} />}
+          {rows.length > 0 && <ExportButton entity="location_node" path={`/projects/${projectId}/locations/export`} filters={{ gap: fix.rule }} />}
           {can("locations", "create") && (
             <Button variant="primary" onClick={() => setDialog({ kind: "add", parent: null })}>
               <Plus className="size-4" /> Add {inSentence(L(pack.rootNodeType))}
@@ -87,7 +91,14 @@ export function LocationsPage() {
               }
             />
           ) : (
-            <LocationTree rows={rows} pack={pack} onAction={setDialog} />
+            <>
+              {fix.rule && (
+                <div className="mb-4">
+                  <FixFilterChip rule={fix.rule} count={rows.filter((r) => r.gaps.includes(fix.rule!)).length} onClear={fix.clear} />
+                </div>
+              )}
+              <LocationTree key={fix.rule ?? "all"} rows={rows} pack={pack} gap={fix.rule} onAction={setDialog} />
+            </>
           )}
         </CardBody>
       </Card>
@@ -97,7 +108,8 @@ export function LocationsPage() {
   );
 }
 
-function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: VerticalPack; onAction: (d: Dialog) => void }) {
+/** `gap`: a fix-link filter, showing only the locations that gap rule counts, under their parents, all open. */
+function LocationTree({ rows, pack, gap, onAction }: { rows: LocationRow[]; pack: VerticalPack; gap: GapRuleKey | null; onAction: (d: Dialog) => void }) {
   const L = useLabels();
   const { can } = useAccess();
   const [canCreate, canEdit, canDelete] = [can("locations", "create"), can("locations", "edit"), can("locations", "delete")];
@@ -110,8 +122,9 @@ function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: Ver
     }
     return m;
   }, [rows]);
-  // Collapse levels deeper than 2 by default so long floor lists do not flood the page.
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.depth >= 2 && children.has(r.id)).map((r) => r.id)));
+  const keep = useMemo(() => (gap ? keepWithAncestors(rows, (r) => r.gaps.includes(gap)) : null), [rows, gap]);
+  // Collapse levels deeper than 2 by default so long floor lists do not flood the page; a filtered tree starts open.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => (gap ? new Set() : new Set(rows.filter((r) => r.depth >= 2 && children.has(r.id)).map((r) => r.id))));
   const toggle = (id: string) =>
     setCollapsed((s) => {
       const n = new Set(s);
@@ -124,7 +137,8 @@ function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: Ver
   const out: React.ReactNode[] = [];
   const walk = (parentId: string | null) => {
     for (const r of children.get(parentId) ?? []) {
-      const kids = children.get(r.id) ?? [];
+      if (keep && !keep.has(r.id)) continue;
+      const kids = (children.get(r.id) ?? []).filter((k) => !keep || keep.has(k.id));
       const typeDef = pack.nodeTypes.find((t) => t.key === r.nodeType);
       out.push(
         <div key={r.id} role="group" aria-label={r.name} className="group flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-slate-50">
@@ -162,6 +176,7 @@ function LocationTree({ rows, pack, onAction }: { rows: LocationRow[]; pack: Ver
     }
   };
   walk(null);
+  if (!out.length) return <p className="py-2 text-sm text-muted">Nothing left to fix here.</p>;
   return <div className="rounded-xl border border-line">{out}</div>;
 }
 
@@ -378,7 +393,7 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
             <Input type="number" min={0.1} step={0.1} value={lengthKm} onChange={(e) => setLengthKm(e.target.value)} autoFocus />
           </Field>
         )}
-        {dialog.kind === "delete" && <p className="text-[0.9375rem] text-muted">This removes {dialog.node.name} and everything inside it. Locations with BOQ quantities assigned cannot be deleted.</p>}
+        {dialog.kind === "delete" && <p className="text-[0.9375rem] text-muted">This removes {dialog.node.name} and everything inside it. {L("location", "many")} with {L("boq")} quantities assigned cannot be deleted.</p>}
       </form>
     </Modal>
   );

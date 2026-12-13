@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
 import { Ban, Download, FilePen, FileSpreadsheet, History, MessagesSquare, Plus, Send, Upload } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
 import { type MenuItem, MenuButton } from "@/components/menu";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -25,7 +26,7 @@ import { AllocationDrawer } from "./AllocationDrawer";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
 import { BoqTreeGrid, SearchHighlight, TreeToolbar } from "./tree/BoqTreeGrid";
 import { LEAF_MONEY_FIELDS, type LeafEdit, type LeafMoneyField, withLeafEdit } from "./tree/rollup";
-import { useTreeRows } from "./tree/useTreeRows";
+import { type TreeFilter, useTreeRows } from "./tree/useTreeRows";
 
 const STATUS_TONE: Record<BoqItemStatus, "neutral" | "ok" | "warn" | "bad" | "brand"> = {
   draft: "neutral",
@@ -83,6 +84,8 @@ export function BoqPage() {
   const toast = useToast();
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
   const [search, setSearch] = useState("");
+  // A data gap's fix link (/boq?missing=rate): only the items the gap counts, each under its parents.
+  const fix = useFixFilter("/boq");
   const [selected, setSelected] = useState<BoqRow[]>([]);
   /** The import wizard open, for BOQ items or their allocations. */
   const [importing, setImporting] = useState<"boq_item" | "allocation" | null>(null);
@@ -104,8 +107,8 @@ export function BoqPage() {
   const canCreate = can("boq", "create");
   const canRaise = can("variations", "create");
   const exportBoq = useMutation({
-    // With the search of the grid, so the file holds the rows on screen (ADR 0021).
-    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export${filterQuery({ search })}`, "boq.xlsx"),
+    // With the search and fix-link filter of the grid, so the file holds the rows on screen (ADR 0021).
+    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export${filterQuery({ search, gap: fix.rule })}`, "boq.xlsx"),
     onError: (e) => toast("error", e.message),
   });
 
@@ -129,7 +132,11 @@ export function BoqPage() {
   const [submitOpen, setSubmitOpen] = useState(false);
 
   const rows = useMemo(() => boq.data ?? [], [boq.data]);
-  const tree = useTreeRows(rows, search, searchText);
+  const filter = useMemo<TreeFilter<BoqRow> | null>(() => {
+    const rule = fix.rule;
+    return rule ? { key: rule, match: (r) => r.gaps.includes(rule) } : null;
+  }, [fix.rule]);
+  const tree = useTreeRows(rows, search, searchText, filter);
 
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
@@ -396,9 +403,23 @@ export function BoqPage() {
               }
             />
           ) : (
-            <div style={{ height: "calc(100vh - 380px)", minHeight: 420 }}>
-              <BoqTreeGrid tree={tree} columns={columns} selectable={selectable} onSelectionChanged={setSelected} onCellValueChanged={onCellValueChanged} />
-            </div>
+            <>
+              {fix.rule && (
+                <div className="mb-4 flex items-center">
+                  <FixFilterChip rule={fix.rule} count={rows.filter((r) => r.gaps.includes(fix.rule!)).length} onClear={fix.clear} />
+                </div>
+              )}
+              <div style={{ height: fix.rule ? "calc(100vh - 428px)" : "calc(100vh - 380px)", minHeight: 420 }}>
+                <BoqTreeGrid
+                  tree={tree}
+                  columns={columns}
+                  selectable={selectable}
+                  onSelectionChanged={setSelected}
+                  onCellValueChanged={onCellValueChanged}
+                  noRowsText={fix.rule && !tree.query ? "Nothing left to fix here" : undefined}
+                />
+              </div>
+            </>
           )}
         </CardBody>
       </Card>
