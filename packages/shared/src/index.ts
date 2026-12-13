@@ -15,3 +15,4 @@ export * from "./collaboration.js";
 export * from "./widgets.js";
 export * from "./imports.js";
 export * from "./schedule-document.js";
+export * from "./gaps.js";

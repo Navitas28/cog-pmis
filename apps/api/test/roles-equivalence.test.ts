@@ -155,6 +155,8 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "ImportsController.revert": "any",
   "ImportsController.rows": "any",
   "ImportsController.file": "any",
+  // Data gaps (ADR 0026): every project member; the service shows each gap only to roles that see its module and fields.
+  "GapsController.list": "any",
   "NotificationsController.list": "any",
   "NotificationsController.unreadCount": "any",
   "NotificationsController.readAll": "any",
