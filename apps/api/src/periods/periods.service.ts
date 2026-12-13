@@ -11,7 +11,7 @@ import { ProjectAccessService } from "../projects/project-access.service";
 import { ProjectsService } from "../projects/projects.service";
 import { SettingsService } from "../settings/settings.service";
 import { TasksService } from "../tasks/tasks.service";
-import { addDays, isBehind, nextPeriod, type PeriodRange, periodContaining } from "./period-math";
+import { addDays, carriedOver, effectiveTarget, nextPeriod, type PeriodRange, periodContaining, reviewStatus } from "./period-math";
 import { type PeriodReportModel, renderPeriodReport, type ReportItem, type ReportVersion, reportDate } from "./period-report";
 import { type ActivityFigures, closePeriod, liveActivityFigures, liveFigures, openPeriod, type PeriodFigures, periodTotals, snapshotActivityFigures, snapshotFigures } from "./periods";
 
@@ -31,9 +31,6 @@ interface PeriodRow {
 
 /** The behind-target threshold of a period: frozen at close, else the current setting. */
 const thresholdOf = (p: Pick<PeriodRow, "behindThresholdPct">, settings: Settings) => p.behindThresholdPct ?? settings.periodBehindThresholdPct;
-
-/** Figures of a period; closed periods also carry the review recorded on each row. */
-type Figures = PeriodFigures & { reason?: string | null; recoveryAction?: string | null; taskId?: string | null };
 
 
 /**
@@ -80,8 +77,10 @@ export class PeriodsService {
     const taskIds = figures.map((f) => f.taskId).filter((x): x is string => !!x);
     const taskById = new Map((await this.tasksByIds(ctx, taskIds)).map((t) => [t.id, t]));
     const rows = figures
-      .filter((f) => f.plan > EPS || (f.target ?? 0) > EPS || Math.abs(f.achieved) > EPS || f.reason)
-      .map((f) => {
+      .map((f) => ({ f, carried: carriedOver(f), target: effectiveTarget(f), status: reviewStatus(f, thresholdPct) }))
+      // Listed: anything planned, carried over, targeted, done or reviewed in the period.
+      .filter(({ f, carried, target }) => f.plan > EPS || carried > EPS || target > EPS || Math.abs(f.achieved) > EPS || f.reason)
+      .map(({ f, carried, target, status }) => {
         const a = info.get(f.allocationId);
         return {
           allocationId: f.allocationId,
@@ -100,13 +99,19 @@ export class PeriodsService {
           rate: f.rate,
           plan: r4(f.plan),
           planCumulative: r4(f.planCumulative),
-          target: f.target === null ? null : r4(f.target),
+          /** Planned before the period and not done by its start. */
+          carriedOver: r4(carried),
+          /** The stored target, else the proposed one: plan plus carried-over work, capped at the work left. */
+          target: r4(target),
+          /** False when no target was stored and the proposed one applies. */
+          targetSet: f.target !== null,
           achieved: r4(f.achieved),
           cumulative: r4(f.cumulative),
           aiPercent: f.aiPercent,
           measured: f.measured === null ? null : r4(f.measured),
-          variance: f.target === null ? null : r4(f.achieved - f.target),
-          behind: isBehind(f, thresholdPct),
+          variance: r4(f.achieved - target),
+          status,
+          behind: status === "behind",
           reason: f.reason ?? null,
           recoveryAction: f.recoveryAction ?? null,
           task: f.taskId ? (taskById.get(f.taskId) ?? null) : null,
@@ -118,7 +123,7 @@ export class PeriodsService {
     `);
     const prevId = (previous.rows[0] as { id?: string } | undefined)?.id ?? null;
     return {
-      period: { ...period, summary: periodTotals(rows, thresholdPct) },
+      period: { ...period, summary: periodTotals(figures, thresholdPct) },
       thresholdPct,
       /** Every variance reason, retired ones included so past reviews keep their label. Only active ones can be chosen. */
       reasons: settings.varianceReasons,
@@ -197,7 +202,11 @@ export class PeriodsService {
     });
   }
 
-  /** Reason and recovery action for an item behind target in a closed period. The action becomes a task for its owner. */
+  /**
+   * Reason and recovery action for an item behind target (domain model 12.6). The action becomes a task for its owner.
+   * While the period is open the item must already be behind on live figures, and the review moves into the snapshot
+   * at close; once closed, it is judged on the frozen figures.
+   */
   async reviewVariance(ctx: RequestContext, projectId: string, periodId: string, allocationId: string, input: VarianceReviewInput) {
     const project = await this.access.get(ctx, projectId);
     const settings = await this.settings.forProject(ctx, project);
@@ -205,22 +214,22 @@ export class PeriodsService {
     const owners = await this.projects.members(ctx, projectId);
     if (!owners.some((o) => o.id === input.ownerId)) throw new BadRequestException("The owner must be a member of this project");
     return this.db.transaction(async (tx) => {
+      // Locking the period serialises the review with closing it.
       const period = await this.lockPeriod(tx, ctx, projectId, periodId);
-      if (period.status !== "closed") throw new ConflictException("Variances are reviewed after the period is closed");
-      const snap = (
-        await tx.execute(sql`select * from period_snapshots where period_id = ${periodId} and allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId} for update`)
-      ).rows[0] as Record<string, unknown> | undefined;
-      if (!snap) throw new NotFoundException("Item not found in this period");
-      if (!isBehind({ target: snap.target_quantity === null ? null : Number(snap.target_quantity), achieved: Number(snap.achieved_quantity) }, thresholdOf(period, settings))) {
+      const open = period.status === "open";
+      const figures = open ? await liveFigures(tx, ctx.tenantId, projectId, periodId, period) : await snapshotFigures(tx, ctx.tenantId, periodId);
+      const f = figures.find((x) => x.allocationId === allocationId);
+      if (!f) throw new NotFoundException("Item not found in this period");
+      if (reviewStatus(f, thresholdOf(period, settings)) !== "behind") {
         throw new BadRequestException("Only items behind target need a reason and recovery action");
       }
       // A retired reason stays valid on a row that already has it, so the action can still be edited.
-      if (!settings.varianceReasons.some((r) => r.key === input.reason && (r.active || r.key === snap.reason))) {
+      if (!settings.varianceReasons.some((r) => r.key === input.reason && (r.active || r.key === f.reason))) {
         throw new BadRequestException("Choose a variance reason from the project's list");
       }
       const info = (await this.allocationInfo(ctx, projectId, allocationId)).get(allocationId);
       const title = `${input.recoveryAction} (${info?.itemCode ?? ""} at ${info?.locationName ?? ""})`;
-      let taskId = (snap.task_id as string) ?? null;
+      let taskId = f.taskId;
       // Through TasksService, so the owner is told when the action becomes theirs (ADR 0022).
       if (taskId) {
         await this.tasks.change(tx, ctx.tenantId, taskId, { title, assigneeId: input.ownerId, dueDate: input.dueDate }, ctx.identityId);
@@ -230,13 +239,28 @@ export class PeriodsService {
         ]);
         taskId = created!;
       }
-      await tx.execute(sql`
-        update period_snapshots set reason = ${input.reason}, recovery_action = ${input.recoveryAction}, task_id = ${taskId}
-        where period_id = ${periodId} and allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}
-      `);
+      if (open) {
+        // An item reviewed without a stored target keeps the proposed one it was found behind against.
+        await tx.execute(sql`
+          insert into period_targets (period_id, allocation_id, tenant_id, target_quantity, reason, recovery_action, task_id)
+          values (${periodId}, ${allocationId}, ${ctx.tenantId}, ${r4(effectiveTarget(f)).toFixed(4)}, ${input.reason}, ${input.recoveryAction}, ${taskId})
+          on conflict (period_id, allocation_id) do update set reason = excluded.reason, recovery_action = excluded.recovery_action, task_id = excluded.task_id
+        `);
+      } else {
+        await tx.execute(sql`
+          update period_snapshots set reason = ${input.reason}, recovery_action = ${input.recoveryAction}, task_id = ${taskId}
+          where period_id = ${periodId} and allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}
+        `);
+      }
       await this.audit.record(
         ctx,
-        { action: "review_variance", entityType: "period_snapshot", entityId: periodId, before: { allocationId, reason: snap.reason, recoveryAction: snap.recovery_action }, after: { allocationId, ...input, taskId } },
+        {
+          action: "review_variance",
+          entityType: open ? "period_target" : "period_snapshot",
+          entityId: periodId,
+          before: { allocationId, reason: f.reason, recoveryAction: f.recoveryAction },
+          after: { allocationId, ...input, taskId },
+        },
         tx,
       );
       return { allocationId, reason: input.reason, recoveryAction: input.recoveryAction, taskId };
@@ -286,11 +310,12 @@ export class PeriodsService {
           budgetRate: f.budgetRate,
           plan: f.plan,
           planCumulative: f.planCumulative,
-          target: f.target,
+          carriedOver: carriedOver(f),
+          target: effectiveTarget(f),
           achieved: f.achieved,
           cumulative: f.cumulative,
           measured: f.measured,
-          behind: isBehind(f, thresholdPct),
+          status: reviewStatus(f, thresholdPct),
           reason: f.reason ? varianceReasonLabel(settings, f.reason) : null,
           recoveryAction: f.recoveryAction ?? null,
         };
@@ -317,7 +342,7 @@ export class PeriodsService {
   // ---------- helpers ----------
 
   /** Activity figures: frozen for a closed period, live (as at today until the period ends) for an open one. */
-  private async activityFigures(ctx: RequestContext, projectId: string, p: PeriodRow, allocations: Figures[], settings: Settings, today: string): Promise<ActivityFigures[]> {
+  private async activityFigures(ctx: RequestContext, projectId: string, p: PeriodRow, allocations: PeriodFigures[], settings: Settings, today: string): Promise<ActivityFigures[]> {
     if (p.status === "closed") return snapshotActivityFigures(this.db, ctx.tenantId, p.id);
     const asOf = p.end < today ? p.end : today;
     return liveActivityFigures(this.db, { tenantId: ctx.tenantId, projectId, periodId: p.id, range: p, asOf, today, calendar: scheduleCalendarOf(settings), allocations });
@@ -362,7 +387,7 @@ export class PeriodsService {
   }
 
   /** Frozen figures for a closed period, live ones for an open period. */
-  private figures(ctx: RequestContext, projectId: string, p: PeriodRow): Promise<Figures[]> {
+  private figures(ctx: RequestContext, projectId: string, p: PeriodRow): Promise<PeriodFigures[]> {
     return p.status === "closed" ? snapshotFigures(this.db, ctx.tenantId, p.id) : liveFigures(this.db, ctx.tenantId, projectId, p.id, p);
   }
 

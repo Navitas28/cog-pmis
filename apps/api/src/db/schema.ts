@@ -856,6 +856,13 @@ export const periodTargets = pgTable(
       .references(() => allocations.id, { onDelete: "cascade" }),
     tenantId: tenantId(),
     targetQuantity: qty("target_quantity").notNull(),
+    /**
+     * Variance reason key, recovery action and its task, recorded while the period is still open for an item already
+     * behind. Copied into the snapshot at close, where the review continues.
+     */
+    reason: text("reason"),
+    recoveryAction: text("recovery_action"),
+    taskId: uuid("task_id"),
   },
   (t) => [primaryKey({ columns: [t.periodId, t.allocationId] })],
 );

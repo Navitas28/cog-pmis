@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBehind, nextPeriod, periodContaining, plannedInPeriod, proposedTarget } from "./period-math";
+import { carriedOver, effectiveTarget, isBehind, nextPeriod, periodContaining, plannedInPeriod, proposedTarget, reviewStatus } from "./period-math";
 
 describe("period boundaries", () => {
   const month = { kind: "month", closeDay: "last" } as const;
@@ -77,6 +77,39 @@ describe("plan, target and behind", () => {
     expect(proposedTarget({ planned: 40, allocated: 100, doneBefore: 20 })).toBe(40);
     expect(proposedTarget({ planned: 40, allocated: 100, doneBefore: 90 })).toBe(10);
     expect(proposedTarget({ planned: 40, allocated: 100, doneBefore: 120 })).toBe(0);
+    // Work carried over into the period is proposed too, within the work left.
+    expect(proposedTarget({ planned: 40, carriedOver: 30, allocated: 100, doneBefore: 20 })).toBe(70);
+    expect(proposedTarget({ planned: 40, carriedOver: 50, allocated: 100, doneBefore: 20 })).toBe(80);
+  });
+
+  it("carries over work planned before the period and not done by its start", () => {
+    // Planned before the start: plan by period end less plan in the period.
+    expect(carriedOver({ allocated: 124, plan: 0, planCumulative: 124, doneBefore: 0 })).toBe(124);
+    expect(carriedOver({ allocated: 124, plan: 0, planCumulative: 124, doneBefore: 50 })).toBe(74);
+    expect(carriedOver({ allocated: 124, plan: 62, planCumulative: 124, doneBefore: 0 })).toBe(62);
+    // Ahead of plan, or more done than allocated: nothing carried over.
+    expect(carriedOver({ allocated: 124, plan: 62, planCumulative: 124, doneBefore: 100 })).toBe(0);
+    expect(carriedOver({ allocated: 100, plan: 0, planCumulative: 124, doneBefore: 90 })).toBe(10);
+  });
+
+  it("reviews against the stored target, else the proposed one", () => {
+    const f = { allocated: 124, plan: 20, planCumulative: 124, doneBefore: 4 };
+    expect(effectiveTarget({ ...f, target: 30 })).toBe(30);
+    expect(effectiveTarget({ ...f, target: 0 })).toBe(0);
+    expect(effectiveTarget({ ...f, target: null })).toBe(120);
+  });
+
+  it("tells behind, on target, ahead, unplanned and nothing apart", () => {
+    const f = { allocated: 124, plan: 100, planCumulative: 100, doneBefore: 0, target: 100 };
+    expect(reviewStatus({ ...f, achieved: 50 }, 10)).toBe("behind");
+    expect(reviewStatus({ ...f, achieved: 95 }, 10)).toBe("on_target");
+    expect(reviewStatus({ ...f, achieved: 100 }, 10)).toBe("on_target");
+    expect(reviewStatus({ ...f, achieved: 110 }, 10)).toBe("ahead");
+    const none = { allocated: 124, plan: 0, planCumulative: 0, doneBefore: 0, target: null };
+    expect(reviewStatus({ ...none, achieved: 62 }, 10)).toBe("unplanned");
+    expect(reviewStatus({ ...none, achieved: 0 }, 10)).toBe("none");
+    // Carried-over work without a stored target is behind when not done.
+    expect(reviewStatus({ ...none, planCumulative: 124, achieved: 0 }, 10)).toBe("behind");
   });
 
   it("flags work behind target by more than the threshold share of the target", () => {

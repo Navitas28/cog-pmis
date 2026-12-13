@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import { inSentence, useLabels, useRoleLabel } from "@/lib/labels";
 import { describePeriodRule } from "@/lib/period-rule";
-import type { Member, PeriodItem, PeriodList, PeriodReview, PeriodReviewRow, TaskRef } from "@/lib/types";
+import type { Member, PeriodItem, PeriodList, PeriodReview, PeriodReviewRow, PeriodRowStatus, TaskRef } from "@/lib/types";
 
 /** "November 2026" for a calendar month, else its dates: "26 Oct to 25 Nov 2026", "7 Dec to 13 Dec 2026". */
 export function periodLabel(p: { kind: string; start: string; end: string }): string {
@@ -30,8 +30,9 @@ const share = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100
 const AFFECTED = ["periods", "period", "portfolio", "tasks"];
 
 /**
- * Period review (domain model 12.6): plan from the baseline, target set by the project manager, achieved from
- * progress entries. Closing freezes a snapshot; items behind target get a reason and a recovery action (a task).
+ * Period review (domain model 12.6): plan from the baseline, work carried over from before the period, target set by
+ * the project manager, achieved from progress entries. Items behind target get a reason and a recovery action (a
+ * task), while the period runs or after it closes; closing freezes a snapshot.
  */
 export function PeriodsPage() {
   const projectId = useProjectId();
@@ -155,8 +156,8 @@ export function PeriodsPage() {
             {inSentence(L("activity"))}. They never change afterwards, even if late updates are dated inside this period.
           </p>
           <p className="mt-3 text-sm text-muted">
-            After closing, record a reason and a {inSentence(L("recovery_action"))} for each item behind target, and download the {inSentence(L("period"))} report for your
-            team or the {inSentence(L("customer"))}.
+            Reasons and {inSentence(L("recovery_action", "many"))} already recorded are kept. After closing, record one for each item still behind {inSentence(L("target"))}, and download the{" "}
+            {inSentence(L("period"))} report for your team or the {inSentence(L("customer"))}.
           </p>
         </Modal>
       )}
@@ -181,7 +182,7 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
   const shown = filter === "behind" ? behind : rows;
   const dirty = Object.entries(edits).filter(([id, v]) => {
     const row = rows.find((r) => r.allocationId === id);
-    return row && v.trim() !== "" && Number(v) !== (row.target ?? 0);
+    return row && v.trim() !== "" && Number(v) !== shownTarget(row.target);
   });
 
   const save = useMutation({
@@ -195,10 +196,13 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
   });
 
   const ofTarget = share(s.achievedValue, s.targetValue);
+  // Work carried over is part of the proposed target, so the target can be well above the plan for the period.
+  const carriedValue = rows.reduce((sum, r) => sum + r.carriedOver * (r.rate ?? 0), 0);
+  const carriedCount = rows.filter((r) => r.carriedOver > 0).length;
   // Without contract money (ADR 0019) the tiles count items instead of adding up their value.
   const items = (n: number) => `${n} ${n === 1 ? inSentence(L("boq_item")) : inSentence(L("boq_item", "many"))}`;
   const planned = rows.filter((r) => r.plan > 0).length;
-  const targeted = rows.filter((r) => (r.target ?? 0) > 0).length;
+  const targeted = rows.filter((r) => r.target > 0).length;
   const worked = rows.filter((r) => r.achieved !== 0).length;
   return (
     <>
@@ -206,7 +210,14 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
         {seesMoney ? (
           <>
             <StatTile tone="lavender" label="Plan" value={formatMoneyShort(s.planValue)} sub={`${formatDate(period.start)} to ${formatDate(period.end)}`} />
-            <StatTile tone="blue" label={L("target")} value={formatMoneyShort(s.targetValue)} sub={s.planValue > 0 ? `${formatPercent(share(s.targetValue, s.planValue), 0)} of plan` : "Nothing planned"} />
+            <StatTile
+              tone="blue"
+              label={L("target")}
+              value={formatMoneyShort(s.targetValue)}
+              sub={
+                carriedValue > 0 ? `Includes ${formatMoneyShort(carriedValue)} carried over` : s.planValue > 0 ? `${formatPercent(share(s.targetValue, s.planValue), 0)} of plan` : "Nothing planned"
+              }
+            />
             <StatTile
               tone="mint"
               label="Achieved"
@@ -218,7 +229,12 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
         ) : (
           <>
             <StatTile tone="lavender" label="Plan" value={items(planned)} sub={`${formatDate(period.start)} to ${formatDate(period.end)}`} />
-            <StatTile tone="blue" label={L("target")} value={items(targeted)} sub={`With a ${inSentence(L("target"))} in this ${inSentence(L("period"))}`} />
+            <StatTile
+              tone="blue"
+              label={L("target")}
+              value={items(targeted)}
+              sub={carriedCount > 0 ? `${carriedCount} with work carried over` : `With a ${inSentence(L("target"))} in this ${inSentence(L("period"))}`}
+            />
             <StatTile tone="mint" label="Achieved" value={items(worked)} sub={isOpen ? "With work recorded so far" : "With work recorded"} />
           </>
         )}
@@ -227,7 +243,7 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
           label={`Behind ${inSentence(L("target"))}`}
           value={s.behind}
           valueTone={s.behind ? "warn" : "ok"}
-          sub={isOpen ? `Short by more than ${review.thresholdPct}%` : toReview ? `${toReview} without a reason yet` : "All reviewed"}
+          sub={!s.behind ? `None short by more than ${review.thresholdPct}%` : toReview ? `${toReview} without a reason yet` : "All reviewed"}
         />
       </div>
 
@@ -240,7 +256,7 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
           title={isOpen ? `Plan, ${inSentence(L("target"))} and achieved` : "Variance review"}
           subtitle={
             isOpen
-              ? `Achieved updates daily from ${inSentence(L("progress_entry", "many"))} and accepted ${inSentence(L("observation", "many"))}. ${canManage ? `Adjust a ${inSentence(L("target"))} to what is realistic; the plan stays as frozen.` : ""}`
+              ? `Achieved updates daily from ${inSentence(L("progress_entry", "many"))} and accepted ${inSentence(L("observation", "many"))}. Carried over is work planned before this ${inSentence(L("period"))} and not done.${canManage ? ` Adjust a ${inSentence(L("target"))} to what is realistic, and record a reason as soon as an item falls behind.` : ""}`
               : `Frozen at close${period.closedAt ? ` on ${formatDate(period.closedAt)}` : ""}. Items short of ${inSentence(L("target"))} by more than ${review.thresholdPct}% need a reason and a ${inSentence(L("recovery_action"))}.`
           }
           actions={
@@ -277,10 +293,15 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
         </CardBody>
       </Card>
 
-      {reviewing && <VarianceModal projectId={projectId} periodId={period.id} row={reviewing} reasons={review.reasons} today={today} onClose={() => setReviewing(null)} onDone={onChanged} />}
+      {reviewing && (
+        <VarianceModal projectId={projectId} periodId={period.id} isOpen={isOpen} row={reviewing} reasons={review.reasons} today={today} onClose={() => setReviewing(null)} onDone={onChanged} />
+      )}
     </>
   );
 }
+
+/** A target as the input shows it: to two places, like the plan. */
+const shownTarget = (t: number) => Math.round(t * 100) / 100;
 
 function ReviewTable({
   rows,
@@ -307,17 +328,24 @@ function ReviewTable({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-line text-left text-[0.8125rem] text-muted">
-            <th className="px-7 py-2.5 font-semibold">{L("location")}</th>
-            <th className="px-4 py-2.5 font-semibold">{L("boq_item")}</th>
-            <th className="px-4 py-2.5 text-right font-semibold">Plan</th>
-            <th className="px-4 py-2.5 text-right font-semibold">{L("target")}</th>
-            <th className="px-4 py-2.5 text-right font-semibold">Achieved</th>
-            <th className="px-4 py-2.5 text-right font-semibold">Variance</th>
-            <th className="px-4 py-2.5 text-right font-semibold" title={`Approved ${inSentence(L("measurement_book"))} quantity by period end`}>
+            <th className="py-2.5 pl-7 pr-2.5 font-semibold">
+              {L("location")} and {inSentence(L("boq_item"))}
+            </th>
+            <th className="px-2.5 py-2.5 text-right font-semibold">Plan</th>
+            <th
+              className="whitespace-nowrap px-2.5 py-2.5 text-right font-semibold"
+              title={`Planned before this ${inSentence(L("period"))} and not done by its start. The proposed ${inSentence(L("target"))} includes it.`}
+            >
+              Carried over
+            </th>
+            <th className="px-2.5 py-2.5 text-right font-semibold">{L("target")}</th>
+            <th className="px-2.5 py-2.5 text-right font-semibold">Achieved</th>
+            <th className="px-2.5 py-2.5 text-right font-semibold">Variance</th>
+            <th className="px-2.5 py-2.5 text-right font-semibold" title={`Approved ${inSentence(L("measurement_book"))} quantity by period end`}>
               Measured
             </th>
-            <th className="px-4 py-2.5 text-right font-semibold">{L("ai_estimate")}</th>
-            <th className="px-7 py-2.5 font-semibold">{isOpen ? "Status" : "Reason and recovery"}</th>
+            <th className="px-2.5 py-2.5 text-right font-semibold">{L("ai_estimate")}</th>
+            <th className="py-2.5 pl-4 pr-7 font-semibold">Status and review</th>
           </tr>
         </thead>
         <tbody>
@@ -328,22 +356,24 @@ function ReviewTable({
               r.fromChainage !== null && r.toChainage !== null ? `${formatChainage(r.fromChainage)} to ${formatChainage(r.toChainage)}` : null,
             ].filter((w) => w && w !== r.locationName);
             const left = r.allocated - (r.cumulative - r.achieved);
+            const zero = (n: number) => Math.abs(n) < 0.005;
             return (
               <tr key={r.allocationId} aria-label={`${r.itemCode} at ${r.locationName}`} className={cn("border-b border-line align-top last:border-b-0", r.behind && "bg-red-50/40")}>
-                <td className="px-7 py-2.5">
-                  <p className="font-medium">{r.locationName}</p>
-                  {where.length > 0 && <p className="text-xs text-muted">{where.join(" · ")}</p>}
-                </td>
-                <td className="max-w-80 px-4 py-2.5">
+                <td className="w-64 max-w-64 py-2.5 pl-7 pr-2.5">
+                  <p className="truncate" title={[r.locationName, ...where].join(" · ")}>
+                    <span className="font-medium">{r.locationName}</span>
+                    {where.length > 0 && <span className="text-xs text-muted"> · {where.join(" · ")}</span>}
+                  </p>
                   <p className="truncate" title={`${r.itemCode} ${r.itemName}`}>
                     <span className="font-medium">{r.itemCode}</span> {r.itemName}
                   </p>
-                  <p className="text-xs text-muted">
+                  <p className="truncate text-xs text-muted">
                     {formatQty(r.cumulative)} of {formatQty(r.allocated)} {r.unit ?? ""} done by period end
                   </p>
                 </td>
-                <td className="tabular px-4 py-2.5 text-right">{formatQty(r.plan)}</td>
-                <td className="tabular px-4 py-2.5 text-right">
+                <td className={cn("tabular px-2.5 py-2.5 text-right", zero(r.plan) && "text-muted")}>{formatQty(r.plan)}</td>
+                <td className={cn("tabular px-2.5 py-2.5 text-right", zero(r.carriedOver) ? "text-muted" : "font-medium text-warn")}>{formatQty(r.carriedOver)}</td>
+                <td className="tabular px-2.5 py-2.5 text-right">
                   {isOpen && canManage ? (
                     <Input
                       aria-label={`Target for ${r.itemCode} at ${r.locationName}`}
@@ -351,28 +381,26 @@ function ReviewTable({
                       min={0}
                       max={left}
                       step="any"
-                      className="h-8 w-28 text-right"
+                      className="-my-1 ml-auto h-8 w-24 px-2.5 text-right"
                       // Shown to two places like the plan; the stored target changes only when someone edits it.
-                      value={edits[r.allocationId] ?? (r.target === null ? "" : String(Math.round(r.target * 100) / 100))}
-                      placeholder="0"
+                      value={edits[r.allocationId] ?? String(shownTarget(r.target))}
                       onChange={(e) => setEdits((x) => ({ ...x, [r.allocationId]: e.target.value }))}
                     />
                   ) : (
                     formatQty(r.target)
                   )}
                 </td>
-                <td className="tabular px-4 py-2.5 text-right font-medium">{formatQty(r.achieved)}</td>
-                <td className={cn("tabular px-4 py-2.5 text-right", r.variance !== null && r.variance < 0 ? "text-bad" : "text-muted")}>
-                  {r.variance === null ? "-" : `${r.variance > 0 ? "+" : ""}${formatQty(r.variance)}`}
+                <td className="tabular px-2.5 py-2.5 text-right font-medium">{formatQty(r.achieved)}</td>
+                <td className={cn("tabular whitespace-nowrap px-2.5 py-2.5 text-right", r.behind ? "text-bad" : r.variance > 0.005 ? "text-ok" : "text-muted")}>
+                  {zero(r.variance) ? "0" : `${r.variance > 0 ? "+" : ""}${formatQty(r.variance)}`}
                 </td>
-                <td className="tabular px-4 py-2.5 text-right">{r.measured === null ? "-" : formatQty(r.measured)}</td>
-                <td className="tabular px-4 py-2.5 text-right text-ai">{formatPercent(r.aiPercent)}</td>
-                <td className="px-7 py-2.5">
-                  {isOpen ? (
-                    r.behind ? <Badge tone="warn">Behind</Badge> : (r.target ?? 0) > 0 ? <Badge tone="ok">On {inSentence(L("target"))}</Badge> : <span className="text-muted">-</span>
-                  ) : r.reason ? (
-                    <div className="max-w-72">
-                      <div className="flex items-center gap-2">
+                <td className={cn("tabular px-2.5 py-2.5 text-right", r.measured === null && "text-muted")}>{r.measured === null ? "-" : formatQty(r.measured)}</td>
+                <td className={cn("tabular px-2.5 py-2.5 text-right", r.aiPercent === null ? "text-muted" : "text-ai")}>{formatPercent(r.aiPercent)}</td>
+                <td className="min-w-48 py-2.5 pl-4 pr-7">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={r.status} />
+                    {r.reason ? (
+                      <>
                         <Badge tone="brand">{varianceReasonLabel({ varianceReasons: reasons }, r.reason)}</Badge>
                         {r.task && <TaskStatus task={r.task} today={today} />}
                         {canManage && (
@@ -380,7 +408,17 @@ function ReviewTable({
                             Edit
                           </button>
                         )}
-                      </div>
+                      </>
+                    ) : r.behind && canManage ? (
+                      <Button size="sm" onClick={() => onReview(r)}>
+                        Record reason
+                      </Button>
+                    ) : r.behind && !isOpen ? (
+                      <span className="text-[0.8125rem] text-muted">Needs a reason</span>
+                    ) : null}
+                  </div>
+                  {r.reason && (
+                    <div>
                       <p className="mt-1 text-[0.8125rem]">{r.recoveryAction}</p>
                       {r.task && (
                         <p className="text-xs text-muted">
@@ -388,16 +426,6 @@ function ReviewTable({
                         </p>
                       )}
                     </div>
-                  ) : r.behind ? (
-                    canManage ? (
-                      <Button size="sm" onClick={() => onReview(r)}>
-                        Record reason
-                      </Button>
-                    ) : (
-                      <Badge tone="warn">Needs a reason</Badge>
-                    )
-                  ) : (
-                    <span className="text-muted">-</span>
                   )}
                 </td>
               </tr>
@@ -407,6 +435,21 @@ function ReviewTable({
       </table>
     </div>
   );
+}
+
+/** Where an item stands against its target; work done with a target of zero is unplanned. */
+function StatusBadge({ status }: { status: PeriodRowStatus }) {
+  const L = useLabels();
+  if (status === "behind") return <Badge tone="warn">Behind</Badge>;
+  if (status === "on_target") return <Badge tone="ok">On {inSentence(L("target"))}</Badge>;
+  if (status === "ahead") return <Badge tone="ok">Ahead</Badge>;
+  if (status === "unplanned")
+    return (
+      <span title={`Done in this ${inSentence(L("period"))} with nothing planned, carried over or targeted`}>
+        <Badge tone="brand">Unplanned</Badge>
+      </span>
+    );
+  return <span className="text-muted">-</span>;
 }
 
 function TaskStatus({ task, today }: { task: TaskRef; today: string }) {
@@ -465,6 +508,7 @@ function CarriedActions({ actions, canManage, today, onChanged }: { actions: Tas
 function VarianceModal({
   projectId,
   periodId,
+  isOpen,
   row,
   reasons,
   today,
@@ -473,6 +517,7 @@ function VarianceModal({
 }: {
   projectId: string;
   periodId: string;
+  isOpen: boolean;
   row: PeriodReviewRow;
   reasons: VarianceReasonDef[];
   today: string;
@@ -506,7 +551,7 @@ function VarianceModal({
     },
     onError: (e) => toast("error", e.message),
   });
-  const short = (row.target ?? 0) - row.achieved;
+  const short = row.target - row.achieved;
   return (
     <Modal
       open
@@ -523,8 +568,14 @@ function VarianceModal({
       }
     >
       <p className="mb-5 text-[0.9375rem]">
-        Achieved <b className="tabular">{formatQty(row.achieved)}</b> of a {inSentence(L("target"))} of <b className="tabular">{formatQty(row.target)}</b> {row.unit ?? ""}: short by{" "}
-        <b className="tabular text-bad">{formatQty(short)}</b>.
+        Achieved <b className="tabular">{formatQty(row.achieved)}</b> of a {inSentence(L("target"))} of <b className="tabular">{formatQty(row.target)}</b> {row.unit ?? ""}
+        {row.carriedOver > 0.005 && (
+          <>
+            {" "}
+            (including <b className="tabular">{formatQty(row.carriedOver)}</b> carried over from before this {inSentence(L("period"))})
+          </>
+        )}
+        {isOpen ? " so far" : ""}: short by <b className="tabular text-bad">{formatQty(short)}</b>.
       </p>
       <form
         className="space-y-4"

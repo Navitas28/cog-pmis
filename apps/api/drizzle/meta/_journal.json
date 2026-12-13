@@ -253,6 +253,13 @@
       "when": 1797153473135,
       "tag": "0035_boq_item_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797175744792,
+      "tag": "0036_period_target_review",
+      "breakpoints": true
     }
   ]
 }

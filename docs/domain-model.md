@@ -150,7 +150,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Delay | Calendar days an activity's (or the project's) projected finish is after its baseline finish. |
 | Period | A weekly or monthly review cycle with a fixed close day. |
 | Close day | The day a period ends: a weekday for weekly periods; a day of the month, the last day, or the last given weekday (for example the last Friday) for monthly periods. |
-| Target | The realistic goal for one period, set from the plan and adjusted by the project manager. |
+| Target | The realistic goal for one period, set from the plan and carried-over work, and adjusted by the project manager. |
+| Carried-over work | Work the baseline planned before a period started that was not done by its start, never more than the work left. It is proposed in the period's target and reviewed in it, so a missed plan never drops out of sight. |
+| Unplanned work | Work done in a period against a target of zero: nothing planned, carried over or targeted for it. Shown as ahead of its zero target, never as behind. |
 | Period snapshot | Frozen plan, target, achieved, measured and variance values per allocation at period close. Never edited. |
 | Activity snapshot | Frozen per activity at period close: planned, actual and projected dates, delay, and the share planned, done and measured by the period's last day. Never edited. |
 | Period report | A PDF of one closed period, generated from its snapshots, so it gives the same figures every time. The internal version shows rates, amounts, budget cost and margin; the customer version has quantities, dates and percentages only. |
@@ -594,14 +596,22 @@ Progress is reviewed every period, not only at completion.
   A changed period setting applies from the next period opened; periods already opened keep their dates.
 - **Plan, Target, Achieved:**
   - Plan comes from the active baseline and is never edited during the period.
-  - Target is proposed from the plan at period start and adjusted by the project manager to what is realistic.
+  - Carried over is what the baseline planned before the period started and was not done by its start (planned by period end, less planned in the period, less done before it), never more than the work left.
+    It needs no activity in the period itself: the first period of a project whose programme started earlier carries over everything missed before it.
+  - Target is proposed at period start as the plan for the period plus the work carried over into it, capped at the work left, and adjusted by the project manager to what is realistic.
+    An allocation with no stored target is reviewed against the target that would be proposed, so a period opened before carried-over work was proposed still shows it.
+    A target of zero is a real value, shown like any other.
   - Achieved is the sum of progress entries in the period (including accepted AI observations).
+  - Each item stands behind (short of a positive target by more than the threshold), on target, ahead (more than a positive target done), unplanned (work done against a target of zero) or nothing (no target, no work).
 - **Period close:** the system freezes a snapshot per allocation and activity: plan, target, achieved, AI estimate, measured, and variances.
+  The target frozen is the one the period was reviewed against, the proposed one where none was stored; a snapshot without a target is reviewed against zero and never gets a proposed target worked out again.
+  Carried-over work of a closed period is worked out from its frozen plan and done-before figures, so it never changes either.
   Measured is the approved measurement book quantity dated up to the period's last day; activity dates and shares are as at that day.
   Snapshots are append-only, so periods compare honestly and reports can be regenerated exactly.
 - **Variance review:** items behind target by more than a configured threshold are listed.
   A closed period keeps the threshold it closed with.
-  The project manager records a reason (from a configured list: hindrance, material, labour, design, customer) and a recovery action.
+  The project manager records a reason (from a configured list: hindrance, material, labour, design, customer) and a recovery action, on the behind row itself.
+  This can happen as soon as an item falls behind while the period still runs: the review is kept on the period's target and moves into the snapshot at close, where it can still be edited.
   Each recovery action becomes a task with an owner and due date, and is checked at the next review.
 - **Period report:** a PDF generated from the snapshot of a closed period, in an internal version and a customer version without cost data (no rates, amounts, costs or margins).
   It is regenerated on every download, never stored; entries recorded after the close never change it (ADR 0017).

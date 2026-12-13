@@ -22,7 +22,9 @@ interface ReviewRow {
   locationName: string;
   allocated: number;
   plan: number;
-  target: number | null;
+  carriedOver: number;
+  target: number;
+  targetSet: boolean;
   achieved: number;
   cumulative: number;
   measured: number | null;
@@ -101,12 +103,12 @@ describe("period review", () => {
       const row = r.rows.find((x) => x.allocationId === s.allocation_id)!;
       expect(row.achieved).toBeCloseTo(Number(s.q), 3);
     }
-    expect(r.rows.some((x) => x.target !== null && x.target > 0)).toBe(true);
+    expect(r.rows.some((x) => x.targetSet && x.target > 0)).toBe(true);
   });
 
   it("lets the project manager adjust a target, within the work left at period start", async () => {
     const open = (await list(building)).periods[0]!;
-    const row = (await review(building, open.id)).rows.find((x) => x.target !== null && x.target > 1)!;
+    const row = (await review(building, open.id)).rows.find((x) => x.targetSet && x.target > 1)!;
     const left = row.allocated - (row.cumulative - row.achieved);
 
     await site.put(`/api/v1/projects/${building}/periods/${open.id}/targets`).send({ targets: [{ allocationId: row.allocationId, targetQuantity: 1 }] }).expect(403);
@@ -158,11 +160,12 @@ describe("period review", () => {
     await pm.post(`/api/v1/projects/${building}/periods`).send({}).expect(409);
 
     const r = await review(building, created.id);
-    const targeted = r.rows.filter((x) => x.target !== null);
+    const targeted = r.rows.filter((x) => x.targetSet);
     expect(targeted.length).toBeGreaterThan(0);
     for (const x of targeted) {
-      expect(x.target!).toBeLessThanOrEqual(x.plan + 1e-3);
-      expect(x.target!).toBeLessThanOrEqual(x.allocated - (x.cumulative - x.achieved) + 1e-3);
+      // The plan for the period plus work carried over into it, within the work left.
+      expect(x.target).toBeLessThanOrEqual(x.plan + x.carriedOver + 1e-3);
+      expect(x.target).toBeLessThanOrEqual(x.allocated - (x.cumulative - x.achieved) + 1e-3);
     }
     // The current period cannot close before its last day.
     const res = await pm.post(`/api/v1/projects/${building}/periods/${created.id}/close`).expect(409);

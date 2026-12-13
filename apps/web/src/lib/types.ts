@@ -498,6 +498,9 @@ export interface TaskRef {
   assigneeName: string | null;
 }
 
+/** Where an item stands against its target: work done with a target of zero is unplanned. */
+export type PeriodRowStatus = "behind" | "on_target" | "ahead" | "unplanned" | "none";
+
 export interface PeriodReviewRow {
   allocationId: string;
   itemCode: string;
@@ -514,13 +517,20 @@ export interface PeriodReviewRow {
   rate: number | null;
   plan: number;
   planCumulative: number;
-  target: number | null;
+  /** Planned before the period and not done by its start. */
+  carriedOver: number;
+  /** The stored target, else the proposed one: plan plus carried-over work, capped at the work left. */
+  target: number;
+  /** False when no target was stored and the proposed one applies. */
+  targetSet: boolean;
   achieved: number;
   cumulative: number;
   aiPercent: number | null;
   /** Approved measurement book quantity by period end; null on periods closed before it was frozen. */
   measured: number | null;
-  variance: number | null;
+  /** Achieved less target. */
+  variance: number;
+  status: PeriodRowStatus;
   behind: boolean;
   reason: string | null;
   recoveryAction: string | null;

@@ -10,6 +10,7 @@ import pdfmake from "pdfmake";
 import { SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { clamp01, weightedPercent } from "./activity-figures";
+import type { ReviewStatus } from "./period-math";
 import type { ActivityFigures } from "./periods";
 
 export const REPORT_VERSIONS = ["internal", "customer"] as const;
@@ -27,11 +28,14 @@ export interface ReportItem {
   budgetRate: number | null;
   plan: number;
   planCumulative: number;
-  target: number | null;
+  /** Planned before the period and not done by its start. */
+  carriedOver: number;
+  /** The effective target: the one frozen at close, else the proposed one (plan plus carried-over work). */
+  target: number;
   achieved: number;
   cumulative: number;
   measured: number | null;
-  behind: boolean;
+  status: ReviewStatus;
   reason: string | null;
   recoveryAction: string | null;
 }
@@ -151,8 +155,8 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
   // Progress shares are weighted by contract value in both versions; the weights never appear in the document.
   const weightOf = input.items;
   const share = (pick: (i: ReportItem) => number | null) => weightedShare(weightOf, pick);
-  const listed = m.items.filter((i) => i.plan > EPS || (i.target ?? 0) > EPS || Math.abs(i.achieved) > EPS || i.reason);
-  const behind = listed.filter((i) => i.behind);
+  const listed = m.items.filter((i) => i.plan > EPS || i.carriedOver > EPS || i.target > EPS || Math.abs(i.achieved) > EPS || i.reason);
+  const behind = listed.filter((i) => i.status === "behind");
   const versionName = internal ? "Internal version" : `${L("customer")} version`;
 
   const progress: [string, string][] = [
@@ -202,15 +206,27 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     layout: tableLayout,
   };
 
-  const itemHead = [th("Code"), th(L("boq_item")), th(L("location")), th("Unit"), th("Plan", true), th(L("target"), true), th("Achieved", true), th("Done by end", true), th("Measured", true)];
+  const itemHead = [
+    th("Code"),
+    th(L("boq_item")),
+    th(L("location")),
+    th("Unit"),
+    th("Plan", true),
+    th("Carried over", true),
+    th(L("target"), true),
+    th("Achieved", true),
+    th("Done by end", true),
+    th("Measured", true),
+  ];
   const itemCells = (i: ReportItem) => [
     td(i.itemCode),
     td(i.itemName),
     td(i.location),
     td(i.unit ?? ""),
     td(qty(i.plan), true),
+    td(qty(i.carriedOver), true),
     td(qty(i.target), true),
-    td(qty(i.achieved), true, i.behind ? { color: "#B91C1C" } : {}),
+    td(qty(i.achieved), true, i.status === "behind" ? { color: "#B91C1C" } : {}),
     td(qty(i.cumulative), true),
     td(qty(i.measured), true),
   ];
@@ -218,7 +234,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     ? {
         table: {
           headerRows: 1,
-          widths: [30, "*", 80, 26, 42, 42, 42, 46, 46, 44, 58, ...(showCost ? [58] : []), ...(showMargin ? [54] : [])],
+          widths: [30, "*", 80, 26, 42, 42, 42, 42, 46, 46, 44, 58, ...(showCost ? [58] : []), ...(showMargin ? [54] : [])],
           body: [
             [...itemHead, th("Rate", true), th("Achieved amount", true), ...(showCost ? [th("Budget cost", true)] : []), ...(showMargin ? [th("Margin", true)] : [])],
             ...listed.map((i) => {
@@ -233,8 +249,8 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
               ];
             }),
             [
-              { text: "Total", colSpan: 10, bold: true },
-              ...Array.from({ length: 9 }, () => ({ text: "" })),
+              { text: "Total", colSpan: 11, bold: true },
+              ...Array.from({ length: 10 }, () => ({ text: "" })),
               td(money(achievedAmount), true, { bold: true }),
               ...(showCost ? [td(money(achievedCost), true, { bold: true })] : []),
               ...(showMargin ? [td(money(achievedAmount - achievedCost), true, { bold: true })] : []),
@@ -243,7 +259,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
         },
         layout: tableLayout,
       }
-    : { table: { headerRows: 1, widths: [34, "*", 120, 30, 50, 50, 50, 56, 56], body: [itemHead, ...listed.map(itemCells)] }, layout: tableLayout };
+    : { table: { headerRows: 1, widths: [34, "*", 120, 30, 50, 50, 50, 50, 56, 56], body: [itemHead, ...listed.map(itemCells)] }, layout: tableLayout };
 
   const varianceTable: Content = {
     table: {
@@ -258,7 +274,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
           td(i.location),
           td(qty(i.target), true),
           td(qty(i.achieved), true),
-          td(qty((i.target ?? 0) - i.achieved), true),
+          td(qty(i.target - i.achieved), true),
           td(i.reason ?? "Not reviewed yet", false, i.reason ? {} : { color: MUTED, italics: true }),
           ...(internal ? [td(i.recoveryAction ?? "-")] : []),
         ]),
@@ -289,7 +305,7 @@ export function periodReportDocument(input: PeriodReportModel, version: ReportVe
     },
     section(L("activity", "many"), "Dates as they stood at the end of the period. Planned dates are from the baseline the period opened with."),
     m.activities.length ? activityTable : { text: `No ${lower(L("activity", "many"))} in this snapshot.`, style: "note" },
-    section(`${L("boq_item", "many")} with work in the period`, `Quantities in each item's unit. Achieved is what was recorded in the period; measured is by ${reportDate(m.end)}.`),
+    section(`${L("boq_item", "many")} with work in the period`, `Quantities in each item's unit. Carried over was planned before the period and not done by its start; the ${lower(L("target"))} includes it unless changed. Achieved is what was recorded in the period; measured is by ${reportDate(m.end)}.`),
     listed.length ? itemTable : { text: "Nothing was planned or done in this period.", style: "note" },
     section(
       `Behind ${lower(L("target"))}`,

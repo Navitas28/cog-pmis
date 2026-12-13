@@ -77,13 +77,69 @@ export function plannedInPeriod(slices: PlanSlice[], period: PeriodRange): numbe
   return plannedBy(slices, period.end) - plannedBy(slices, addDays(period.start, -1));
 }
 
-/** The target proposed at period start: the plan, capped at the work still left to do. */
-export function proposedTarget(a: { planned: number; allocated: number; doneBefore: number }): number {
-  return Math.max(0, Math.min(a.planned, a.allocated - a.doneBefore));
+const EPS = 1e-6;
+
+/** What the period review needs of one allocation's figures to judge it. */
+export interface ReviewInput {
+  allocated: number;
+  /** Planned inside the period. */
+  plan: number;
+  /** Planned by period end. */
+  planCumulative: number;
+  /** Done before the period started. */
+  doneBefore: number;
+  /** The target set for the period; null when none was stored. */
+  target: number | null;
+  achieved: number;
+}
+
+/**
+ * Carried-over work: what the baseline planned before the period started that was not done by then, never more than
+ * the work left. Planned before the start is the plan by period end less the plan in the period, so a closed period
+ * gets it from its frozen figures.
+ */
+export function carriedOver(a: Pick<ReviewInput, "allocated" | "plan" | "planCumulative" | "doneBefore">): number {
+  const left = Math.max(0, a.allocated - a.doneBefore);
+  const owed = a.planCumulative - a.plan - a.doneBefore;
+  return owed > EPS ? Math.min(owed, left) : 0;
+}
+
+/**
+ * The target proposed at period start: the plan for the period plus the work carried over into it, capped at the work
+ * still left to do.
+ */
+export function proposedTarget(a: { planned: number; carriedOver?: number; allocated: number; doneBefore: number }): number {
+  return Math.max(0, Math.min(a.planned + (a.carriedOver ?? 0), a.allocated - a.doneBefore));
+}
+
+/**
+ * The target an allocation is reviewed against: the one stored for the period, else the one that would be proposed
+ * (plan plus carried-over work, capped at the work left). A period opened before carried-over work was proposed so
+ * still reviews it, and work done with nothing planned is reviewed against zero.
+ */
+export function effectiveTarget(a: Pick<ReviewInput, "allocated" | "plan" | "planCumulative" | "doneBefore" | "target">): number {
+  return a.target ?? proposedTarget({ planned: a.plan, carriedOver: carriedOver(a), allocated: a.allocated, doneBefore: a.doneBefore });
 }
 
 /** Behind: achieved fell short of a positive target by more than thresholdPct of that target. */
 export function isBehind(a: { target: number | null; achieved: number }, thresholdPct: number): boolean {
   if (a.target === null || !(a.target > 0)) return false;
   return a.target - a.achieved > (a.target * thresholdPct) / 100 + 1e-9;
+}
+
+/**
+ * Where an allocation stands in a period, against its effective target:
+ * - behind: short of a positive target by more than the threshold;
+ * - on_target: within the threshold of a positive target, up to meeting it;
+ * - ahead: more than a positive target done;
+ * - unplanned: work done against a target of zero (nothing planned, carried over or targeted);
+ * - none: nothing targeted and nothing done.
+ */
+export type ReviewStatus = "behind" | "on_target" | "ahead" | "unplanned" | "none";
+
+export function reviewStatus(a: ReviewInput, thresholdPct: number): ReviewStatus {
+  const target = effectiveTarget(a);
+  if (isBehind({ target, achieved: a.achieved }, thresholdPct)) return "behind";
+  if (target > EPS) return a.achieved > target + EPS ? "ahead" : "on_target";
+  return a.achieved > EPS ? "unplanned" : "none";
 }

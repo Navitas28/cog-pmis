@@ -11,7 +11,7 @@ import { latestAiEstimates } from "../observations/ai-estimate";
 import { projectForecast } from "../schedule/forecast.service";
 import type { ActivityStatus } from "../schedule/schedule-calc";
 import { activityShares, type ActivityLink, type ActivityShares } from "./activity-figures";
-import { addDays, isBehind, type PeriodRange, type PlanSlice, plannedBy, plannedInPeriod, proposedTarget } from "./period-math";
+import { addDays, carriedOver, effectiveTarget, type PeriodRange, type PlanSlice, plannedBy, plannedInPeriod, proposedTarget, type ReviewInput, reviewStatus } from "./period-math";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Conn = Db | Tx;
@@ -39,6 +39,10 @@ export interface PeriodFigures {
   measured: number | null;
   /** Budget rate of the item, for the internal report's cost and margin. */
   budgetRate: number | null;
+  /** Variance reason key, recovery action and its task: on the target while open, on the snapshot once closed. */
+  reason: string | null;
+  recoveryAction: string | null;
+  taskId: string | null;
 }
 
 /** Figures per activity for one period, as at its last day (or today while it is open). */
@@ -59,8 +63,11 @@ export interface ActivityFigures extends ActivityShares {
   critical: boolean;
 }
 
-/** Value-weighted totals of a period: plan, target and achieved at each allocation's rate, and the count behind target by more than thresholdPct. */
-export function periodTotals(figures: Pick<PeriodFigures, "rate" | "plan" | "target" | "achieved">[], thresholdPct: number) {
+/**
+ * Value-weighted totals of a period: plan, effective target (carried-over work included) and achieved at each
+ * allocation's rate, and the count behind target by more than thresholdPct.
+ */
+export function periodTotals(figures: (ReviewInput & { rate: number | null })[], thresholdPct: number) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   let planValue = 0;
   let targetValue = 0;
@@ -69,9 +76,9 @@ export function periodTotals(figures: Pick<PeriodFigures, "rate" | "plan" | "tar
   for (const f of figures) {
     const rate = f.rate ?? 0;
     planValue += f.plan * rate;
-    targetValue += (f.target ?? 0) * rate;
+    targetValue += effectiveTarget(f) * rate;
     achievedValue += f.achieved * rate;
-    if (isBehind(f, thresholdPct)) behind++;
+    if (reviewStatus(f, thresholdPct) === "behind") behind++;
   }
   return { planValue: r2(planValue), targetValue: r2(targetValue), achievedValue: r2(achievedValue), behind };
 }
@@ -101,7 +108,9 @@ export async function liveFigures(db: Conn, tenantId: string, projectId: string,
       and ${periodId ? sql`bl.id = (select baseline_id from periods where id = ${periodId} and tenant_id = ${tenantId})` : sql`bl.active`}
       and ba.planned_start is not null and ba.planned_finish is not null
   `);
-  const targets = periodId ? await db.execute(sql`select allocation_id, target_quantity from period_targets where period_id = ${periodId} and tenant_id = ${tenantId}`) : { rows: [] };
+  const targets = periodId
+    ? await db.execute(sql`select allocation_id, target_quantity, reason, recovery_action, task_id from period_targets where period_id = ${periodId} and tenant_id = ${tenantId}`)
+    : { rows: [] };
   const ai = await latestAiEstimates(db, tenantId, projectId);
   const measured = await measuredQuantities(db, tenantId, projectId, range.end);
   const slices = new Map<string, PlanSlice[]>();
@@ -109,25 +118,29 @@ export async function liveFigures(db: Conn, tenantId: string, projectId: string,
     const k = String(r.allocation_id);
     slices.set(k, [...(slices.get(k) ?? []), { start: String(r.planned_start), finish: String(r.planned_finish), quantity: Number(r.planned_quantity), curve: r.cost_curve as CostCurve }]);
   }
-  const target = new Map((targets.rows as Record<string, unknown>[]).map((r) => [String(r.allocation_id), Number(r.target_quantity)]));
+  const target = new Map((targets.rows as Record<string, unknown>[]).map((r) => [String(r.allocation_id), r]));
   return (allocs.rows as Record<string, unknown>[]).map((a) => {
     const id = String(a.id);
     const s = slices.get(id) ?? [];
     const doneBefore = Number(a.done_before);
     const achieved = Number(a.achieved);
+    const t = target.get(id);
     return {
       allocationId: id,
       allocated: Number(a.quantity),
       rate: a.rate === null ? null : Number(a.rate),
       plan: plannedInPeriod(s, range),
       planCumulative: plannedBy(s, range.end),
-      target: target.get(id) ?? null,
+      target: t ? Number(t.target_quantity) : null,
       doneBefore,
       achieved,
       cumulative: doneBefore + achieved,
       aiPercent: ai.get(id)?.percent ?? null,
       measured: Number(measured.get(id) ?? 0),
       budgetRate: a.budget_rate === null ? null : Number(a.budget_rate),
+      reason: (t?.reason as string | null | undefined) ?? null,
+      recoveryAction: (t?.recovery_action as string | null | undefined) ?? null,
+      taskId: (t?.task_id as string | null | undefined) ?? null,
     };
   });
 }
@@ -211,8 +224,9 @@ export async function liveActivityFigures(
 }
 
 /**
- * Opens a period and stores the proposed target per allocation: the baseline plan for the period, capped at the
- * work left at its start. Allocations with nothing planned get no target; the project manager can add one.
+ * Opens a period and stores the proposed target per allocation: the baseline plan for the period plus the work
+ * carried over into it (planned before it and not done), capped at the work left at its start. Allocations with
+ * nothing planned or carried over get no target; the project manager can add one.
  */
 export async function openPeriod(tx: Tx, a: { tenantId: string; projectId: string; kind: string; range: PeriodRange }) {
   const active = await tx.execute(sql`select id from baselines where project_id = ${a.projectId} and tenant_id = ${a.tenantId} and active limit 1`);
@@ -230,7 +244,7 @@ export async function openPeriod(tx: Tx, a: { tenantId: string; projectId: strin
     .returning();
   const figures = await liveFigures(tx, a.tenantId, a.projectId, null, a.range);
   const targets = figures
-    .map((f) => ({ allocationId: f.allocationId, target: proposedTarget({ planned: f.plan, allocated: f.allocated, doneBefore: f.doneBefore }) }))
+    .map((f) => ({ allocationId: f.allocationId, target: proposedTarget({ planned: f.plan, carriedOver: carriedOver(f), allocated: f.allocated, doneBefore: f.doneBefore }) }))
     .filter((t) => t.target > 1e-6);
   for (let i = 0; i < targets.length; i += 500) {
     await tx.insert(periodTargets).values(targets.slice(i, i + 500).map((t) => ({ periodId: period!.id, allocationId: t.allocationId, tenantId: a.tenantId, targetQuantity: q4(t.target) })));
@@ -240,7 +254,7 @@ export async function openPeriod(tx: Tx, a: { tenantId: string; projectId: strin
 
 /**
  * Freezes plan, target, achieved, cumulative and AI estimate per allocation, and the behind-target threshold in
- * force, then marks the period closed.
+ * force, then marks the period closed. Any variance review recorded while open moves into the snapshot.
  */
 export async function closePeriod(
   tx: Tx,
@@ -258,12 +272,18 @@ export async function closePeriod(
         rate: f.rate === null ? null : f.rate.toFixed(2),
         planQuantity: q4(f.plan),
         planCumulativeQuantity: q4(f.planCumulative),
-        targetQuantity: f.target === null ? null : q4(f.target),
+        // The target the period is reviewed against: the stored one, else the proposed one (carried-over work of a
+        // period opened without it). Frozen, so the review never changes afterwards.
+        targetQuantity: frozenTarget(f),
         achievedQuantity: q4(f.achieved),
         cumulativeQuantity: q4(f.cumulative),
         aiPercent: f.aiPercent === null ? null : f.aiPercent.toFixed(2),
         measuredQuantity: f.measured === null ? null : q4(f.measured),
         budgetRate: f.budgetRate === null ? null : f.budgetRate.toFixed(2),
+        // A review recorded while the period was open carries into the snapshot, where it can still be edited.
+        reason: f.reason,
+        recoveryAction: f.recoveryAction,
+        taskId: f.taskId,
       })),
     );
   }
@@ -298,8 +318,14 @@ export async function closePeriod(
   return { snapshots: figures.length, activitySnapshots: activities.length };
 }
 
+/** The target frozen at close: the effective one when positive, else the stored one (null when none was stored). */
+function frozenTarget(f: PeriodFigures): string | null {
+  const t = effectiveTarget(f);
+  return f.target === null && !(t > 1e-6) ? null : q4(t);
+}
+
 /** Frozen figures of a closed period. */
-export async function snapshotFigures(db: Conn, tenantId: string, periodId: string): Promise<(PeriodFigures & { reason: string | null; recoveryAction: string | null; taskId: string | null })[]> {
+export async function snapshotFigures(db: Conn, tenantId: string, periodId: string): Promise<PeriodFigures[]> {
   const res = await db.execute(sql`
     select * from period_snapshots where period_id = ${periodId} and tenant_id = ${tenantId}
   `);
@@ -312,7 +338,9 @@ export async function snapshotFigures(db: Conn, tenantId: string, periodId: stri
       rate: r.rate === null ? null : Number(r.rate),
       plan: Number(r.plan_quantity),
       planCumulative: Number(r.plan_cumulative_quantity),
-      target: r.target_quantity === null ? null : Number(r.target_quantity),
+      // A closed period is reviewed against the target frozen at close; none frozen is a target of zero, never a
+      // proposed one worked out again.
+      target: r.target_quantity === null ? 0 : Number(r.target_quantity),
       doneBefore: cumulative - achieved,
       achieved,
       cumulative,

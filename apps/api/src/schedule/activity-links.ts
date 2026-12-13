@@ -25,17 +25,16 @@ export class ActivityLinks {
   ) {}
 
   static async load(db: DbOrTx, tenantId: string, projectId: string, label: Label): Promise<ActivityLinks> {
-    const [nodes, items, allocs] = await Promise.all([
-      db.execute(sql`select id, parent_id, code, name, path::text as path from location_nodes where project_id = ${projectId} and tenant_id = ${tenantId}`),
-      db.execute(sql`select code, path::text as path from boq_items where project_id = ${projectId} and tenant_id = ${tenantId}`),
-      db.execute(sql`
-        select a.id, n.path::text as node_path, b.path::text as item_path
-        from allocations a
-        join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
-        join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
-        where a.project_id = ${projectId} and a.tenant_id = ${tenantId}
-      `),
-    ]);
+    // One after another: db may be a transaction, whose single connection cannot run queries side by side.
+    const nodes = await db.execute(sql`select id, parent_id, code, name, path::text as path from location_nodes where project_id = ${projectId} and tenant_id = ${tenantId}`);
+    const items = await db.execute(sql`select code, path::text as path from boq_items where project_id = ${projectId} and tenant_id = ${tenantId}`);
+    const allocs = await db.execute(sql`
+      select a.id, n.path::text as node_path, b.path::text as item_path
+      from allocations a
+      join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
+      join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
+      where a.project_id = ${projectId} and a.tenant_id = ${tenantId}
+    `);
     const itemRows = items.rows as { code: string; path: string }[];
     return new ActivityLinks(nodes.rows as NodeRow[], new Map(itemRows.map((i) => [norm(i.code), { path: i.path }])), allocs.rows as AllocRow[], label);
   }

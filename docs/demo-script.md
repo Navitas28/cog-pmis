@@ -83,6 +83,8 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 
 - Period reviews: last month is open, with a target per item proposed from the baseline plan.
 - Show plan, target and achieved side by side, weighted by value, and the items behind target.
+  Work planned before the month and not done is carried over into its target, and work done with nothing planned shows as unplanned.
+  A reason can be recorded on a behind item right away, while the month still runs.
 - Adjust a target to show that the plan never changes.
 - Click "Close <month>": figures are frozen.
   Late updates dated in that month will not change them.

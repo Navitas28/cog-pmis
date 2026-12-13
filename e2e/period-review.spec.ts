@@ -49,7 +49,9 @@ test("building: target, close, variance review and recovery task", async ({ page
   await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();
   await page.getByRole("link", { name: "Period reviews" }).click();
   await expect(steel3).toContainText("2.5");
-  await expect(steel3).toContainText("On target");
+  // 2.5 done against a lowered target of 2: ahead of it.
+  await expect(steel3).toContainText("+0.5");
+  await expect(steel3).toContainText("Ahead");
   await expect(slab3).toContainText("Behind");
 
   // Close: figures freeze.
@@ -145,5 +147,76 @@ test("road: layer progress over a chainage range against a target, closed and re
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Recovery action saved as a task")).toBeVisible();
   await expect(second).toContainText("Hindrance");
+  noErrors();
+});
+
+/**
+ * The first period of a project whose programme started before it (a customer's first review): structure planned in
+ * October and November and not done is carried over into December and reviewed now; work done on a floor with no
+ * activity shows as unplanned, against a target of 0 shown like any other value.
+ */
+test("building: carried-over work, unplanned work and a reason recorded while the period runs", async ({ page }) => {
+  test.setTimeout(150_000);
+  const noErrors = watchConsole(page);
+  const code = uniqueCode("CO");
+  await login(page);
+  await newProject(page, "Building", code, `E2E Carry ${code}`);
+  const row = (name: string) => page.getByRole("group", { name, exact: true });
+  await buildingTower(page);
+  await row("Tower 1").hover();
+  await row("Tower 1").getByRole("button", { name: "Add inside" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Floor 0");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await expect(row("Floor 0")).toBeVisible();
+  await importBoq(page, "sample-building-boq.xlsx");
+  await spread(page, "2.2", "      Tower 1", "Floor");
+  // Floor N structure: Floor 1 in mid October to Floor 5 in mid December 2026. Floor 0 has no activity.
+  await importScheduleAndFreeze(page, "sample-building-schedule.xlsx", 21);
+
+  // Work on Floor 0, with nothing planned there.
+  await page.getByRole("link", { name: "Progress" }).click();
+  await row("Tower 1").getByRole("button", { name: "Expand" }).click();
+  await row("Floor 0").hover();
+  await row("Floor 0").getByRole("button", { name: "Record progress at Floor 0" }).click();
+  await page.getByLabel("Date of work").fill("2026-12-05");
+  await page.getByLabel("Quantity done for 2.2").fill("23");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();
+
+  await page.getByRole("link", { name: "Period reviews" }).click();
+  await page.getByLabel("Start from the period containing").fill("2026-12-13");
+  await page.getByRole("button", { name: "Open first period" }).click();
+  await expect(page.getByText("December 2026 opened with targets proposed from the plan")).toBeVisible();
+
+  // Floors 1 to 3 were planned before December and are not done: carried over, targeted and behind.
+  const at = (floor: string) => page.getByRole("row", { name: `2.2 at ${floor}` });
+  for (const floor of ["Floor 1", "Floor 2", "Floor 3", "Floor 4", "Floor 5"]) await expect(at(floor)).toContainText("Behind");
+  const target1 = at("Floor 1").getByLabel("Target for 2.2 at Floor 1");
+  await expect(target1).not.toHaveValue("0");
+  // Nothing planned for it in December; all of it is carried over.
+  await expect(at("Floor 1").getByRole("cell").nth(1)).toHaveText("0");
+  await expect(at("Floor 1").getByRole("cell").nth(2)).not.toHaveText("0");
+  await expect(page.getByRole("tab", { name: "Behind (5)" })).toBeVisible();
+
+  // Floor 0: a target of 0, shown as a value, and the work done is unplanned, ahead of it.
+  const f0 = at("Floor 0");
+  await expect(f0.getByLabel("Target for 2.2 at Floor 0")).toHaveValue("0");
+  await expect(f0).toContainText("Unplanned");
+  await expect(f0).toContainText("+23");
+  await expect(f0.getByRole("button", { name: "Record reason" })).toHaveCount(0);
+
+  // The reason is recorded right where the miss shows, while the period still runs.
+  await at("Floor 1").getByRole("button", { name: "Record reason" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("carried over from before this period");
+  await dialog.getByRole("combobox", { name: "Reason" }).selectOption({ label: "Labour" });
+  await dialog.getByLabel("Recovery action").fill("Add a second shuttering gang");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Recovery action saved as a task")).toBeVisible();
+  await expect(at("Floor 1")).toContainText("Labour");
+  await expect(at("Floor 1")).toContainText("Add a second shuttering gang");
+  await expect(at("Floor 1").getByRole("button", { name: "Record reason" })).toHaveCount(0);
+  await expect(tileValue(page, "Behind target")).toHaveText("5");
+  await expect(page.getByText("4 without a reason yet")).toBeVisible();
   noErrors();
 });
