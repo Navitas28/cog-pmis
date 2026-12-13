@@ -23,6 +23,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { QueueOptions } from "pg-boss";
 import { AuditService } from "../common/audit.service";
+import { DEFAULT_TIMEZONE, todayIn } from "../common/dates";
 import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
@@ -390,6 +391,8 @@ export class ProjectImportsService implements OnModuleInit {
         rootName: input.name,
         dates: { start: input.startDate, finish: input.endDate },
         label: await this.labels(row.tenantId, input.vertical),
+        // The project is created in the default site timezone.
+        today: todayIn(DEFAULT_TIMEZONE),
       });
     } catch (e) {
       throw new BadRequestException((e as Error).message);

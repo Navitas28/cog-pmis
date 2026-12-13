@@ -1,3 +1,6 @@
+/** The site timezone of a project created without one (the projects table default). */
+export const DEFAULT_TIMEZONE = "Asia/Kolkata";
+
 /**
  * Today as an ISO date "YYYY-MM-DD" in an IANA timezone (the site day, domain model). Every "today" of a project is
  * the day at its site, so pass the project's timezone: the UTC date is a day behind in India from midnight to 05:30.

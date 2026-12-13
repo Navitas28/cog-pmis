@@ -52,6 +52,8 @@ export interface PlanInput {
   /** Dates the person gave; the schedule's own fill the ones left out. */
   dates: { start?: string; finish?: string };
   label: ClassifyLabel;
+  /** Today at the site, to say when the file's schedule starts before it. */
+  today: string;
 }
 
 /** The projects of a file, by their key in the document. */
@@ -138,15 +140,26 @@ export function planProjectImport(input: PlanInput): ImportPlan {
   );
   inferred.push(
     calendar
-      ? { key: "calendar_from_file", count: calendar.holidays.length, message: `The working week and ${calendar.holidays.length} holidays come from the file's calendar "${calendar.name}".` }
+      ? { key: "calendar_from_file", count: calendar.holidays.length, message: calendarMessage(calendar) }
       : { key: "calendar_kept", count: 0, message: "The file's calendar has no working week; the company's schedule calendar is kept." },
   );
   const added = result.locations.filter((l) => l.added).length;
   if (added) inferred.push({ key: "locations_added", count: added, message: `${added} ${label("location", added === 1 ? "one" : "many").toLowerCase()} added to complete the tree.` });
-  const ranges = result.issues.filter((i) => i.kind === "range").length;
+  const ranges = new Set(result.issues.filter((i) => i.kind === "range").flatMap((i) => i.activityIds)).size;
   if (ranges) inferred.push({ key: "floor_ranges", count: ranges, message: `${ranges} ${label("activity", ranges === 1 ? "one" : "many").toLowerCase()} naming a range placed at its lower end.` });
   const atRoot = root ? result.activities.filter((a) => a.location === root && a.boqItems.length).length : 0;
   if (atRoot) inferred.push({ key: "root_placements", count: atRoot, message: `${atRoot} ${label("activity", atRoot === 1 ? "one" : "many").toLowerCase()} naming no ${label("location", "one").toLowerCase()} placed at the top ${label("location", "one").toLowerCase()}.` });
+  // The forecast runs work with no progress from today (ADR 0014), so a schedule that started before today projects
+  // a later finish than the file's until progress is recorded.
+  const fileStart = project.start?.slice(0, 10);
+  const fileFinish = project.finish?.slice(0, 10);
+  if (fileStart && fileFinish && fileStart < input.today) {
+    inferred.push({
+      key: "schedule_started",
+      count: 0,
+      message: `The file's schedule starts on ${dayText(fileStart)}, before today: ${label("activity", "many").toLowerCase()} with no ${label("progress_entry", "many").toLowerCase()} recorded are projected from today, so the projected finish can be later than the file's ${dayText(fileFinish)}.`,
+    });
+  }
   if ((!input.dates.start && dates.start) || (!input.dates.finish && dates.finish)) inferred.push({ key: "dates_from_file", count: 0, message: `The ${label("project", "one").toLowerCase()}'s start and finish come from the file.` });
 
   const preview: ProjectImportPreview = {
@@ -168,6 +181,17 @@ export function planProjectImport(input: PlanInput): ImportPlan {
     inferred,
   };
   return { preview, tables, baseline };
+}
+
+/** A date as people read it: 5 Nov 2027. */
+const dayText = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** What the file's calendar brings: its working week, and its holidays when it has any. */
+function calendarMessage(calendar: ProjectImportCalendar): string {
+  const n = calendar.holidays.length;
+  const name = `the file's calendar "${calendar.name}"`;
+  if (!n) return `The working week comes from ${name}; it has no holidays.`;
+  return `The working week and ${n.toLocaleString("en-IN")} ${n === 1 ? "holiday" : "holidays"} come from ${name}.`;
 }
 
 /** The rows of the activity table that other rows sit under, by the same outline rule the activity import applies. */

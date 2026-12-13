@@ -127,7 +127,7 @@ export const projectImportPreviewSchema = z.object({
   /** The project's start and finish when the person gave none: the schedule's own. */
   dates: z.object({ start: isoDate.nullable(), finish: isoDate.nullable() }),
   /** What the import assumes rather than reads, for people to check. */
-  inferred: z.array(z.object({ key: z.enum(["baseline_from_planned_dates", "baseline_from_file", "calendar_from_file", "calendar_kept", "locations_added", "floor_ranges", "root_placements", "dates_from_file"]), count: z.number().int(), message: z.string() })),
+  inferred: z.array(z.object({ key: z.enum(["baseline_from_planned_dates", "baseline_from_file", "calendar_from_file", "calendar_kept", "locations_added", "floor_ranges", "root_placements", "schedule_started", "dates_from_file"]), count: z.number().int(), message: z.string() })),
 });
 export type ProjectImportPreview = z.infer<typeof projectImportPreviewSchema>;
 
