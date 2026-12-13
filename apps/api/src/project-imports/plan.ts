@@ -10,7 +10,7 @@ import {
   WEEKDAYS,
 } from "@pmis/shared";
 import type { ImportCell } from "../imports/readers/reader";
-import { scheduleDocumentToActivityTable, scheduleSheets } from "../imports/readers/schedule-activity-table";
+import { activitiesOf, scheduleDocumentToActivityTable, scheduleSheets } from "../imports/readers/schedule-activity-table";
 import type { DerivedTable } from "../imports/readers/table-json.reader";
 import { type ClassifyLabel, classifyOutline, type RoleOverrides, toImportTables } from "./classify";
 
@@ -73,8 +73,12 @@ export function scheduleProjectOf(doc: ScheduleDocument, key: string | null): Sc
  */
 export function planProjectImport(input: PlanInput): ImportPlan {
   const { doc, pack, label } = input;
-  const project = scheduleProjectOf(doc, input.projectKey);
-  if (!project) throw new Error("Choose which schedule of the file to import.");
+  const picked = scheduleProjectOf(doc, input.projectKey);
+  if (!picked) throw new Error("Choose which schedule of the file to import.");
+  // The outline holds the activities the activity table imports: not MS Project's project summary task, which an
+  // MS Project XML file keeps as task 0 above the outline.
+  const own = new Set(activitiesOf(doc, picked).map((a) => a.id));
+  const project = { ...picked, activities: picked.activities.filter((a) => own.has(a.id)) };
   const result = classifyOutline({ project, pack, overrides: toOverrides(input.overrides), rootName: input.rootName, label });
   const rows = toImportTables(result);
 

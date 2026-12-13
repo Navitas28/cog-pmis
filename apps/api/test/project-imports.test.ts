@@ -278,7 +278,10 @@ describe("project import", () => {
     answer = { status: 503, body: { error: "down" } };
     const xml = await converted(pm, roadXml, "road.xml");
     expect(xml).toMatchObject({ status: "previewed", reader: "msproject", error: null });
-    expect(xml.preview!.activities.count).toBeGreaterThan(0);
+    // MS Project's project summary task (task 0) is the file itself, not a line of the outline, as in a schedule import.
+    expect(xml.preview!.activities.count).toBe(26);
+    expect(xml.preview!.outline.map((n) => n.name)).not.toContain("SH-17 Widening programme");
+    expect(new Set(xml.preview!.outline.map((n) => n.outlineNumber)).size).toBe(xml.preview!.outline.length);
 
     const waiting = await converted(pm, mpp(), "project.mpp");
     expect(waiting).toMatchObject({ status: "uploaded", converted: false, error: "Schedule conversion is unavailable; upload MS Project XML." });

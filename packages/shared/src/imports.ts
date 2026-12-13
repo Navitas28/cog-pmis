@@ -79,6 +79,8 @@ export interface ImportBatchView {
   revertedBy: { id: string; name: string } | null;
   /** The caller uploaded it and so may run its dry run and confirm it. */
   mine: boolean;
+  /** The project import this batch is a step of (ADR 0026), or null for a file imported on its own. */
+  parentImportId: string | null;
 }
 
 /** A field the file can fill, as the mapping step shows it. */

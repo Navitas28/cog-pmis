@@ -21,6 +21,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   boq: { one: "BOQ", many: "BOQs" },
   boq_item: { one: "BOQ item", many: "BOQ items" },
   sub_item: { one: "Sub-item", many: "Sub-items" },
+  boq_group: { one: "BOQ group", many: "BOQ groups" },
   allocation: { one: "Allocation", many: "Allocations" },
   activity: { one: "Activity", many: "Activities" },
   baseline: { one: "Baseline", many: "Baselines" },

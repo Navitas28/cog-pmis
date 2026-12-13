@@ -207,7 +207,7 @@ function projectOf(doc: ScheduleDocument, projectId: string | undefined): Schedu
 const projectTitle = (p: ScheduleProject) => [p.code, p.name].filter((x) => x && x.trim()).join(" ").trim();
 
 /** The activities that become rows: not MS Project's project summary task (task 0), not blank ones. */
-function activitiesOf(doc: ScheduleDocument, p: ScheduleProject): ScheduleActivity[] {
+export function activitiesOf(doc: ScheduleDocument, p: ScheduleProject): ScheduleActivity[] {
   const ms = MS_PROJECT_FORMATS.has(doc.source.format);
   return p.activities.filter((a) => a.name.trim() && !(ms && a.id === "0"));
 }

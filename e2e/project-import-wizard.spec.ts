@@ -1,0 +1,85 @@
+import { expect, test } from "@playwright/test";
+import path from "node:path";
+import { login, tileValue, uniqueCode, watchConsole } from "./helpers";
+
+/**
+ * A new project from a schedule file (ADR 0026, domain model 20.5), the way a project manager does it: upload an MS
+ * Project XML with the project's details, check the outline roles and change one, check the preview and its issues,
+ * create the project and land on its home with the setup list, see the steps nested in its import log, then revert it.
+ * MS Project XML is read without the schedule converter, so this needs no Java.
+ */
+const SCHEDULE = path.join(__dirname, "fixtures/tower-block-schedule.xml");
+
+test("creates a project from a schedule file, then reverts it", async ({ page }) => {
+  const consoleClean = watchConsole(page);
+  const code = uniqueCode("TB");
+  await login(page);
+
+  // Upload, with the project's details.
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("button", { name: /^Building/ }).click();
+  await page.getByRole("tab", { name: "Create from a schedule file" }).click();
+  await page.getByRole("button", { name: "Upload and check" }).click();
+  await expect(page.getByText("Choose the schedule file")).toBeVisible();
+  await page.getByLabel("Project name").fill("Tower block from MS Project");
+  await page.getByLabel("Project code").fill(code);
+  await page.getByLabel("Schedule file").setInputFiles(SCHEDULE);
+  await expect(page.getByText("tower-block-schedule.xml")).toBeVisible();
+  await page.getByRole("button", { name: "Upload and check" }).click();
+
+  // Outline roles, as suggested from the file: trade, item, then floors as locations.
+  await expect(page.getByRole("heading", { name: "Outline levels" })).toBeVisible();
+  await expect(page.getByLabel("Level 2 stands for")).toHaveValue("boq_item");
+  await expect(page.getByLabel("Level 3 stands for")).toHaveValue("location");
+  const tree = page.getByRole("tree", { name: "Outline" });
+  await expect(tree.getByRole("treeitem", { name: "2 FINISHES" })).toBeVisible();
+
+  // One branch differs: the finishes trade is only work on the schedule, with no BOQ items of its own. The branch
+  // changes; the concrete branch keeps the suggested roles, and the counts follow.
+  await page.getByRole("button", { name: "Change role: FINISHES" }).click();
+  await page.getByLabel("This line").selectOption("activity_only");
+  await page.getByLabel("Level 2 lines in this branch").selectOption("activity_only");
+  const finishes = tree.getByRole("treeitem", { name: "2 FINISHES" });
+  await expect(finishes.getByText("set for this branch")).toHaveCount(2);
+  await expect(tree.getByRole("treeitem", { name: "1 CONCRETE" }).getByText("suggested").first()).toBeVisible();
+  await expect(tileValue(page, "Draft BOQ items")).toHaveText("3");
+
+  // The preview: locations, draft BOQ items, the typo flagged, and the baseline from the planned dates.
+  await page.getByRole("button", { name: "Preview" }).last().click();
+  const locations = page.getByRole("tree", { name: "Locations" });
+  for (const floor of ["Ground floor", "First floor", "Second floor", "Tird floor"]) await expect(locations.getByRole("treeitem", { name: floor })).toBeVisible();
+  const typos = page.getByRole("region", { name: "Possible typos" });
+  await expect(typos).toContainText('"Tird floor" may be a misspelling of "Third floor"');
+  const items = page.getByRole("table", { name: "Draft BOQ items" });
+  await expect(items.getByRole("row")).toHaveCount(4);
+  await expect(items).toContainText("Columns");
+  await expect(items).not.toContainText("Plaster");
+  await expect(page.getByText("From the planned dates (the file has no baseline)")).toBeVisible();
+
+  // Create: the commit runs in the background, then the project's home lists what to fill in.
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: "Tower block from MS Project" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Project created from tower-block-schedule\.xml/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Project setup" })).toBeVisible();
+  await expect(page.getByText(/BOQ items have no rate/)).toBeVisible();
+
+  // The import log shows the three steps under the project import, with no revert of a step on its own.
+  const projectUrl = page.url();
+  await page.goto(`${projectUrl}/imports`);
+  const log = page.getByRole("table", { name: "Imports" });
+  await expect(log.getByRole("row", { name: "Project import" })).toContainText("in 3 steps");
+  await expect(log.getByRole("row", { name: "tower-block-schedule.xml - Locations" })).toBeVisible();
+  await expect(log.getByRole("row", { name: "tower-block-schedule.xml - Activities" })).toBeVisible();
+  await expect(log.getByRole("button", { name: "Revert" })).toHaveCount(0);
+
+  // Revert the whole import from the New project page: the project is archived.
+  await log.getByRole("link", { name: /Revert it as a whole/ }).click();
+  const list = page.getByRole("table", { name: "Project imports" });
+  const row = list.getByRole("row", { name: new RegExp(`^${code} `) });
+  await expect(row).toContainText("Created");
+  await row.getByRole("button", { name: "Revert" }).click();
+  await page.getByRole("button", { name: "Revert import" }).click();
+  await expect(page.getByText(`The project ${code} is archived.`)).toBeVisible();
+  await expect(row).toContainText("Reverted");
+  consoleClean();
+});

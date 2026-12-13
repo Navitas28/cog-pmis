@@ -765,6 +765,7 @@ export class ImportsService implements OnModuleInit {
       revertedAt: iso(b.revertedAt),
       revertedBy: b.revertedBy ? { id: b.revertedBy, name: name(b.revertedBy) } : null,
       mine: b.identityId === ctx.identityId,
+      parentImportId: b.parentImportId,
     }));
   }
 }
