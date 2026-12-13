@@ -3,8 +3,7 @@ import { decimal, FORECAST_BASES } from "@pmis/shared";
 import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { todayIn } from "../src/common/dates";
-import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs, siteDay, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Line {
@@ -38,12 +37,8 @@ interface Period {
   inflowForecastByBasis: Record<string, string>;
 }
 
-const today = todayIn("Asia/Kolkata");
-const day = (n: number) => {
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+const today = siteToday();
+const day = siteDay;
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
 const TERMS = {
   certificationDays: 10,

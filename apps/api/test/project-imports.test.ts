@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/main";
 import { PROJECT_IMPORT_QUEUE_OPTIONS } from "../src/project-imports/project-imports.service";
-import { drainJobs, loginAs } from "./helpers";
+import { drainJobs, loginAs, siteDay } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -161,7 +161,7 @@ describe("project import", () => {
     expect(gaps.find((g) => g.rule === "boq_item_no_rate")).toMatchObject({ severity: "blocking", count: 46 }); // the leaf items: 59 less 2 trades and 11 items with sub-items
     expect(gaps.map((g) => g.rule)).toEqual(expect.arrayContaining(["calendar_no_holidays"]));
     expect(gaps.map((g) => g.rule)).not.toContain("contract_no_customer");
-    const bill = await pm.post(`/api/v1/projects/${projectId}/bills`).send({ billDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+    const bill = await pm.post(`/api/v1/projects/${projectId}/bills`).send({ billDate: siteDay(-1) });
     expect(bill.status, JSON.stringify(bill.body)).toBe(409);
     expect(bill.body.gaps.map((g: DataGap) => g.rule)).toContain("boq_item_no_rate");
 

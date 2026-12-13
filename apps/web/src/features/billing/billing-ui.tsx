@@ -6,7 +6,7 @@ import { Modal, useToast } from "@/components/overlay";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { textareaClass } from "@/features/approvals/approval-ui";
 import { api } from "@/lib/api";
-import { formatDate, formatMoney, formatQty } from "@/lib/format";
+import { formatDate, formatMoney, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, BillStatus, BillSummary, Measurement, MeasurementRow, PaymentTerms } from "@/lib/types";
 
@@ -22,12 +22,6 @@ export const BILL_STATUS: Record<BillStatus, { label: string; tone: "neutral" | 
   submitted: { label: "Waiting for approval", tone: "brand" },
   claimed: { label: "Waiting for certification", tone: "warn" },
   certified: { label: "Certified", tone: "ok" },
-};
-
-/** Today in the browser, as YYYY-MM-DD. */
-export const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
 /** "RA bill 3", with the project's label for running bills. */

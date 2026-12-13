@@ -11,10 +11,10 @@ import { DataGapBanner, useGapBlocked } from "@/features/gaps";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatDate, formatMoneyShort } from "@/lib/format";
+import { formatDate, formatMoneyShort, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { BillDetail, BillSummary, PaymentTerms, Receipt } from "@/lib/types";
-import { BILL_STATUS, money, ReceiptModal, TermsModal, termsText, todayIso, useBillName } from "./billing-ui";
+import { BILL_STATUS, money, ReceiptModal, TermsModal, termsText, useBillName } from "./billing-ui";
 
 /** Running bills of the customer contract, its payment terms and the money received (domain model 13, ADR 0013). */
 export function BillsPage() {

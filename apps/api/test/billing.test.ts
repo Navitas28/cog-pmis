@@ -4,8 +4,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BillsService } from "../src/billing/bills.service";
 import { measuredQuantities } from "../src/billing/measured";
-import { todayIn } from "../src/common/dates";
-import { createTestApp, importBoq, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs, siteDay } from "./helpers";
 import { systemAccess } from "../src/common/request-context";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -59,11 +58,7 @@ interface PositionAlloc {
   certifiedOverMeasured: boolean;
 }
 
-const day = (n: number) => {
-  const d = new Date(`${todayIn("Asia/Kolkata")}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+const day = siteDay;
 const TERMS = { certificationDays: 14, creditDays: 30, retentionPercent: "5", retentionRelease: [{ percent: "50", event: "completion" }, { percent: "50", event: "defect_liability_end" }], defectLiabilityMonths: 12, advanceAmount: "0", advanceRecoveryPercent: "0" };
 
 /**
