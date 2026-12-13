@@ -15,7 +15,7 @@
     "tenant:create": "npm run build -w @pmis/shared && npm run tenant:create -w @pmis/api --",
     "db:reset": "npm run build -w @pmis/shared && npm run db:reset -w @pmis/api",
     "pretest": "npm run build -w @pmis/shared",
-    "test": "npm test -w @pmis/web && npm test -w @pmis/api",
+    "test": "npm test -w @pmis/shared && npm test -w @pmis/web && npm test -w @pmis/api",
     "e2e": "playwright test",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
