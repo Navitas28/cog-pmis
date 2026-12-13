@@ -47,7 +47,7 @@ export function issueKindWords(kind: ClassifyIssueKind, L: L): { title: string; 
   const loc = inSentence(L("location", "many"));
   switch (kind) {
     case "possible_typo":
-      return { title: "Possible typos", body: `Names that look like a misspelt ${inSentence(L("location"))}. They are kept as written; fix them in the file if they are typos.` };
+      return { title: "Possible typos", body: `Names that look like a misspelt ${inSentence(L("location"))}. Work is placed at the name they most likely mean when that location is in the tree, otherwise they are kept as written; fix them in the file if they are typos.` };
     case "duplicate_name":
       return { title: "Repeated names", body: "Different lines with the same name. They are kept apart." };
     case "merged_names":

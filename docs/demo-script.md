@@ -228,7 +228,6 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
 ## 7. Close (1 minute)
 
 - Everything shown comes from one set of records, so the dashboard, the period review and the reports always agree.
-- Next on the roadmap: measurement book and running bills, approved through the same approval engine and billed on approved quantities only.
 
 ## Known limits to mention if asked
 
