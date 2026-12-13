@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import * as s from "../schema";
 import { freezeBaseline } from "../../schedule/baseline";
 import type { DependencyKind } from "../../schedule/schedule-calc";
-import { addDays, day, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
+import { addDays, day, DEMO_TIMEZONE, iso, linearFraction, q, rng, type SeedCtx, todayUtc, type Tx } from "./helpers";
 import { DEFAULT_SETTINGS, getPack, scheduleCalendarOf, type StageDef, stagesFor } from "@pmis/shared";
 import { effectiveTarget, periodContaining, reviewStatus } from "../../periods/period-math";
 import { closePeriod, openPeriod, snapshotFigures } from "../../periods/periods";
@@ -186,6 +186,7 @@ export async function seedObservations(tx: Tx, ctx: SeedCtx, projectId: string, 
     projectId,
     count: 8,
     now: new Date(),
+    timeZone: DEMO_TIMEZONE,
     seed,
     allocations: (res.rows as Record<string, unknown>[])
       // In-progress work: started and not finished, where a second opinion is most useful.

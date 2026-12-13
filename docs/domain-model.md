@@ -152,6 +152,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Pending linked work | The locations and BOQ items an activity is meant to be linked to that have no allocation yet, for example after a project import before quantities are entered. The activity links to them by itself as soon as the allocation exists. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
 | Working calendar | The working weekdays and holidays a schedule is calculated on. Durations, lags and slack count its working days. A tenant setting; each project picks one (ADR 0014). |
+| Site day | Today as people at the site see it: the date in the project's timezone. Every "today" of a project is the site day: the date figures are shown as at, planned progress, and the latest date allowed for work, measurements, bills and receipts. Never the server's UTC date, which in India is a day behind from midnight to 05:30. |
 | Projected dates | The start and finish an activity is expected to have, calculated from its dependencies, the progress recorded so far and today's date. Actual dates replace them once work starts and finishes. |
 | Slack | How many working days an activity can slip without moving the projected finish of the project. Also called total float. |
 | Critical path | The activities with no slack: any slip in them moves the projected finish of the project. |

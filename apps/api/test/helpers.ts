@@ -11,6 +11,14 @@ import { IMPORT_QUEUE_OPTIONS } from "../src/imports/imports.service";
 import { JobsService } from "../src/jobs/jobs.service";
 import { configureApp } from "../src/main";
 import { systemRoleRows } from "../src/roles/access";
+import { todayIn } from "../src/common/dates";
+
+/** The timezone of every test project (the column default). */
+export const SITE_TIMEZONE = "Asia/Kolkata";
+/** Today at the site, as the API reads it: never the UTC date, which is a day behind from 00:00 to 05:30 IST. */
+export const siteToday = () => todayIn(SITE_TIMEZONE);
+/** The site day `n` days from today (negative for earlier). */
+export const siteDay = (n: number) => new Date(Date.parse(`${siteToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise

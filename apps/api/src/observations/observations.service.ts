@@ -4,7 +4,7 @@ import { formatChainageRange, getPack, type ObservationInput, observationInput, 
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { observations } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
@@ -352,7 +352,7 @@ export class ObservationsService {
       if (why.newer) throw new ConflictException("A newer observation of this work exists. Review that one instead.");
       const project = await this.access.get(ctx, projectId);
       // The work was seen on the capture day at the site; never later than today.
-      const workDate = [o.capturedAt.toLocaleDateString("en-CA", { timeZone: project.timezone }), today()].sort()[0]!;
+      const workDate = [o.capturedAt.toLocaleDateString("en-CA", { timeZone: project.timezone }), todayIn(project.timezone)].sort()[0]!;
       const seenBy = `seen by ${o.modelName} ${o.modelVersion} (confidence ${Number(o.confidence).toFixed(2)})`;
       const entry = o.percentOfRange
         ? await this.acceptOverRange(tx, ctx, projectId, o, workDate, seenBy)
@@ -467,6 +467,7 @@ export class ObservationsService {
       projectId,
       count,
       now: new Date(),
+      timeZone: project.timezone,
       seed: Math.floor(Math.random() * 1_000_000),
       allocations: (res.rows as Record<string, unknown>[]).map((r) => ({
         id: String(r.id),

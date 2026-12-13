@@ -3,10 +3,10 @@ import ExcelJS from "exceljs";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
-const today = new Date().toISOString().slice(0, 10);
+const today = siteToday();
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
 const NONE = "00000000-0000-4000-8000-000000000000";
 

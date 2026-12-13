@@ -648,7 +648,7 @@ export class ImportsService implements OnModuleInit {
     const base = {
       ctx,
       batchId,
-      project: project ? { id: project.id, code: project.code, vertical: project.vertical } : null,
+      project: project ? { id: project.id, code: project.code, vertical: project.vertical, timezone: project.timezone } : null,
       pack: project ? getPack(project.vertical as VerticalKey) : null,
       label: (key: string, form: "one" | "many") => label(key, form),
       dateOrder: settings.scheduleDateOrder,

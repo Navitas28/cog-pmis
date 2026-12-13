@@ -1,7 +1,7 @@
 import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, loginAs, siteDay, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface PeriodItem {
@@ -40,9 +40,6 @@ interface Review {
   carriedActions: { id: string; title: string; status: string; allocationId: string }[];
 }
 
-const DAY = 86_400_000;
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 /** Period review (domain model 12.6) on the seeded demo projects: target, close, variance review and recovery tasks. */
 describe("period review", () => {
@@ -86,7 +83,7 @@ describe("period review", () => {
       expect(closed.rows.some((r) => (r.measured ?? 0) > 0)).toBe(true);
       expect(closed.activities.some((a) => (a.donePercent ?? 0) > 0 && (a.measuredPercent ?? 0) > 0)).toBe(true);
       // The open period ended before today, so the next one cannot open until it is closed.
-      expect(l.periods[0]!.end < todayIso()).toBe(true);
+      expect(l.periods[0]!.end < siteToday()).toBe(true);
       expect(l.next.canOpen).toBe(false);
     }
   });
@@ -156,7 +153,7 @@ describe("period review", () => {
     await site.post(`/api/v1/projects/${building}/periods`).send({}).expect(403);
     const created = (await pm.post(`/api/v1/projects/${building}/periods`).send({}).expect(201)).body as PeriodItem;
     expect(created).toMatchObject({ start: before.next.start, end: before.next.end, status: "open" });
-    expect(created.start <= todayIso() && todayIso() <= created.end).toBe(true);
+    expect(created.start <= siteToday() && siteToday() <= created.end).toBe(true);
     await pm.post(`/api/v1/projects/${building}/periods`).send({}).expect(409);
 
     const r = await review(building, created.id);
@@ -183,7 +180,7 @@ describe("period review", () => {
     const behind = r.rows.find((x) => x.behind && !x.reason)!;
     const fine = r.rows.find((x) => !x.behind)!;
     expect(behind).toBeTruthy();
-    const due = iso(Date.now() + 7 * DAY);
+    const due = siteDay(7);
     const body = { reason: "hindrance", recoveryAction: "Add a second paver shift", ownerId: siteIdentity, dueDate: due };
     const url = (a: string) => `/api/v1/projects/${road}/periods/${open.id}/variances/${a}`;
 
@@ -228,7 +225,7 @@ describe("period review", () => {
   it("starts reviews from a chosen past period on a project without periods", async () => {
     const proj = (await pm.post("/api/v1/projects").send({ code: `PR-${Date.now().toString(36)}`, name: "Period start check", vertical: "building" }).expect(201)).body as { id: string };
     expect((await list(proj.id)).next).toMatchObject({ canOpen: true });
-    await pm.post(`/api/v1/projects/${proj.id}/periods`).send({ startDate: iso(Date.now() + 40 * DAY) }).expect(400);
+    await pm.post(`/api/v1/projects/${proj.id}/periods`).send({ startDate: siteDay(40) }).expect(400);
     const p = (await pm.post(`/api/v1/projects/${proj.id}/periods`).send({ startDate: "2026-09-17" }).expect(201)).body as PeriodItem;
     expect(p).toMatchObject({ start: "2026-09-01", end: "2026-09-30" });
     // Later periods follow on; the start date only applies to the first.

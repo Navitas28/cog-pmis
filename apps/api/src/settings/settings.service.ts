@@ -93,7 +93,7 @@ export class SettingsService {
       const current = this.resolve(before, {});
       const after = withReasonKeys(next(before), current);
       const effective = check(() => resolveSettings(after));
-      const list = await tx.select({ id: projects.id, code: projects.code, settings: projects.settings }).from(projects).where(eq(projects.tenantId, ctx.tenantId));
+      const list = await tx.select({ id: projects.id, code: projects.code, settings: projects.settings }).from(projects).where(eq(projects.tenantId, ctx.tenantId)).orderBy(projects.code);
       const used = await usedReasons(tx, ctx.tenantId);
       for (const p of list) {
         const prefix = `Project ${p.code} overrides some of these settings: `;

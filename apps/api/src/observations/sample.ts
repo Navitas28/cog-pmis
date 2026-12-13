@@ -5,6 +5,7 @@
  * in four has low confidence so it lands in the review queue.
  */
 import type { ObservationInput, StageDef } from "@pmis/shared";
+import { startOfDayIn } from "../common/dates";
 import { rng } from "../common/random";
 
 export interface SampleAllocation {
@@ -32,8 +33,13 @@ export function stageAtPercent(stages: StageDef[], percent: number): string | un
   return reached;
 }
 
-export function sampleObservations(opts: { projectId: string; allocations: SampleAllocation[]; count: number; now: Date; seed: number }): ObservationInput[] {
+/**
+ * Captured a few hours before `now`, but never before the site day began in `timeZone`: site work dated today would
+ * otherwise outdate them as soon as they arrive, just after midnight.
+ */
+export function sampleObservations(opts: { projectId: string; allocations: SampleAllocation[]; count: number; now: Date; timeZone: string; seed: number }): ObservationInput[] {
   const rand = rng(opts.seed);
+  const dayStart = startOfDayIn(opts.timeZone, opts.now).getTime();
   // Prefer work in progress, then finished work, since that is where a second opinion matters; shuffle for variety.
   const rank = (a: SampleAllocation) => (a.reported > 0 && a.reported < a.quantity ? 0 : a.reported > 0 ? 1 : 2);
   const pool = opts.allocations
@@ -49,7 +55,7 @@ export function sampleObservations(opts: { projectId: string; allocations: Sampl
     const estimatedPercent = round1(Math.min(100, Math.max(0, estimate)));
     const lowConfidence = i % 4 === 1;
     const confidence = Math.round((lowConfidence ? 0.55 + rand() * 0.15 : 0.78 + rand() * 0.17) * 100) / 100;
-    const capturedAt = new Date(opts.now.getTime() - (2 + i) * 3_600_000);
+    const capturedAt = new Date(Math.max(opts.now.getTime() - (2 + i) * 3_600_000, dayStart));
     const range = a.fromChainage !== null && a.toChainage !== null && a.toChainage > a.fromChainage ? { fromChainage: a.fromChainage, toChainage: a.toChainage } : {};
     return {
       idempotencyKey: `sample-${opts.now.getTime()}-${opts.seed}-${i}`,

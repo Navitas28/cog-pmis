@@ -29,7 +29,7 @@ export interface ImportScope {
   ctx: RequestContext;
   batchId: string;
   /** Null for tenant entities (parties). */
-  project: { id: string; code: string; vertical: string } | null;
+  project: { id: string; code: string; vertical: string; timezone: string } | null;
   /** The project's vertical pack, for allowed values and rules; null for tenant entities. */
   pack: VerticalPack | null;
   /** The label helper of the project (or the tenant), for messages with domain words. */
