@@ -1,0 +1,139 @@
+# ADR 0026 - Project import and data gaps
+
+Date: 2026-12-13. Status: accepted.
+
+## Context
+
+A customer's first file is often a schedule, not a BOQ.
+The sample MS Project file we studied (167 tasks, "MPP as per BoQ") has an outline that mirrors the BOQ: trade > BOQ item > tower > sub-item for excavation, and item > floor in the task name for concrete.
+It has links, a baseline and a five-day calendar, but no quantities, rates, costs, custom fields or progress.
+Today a project must be created by hand and filled entity by entity before anything is useful, and every screen assumes its data is complete: a BOQ item with no rate silently counts as zero in the money pages, and nothing says why a figure is low.
+
+We want one file to create a whole project skeleton, and we want the project to be allowed to stay incomplete for a while, as real projects are, without wrong figures passing for right ones.
+How the import writes data, and how incompleteness is modelled and enforced, touch every module and are expensive to change later.
+
+The schedule file itself is read by the converter (ADR 0025) into a schedule document.
+
+## Decision
+
+### Project import
+
+- **A project import creates one project from one schedule file:** the project, its location tree, draft BOQ items, activities with their links, the calendar and baseline 1.
+  It is recorded in `project_imports` with the source file, the converted schedule document, the chosen outline roles, the calendar, a status (`uploaded`, `previewed`, `committing`, `committed`, `reverted`, `failed`) and a summary of what was created, skipped or inferred.
+- **Over child import batches, with no new write paths.**
+  The project import classifies the schedule document and builds one table per entity, then runs each table through the existing import adapters (locations, BOQ items, activities) as an ordinary import batch with `parent_import_id` set (ADR 0021).
+  So every row is validated, dry-run, logged and revertable exactly as an Excel import would be, and the import log shows what each step did.
+  The derived tables are stored as JSON in object storage and read by a table reader that is not offered in the upload picker.
+- **Steps.** Upload (converted in a job), pick a project when the file holds several, preview, adjust outline roles, preview again, commit in a job.
+  Commit creates the project with the same internals as creating one by hand, sets the calendar, then runs the child batches in order: locations, BOQ items (draft), activities.
+- **Baseline 1.** When the file has a baseline, its dates become baseline 1; otherwise the imported planned dates do, and the preview says so.
+  At that point no allocations exist, so baseline 1 freezes dates and no cost loading (ADR 0005).
+  Once quantities and rates are in, the project manager saves a new baseline, which carries the cost loading and becomes the active one.
+  This is the import's own step, not the guarded "save baseline" action below.
+- **Revert.** Reverting a project import reverts its child batches in reverse order, under the normal revert rules, then archives the project when nothing else was added to it.
+  When something else was added, the revert stops with the reason, as a batch revert does.
+- **Re-import into the project.** Importing the same file into the schedule later matches activities by their business key and shows unchanged rows as "No change".
+  Activities from P6 are matched by Activity ID, never by WBS code, because many P6 activities share their WBS node's code.
+- **Multi-project files.** An XER or PMXML may hold several projects; the user picks one, both for a project import and for a schedule import into an existing project.
+- **Calendar.** The working days and holidays come from the file's project calendar.
+  A calendar with no holidays is accepted, with a warning gap (below).
+
+### Outline roles
+
+- **Each outline level, or a branch of it, has one outline role:** BOQ group, BOQ item, sub-item, location, or activity only.
+  The classifier proposes roles from outline levels, WBS nodes, activity codes (for example a "Tower" or "Floor" code in a P6 file) and task names; the user can change the role per level and override it per branch.
+  The classifier is a pure function of the schedule document, the vertical pack and the overrides; it writes nothing.
+- **Location words come only from the vertical pack** (node types and their words), never from core code.
+  A task whose name holds a location ("Footing - Ground floor") is placed at that location.
+- **Defaults** (decided with the product owner):
+  - A floor range in a name ("Ground floor to First Floor") is placed at the lower floor (shortcut 93).
+  - A BOQ item with no tower in its branch (for example concrete by floor only) is placed at the project's root location.
+- **BOQ items get codes from outline numbers and names only.** Unit, quantity and rate stay empty, and the item stays draft.
+- **Issues are shown, not fixed:** duplicate group names, near-duplicate location names ("Ground floor" and "Ground Floor" merged, typos such as "Tird floor" flagged), and tasks that look like BOQ-only lines (a staging line with no work of its own).
+- **Every task becomes an activity**, whatever the role of its level, so the schedule matches the file; roles decide what else is created from it.
+
+### Pending linked work
+
+- **Allocations without quantities are not created.**
+  An allocation is the unit of progress and money, and an allocation with no quantity would put zeros into every roll-up.
+- **The intended link is kept on the activity instead:** its location and BOQ item text (`link_location`, `link_items`), the same columns an Excel schedule import fills.
+  While that text names locations and items that have no allocation yet, the activity has pending linked work.
+- **Auto-link.** When an allocation is created, by hand or by import, the activities whose location and item text resolve to it are linked to it with default weights, using the same resolution as the schedule import.
+  The link is audited; reverting the allocation batch removes the links it made.
+
+### Data gaps
+
+- **A data gap is a fact about missing data in one project that makes some figure or action wrong or incomplete,** such as BOQ items with no rate.
+  Gaps are always computed from live data and never stored, so they cannot go stale and need no clean-up.
+- **Gap rules.** One registry of gap rules in the API (`apps/api/src/gaps`), one file per rule, discovered like import adapters.
+  Each rule has a key, a severity, the areas it affects, a count query, the actions it blocks (if any) and a fix link to the screen and filter where it is fixed.
+  Every count filters by `tenant_id` and project.
+  Messages use label keys, never hardcoded domain words.
+- **Severities.**
+  - Blocking: wrong data would cause harm if a guarded action went ahead; the rule names the actions it blocks.
+  - Warning: a figure is incomplete or an assumption was made; nothing is blocked.
+- **First rules.**
+
+  | Rule | Severity | Blocks |
+  |---|---|---|
+  | BOQ items with no rate | Blocking | BOQ submit for approval, bill create and submit, baseline save |
+  | BOQ items with no quantity or unit | Blocking | BOQ submit for approval, bill create and submit, progress record on those items |
+  | No customer on the upstream contract | Blocking | Bill create and submit |
+  | Activities with pending linked work | Warning | - |
+  | No baseline | Warning | - |
+  | Calendar with no holidays | Warning | - |
+  | Leaf locations with no allocations | Warning | - |
+
+- **Hard stops.** Only four actions are guarded: BOQ submit for approval, bill create and submit, progress record, and baseline save.
+  Everything else stays allowed with a banner, so an incomplete project is still usable.
+  A rule may narrow its stop to the records the action touches: progress on an item with a unit is never stopped because another item lacks one.
+- **Server guards.** Each guarded service method calls `gaps.require(ctx, projectId, action)`, which throws a conflict (409) carrying the blocking gaps, so the web lists them.
+  The guard is in the service, so the public API and adapters get the same answer as the screens.
+- **Money gaps and field visibility.** A rule about money fields is skipped for a role that cannot see them (ADR 0019): someone who cannot see rates is never told rates are missing.
+  The guard still applies to them.
+- **One service, three views.** `GapsService.check(ctx, projectId, area?)` serves the endpoint `GET /api/v1/projects/:projectId/gaps?area=`, the server guards and the "Project setup" home widget (ADR 0023); the portfolio marks projects with blocking gaps in its attention list.
+- **One banner on the web.** One hook and one banner component serve every affected page (BOQ, billing, cash flow, position, schedule, progress, periods), with buttons for blocked actions disabled and a tooltip that names the gap.
+  Money totals show a "partial" marker while money gaps are open.
+  Every mutation that can close a gap refreshes the gaps.
+- **No tasks from gaps yet.** An open gap does not become a task for anyone, however long it stays open (shortcut 90).
+
+## Assumed defaults
+
+The plan for this work (`docs/plans/project-import-and-data-gaps.md`) listed these as open; they are decided as below.
+
+| Decision | Decided |
+|---|---|
+| Name of the concept | Data gap; its rules are gap rules. |
+| Hard stops | BOQ submit for approval, bill create and submit, progress record, baseline save. |
+| Open gaps create tasks after some days | Not now (shortcut 90). |
+| Floor range task | Placed at the lower floor (shortcut 93). |
+| Concrete items with no tower | Placed at the project's root location. |
+| Calendar from the file | Working days and holidays from the file; a warning gap when it has no holidays. |
+| Converter hosting | Stateless Java service in `docker-compose.yml`, called from the import job (ADR 0025). |
+| Intermediate format | Our own versioned `ScheduleDocument` (ADR 0025). |
+| Accepted formats | MPP, MPX, MSPDI, XER, PMXML; Asta and Phoenix on request (ADR 0025). |
+| Multi-project files | The user picks one project. |
+
+## Consequences
+
+- A customer can go from a schedule file to a project with locations, draft BOQ, activities and a baseline in one step, then fill money and quantities in any order.
+- No figure passes as complete while its inputs are missing: the banner says what is missing on the page that shows it, and harmful actions are refused with the list of gaps.
+- New incompleteness is one new rule file; it appears on the endpoint, the banner, the guard and the widget at once.
+- Counting every rule on every page load costs a few queries per project; rules must stay cheap counts, and the web caches them until a change.
+- A seeded or real project with blocking gaps cannot bill until they are fixed; the demo seed must have none.
+- The import reuses the adapters' validation, so a schedule a person could not import by hand cannot be imported this way either.
+- A BOQ Excel imported after a project import matches the draft items by code, then by name similarity with manual pairing for the rest; matched items get unit, quantity and rate, and their gaps close (limits in shortcut 91).
+- Not done yet: classifier limits (shortcut 92), the floor range default (shortcut 93), and the schedule fidelity shortcuts 83 and 86, which still apply to imported activities.
+
+## Acceptance
+
+- `npm run check` passes.
+- Converter: with `docker compose up -d`, `curl --data-binary @docs/samples/project.mpp localhost:9095/convert` returns a schedule document with 167 activities that passes the zod schema.
+- P6: the sample XER keeps Activity IDs, activity codes, UDFs and start-to-start lags through to the schedule screen.
+- Converter stopped: an `.xml` import still works, and an `.mpp` upload shows "Schedule conversion is unavailable; upload MS Project XML".
+- The classifier on the sample file gives towers A to E and floors from Basement to Terrace and LMR as locations, about 120 draft BOQ items with no rate, 167 activities and 126 links.
+- The gaps endpoint on that project lists "BOQ items with no rate" as blocking, and creating a bill returns 409 with the gap list.
+- End to end: create a project from `project.mpp`; the money page shows the banner and "Create bill" is disabled; import the BOQ Excel and enter allocation quantities; the banner clears and bills are allowed.
+- Importing `project.mpp` again into the project shows every activity as "No change".
+- Reverting the project import archives the project and leaves nothing behind.
+- By hand in the browser on `npm run dev`: create a project from `project.mpp`, check every page banner and the setup widget for pixel issues, fill the gaps and watch them clear.
