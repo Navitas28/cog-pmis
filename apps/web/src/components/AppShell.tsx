@@ -6,6 +6,7 @@ import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
 import { useAccess, useLogout, useMe } from "@/features/auth/session";
 import { RecordThreadDrawer } from "@/features/collaboration/RecordThreadDrawer";
+import { GapConflictDialog } from "@/features/gaps";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
@@ -147,9 +148,13 @@ export function AppShell() {
             <LabelScope vertical={current.vertical}>
               <Outlet />
               <RecordThreadDrawer />
+              <GapConflictDialog />
             </LabelScope>
           ) : (
-            <Outlet />
+            <>
+              <Outlet />
+              <GapConflictDialog />
+            </>
           )}
         </main>
       </div>

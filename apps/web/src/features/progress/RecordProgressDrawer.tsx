@@ -4,7 +4,7 @@ import { Camera, X } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
 import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, Select } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, dataGapConflictOf } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -136,7 +136,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       await qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
     },
-    onError: (e) => setError(e.message),
+    // A refusal for data gaps shows its gaps with fix links (GapConflictDialog), not here.
+    onError: (e) => setError(dataGapConflictOf(e) ? null : e.message),
     onSettled: () => setUploaded(null),
   });
   const addPhotos = (files: File[]) => {

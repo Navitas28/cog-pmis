@@ -1,0 +1,5530 @@
+{
+  "version": 1,
+  "source": {
+    "format": "mpp",
+    "fileName": "project.mpp",
+    "application": "Microsoft Project",
+    "applicationVersion": "16",
+    "converter": {
+      "name": "pmis-schedule-converter",
+      "version": "1.0.0 (MPXJ 16.12.0)"
+    }
+  },
+  "projects": [
+    {
+      "id": "1",
+      "name": "MPP as per BoQ",
+      "start": "2026-12-11T08:00:00",
+      "finish": "2027-11-05T17:00:00",
+      "currency": "INR",
+      "calendars": [
+        {
+          "id": "1",
+          "name": "Standard",
+          "hoursPerDay": 8.0,
+          "hoursPerWeek": 40.0,
+          "daysPerMonth": 20,
+          "week": [
+            {
+              "day": "monday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "tuesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "wednesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "thursday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "friday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "saturday",
+              "hours": []
+            },
+            {
+              "day": "sunday",
+              "hours": []
+            }
+          ],
+          "exceptions": []
+        },
+        {
+          "id": "2",
+          "name": "Unnamed Resource",
+          "parentId": "1",
+          "hoursPerDay": 8.0,
+          "hoursPerWeek": 40.0,
+          "daysPerMonth": 20,
+          "week": [
+            {
+              "day": "monday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "tuesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "wednesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "thursday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "friday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "saturday",
+              "hours": []
+            },
+            {
+              "day": "sunday",
+              "hours": []
+            }
+          ],
+          "exceptions": []
+        },
+        {
+          "id": "3",
+          "name": "Used for Microsoft Project 98 Baseline Calendar",
+          "hoursPerDay": 8.0,
+          "hoursPerWeek": 40.0,
+          "daysPerMonth": 20,
+          "week": [
+            {
+              "day": "monday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "tuesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "wednesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "thursday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "friday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "saturday",
+              "hours": []
+            },
+            {
+              "day": "sunday",
+              "hours": []
+            }
+          ],
+          "exceptions": []
+        }
+      ],
+      "defaultCalendarId": "1",
+      "wbs": [],
+      "activityCodes": [],
+      "udfDefinitions": [],
+      "activities": [
+        {
+          "id": "1",
+          "guid": "ae7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "wbsCode": "1",
+          "outlineNumber": "1",
+          "outlineLevel": 1,
+          "name": "Flora",
+          "summary": true,
+          "milestone": false,
+          "start": "2026-12-11T08:00:00",
+          "finish": "2027-11-05T17:00:00",
+          "durationHours": 1888.0,
+          "remainingDurationHours": 1888.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "2",
+          "guid": "af7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "1",
+          "wbsCode": "1.1",
+          "outlineNumber": "1.1",
+          "outlineLevel": 2,
+          "name": "EXCAVATION",
+          "summary": true,
+          "milestone": false,
+          "start": "2026-12-11T08:00:00",
+          "finish": "2027-04-02T17:00:00",
+          "durationHours": 648.0,
+          "remainingDurationHours": 648.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "28",
+          "guid": "f9651571-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "2",
+          "wbsCode": "1.1.1",
+          "outlineNumber": "1.1.1",
+          "outlineLevel": 3,
+          "name": "General Excavation",
+          "summary": true,
+          "milestone": false,
+          "start": "2026-12-11T08:00:00",
+          "finish": "2027-03-26T17:00:00",
+          "durationHours": 608.0,
+          "remainingDurationHours": 608.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "3",
+          "guid": "b17ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "28",
+          "wbsCode": "1.1.1.1",
+          "outlineNumber": "1.1.1.1",
+          "outlineLevel": 4,
+          "name": "Tower A",
+          "summary": true,
+          "milestone": false,
+          "start": "2026-12-11T08:00:00",
+          "finish": "2027-01-19T17:00:00",
+          "durationHours": 224.0,
+          "remainingDurationHours": 224.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "4",
+          "guid": "b37ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "3",
+          "wbsCode": "1.1.1.1.1",
+          "outlineNumber": "1.1.1.1.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2026-12-11T08:00:00",
+          "finish": "2026-12-28T17:00:00",
+          "durationHours": 96.0,
+          "remainingDurationHours": 96.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "5",
+          "guid": "b57ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "3",
+          "wbsCode": "1.1.1.1.2",
+          "outlineNumber": "1.1.1.1.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2026-12-29T08:00:00",
+          "finish": "2027-01-08T17:00:00",
+          "durationHours": 72.0,
+          "remainingDurationHours": 72.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "6",
+          "guid": "b77ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "3",
+          "wbsCode": "1.1.1.1.3",
+          "outlineNumber": "1.1.1.1.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-11T08:00:00",
+          "finish": "2027-01-19T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1664.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "7",
+          "guid": "b97ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "28",
+          "wbsCode": "1.1.1.2",
+          "outlineNumber": "1.1.1.2",
+          "outlineLevel": 4,
+          "name": "Tower B",
+          "summary": true,
+          "milestone": false,
+          "start": "2026-12-29T08:00:00",
+          "finish": "2027-02-04T17:00:00",
+          "durationHours": 224.0,
+          "remainingDurationHours": 224.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "8",
+          "guid": "bb7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "7",
+          "wbsCode": "1.1.1.2.1",
+          "outlineNumber": "1.1.1.2.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2026-12-29T08:00:00",
+          "finish": "2027-01-13T17:00:00",
+          "durationHours": 96.0,
+          "remainingDurationHours": 96.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "9",
+          "guid": "bd7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "7",
+          "wbsCode": "1.1.1.2.2",
+          "outlineNumber": "1.1.1.2.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-14T08:00:00",
+          "finish": "2027-01-26T17:00:00",
+          "durationHours": 72.0,
+          "remainingDurationHours": 72.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1568.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "10",
+          "guid": "bf7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "7",
+          "wbsCode": "1.1.1.2.3",
+          "outlineNumber": "1.1.1.2.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-27T08:00:00",
+          "finish": "2027-02-04T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1568.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "11",
+          "guid": "c17ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "28",
+          "wbsCode": "1.1.1.3",
+          "outlineNumber": "1.1.1.3",
+          "outlineLevel": 4,
+          "name": "Tower C",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-14T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 224.0,
+          "remainingDurationHours": 224.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "12",
+          "guid": "c37ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "11",
+          "wbsCode": "1.1.1.3.1",
+          "outlineNumber": "1.1.1.3.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-14T08:00:00",
+          "finish": "2027-01-29T17:00:00",
+          "durationHours": 96.0,
+          "remainingDurationHours": 96.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "13",
+          "guid": "c57ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "11",
+          "wbsCode": "1.1.1.3.2",
+          "outlineNumber": "1.1.1.3.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-01T08:00:00",
+          "finish": "2027-02-11T17:00:00",
+          "durationHours": 72.0,
+          "remainingDurationHours": 72.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1472.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "14",
+          "guid": "c77ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "11",
+          "wbsCode": "1.1.1.3.3",
+          "outlineNumber": "1.1.1.3.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-12T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1472.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "15",
+          "guid": "c97ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "28",
+          "wbsCode": "1.1.1.4",
+          "outlineNumber": "1.1.1.4",
+          "outlineLevel": 4,
+          "name": "Tower D",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-01T08:00:00",
+          "finish": "2027-03-10T17:00:00",
+          "durationHours": 224.0,
+          "remainingDurationHours": 224.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "16",
+          "guid": "cb7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "15",
+          "wbsCode": "1.1.1.4.1",
+          "outlineNumber": "1.1.1.4.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-01T08:00:00",
+          "finish": "2027-02-16T17:00:00",
+          "durationHours": 96.0,
+          "remainingDurationHours": 96.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "17",
+          "guid": "cd7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "15",
+          "wbsCode": "1.1.1.4.2",
+          "outlineNumber": "1.1.1.4.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-17T08:00:00",
+          "finish": "2027-03-01T17:00:00",
+          "durationHours": 72.0,
+          "remainingDurationHours": 72.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1376.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "18",
+          "guid": "cf7ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "15",
+          "wbsCode": "1.1.1.4.3",
+          "outlineNumber": "1.1.1.4.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-02T08:00:00",
+          "finish": "2027-03-10T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1376.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "19",
+          "guid": "d17ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "28",
+          "wbsCode": "1.1.1.5",
+          "outlineNumber": "1.1.1.5",
+          "outlineLevel": 4,
+          "name": "Tower E",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-17T08:00:00",
+          "finish": "2027-03-26T17:00:00",
+          "durationHours": 224.0,
+          "remainingDurationHours": 224.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "20",
+          "guid": "d37ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "19",
+          "wbsCode": "1.1.1.5.1",
+          "outlineNumber": "1.1.1.5.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-17T08:00:00",
+          "finish": "2027-03-04T17:00:00",
+          "durationHours": 96.0,
+          "remainingDurationHours": 96.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "21",
+          "guid": "d57ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "19",
+          "wbsCode": "1.1.1.5.2",
+          "outlineNumber": "1.1.1.5.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-05T08:00:00",
+          "finish": "2027-03-17T17:00:00",
+          "durationHours": 72.0,
+          "remainingDurationHours": 72.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1280.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "22",
+          "guid": "d77ec53d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "19",
+          "wbsCode": "1.1.1.5.3",
+          "outlineNumber": "1.1.1.5.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-18T08:00:00",
+          "finish": "2027-03-26T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1280.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "29",
+          "guid": "4c08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "2",
+          "wbsCode": "1.1.2",
+          "outlineNumber": "1.1.2",
+          "outlineLevel": 3,
+          "name": "General Excavation in hardrock",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-11T08:00:00",
+          "finish": "2027-03-23T17:00:00",
+          "durationHours": 416.0,
+          "remainingDurationHours": 416.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "30",
+          "guid": "4e08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "29",
+          "wbsCode": "1.1.2.1",
+          "outlineNumber": "1.1.2.1",
+          "outlineLevel": 4,
+          "name": "Tower A",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-11T08:00:00",
+          "finish": "2027-01-27T17:00:00",
+          "durationHours": 104.0,
+          "remainingDurationHours": 104.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "31",
+          "guid": "5008247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "30",
+          "wbsCode": "1.1.2.1.1",
+          "outlineNumber": "1.1.2.1.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-11T08:00:00",
+          "finish": "2027-01-18T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "32",
+          "guid": "5208247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "30",
+          "wbsCode": "1.1.2.1.2",
+          "outlineNumber": "1.1.2.1.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-19T08:00:00",
+          "finish": "2027-01-25T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1616.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "33",
+          "guid": "5408247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "30",
+          "wbsCode": "1.1.2.1.3",
+          "outlineNumber": "1.1.2.1.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-26T08:00:00",
+          "finish": "2027-01-27T17:00:00",
+          "durationHours": 16.0,
+          "remainingDurationHours": 16.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1616.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "34",
+          "guid": "5608247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "29",
+          "wbsCode": "1.1.2.2",
+          "outlineNumber": "1.1.2.2",
+          "outlineLevel": 4,
+          "name": "Tower B",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-14T08:00:00",
+          "finish": "2027-02-01T17:00:00",
+          "durationHours": 104.0,
+          "remainingDurationHours": 104.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1528.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "35",
+          "guid": "5808247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "34",
+          "wbsCode": "1.1.2.2.1",
+          "outlineNumber": "1.1.2.2.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-14T08:00:00",
+          "finish": "2027-01-21T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1528.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "36",
+          "guid": "5a08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "34",
+          "wbsCode": "1.1.2.2.2",
+          "outlineNumber": "1.1.2.2.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-22T08:00:00",
+          "finish": "2027-01-28T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1592.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "37",
+          "guid": "5c08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "34",
+          "wbsCode": "1.1.2.2.3",
+          "outlineNumber": "1.1.2.2.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-29T08:00:00",
+          "finish": "2027-02-01T17:00:00",
+          "durationHours": 16.0,
+          "remainingDurationHours": 16.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1592.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "38",
+          "guid": "5e08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "29",
+          "wbsCode": "1.1.2.3",
+          "outlineNumber": "1.1.2.3",
+          "outlineLevel": 4,
+          "name": "Tower C",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-01T08:00:00",
+          "finish": "2027-02-17T17:00:00",
+          "durationHours": 104.0,
+          "remainingDurationHours": 104.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1432.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "39",
+          "guid": "6008247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "38",
+          "wbsCode": "1.1.2.3.1",
+          "outlineNumber": "1.1.2.3.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-01T08:00:00",
+          "finish": "2027-02-08T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1432.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "40",
+          "guid": "6208247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "38",
+          "wbsCode": "1.1.2.3.2",
+          "outlineNumber": "1.1.2.3.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-15T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1496.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "41",
+          "guid": "6408247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "38",
+          "wbsCode": "1.1.2.3.3",
+          "outlineNumber": "1.1.2.3.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-16T08:00:00",
+          "finish": "2027-02-17T17:00:00",
+          "durationHours": 16.0,
+          "remainingDurationHours": 16.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1496.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "42",
+          "guid": "6608247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "29",
+          "wbsCode": "1.1.2.4",
+          "outlineNumber": "1.1.2.4",
+          "outlineLevel": 4,
+          "name": "Tower D",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-17T08:00:00",
+          "finish": "2027-03-05T17:00:00",
+          "durationHours": 104.0,
+          "remainingDurationHours": 104.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1336.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "43",
+          "guid": "6808247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "42",
+          "wbsCode": "1.1.2.4.1",
+          "outlineNumber": "1.1.2.4.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-17T08:00:00",
+          "finish": "2027-02-24T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1336.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "44",
+          "guid": "6a08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "42",
+          "wbsCode": "1.1.2.4.2",
+          "outlineNumber": "1.1.2.4.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-25T08:00:00",
+          "finish": "2027-03-03T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1400.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "45",
+          "guid": "6c08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "42",
+          "wbsCode": "1.1.2.4.3",
+          "outlineNumber": "1.1.2.4.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-04T08:00:00",
+          "finish": "2027-03-05T17:00:00",
+          "durationHours": 16.0,
+          "remainingDurationHours": 16.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1400.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "46",
+          "guid": "6e08247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "29",
+          "wbsCode": "1.1.2.5",
+          "outlineNumber": "1.1.2.5",
+          "outlineLevel": 4,
+          "name": "Tower E",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-03-05T08:00:00",
+          "finish": "2027-03-23T17:00:00",
+          "durationHours": 104.0,
+          "remainingDurationHours": 104.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "47",
+          "guid": "7008247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "46",
+          "wbsCode": "1.1.2.5.1",
+          "outlineNumber": "1.1.2.5.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-05T08:00:00",
+          "finish": "2027-03-12T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "48",
+          "guid": "7208247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "46",
+          "wbsCode": "1.1.2.5.2",
+          "outlineNumber": "1.1.2.5.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-15T08:00:00",
+          "finish": "2027-03-19T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1304.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "49",
+          "guid": "7408247d-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "46",
+          "wbsCode": "1.1.2.5.3",
+          "outlineNumber": "1.1.2.5.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-22T08:00:00",
+          "finish": "2027-03-23T17:00:00",
+          "durationHours": 16.0,
+          "remainingDurationHours": 16.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1304.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "50",
+          "guid": "76440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "2",
+          "wbsCode": "1.1.3",
+          "outlineNumber": "1.1.3",
+          "outlineLevel": 3,
+          "name": "Excavation in all soils",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-19T08:00:00",
+          "finish": "2027-04-02T17:00:00",
+          "durationHours": 432.0,
+          "remainingDurationHours": 432.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "51",
+          "guid": "78440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "50",
+          "wbsCode": "1.1.3.1",
+          "outlineNumber": "1.1.3.1",
+          "outlineLevel": 4,
+          "name": "Tower A",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-19T08:00:00",
+          "finish": "2027-02-08T17:00:00",
+          "durationHours": 120.0,
+          "remainingDurationHours": 120.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "52",
+          "guid": "7a440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "51",
+          "wbsCode": "1.1.3.1.1",
+          "outlineNumber": "1.1.3.1.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-19T08:00:00",
+          "finish": "2027-01-27T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "53",
+          "guid": "7c440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "51",
+          "wbsCode": "1.1.3.1.2",
+          "outlineNumber": "1.1.3.1.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-28T08:00:00",
+          "finish": "2027-02-03T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "54",
+          "guid": "7e440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "51",
+          "wbsCode": "1.1.3.1.3",
+          "outlineNumber": "1.1.3.1.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-04T08:00:00",
+          "finish": "2027-02-08T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "55",
+          "guid": "80440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "50",
+          "wbsCode": "1.1.3.2",
+          "outlineNumber": "1.1.3.2",
+          "outlineLevel": 4,
+          "name": "Tower B",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-01-22T08:00:00",
+          "finish": "2027-02-11T17:00:00",
+          "durationHours": 120.0,
+          "remainingDurationHours": 120.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1528.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "56",
+          "guid": "82440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "55",
+          "wbsCode": "1.1.3.2.1",
+          "outlineNumber": "1.1.3.2.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-01-22T08:00:00",
+          "finish": "2027-02-01T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1528.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "57",
+          "guid": "84440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "55",
+          "wbsCode": "1.1.3.2.2",
+          "outlineNumber": "1.1.3.2.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-02T08:00:00",
+          "finish": "2027-02-08T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1528.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "58",
+          "guid": "86440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "55",
+          "wbsCode": "1.1.3.2.3",
+          "outlineNumber": "1.1.3.2.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-11T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1528.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "59",
+          "guid": "88440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "50",
+          "wbsCode": "1.1.3.3",
+          "outlineNumber": "1.1.3.3",
+          "outlineLevel": 4,
+          "name": "Tower C",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-03-01T17:00:00",
+          "durationHours": 120.0,
+          "remainingDurationHours": 120.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1432.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "60",
+          "guid": "8a440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "59",
+          "wbsCode": "1.1.3.3.1",
+          "outlineNumber": "1.1.3.3.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-17T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1432.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "61",
+          "guid": "8c440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "59",
+          "wbsCode": "1.1.3.3.2",
+          "outlineNumber": "1.1.3.3.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-18T08:00:00",
+          "finish": "2027-02-24T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1432.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "62",
+          "guid": "8e440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "59",
+          "wbsCode": "1.1.3.3.3",
+          "outlineNumber": "1.1.3.3.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-25T08:00:00",
+          "finish": "2027-03-01T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1432.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "63",
+          "guid": "90440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "50",
+          "wbsCode": "1.1.3.4",
+          "outlineNumber": "1.1.3.4",
+          "outlineLevel": 4,
+          "name": "Tower D",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-25T08:00:00",
+          "finish": "2027-03-17T17:00:00",
+          "durationHours": 120.0,
+          "remainingDurationHours": 120.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1336.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "64",
+          "guid": "92440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "63",
+          "wbsCode": "1.1.3.4.1",
+          "outlineNumber": "1.1.3.4.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-25T08:00:00",
+          "finish": "2027-03-05T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1336.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "65",
+          "guid": "94440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "63",
+          "wbsCode": "1.1.3.4.2",
+          "outlineNumber": "1.1.3.4.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-08T08:00:00",
+          "finish": "2027-03-12T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1336.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "66",
+          "guid": "96440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "63",
+          "wbsCode": "1.1.3.4.3",
+          "outlineNumber": "1.1.3.4.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-15T08:00:00",
+          "finish": "2027-03-17T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1336.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "67",
+          "guid": "98440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "50",
+          "wbsCode": "1.1.3.5",
+          "outlineNumber": "1.1.3.5",
+          "outlineLevel": 4,
+          "name": "Tower E",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-03-15T08:00:00",
+          "finish": "2027-04-02T17:00:00",
+          "durationHours": 120.0,
+          "remainingDurationHours": 120.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "68",
+          "guid": "9a440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "67",
+          "wbsCode": "1.1.3.5.1",
+          "outlineNumber": "1.1.3.5.1",
+          "outlineLevel": 5,
+          "name": "upto 1.5 m depth",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-15T08:00:00",
+          "finish": "2027-03-23T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "69",
+          "guid": "9c440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "67",
+          "wbsCode": "1.1.3.5.2",
+          "outlineNumber": "1.1.3.5.2",
+          "outlineLevel": 5,
+          "name": "1.5 m to 3.00 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-24T08:00:00",
+          "finish": "2027-03-30T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "70",
+          "guid": "9e440295-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "67",
+          "wbsCode": "1.1.3.5.3",
+          "outlineNumber": "1.1.3.5.3",
+          "outlineLevel": 5,
+          "name": "3.00 m to 4.50 m",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-31T08:00:00",
+          "finish": "2027-04-02T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 1240.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "71",
+          "guid": "35c6d3a4-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "1",
+          "wbsCode": "1.2",
+          "outlineNumber": "1.2",
+          "outlineLevel": 2,
+          "name": "CONCRETE",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-11-05T17:00:00",
+          "durationHours": 1552.0,
+          "remainingDurationHours": 1552.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "82",
+          "guid": "697201d8-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.1",
+          "outlineNumber": "1.2.1",
+          "outlineLevel": 3,
+          "name": "PCC",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "72",
+          "guid": "37c6d3a4-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "82",
+          "wbsCode": "1.2.1.1",
+          "outlineNumber": "1.2.1.1",
+          "outlineLevel": 4,
+          "name": "1:5:10",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "73",
+          "guid": "5dac16ae-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "82",
+          "wbsCode": "1.2.1.2",
+          "outlineNumber": "1.2.1.2",
+          "outlineLevel": 4,
+          "name": "1:4:8",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "74",
+          "guid": "5fac16ae-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "82",
+          "wbsCode": "1.2.1.3",
+          "outlineNumber": "1.2.1.3",
+          "outlineLevel": 4,
+          "name": "1:3:6",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "75",
+          "guid": "01496ab8-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "82",
+          "wbsCode": "1.2.1.4",
+          "outlineNumber": "1.2.1.4",
+          "outlineLevel": 4,
+          "name": "1:2:4",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-09T08:00:00",
+          "finish": "2027-02-22T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "76",
+          "guid": "64e91dcc-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.2",
+          "outlineNumber": "1.2.2",
+          "outlineLevel": 3,
+          "name": "Footings and Raft",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-02-23T08:00:00",
+          "finish": "2027-03-12T17:00:00",
+          "durationHours": 112.0,
+          "remainingDurationHours": 112.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "77",
+          "guid": "66e91dcc-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.3",
+          "outlineNumber": "1.2.3",
+          "outlineLevel": 3,
+          "name": "Foundations",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-03-15T08:00:00",
+          "finish": "2027-05-04T17:00:00",
+          "durationHours": 296.0,
+          "remainingDurationHours": 296.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "78",
+          "guid": "68e91dcc-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "77",
+          "wbsCode": "1.2.3.1",
+          "outlineNumber": "1.2.3.1",
+          "outlineLevel": 4,
+          "name": "Isolated footing",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-15T08:00:00",
+          "finish": "2027-03-25T17:00:00",
+          "durationHours": 72.0,
+          "remainingDurationHours": 72.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "79",
+          "guid": "6ae91dcc-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "77",
+          "wbsCode": "1.2.3.2",
+          "outlineNumber": "1.2.3.2",
+          "outlineLevel": 4,
+          "name": "Combined footing",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-03-26T08:00:00",
+          "finish": "2027-04-05T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "80",
+          "guid": "6ce91dcc-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "77",
+          "wbsCode": "1.2.3.3",
+          "outlineNumber": "1.2.3.3",
+          "outlineLevel": 4,
+          "name": "Grade slab",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-04-06T08:00:00",
+          "finish": "2027-04-14T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "81",
+          "guid": "6ee91dcc-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "77",
+          "wbsCode": "1.2.3.4",
+          "outlineNumber": "1.2.3.4",
+          "outlineLevel": 4,
+          "name": "Retaining walls",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-04-15T08:00:00",
+          "finish": "2027-05-04T17:00:00",
+          "durationHours": 112.0,
+          "remainingDurationHours": 112.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "83",
+          "guid": "dcb297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.4",
+          "outlineNumber": "1.2.4",
+          "outlineLevel": 3,
+          "name": "Columns & around columns - M40",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-05T08:00:00",
+          "finish": "2027-05-14T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "84",
+          "guid": "deb297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "83",
+          "wbsCode": "1.2.4.1",
+          "outlineNumber": "1.2.4.1",
+          "outlineLevel": 4,
+          "name": "Basement floor to Ground Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-05T08:00:00",
+          "finish": "2027-05-11T17:00:00",
+          "durationHours": 40.0,
+          "remainingDurationHours": 40.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "85",
+          "guid": "e0b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "83",
+          "wbsCode": "1.2.4.2",
+          "outlineNumber": "1.2.4.2",
+          "outlineLevel": 4,
+          "name": "Ground floor to First Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-12T08:00:00",
+          "finish": "2027-05-14T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "87",
+          "guid": "e4b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.5",
+          "outlineNumber": "1.2.5",
+          "outlineLevel": 3,
+          "name": "Columns & around columns - M40",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-17T08:00:00",
+          "finish": "2027-05-24T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "88",
+          "guid": "e6b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "87",
+          "wbsCode": "1.2.5.1",
+          "outlineNumber": "1.2.5.1",
+          "outlineLevel": 4,
+          "name": "First floor to Second Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-17T08:00:00",
+          "finish": "2027-05-19T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "89",
+          "guid": "e8b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "87",
+          "wbsCode": "1.2.5.2",
+          "outlineNumber": "1.2.5.2",
+          "outlineLevel": 4,
+          "name": "Second floor to Third Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-20T08:00:00",
+          "finish": "2027-05-24T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "91",
+          "guid": "ecb297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.6",
+          "outlineNumber": "1.2.6",
+          "outlineLevel": 3,
+          "name": "Columns & around columns - M35",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-25T08:00:00",
+          "finish": "2027-06-01T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "92",
+          "guid": "eeb297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "91",
+          "wbsCode": "1.2.6.1",
+          "outlineNumber": "1.2.6.1",
+          "outlineLevel": 4,
+          "name": "Third floor to Fourth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-25T08:00:00",
+          "finish": "2027-05-27T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "93",
+          "guid": "f0b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "91",
+          "wbsCode": "1.2.6.2",
+          "outlineNumber": "1.2.6.2",
+          "outlineLevel": 4,
+          "name": "Fourth floor to Fifth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-06-01T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "95",
+          "guid": "f4b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.7",
+          "outlineNumber": "1.2.7",
+          "outlineLevel": 3,
+          "name": "Columns & around columns  - M30",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-06-02T08:00:00",
+          "finish": "2027-06-09T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "96",
+          "guid": "f6b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "95",
+          "wbsCode": "1.2.7.1",
+          "outlineNumber": "1.2.7.1",
+          "outlineLevel": 4,
+          "name": "Fifth floor to Sixth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-02T08:00:00",
+          "finish": "2027-06-04T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "97",
+          "guid": "f8b297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "95",
+          "wbsCode": "1.2.7.2",
+          "outlineNumber": "1.2.7.2",
+          "outlineLevel": 4,
+          "name": "Sixth floor to Seventh floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-07T08:00:00",
+          "finish": "2027-06-09T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "99",
+          "guid": "fcb297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.8",
+          "outlineNumber": "1.2.8",
+          "outlineLevel": 3,
+          "name": "Columns & around columns - M25",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-06-10T08:00:00",
+          "finish": "2027-06-17T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "100",
+          "guid": "feb297eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "99",
+          "wbsCode": "1.2.8.1",
+          "outlineNumber": "1.2.8.1",
+          "outlineLevel": 4,
+          "name": "Seventh floor to Eighth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-10T08:00:00",
+          "finish": "2027-06-14T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "101",
+          "guid": "00b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "99",
+          "wbsCode": "1.2.8.2",
+          "outlineNumber": "1.2.8.2",
+          "outlineLevel": 4,
+          "name": "Eighth floor to Ninth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-15T08:00:00",
+          "finish": "2027-06-17T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "103",
+          "guid": "04b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.9",
+          "outlineNumber": "1.2.9",
+          "outlineLevel": 3,
+          "name": "Columns & around columns - M20",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-06-18T08:00:00",
+          "finish": "2027-07-02T17:00:00",
+          "durationHours": 88.0,
+          "remainingDurationHours": 88.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "104",
+          "guid": "06b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "103",
+          "wbsCode": "1.2.9.1",
+          "outlineNumber": "1.2.9.1",
+          "outlineLevel": 4,
+          "name": "Ninth floor to Tenth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-18T08:00:00",
+          "finish": "2027-06-22T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "105",
+          "guid": "08b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "103",
+          "wbsCode": "1.2.9.2",
+          "outlineNumber": "1.2.9.2",
+          "outlineLevel": 4,
+          "name": "Tenth floor to Eleven floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-23T08:00:00",
+          "finish": "2027-06-25T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "106",
+          "guid": "0ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "103",
+          "wbsCode": "1.2.9.3",
+          "outlineNumber": "1.2.9.3",
+          "outlineLevel": 4,
+          "name": "Eleventh floor to Terrace",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-28T08:00:00",
+          "finish": "2027-06-30T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "107",
+          "guid": "0cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "103",
+          "wbsCode": "1.2.9.4",
+          "outlineNumber": "1.2.9.4",
+          "outlineLevel": 4,
+          "name": "Above Terrace",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-01T08:00:00",
+          "finish": "2027-07-02T17:00:00",
+          "durationHours": 16.0,
+          "remainingDurationHours": 16.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "109",
+          "guid": "10b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.10",
+          "outlineNumber": "1.2.10",
+          "outlineLevel": 3,
+          "name": "Sump tank, Storm water sump",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-05T08:00:00",
+          "finish": "2027-06-11T17:00:00",
+          "durationHours": 224.0,
+          "remainingDurationHours": 224.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 840.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "110",
+          "guid": "12b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "109",
+          "wbsCode": "1.2.10.1",
+          "outlineNumber": "1.2.10.1",
+          "outlineLevel": 4,
+          "name": "Bottom slab",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-05T08:00:00",
+          "finish": "2027-05-24T17:00:00",
+          "durationHours": 112.0,
+          "remainingDurationHours": 112.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 840.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "111",
+          "guid": "14b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "109",
+          "wbsCode": "1.2.10.2",
+          "outlineNumber": "1.2.10.2",
+          "outlineLevel": 4,
+          "name": "Walls",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-25T08:00:00",
+          "finish": "2027-06-02T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 840.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "112",
+          "guid": "16b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "109",
+          "wbsCode": "1.2.10.3",
+          "outlineNumber": "1.2.10.3",
+          "outlineLevel": 4,
+          "name": "Top slab",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-03T08:00:00",
+          "finish": "2027-06-11T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 840.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "114",
+          "guid": "1ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.11",
+          "outlineNumber": "1.2.11",
+          "outlineLevel": 3,
+          "name": "Beams - M20",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-12T08:00:00",
+          "finish": "2027-05-21T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "115",
+          "guid": "1cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "114",
+          "wbsCode": "1.2.11.1",
+          "outlineNumber": "1.2.11.1",
+          "outlineLevel": 4,
+          "name": "Ground floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-12T08:00:00",
+          "finish": "2027-05-21T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "117",
+          "guid": "20b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.12",
+          "outlineNumber": "1.2.12",
+          "outlineLevel": 3,
+          "name": "Beams - M20",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-17T08:00:00",
+          "finish": "2027-07-14T17:00:00",
+          "durationHours": 344.0,
+          "remainingDurationHours": 344.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 624.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "118",
+          "guid": "22b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.1",
+          "outlineNumber": "1.2.12.1",
+          "outlineLevel": 4,
+          "name": "First floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-17T08:00:00",
+          "finish": "2027-05-26T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 904.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "119",
+          "guid": "24b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.2",
+          "outlineNumber": "1.2.12.2",
+          "outlineLevel": 4,
+          "name": "Second floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-20T08:00:00",
+          "finish": "2027-05-31T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 880.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "120",
+          "guid": "26b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.3",
+          "outlineNumber": "1.2.12.3",
+          "outlineLevel": 4,
+          "name": "Third floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-25T08:00:00",
+          "finish": "2027-06-03T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 856.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "121",
+          "guid": "28b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.4",
+          "outlineNumber": "1.2.12.4",
+          "outlineLevel": 4,
+          "name": "Fourth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-06-08T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 832.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "122",
+          "guid": "2ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.5",
+          "outlineNumber": "1.2.12.5",
+          "outlineLevel": 4,
+          "name": "Fifth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-02T08:00:00",
+          "finish": "2027-06-11T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 808.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "123",
+          "guid": "2cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.6",
+          "outlineNumber": "1.2.12.6",
+          "outlineLevel": 4,
+          "name": "Sixth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-07T08:00:00",
+          "finish": "2027-06-16T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 784.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "124",
+          "guid": "2eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.7",
+          "outlineNumber": "1.2.12.7",
+          "outlineLevel": 4,
+          "name": "Seventh floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-10T08:00:00",
+          "finish": "2027-06-21T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 760.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "125",
+          "guid": "30b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.8",
+          "outlineNumber": "1.2.12.8",
+          "outlineLevel": 4,
+          "name": "Eighth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-15T08:00:00",
+          "finish": "2027-06-24T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 736.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "126",
+          "guid": "32b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.9",
+          "outlineNumber": "1.2.12.9",
+          "outlineLevel": 4,
+          "name": "Ninth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-18T08:00:00",
+          "finish": "2027-06-29T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 712.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "127",
+          "guid": "34b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.10",
+          "outlineNumber": "1.2.12.10",
+          "outlineLevel": 4,
+          "name": "Tenth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-23T08:00:00",
+          "finish": "2027-07-02T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 688.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "128",
+          "guid": "36b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.11",
+          "outlineNumber": "1.2.12.11",
+          "outlineLevel": 4,
+          "name": "Eleventh floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-28T08:00:00",
+          "finish": "2027-07-07T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 664.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "129",
+          "guid": "38b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.12",
+          "outlineNumber": "1.2.12.12",
+          "outlineLevel": 4,
+          "name": "Terrace floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-01T08:00:00",
+          "finish": "2027-07-12T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 640.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "130",
+          "guid": "3ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "117",
+          "wbsCode": "1.2.12.13",
+          "outlineNumber": "1.2.12.13",
+          "outlineLevel": 4,
+          "name": "Above Terrace (LMR, etc.)",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-05T08:00:00",
+          "finish": "2027-07-14T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "132",
+          "guid": "3eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.13",
+          "outlineNumber": "1.2.13",
+          "outlineLevel": 3,
+          "name": "Slabs",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-24T08:00:00",
+          "finish": "2027-05-27T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "133",
+          "guid": "40b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "132",
+          "wbsCode": "1.2.13.1",
+          "outlineNumber": "1.2.13.1",
+          "outlineLevel": 4,
+          "name": "Ground floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-24T08:00:00",
+          "finish": "2027-05-27T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "135",
+          "guid": "44b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.14",
+          "outlineNumber": "1.2.14",
+          "outlineLevel": 3,
+          "name": "Slabs",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-27T08:00:00",
+          "finish": "2027-07-20T17:00:00",
+          "durationHours": 312.0,
+          "remainingDurationHours": 312.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 624.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "136",
+          "guid": "46b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.1",
+          "outlineNumber": "1.2.14.1",
+          "outlineLevel": 4,
+          "name": "First floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-27T08:00:00",
+          "finish": "2027-06-01T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 904.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "137",
+          "guid": "48b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.2",
+          "outlineNumber": "1.2.14.2",
+          "outlineLevel": 4,
+          "name": "Second floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-01T08:00:00",
+          "finish": "2027-06-04T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 880.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "138",
+          "guid": "4ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.3",
+          "outlineNumber": "1.2.14.3",
+          "outlineLevel": 4,
+          "name": "Tird floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-04T08:00:00",
+          "finish": "2027-06-09T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 856.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "139",
+          "guid": "4cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.4",
+          "outlineNumber": "1.2.14.4",
+          "outlineLevel": 4,
+          "name": "Fourth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-09T08:00:00",
+          "finish": "2027-06-14T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 832.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "140",
+          "guid": "4eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.5",
+          "outlineNumber": "1.2.14.5",
+          "outlineLevel": 4,
+          "name": "Fifth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-14T08:00:00",
+          "finish": "2027-06-17T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 808.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "141",
+          "guid": "50b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.6",
+          "outlineNumber": "1.2.14.6",
+          "outlineLevel": 4,
+          "name": "Sixth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-17T08:00:00",
+          "finish": "2027-06-22T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 784.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "142",
+          "guid": "52b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.7",
+          "outlineNumber": "1.2.14.7",
+          "outlineLevel": 4,
+          "name": "Seventh floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-22T08:00:00",
+          "finish": "2027-06-25T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 760.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "143",
+          "guid": "54b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.8",
+          "outlineNumber": "1.2.14.8",
+          "outlineLevel": 4,
+          "name": "Eighth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-25T08:00:00",
+          "finish": "2027-06-30T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 736.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "144",
+          "guid": "56b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.9",
+          "outlineNumber": "1.2.14.9",
+          "outlineLevel": 4,
+          "name": "Ninth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-30T08:00:00",
+          "finish": "2027-07-05T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 712.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "145",
+          "guid": "58b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.10",
+          "outlineNumber": "1.2.14.10",
+          "outlineLevel": 4,
+          "name": "Tenth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-05T08:00:00",
+          "finish": "2027-07-08T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 688.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "146",
+          "guid": "5ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.11",
+          "outlineNumber": "1.2.14.11",
+          "outlineLevel": 4,
+          "name": "Eleventh floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-08T08:00:00",
+          "finish": "2027-07-13T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 664.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "147",
+          "guid": "5cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.12",
+          "outlineNumber": "1.2.14.12",
+          "outlineLevel": 4,
+          "name": "Terrace floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-13T08:00:00",
+          "finish": "2027-07-16T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 640.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "148",
+          "guid": "5eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.13",
+          "outlineNumber": "1.2.14.13",
+          "outlineLevel": 4,
+          "name": "Above Terrace (LMR, etc.)",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-15T08:00:00",
+          "finish": "2027-07-20T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "149",
+          "guid": "60b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.14",
+          "outlineNumber": "1.2.14.14",
+          "outlineLevel": 4,
+          "name": "sloped slabs",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-06-02T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 896.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "150",
+          "guid": "62b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "135",
+          "wbsCode": "1.2.14.15",
+          "outlineNumber": "1.2.14.15",
+          "outlineLevel": 4,
+          "name": "Porch slab",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-06-02T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 896.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "152",
+          "guid": "66b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.15",
+          "outlineNumber": "1.2.15",
+          "outlineLevel": 3,
+          "name": "Staircase at all levels & heights",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-24T08:00:00",
+          "finish": "2027-11-05T17:00:00",
+          "durationHours": 960.0,
+          "remainingDurationHours": 960.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "153",
+          "guid": "68b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "152",
+          "wbsCode": "1.2.15.1",
+          "outlineNumber": "1.2.15.1",
+          "outlineLevel": 4,
+          "name": "Staircase - Waist slab at all levels",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-24T08:00:00",
+          "finish": "2027-11-05T17:00:00",
+          "durationHours": 960.0,
+          "remainingDurationHours": 960.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "155",
+          "guid": "6cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.16",
+          "outlineNumber": "1.2.16",
+          "outlineLevel": 3,
+          "name": "OH Tank",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-07-21T08:00:00",
+          "finish": "2027-08-26T17:00:00",
+          "durationHours": 216.0,
+          "remainingDurationHours": 216.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "156",
+          "guid": "6eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "155",
+          "wbsCode": "1.2.16.1",
+          "outlineNumber": "1.2.16.1",
+          "outlineLevel": 4,
+          "name": "Bottom slab",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-21T08:00:00",
+          "finish": "2027-07-29T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "157",
+          "guid": "70b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "155",
+          "wbsCode": "1.2.16.2",
+          "outlineNumber": "1.2.16.2",
+          "outlineLevel": 4,
+          "name": "Walls",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-30T08:00:00",
+          "finish": "2027-08-09T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "158",
+          "guid": "72b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "155",
+          "wbsCode": "1.2.16.3",
+          "outlineNumber": "1.2.16.3",
+          "outlineLevel": 4,
+          "name": "Top slab",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-08-10T08:00:00",
+          "finish": "2027-08-12T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "159",
+          "guid": "74b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "155",
+          "wbsCode": "1.2.16.4",
+          "outlineNumber": "1.2.16.4",
+          "outlineLevel": 4,
+          "name": "Drop fascias(100mm thk.)",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-08-13T08:00:00",
+          "finish": "2027-08-17T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "160",
+          "guid": "76b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "155",
+          "wbsCode": "1.2.16.5",
+          "outlineNumber": "1.2.16.5",
+          "outlineLevel": 4,
+          "name": "Chejjas/Lofts(75mm thk.)",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-08-18T08:00:00",
+          "finish": "2027-08-20T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "161",
+          "guid": "78b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "155",
+          "wbsCode": "1.2.16.6",
+          "outlineNumber": "1.2.16.6",
+          "outlineLevel": 4,
+          "name": "Lintels in all levels",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-08-23T08:00:00",
+          "finish": "2027-08-26T17:00:00",
+          "durationHours": 32.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 408.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "163",
+          "guid": "7cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.17",
+          "outlineNumber": "1.2.17",
+          "outlineLevel": 3,
+          "name": "SWIMMING POOL",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-07-08T17:00:00",
+          "durationHours": 240.0,
+          "remainingDurationHours": 240.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 688.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "164",
+          "guid": "7eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "163",
+          "wbsCode": "1.2.17.1",
+          "outlineNumber": "1.2.17.1",
+          "outlineLevel": 4,
+          "name": "walls",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-07-08T17:00:00",
+          "durationHours": 240.0,
+          "remainingDurationHours": 240.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 688.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "166",
+          "guid": "82b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.18",
+          "outlineNumber": "1.2.18",
+          "outlineLevel": 3,
+          "name": "Shear Walls - M45",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-12T08:00:00",
+          "finish": "2027-06-09T17:00:00",
+          "durationHours": 168.0,
+          "remainingDurationHours": 168.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 856.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "167",
+          "guid": "84b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "166",
+          "wbsCode": "1.2.18.1",
+          "outlineNumber": "1.2.18.1",
+          "outlineLevel": 4,
+          "name": "Basement floor to Ground Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-12T08:00:00",
+          "finish": "2027-06-09T17:00:00",
+          "durationHours": 168.0,
+          "remainingDurationHours": 168.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 856.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "168",
+          "guid": "86b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "166",
+          "wbsCode": "1.2.18.2",
+          "outlineNumber": "1.2.18.2",
+          "outlineLevel": 4,
+          "name": "Ground floor to First Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-17T08:00:00",
+          "finish": "2027-06-03T17:00:00",
+          "durationHours": 112.0,
+          "remainingDurationHours": 112.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 888.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "170",
+          "guid": "8ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.19",
+          "outlineNumber": "1.2.19",
+          "outlineLevel": 3,
+          "name": "Shear Walls - M40",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-20T08:00:00",
+          "finish": "2027-06-02T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 896.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "171",
+          "guid": "8cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "170",
+          "wbsCode": "1.2.19.1",
+          "outlineNumber": "1.2.19.1",
+          "outlineLevel": 4,
+          "name": "First floor to second Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-20T08:00:00",
+          "finish": "2027-05-28T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 920.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "172",
+          "guid": "8eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "170",
+          "wbsCode": "1.2.19.2",
+          "outlineNumber": "1.2.19.2",
+          "outlineLevel": 4,
+          "name": "Second floor to Third Floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-25T08:00:00",
+          "finish": "2027-06-02T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 896.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "174",
+          "guid": "92b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.20",
+          "outlineNumber": "1.2.20",
+          "outlineLevel": 3,
+          "name": "Shear Walls  - M35",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-06-10T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 848.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "175",
+          "guid": "94b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "174",
+          "wbsCode": "1.2.20.1",
+          "outlineNumber": "1.2.20.1",
+          "outlineLevel": 4,
+          "name": "Third floor to Fourth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-05-28T08:00:00",
+          "finish": "2027-06-07T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 872.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "176",
+          "guid": "96b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "174",
+          "wbsCode": "1.2.20.2",
+          "outlineNumber": "1.2.20.2",
+          "outlineLevel": 4,
+          "name": "Fourth floor to Fifth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-02T08:00:00",
+          "finish": "2027-06-10T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 848.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "178",
+          "guid": "9ab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.21",
+          "outlineNumber": "1.2.21",
+          "outlineLevel": 3,
+          "name": "Shear Walls -  - M30",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-06-07T08:00:00",
+          "finish": "2027-06-18T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 800.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "179",
+          "guid": "9cb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "178",
+          "wbsCode": "1.2.21.1",
+          "outlineNumber": "1.2.21.1",
+          "outlineLevel": 4,
+          "name": "Fifth floor to Sixth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-07T08:00:00",
+          "finish": "2027-06-15T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 824.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "180",
+          "guid": "9eb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "178",
+          "wbsCode": "1.2.21.2",
+          "outlineNumber": "1.2.21.2",
+          "outlineLevel": 4,
+          "name": "Sixth floor to Seventh floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-10T08:00:00",
+          "finish": "2027-06-18T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 800.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "182",
+          "guid": "a2b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.22",
+          "outlineNumber": "1.2.22",
+          "outlineLevel": 3,
+          "name": "Shear Walls -  - M25",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-06-15T08:00:00",
+          "finish": "2027-06-28T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 752.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "183",
+          "guid": "a4b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "182",
+          "wbsCode": "1.2.22.1",
+          "outlineNumber": "1.2.22.1",
+          "outlineLevel": 4,
+          "name": "Seventh floor to Eighth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-15T08:00:00",
+          "finish": "2027-06-23T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 776.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "184",
+          "guid": "a6b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "182",
+          "wbsCode": "1.2.22.2",
+          "outlineNumber": "1.2.22.2",
+          "outlineLevel": 4,
+          "name": "Eighth floor to Ninth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-18T08:00:00",
+          "finish": "2027-06-28T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 752.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "186",
+          "guid": "aab397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "71",
+          "wbsCode": "1.2.23",
+          "outlineNumber": "1.2.23",
+          "outlineLevel": 3,
+          "name": "Shear Walls - M20",
+          "summary": true,
+          "milestone": false,
+          "start": "2027-06-23T08:00:00",
+          "finish": "2027-07-13T17:00:00",
+          "durationHours": 120.0,
+          "remainingDurationHours": 120.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 664.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "187",
+          "guid": "acb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "186",
+          "wbsCode": "1.2.23.1",
+          "outlineNumber": "1.2.23.1",
+          "outlineLevel": 4,
+          "name": "Ninth floor to Tenth floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-23T08:00:00",
+          "finish": "2027-07-01T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 728.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "188",
+          "guid": "aeb397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "186",
+          "wbsCode": "1.2.23.2",
+          "outlineNumber": "1.2.23.2",
+          "outlineLevel": 4,
+          "name": "Tenth floor to Eleven floor",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-06-28T08:00:00",
+          "finish": "2027-07-06T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 704.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "189",
+          "guid": "b0b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "186",
+          "wbsCode": "1.2.23.3",
+          "outlineNumber": "1.2.23.3",
+          "outlineLevel": 4,
+          "name": "Eleventh floor to Terrace",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-01T08:00:00",
+          "finish": "2027-07-09T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 680.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        },
+        {
+          "id": "190",
+          "guid": "b2b397eb-48f5-f111-822d-08b4d2c2ee16",
+          "parentId": "186",
+          "wbsCode": "1.2.23.4",
+          "outlineNumber": "1.2.23.4",
+          "outlineLevel": 4,
+          "name": "Extra for every additional height of staging of 5m (plan area to be measured)",
+          "summary": false,
+          "milestone": false,
+          "start": "2027-07-05T08:00:00",
+          "finish": "2027-07-13T17:00:00",
+          "durationHours": 56.0,
+          "remainingDurationHours": 56.0,
+          "actualDurationHours": 0.0,
+          "totalFloatHours": 664.0,
+          "constraint": {
+            "type": "as_soon_as_possible"
+          },
+          "percentComplete": 0.0
+        }
+      ],
+      "relationships": [
+        {
+          "predecessorId": "4",
+          "successorId": "5",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "5",
+          "successorId": "6",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "4",
+          "successorId": "8",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "8",
+          "successorId": "9",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "9",
+          "successorId": "10",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "8",
+          "successorId": "12",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "12",
+          "successorId": "13",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "13",
+          "successorId": "14",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "12",
+          "successorId": "16",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "16",
+          "successorId": "17",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "17",
+          "successorId": "18",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "16",
+          "successorId": "20",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "20",
+          "successorId": "21",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "21",
+          "successorId": "22",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "5",
+          "successorId": "31",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "31",
+          "successorId": "32",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "32",
+          "successorId": "33",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "8",
+          "successorId": "35",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "35",
+          "successorId": "36",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "36",
+          "successorId": "37",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "12",
+          "successorId": "39",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "39",
+          "successorId": "40",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "40",
+          "successorId": "41",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "16",
+          "successorId": "43",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "43",
+          "successorId": "44",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "44",
+          "successorId": "45",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "20",
+          "successorId": "47",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "47",
+          "successorId": "48",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "48",
+          "successorId": "49",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "31",
+          "successorId": "52",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "35",
+          "successorId": "56",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "39",
+          "successorId": "60",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "43",
+          "successorId": "64",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "47",
+          "successorId": "68",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "52",
+          "successorId": "53",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "53",
+          "successorId": "54",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "56",
+          "successorId": "57",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "57",
+          "successorId": "58",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "60",
+          "successorId": "61",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "61",
+          "successorId": "62",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "64",
+          "successorId": "65",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "65",
+          "successorId": "66",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "68",
+          "successorId": "69",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "69",
+          "successorId": "70",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "54",
+          "successorId": "72",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "54",
+          "successorId": "73",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "54",
+          "successorId": "74",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "54",
+          "successorId": "75",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "72",
+          "successorId": "76",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "73",
+          "successorId": "76",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "74",
+          "successorId": "76",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "75",
+          "successorId": "76",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "76",
+          "successorId": "78",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "78",
+          "successorId": "79",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "79",
+          "successorId": "80",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "80",
+          "successorId": "81",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "80",
+          "successorId": "84",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "81",
+          "successorId": "84",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "84",
+          "successorId": "85",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "85",
+          "successorId": "88",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "88",
+          "successorId": "89",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "89",
+          "successorId": "92",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "92",
+          "successorId": "93",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "93",
+          "successorId": "96",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "96",
+          "successorId": "97",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "97",
+          "successorId": "100",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "100",
+          "successorId": "101",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "101",
+          "successorId": "104",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "104",
+          "successorId": "105",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "105",
+          "successorId": "106",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "106",
+          "successorId": "107",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "81",
+          "successorId": "110",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "110",
+          "successorId": "111",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "111",
+          "successorId": "112",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "84",
+          "successorId": "115",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "85",
+          "successorId": "118",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "88",
+          "successorId": "119",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "89",
+          "successorId": "120",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "92",
+          "successorId": "121",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "93",
+          "successorId": "122",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "96",
+          "successorId": "123",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "97",
+          "successorId": "124",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "100",
+          "successorId": "125",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "101",
+          "successorId": "126",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "104",
+          "successorId": "127",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "105",
+          "successorId": "128",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "106",
+          "successorId": "129",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "107",
+          "successorId": "130",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "115",
+          "successorId": "133",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "118",
+          "successorId": "136",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "119",
+          "successorId": "137",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "120",
+          "successorId": "138",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "121",
+          "successorId": "139",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "122",
+          "successorId": "140",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "123",
+          "successorId": "141",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "124",
+          "successorId": "142",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "125",
+          "successorId": "143",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "126",
+          "successorId": "144",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "127",
+          "successorId": "145",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "128",
+          "successorId": "146",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "129",
+          "successorId": "147",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "130",
+          "successorId": "148",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "132",
+          "successorId": "149",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "133",
+          "successorId": "150",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "133",
+          "successorId": "153",
+          "type": "SS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "148",
+          "successorId": "156",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "156",
+          "successorId": "157",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "157",
+          "successorId": "158",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "158",
+          "successorId": "159",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "159",
+          "successorId": "160",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "160",
+          "successorId": "161",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "133",
+          "successorId": "164",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "84",
+          "successorId": "167",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "85",
+          "successorId": "168",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "88",
+          "successorId": "171",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "89",
+          "successorId": "172",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "92",
+          "successorId": "175",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "93",
+          "successorId": "176",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "96",
+          "successorId": "179",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "97",
+          "successorId": "180",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "100",
+          "successorId": "183",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "101",
+          "successorId": "184",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "104",
+          "successorId": "187",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "105",
+          "successorId": "188",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "106",
+          "successorId": "189",
+          "type": "FS",
+          "lagHours": 0.0
+        },
+        {
+          "predecessorId": "107",
+          "successorId": "190",
+          "type": "FS",
+          "lagHours": 0.0
+        }
+      ],
+      "resources": [],
+      "assignments": [],
+      "baselines": [
+        {
+          "index": 0,
+          "savedAt": "2026-12-11T15:51:00",
+          "activities": [
+            {
+              "activityId": "1",
+              "start": "2026-12-11T08:00:00",
+              "finish": "2027-11-05T17:00:00",
+              "durationHours": 1888.0
+            },
+            {
+              "activityId": "2",
+              "start": "2026-12-11T08:00:00",
+              "finish": "2027-04-02T17:00:00",
+              "durationHours": 648.0
+            },
+            {
+              "activityId": "28",
+              "start": "2026-12-11T08:00:00",
+              "finish": "2027-03-26T17:00:00",
+              "durationHours": 608.0
+            },
+            {
+              "activityId": "3",
+              "start": "2026-12-11T08:00:00",
+              "finish": "2027-01-19T17:00:00",
+              "durationHours": 224.0
+            },
+            {
+              "activityId": "4",
+              "start": "2026-12-11T08:00:00",
+              "finish": "2026-12-28T17:00:00",
+              "durationHours": 96.0
+            },
+            {
+              "activityId": "5",
+              "start": "2026-12-29T08:00:00",
+              "finish": "2027-01-08T17:00:00",
+              "durationHours": 72.0
+            },
+            {
+              "activityId": "6",
+              "start": "2027-01-11T08:00:00",
+              "finish": "2027-01-19T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "7",
+              "start": "2026-12-29T08:00:00",
+              "finish": "2027-02-04T17:00:00",
+              "durationHours": 224.0
+            },
+            {
+              "activityId": "8",
+              "start": "2026-12-29T08:00:00",
+              "finish": "2027-01-13T17:00:00",
+              "durationHours": 96.0
+            },
+            {
+              "activityId": "9",
+              "start": "2027-01-14T08:00:00",
+              "finish": "2027-01-26T17:00:00",
+              "durationHours": 72.0
+            },
+            {
+              "activityId": "10",
+              "start": "2027-01-27T08:00:00",
+              "finish": "2027-02-04T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "11",
+              "start": "2027-01-14T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 224.0
+            },
+            {
+              "activityId": "12",
+              "start": "2027-01-14T08:00:00",
+              "finish": "2027-01-29T17:00:00",
+              "durationHours": 96.0
+            },
+            {
+              "activityId": "13",
+              "start": "2027-02-01T08:00:00",
+              "finish": "2027-02-11T17:00:00",
+              "durationHours": 72.0
+            },
+            {
+              "activityId": "14",
+              "start": "2027-02-12T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "15",
+              "start": "2027-02-01T08:00:00",
+              "finish": "2027-03-10T17:00:00",
+              "durationHours": 224.0
+            },
+            {
+              "activityId": "16",
+              "start": "2027-02-01T08:00:00",
+              "finish": "2027-02-16T17:00:00",
+              "durationHours": 96.0
+            },
+            {
+              "activityId": "17",
+              "start": "2027-02-17T08:00:00",
+              "finish": "2027-03-01T17:00:00",
+              "durationHours": 72.0
+            },
+            {
+              "activityId": "18",
+              "start": "2027-03-02T08:00:00",
+              "finish": "2027-03-10T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "19",
+              "start": "2027-02-17T08:00:00",
+              "finish": "2027-03-26T17:00:00",
+              "durationHours": 224.0
+            },
+            {
+              "activityId": "20",
+              "start": "2027-02-17T08:00:00",
+              "finish": "2027-03-04T17:00:00",
+              "durationHours": 96.0
+            },
+            {
+              "activityId": "21",
+              "start": "2027-03-05T08:00:00",
+              "finish": "2027-03-17T17:00:00",
+              "durationHours": 72.0
+            },
+            {
+              "activityId": "22",
+              "start": "2027-03-18T08:00:00",
+              "finish": "2027-03-26T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "29",
+              "start": "2027-01-11T08:00:00",
+              "finish": "2027-03-23T17:00:00",
+              "durationHours": 416.0
+            },
+            {
+              "activityId": "30",
+              "start": "2027-01-11T08:00:00",
+              "finish": "2027-01-27T17:00:00",
+              "durationHours": 104.0
+            },
+            {
+              "activityId": "31",
+              "start": "2027-01-11T08:00:00",
+              "finish": "2027-01-18T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "32",
+              "start": "2027-01-19T08:00:00",
+              "finish": "2027-01-25T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "33",
+              "start": "2027-01-26T08:00:00",
+              "finish": "2027-01-27T17:00:00",
+              "durationHours": 16.0
+            },
+            {
+              "activityId": "34",
+              "start": "2027-01-14T08:00:00",
+              "finish": "2027-02-01T17:00:00",
+              "durationHours": 104.0
+            },
+            {
+              "activityId": "35",
+              "start": "2027-01-14T08:00:00",
+              "finish": "2027-01-21T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "36",
+              "start": "2027-01-22T08:00:00",
+              "finish": "2027-01-28T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "37",
+              "start": "2027-01-29T08:00:00",
+              "finish": "2027-02-01T17:00:00",
+              "durationHours": 16.0
+            },
+            {
+              "activityId": "38",
+              "start": "2027-02-01T08:00:00",
+              "finish": "2027-02-17T17:00:00",
+              "durationHours": 104.0
+            },
+            {
+              "activityId": "39",
+              "start": "2027-02-01T08:00:00",
+              "finish": "2027-02-08T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "40",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-15T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "41",
+              "start": "2027-02-16T08:00:00",
+              "finish": "2027-02-17T17:00:00",
+              "durationHours": 16.0
+            },
+            {
+              "activityId": "42",
+              "start": "2027-02-17T08:00:00",
+              "finish": "2027-03-05T17:00:00",
+              "durationHours": 104.0
+            },
+            {
+              "activityId": "43",
+              "start": "2027-02-17T08:00:00",
+              "finish": "2027-02-24T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "44",
+              "start": "2027-02-25T08:00:00",
+              "finish": "2027-03-03T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "45",
+              "start": "2027-03-04T08:00:00",
+              "finish": "2027-03-05T17:00:00",
+              "durationHours": 16.0
+            },
+            {
+              "activityId": "46",
+              "start": "2027-03-05T08:00:00",
+              "finish": "2027-03-23T17:00:00",
+              "durationHours": 104.0
+            },
+            {
+              "activityId": "47",
+              "start": "2027-03-05T08:00:00",
+              "finish": "2027-03-12T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "48",
+              "start": "2027-03-15T08:00:00",
+              "finish": "2027-03-19T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "49",
+              "start": "2027-03-22T08:00:00",
+              "finish": "2027-03-23T17:00:00",
+              "durationHours": 16.0
+            },
+            {
+              "activityId": "50",
+              "start": "2027-01-19T08:00:00",
+              "finish": "2027-04-02T17:00:00",
+              "durationHours": 432.0
+            },
+            {
+              "activityId": "51",
+              "start": "2027-01-19T08:00:00",
+              "finish": "2027-02-08T17:00:00",
+              "durationHours": 120.0
+            },
+            {
+              "activityId": "52",
+              "start": "2027-01-19T08:00:00",
+              "finish": "2027-01-27T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "53",
+              "start": "2027-01-28T08:00:00",
+              "finish": "2027-02-03T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "54",
+              "start": "2027-02-04T08:00:00",
+              "finish": "2027-02-08T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "55",
+              "start": "2027-01-22T08:00:00",
+              "finish": "2027-02-11T17:00:00",
+              "durationHours": 120.0
+            },
+            {
+              "activityId": "56",
+              "start": "2027-01-22T08:00:00",
+              "finish": "2027-02-01T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "57",
+              "start": "2027-02-02T08:00:00",
+              "finish": "2027-02-08T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "58",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-11T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "59",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-03-01T17:00:00",
+              "durationHours": 120.0
+            },
+            {
+              "activityId": "60",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-17T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "61",
+              "start": "2027-02-18T08:00:00",
+              "finish": "2027-02-24T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "62",
+              "start": "2027-02-25T08:00:00",
+              "finish": "2027-03-01T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "63",
+              "start": "2027-02-25T08:00:00",
+              "finish": "2027-03-17T17:00:00",
+              "durationHours": 120.0
+            },
+            {
+              "activityId": "64",
+              "start": "2027-02-25T08:00:00",
+              "finish": "2027-03-05T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "65",
+              "start": "2027-03-08T08:00:00",
+              "finish": "2027-03-12T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "66",
+              "start": "2027-03-15T08:00:00",
+              "finish": "2027-03-17T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "67",
+              "start": "2027-03-15T08:00:00",
+              "finish": "2027-04-02T17:00:00",
+              "durationHours": 120.0
+            },
+            {
+              "activityId": "68",
+              "start": "2027-03-15T08:00:00",
+              "finish": "2027-03-23T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "69",
+              "start": "2027-03-24T08:00:00",
+              "finish": "2027-03-30T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "70",
+              "start": "2027-03-31T08:00:00",
+              "finish": "2027-04-02T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "71",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-11-05T17:00:00",
+              "durationHours": 1552.0
+            },
+            {
+              "activityId": "82",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "72",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "73",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "74",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "75",
+              "start": "2027-02-09T08:00:00",
+              "finish": "2027-02-22T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "76",
+              "start": "2027-02-23T08:00:00",
+              "finish": "2027-03-12T17:00:00",
+              "durationHours": 112.0
+            },
+            {
+              "activityId": "77",
+              "start": "2027-03-15T08:00:00",
+              "finish": "2027-05-04T17:00:00",
+              "durationHours": 296.0
+            },
+            {
+              "activityId": "78",
+              "start": "2027-03-15T08:00:00",
+              "finish": "2027-03-25T17:00:00",
+              "durationHours": 72.0
+            },
+            {
+              "activityId": "79",
+              "start": "2027-03-26T08:00:00",
+              "finish": "2027-04-05T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "80",
+              "start": "2027-04-06T08:00:00",
+              "finish": "2027-04-14T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "81",
+              "start": "2027-04-15T08:00:00",
+              "finish": "2027-05-04T17:00:00",
+              "durationHours": 112.0
+            },
+            {
+              "activityId": "83",
+              "start": "2027-05-05T08:00:00",
+              "finish": "2027-05-14T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "84",
+              "start": "2027-05-05T08:00:00",
+              "finish": "2027-05-11T17:00:00",
+              "durationHours": 40.0
+            },
+            {
+              "activityId": "85",
+              "start": "2027-05-12T08:00:00",
+              "finish": "2027-05-14T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "87",
+              "start": "2027-05-17T08:00:00",
+              "finish": "2027-05-24T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "88",
+              "start": "2027-05-17T08:00:00",
+              "finish": "2027-05-19T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "89",
+              "start": "2027-05-20T08:00:00",
+              "finish": "2027-05-24T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "91",
+              "start": "2027-05-25T08:00:00",
+              "finish": "2027-06-01T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "92",
+              "start": "2027-05-25T08:00:00",
+              "finish": "2027-05-27T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "93",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-06-01T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "95",
+              "start": "2027-06-02T08:00:00",
+              "finish": "2027-06-09T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "96",
+              "start": "2027-06-02T08:00:00",
+              "finish": "2027-06-04T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "97",
+              "start": "2027-06-07T08:00:00",
+              "finish": "2027-06-09T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "99",
+              "start": "2027-06-10T08:00:00",
+              "finish": "2027-06-17T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "100",
+              "start": "2027-06-10T08:00:00",
+              "finish": "2027-06-14T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "101",
+              "start": "2027-06-15T08:00:00",
+              "finish": "2027-06-17T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "103",
+              "start": "2027-06-18T08:00:00",
+              "finish": "2027-07-02T17:00:00",
+              "durationHours": 88.0
+            },
+            {
+              "activityId": "104",
+              "start": "2027-06-18T08:00:00",
+              "finish": "2027-06-22T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "105",
+              "start": "2027-06-23T08:00:00",
+              "finish": "2027-06-25T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "106",
+              "start": "2027-06-28T08:00:00",
+              "finish": "2027-06-30T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "107",
+              "start": "2027-07-01T08:00:00",
+              "finish": "2027-07-02T17:00:00",
+              "durationHours": 16.0
+            },
+            {
+              "activityId": "109",
+              "start": "2027-05-05T08:00:00",
+              "finish": "2027-06-11T17:00:00",
+              "durationHours": 224.0
+            },
+            {
+              "activityId": "110",
+              "start": "2027-05-05T08:00:00",
+              "finish": "2027-05-24T17:00:00",
+              "durationHours": 112.0
+            },
+            {
+              "activityId": "111",
+              "start": "2027-05-25T08:00:00",
+              "finish": "2027-06-02T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "112",
+              "start": "2027-06-03T08:00:00",
+              "finish": "2027-06-11T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "114",
+              "start": "2027-05-12T08:00:00",
+              "finish": "2027-05-21T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "115",
+              "start": "2027-05-12T08:00:00",
+              "finish": "2027-05-21T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "117",
+              "start": "2027-05-17T08:00:00",
+              "finish": "2027-07-14T17:00:00",
+              "durationHours": 344.0
+            },
+            {
+              "activityId": "118",
+              "start": "2027-05-17T08:00:00",
+              "finish": "2027-05-26T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "119",
+              "start": "2027-05-20T08:00:00",
+              "finish": "2027-05-31T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "120",
+              "start": "2027-05-25T08:00:00",
+              "finish": "2027-06-03T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "121",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-06-08T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "122",
+              "start": "2027-06-02T08:00:00",
+              "finish": "2027-06-11T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "123",
+              "start": "2027-06-07T08:00:00",
+              "finish": "2027-06-16T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "124",
+              "start": "2027-06-10T08:00:00",
+              "finish": "2027-06-21T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "125",
+              "start": "2027-06-15T08:00:00",
+              "finish": "2027-06-24T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "126",
+              "start": "2027-06-18T08:00:00",
+              "finish": "2027-06-29T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "127",
+              "start": "2027-06-23T08:00:00",
+              "finish": "2027-07-02T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "128",
+              "start": "2027-06-28T08:00:00",
+              "finish": "2027-07-07T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "129",
+              "start": "2027-07-01T08:00:00",
+              "finish": "2027-07-12T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "130",
+              "start": "2027-07-05T08:00:00",
+              "finish": "2027-07-14T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "132",
+              "start": "2027-05-24T08:00:00",
+              "finish": "2027-05-27T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "133",
+              "start": "2027-05-24T08:00:00",
+              "finish": "2027-05-27T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "135",
+              "start": "2027-05-27T08:00:00",
+              "finish": "2027-07-20T17:00:00",
+              "durationHours": 312.0
+            },
+            {
+              "activityId": "136",
+              "start": "2027-05-27T08:00:00",
+              "finish": "2027-06-01T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "137",
+              "start": "2027-06-01T08:00:00",
+              "finish": "2027-06-04T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "138",
+              "start": "2027-06-04T08:00:00",
+              "finish": "2027-06-09T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "139",
+              "start": "2027-06-09T08:00:00",
+              "finish": "2027-06-14T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "140",
+              "start": "2027-06-14T08:00:00",
+              "finish": "2027-06-17T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "141",
+              "start": "2027-06-17T08:00:00",
+              "finish": "2027-06-22T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "142",
+              "start": "2027-06-22T08:00:00",
+              "finish": "2027-06-25T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "143",
+              "start": "2027-06-25T08:00:00",
+              "finish": "2027-06-30T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "144",
+              "start": "2027-06-30T08:00:00",
+              "finish": "2027-07-05T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "145",
+              "start": "2027-07-05T08:00:00",
+              "finish": "2027-07-08T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "146",
+              "start": "2027-07-08T08:00:00",
+              "finish": "2027-07-13T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "147",
+              "start": "2027-07-13T08:00:00",
+              "finish": "2027-07-16T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "148",
+              "start": "2027-07-15T08:00:00",
+              "finish": "2027-07-20T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "149",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-06-02T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "150",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-06-02T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "152",
+              "start": "2027-05-24T08:00:00",
+              "finish": "2027-11-05T17:00:00",
+              "durationHours": 960.0
+            },
+            {
+              "activityId": "153",
+              "start": "2027-05-24T08:00:00",
+              "finish": "2027-11-05T17:00:00",
+              "durationHours": 960.0
+            },
+            {
+              "activityId": "155",
+              "start": "2027-07-21T08:00:00",
+              "finish": "2027-08-26T17:00:00",
+              "durationHours": 216.0
+            },
+            {
+              "activityId": "156",
+              "start": "2027-07-21T08:00:00",
+              "finish": "2027-07-29T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "157",
+              "start": "2027-07-30T08:00:00",
+              "finish": "2027-08-09T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "158",
+              "start": "2027-08-10T08:00:00",
+              "finish": "2027-08-12T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "159",
+              "start": "2027-08-13T08:00:00",
+              "finish": "2027-08-17T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "160",
+              "start": "2027-08-18T08:00:00",
+              "finish": "2027-08-20T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "161",
+              "start": "2027-08-23T08:00:00",
+              "finish": "2027-08-26T17:00:00",
+              "durationHours": 32.0
+            },
+            {
+              "activityId": "163",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-07-08T17:00:00",
+              "durationHours": 240.0
+            },
+            {
+              "activityId": "164",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-07-08T17:00:00",
+              "durationHours": 240.0
+            },
+            {
+              "activityId": "166",
+              "start": "2027-05-12T08:00:00",
+              "finish": "2027-06-09T17:00:00",
+              "durationHours": 168.0
+            },
+            {
+              "activityId": "167",
+              "start": "2027-05-12T08:00:00",
+              "finish": "2027-06-09T17:00:00",
+              "durationHours": 168.0
+            },
+            {
+              "activityId": "168",
+              "start": "2027-05-17T08:00:00",
+              "finish": "2027-06-03T17:00:00",
+              "durationHours": 112.0
+            },
+            {
+              "activityId": "170",
+              "start": "2027-05-20T08:00:00",
+              "finish": "2027-06-02T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "171",
+              "start": "2027-05-20T08:00:00",
+              "finish": "2027-05-28T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "172",
+              "start": "2027-05-25T08:00:00",
+              "finish": "2027-06-02T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "174",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-06-10T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "175",
+              "start": "2027-05-28T08:00:00",
+              "finish": "2027-06-07T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "176",
+              "start": "2027-06-02T08:00:00",
+              "finish": "2027-06-10T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "178",
+              "start": "2027-06-07T08:00:00",
+              "finish": "2027-06-18T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "179",
+              "start": "2027-06-07T08:00:00",
+              "finish": "2027-06-15T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "180",
+              "start": "2027-06-10T08:00:00",
+              "finish": "2027-06-18T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "182",
+              "start": "2027-06-15T08:00:00",
+              "finish": "2027-06-28T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "183",
+              "start": "2027-06-15T08:00:00",
+              "finish": "2027-06-23T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "184",
+              "start": "2027-06-18T08:00:00",
+              "finish": "2027-06-28T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "186",
+              "start": "2027-06-23T08:00:00",
+              "finish": "2027-07-13T17:00:00",
+              "durationHours": 120.0
+            },
+            {
+              "activityId": "187",
+              "start": "2027-06-23T08:00:00",
+              "finish": "2027-07-01T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "188",
+              "start": "2027-06-28T08:00:00",
+              "finish": "2027-07-06T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "189",
+              "start": "2027-07-01T08:00:00",
+              "finish": "2027-07-09T17:00:00",
+              "durationHours": 56.0
+            },
+            {
+              "activityId": "190",
+              "start": "2027-07-05T08:00:00",
+              "finish": "2027-07-13T17:00:00",
+              "durationHours": 56.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

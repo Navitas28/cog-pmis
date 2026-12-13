@@ -258,10 +258,10 @@ Most parallel point: wave 1 runs seven agents (S1, A1, B1, C1, C2, C3, C6); S1 i
 ## Verification
 
 - `npm run check` passes in every worktree before merge.
-- Converter: `docker compose up -d`, then `curl --data-binary @docs/samples/project.mpp localhost:9095/convert` returns a `ScheduleDocument` with 167 activities that passes the zod schema.
+- Converter: `docker compose up -d`, then `curl --data-binary @docs/samples/project.mpp localhost:9095/convert` returns a `ScheduleDocument` with 166 activities (167 tasks less the project summary task) that passes the zod schema.
 - XER check: the P6 sample keeps Activity IDs, activity codes, UDFs and SS lags through to the schedule screen.
 - Converter stopped: `.xml` import still works, an `.mpp` upload shows the "conversion unavailable" message.
-- API tests: classifier on the fixture gives Tower A-E and floors from Basement to Terrace and LMR as locations, about 120 draft BoQ items with no rate, 167 activities and 126 links.
+- API tests: classifier on the fixture gives Tower A-E and floors from Basement to Terrace and LMR as locations, about 120 draft BoQ items with no rate, 166 activities and 126 links.
 - Gap endpoint on that project lists "BoQ items with no rate" as blocking; `POST` bill create returns 409 with the gap list.
 - `npm run e2e` runs E1 green, and A4 shows "No change" on re-import.
 - Manual pass in the browser at `npm run dev`: create a project from `project.mpp`, check every page banner and the setup widget for pixel issues, fill gaps and watch them clear.

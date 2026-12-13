@@ -9,6 +9,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field
 import { useAccess } from "@/features/auth/session";
 import { ExportButton } from "@/features/exports/ExportButton";
 import { ImportButton } from "@/features/imports/ImportButton";
+import { DataGapBanner } from "@/features/gaps";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -59,6 +60,7 @@ export function LocationsPage() {
         </>
       }
     >
+      <DataGapBanner area="locations" />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         {tiles.map((t, i) => (
           <StatTile key={t.label} tone={tones[i]!} label={t.label} value={t.value} />

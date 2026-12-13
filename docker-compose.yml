@@ -46,6 +46,38 @@ services:
       interval: 3s
       retries: 20
 
+  # Converts MPP, MPX, MS Project XML, P6 XER and P6 XML into ScheduleDocument JSON (ADR 0025, services/schedule-converter).
+  # Stateless and locked down: a hostile file can only stop this container, which then restarts clean.
+  # Bound to localhost; outbound connections from Java are refused (SOCKS proxy to a closed port, no DNS server).
+  schedule-converter:
+    build: ./services/schedule-converter
+    image: pmis-schedule-converter:local
+    ports:
+      - "127.0.0.1:9095:9095"
+    environment:
+      JAVA_OPTS: "-Xmx512m -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC -XX:-UsePerfData -Xss2m -Djava.io.tmpdir=/tmp -DsocksProxyHost=127.0.0.1 -DsocksProxyPort=9"
+      MAX_UPLOAD_MB: "50"
+      TIMEOUT_SECONDS: "60"
+      MAX_CONCURRENT: "2"
+    mem_limit: 768m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    dns:
+      - 127.0.0.1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9095/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
 volumes:
   pmis-db:
   pmis-s3:

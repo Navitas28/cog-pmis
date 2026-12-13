@@ -20,8 +20,9 @@ export class ExcelReader implements ImportFileReader {
   readonly extensions = [".xlsx", ".xls"];
 
   // A real workbook only: .xlsx is a zip, .xls an OLE compound file. Without this any text file reads as one column.
-  accepts({ bytes }: { name: string; bytes: Buffer }) {
-    return isZip(bytes) || isOle(bytes);
+  // MS Project's .mpp is an OLE compound file too, read by the converted schedule reader.
+  accepts({ name, bytes }: { name: string; bytes: Buffer }) {
+    return isZip(bytes) || (isOle(bytes) && !/\.mp[pt]$/i.test(name));
   }
 
   async open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook> {

@@ -2,13 +2,29 @@ import { Module } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
 import { ImportsController } from "./imports.controller";
 import { ImportsService } from "./imports.service";
+import { scheduleConverterConfig } from "../env";
+import { ConvertedScheduleReader } from "./readers/converted-schedule.reader";
 import { ExcelReader } from "./readers/excel.reader";
 import { MsProjectReader } from "./readers/msproject.reader";
+import { ScheduleConverterClient } from "./readers/schedule-converter.client";
 import { TableJsonReader } from "./readers/table-json.reader";
 
 /**
  * The metadata-driven import engine (ADR 0021). Entity adapters are providers of their own modules, marked with
- * @RegisterImportAdapter() and found at start; this module only brings the engine and the file readers.
+ * @RegisterImportAdapter() and found at start; this module only brings the engine and the file readers, and the
+ * schedule converter's client (ADR 0025), configured from SCHEDULE_CONVERTER_URL, for the project import too.
  */
-@Module({ imports: [DiscoveryModule], controllers: [ImportsController], providers: [ImportsService, ExcelReader, MsProjectReader, TableJsonReader], exports: [ImportsService] })
+@Module({
+  imports: [DiscoveryModule],
+  controllers: [ImportsController],
+  providers: [
+    ImportsService,
+    ExcelReader,
+    MsProjectReader,
+    ConvertedScheduleReader,
+    TableJsonReader,
+    { provide: ScheduleConverterClient, useFactory: () => new ScheduleConverterClient(scheduleConverterConfig()) },
+  ],
+  exports: [ImportsService, ScheduleConverterClient],
+})
 export class ImportsModule {}

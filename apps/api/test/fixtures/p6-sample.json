@@ -1,0 +1,679 @@
+{
+  "version": 1,
+  "source": {
+    "format": "xer",
+    "fileName": "p6-sample.xer",
+    "application": "Primavera P6",
+    "converter": {
+      "name": "pmis-schedule-converter",
+      "version": "1.0.0 (MPXJ 16.12.0)"
+    }
+  },
+  "projects": [
+    {
+      "id": "4321",
+      "code": "TWR-01",
+      "name": "Tower block demo",
+      "start": "2027-01-04T08:00:00",
+      "finish": "2027-03-11T17:00:00",
+      "statusDate": "2027-01-06T08:00:00",
+      "calendars": [
+        {
+          "id": "97",
+          "name": "Six day week",
+          "hoursPerDay": 8.0,
+          "hoursPerWeek": 48.0,
+          "daysPerMonth": 20,
+          "week": [
+            {
+              "day": "monday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "tuesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "wednesday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "thursday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "friday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "saturday",
+              "hours": [
+                {
+                  "from": "08:00",
+                  "to": "12:00"
+                },
+                {
+                  "from": "13:00",
+                  "to": "17:00"
+                }
+              ]
+            },
+            {
+              "day": "sunday",
+              "hours": []
+            }
+          ],
+          "exceptions": [
+            {
+              "from": "2027-01-26",
+              "to": "2027-01-26",
+              "working": false
+            }
+          ]
+        }
+      ],
+      "defaultCalendarId": "97",
+      "wbs": [
+        {
+          "id": "5001",
+          "code": "SUB",
+          "path": "TWR-01.SUB",
+          "name": "Substructure",
+          "sequence": 1
+        },
+        {
+          "id": "5002",
+          "parentId": "5001",
+          "code": "EXC",
+          "path": "TWR-01.SUB.EXC",
+          "name": "Excavation",
+          "sequence": 2
+        },
+        {
+          "id": "5003",
+          "parentId": "5001",
+          "code": "FDN",
+          "path": "TWR-01.SUB.FDN",
+          "name": "Foundations",
+          "sequence": 3
+        },
+        {
+          "id": "5004",
+          "code": "SUP",
+          "path": "TWR-01.SUP",
+          "name": "Superstructure",
+          "sequence": 4
+        }
+      ],
+      "activityCodes": [
+        {
+          "id": "801",
+          "name": "Tower",
+          "scope": "project",
+          "values": [
+            {
+              "id": "80101",
+              "code": "A",
+              "description": "Tower A",
+              "sequence": 1
+            },
+            {
+              "id": "80102",
+              "code": "B",
+              "description": "Tower B",
+              "sequence": 2
+            }
+          ]
+        },
+        {
+          "id": "802",
+          "name": "Floor",
+          "scope": "project",
+          "values": [
+            {
+              "id": "80201",
+              "code": "GF",
+              "description": "Floor GF",
+              "sequence": 1
+            },
+            {
+              "id": "80202",
+              "code": "F1",
+              "description": "Floor F1",
+              "sequence": 2
+            },
+            {
+              "id": "80203",
+              "code": "F2",
+              "description": "Floor F2",
+              "sequence": 3
+            }
+          ]
+        }
+      ],
+      "udfDefinitions": [
+        {
+          "id": "9001",
+          "subject": "activity",
+          "name": "BoQ Item",
+          "dataType": "text"
+        },
+        {
+          "id": "9002",
+          "subject": "activity",
+          "name": "Planned Quantity",
+          "dataType": "number"
+        }
+      ],
+      "activities": [
+        {
+          "id": "6000",
+          "activityId": "A1000",
+          "wbsId": "5001",
+          "name": "Site handover",
+          "summary": false,
+          "milestone": true,
+          "type": "start_milestone",
+          "calendarId": "97",
+          "start": "2027-01-06T08:00:00",
+          "finish": "2027-01-06T08:00:00",
+          "durationHours": 0.0,
+          "remainingDurationHours": 0.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0
+        },
+        {
+          "id": "6001",
+          "activityId": "A1010",
+          "wbsId": "5002",
+          "name": "Excavation Tower A",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-01-04T08:00:00",
+          "finish": "2027-01-09T17:00:00",
+          "actualStart": "2027-01-04T08:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 32.0,
+          "actualDurationHours": 16.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "physical",
+          "percentComplete": 40.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80101"
+            }
+          ],
+          "udfs": [
+            {
+              "udfId": "9001",
+              "value": "2.1 Earthwork excavation upto 1.5 m"
+            },
+            {
+              "udfId": "9002",
+              "value": 1250.5
+            }
+          ]
+        },
+        {
+          "id": "6002",
+          "activityId": "A1020",
+          "wbsId": "5002",
+          "name": "Excavation Tower B",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-01-06T08:00:00",
+          "finish": "2027-01-12T17:00:00",
+          "durationHours": 48.0,
+          "remainingDurationHours": 48.0,
+          "totalFloatHours": 248.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80102"
+            }
+          ],
+          "udfs": [
+            {
+              "udfId": "9001",
+              "value": "2.1 Earthwork excavation upto 1.5 m"
+            },
+            {
+              "udfId": "9002",
+              "value": 980.0
+            }
+          ]
+        },
+        {
+          "id": "6003",
+          "activityId": "A1030",
+          "wbsId": "5003",
+          "name": "PCC Tower A",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-01-11T08:00:00",
+          "finish": "2027-01-13T17:00:00",
+          "durationHours": 24.0,
+          "remainingDurationHours": 24.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80101"
+            }
+          ]
+        },
+        {
+          "id": "6004",
+          "activityId": "A1040",
+          "wbsId": "5003",
+          "name": "Raft Tower A",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-01-14T08:00:00",
+          "finish": "2027-01-22T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80101"
+            }
+          ],
+          "udfs": [
+            {
+              "udfId": "9001",
+              "value": "4.2 RCC M30 in raft"
+            },
+            {
+              "udfId": "9002",
+              "value": 420.0
+            }
+          ]
+        },
+        {
+          "id": "6005",
+          "activityId": "A1050",
+          "wbsId": "5003",
+          "name": "Raft Tower B",
+          "summary": false,
+          "milestone": false,
+          "type": "resource_dependent",
+          "calendarId": "97",
+          "start": "2027-01-15T08:00:00",
+          "finish": "2027-01-23T17:00:00",
+          "durationHours": 64.0,
+          "remainingDurationHours": 64.0,
+          "totalFloatHours": 232.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80102"
+            }
+          ]
+        },
+        {
+          "id": "6006",
+          "activityId": "A1060",
+          "wbsId": "5004",
+          "name": "Ground floor slab Tower A",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-01-23T08:00:00",
+          "finish": "2027-02-04T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80101"
+            },
+            {
+              "typeId": "802",
+              "valueId": "80201"
+            }
+          ]
+        },
+        {
+          "id": "6007",
+          "activityId": "A1070",
+          "wbsId": "5004",
+          "name": "First floor slab Tower A",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-02-05T08:00:00",
+          "finish": "2027-02-16T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80101"
+            },
+            {
+              "typeId": "802",
+              "valueId": "80202"
+            }
+          ]
+        },
+        {
+          "id": "6008",
+          "activityId": "A1080",
+          "wbsId": "5004",
+          "name": "Second floor slab Tower A",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-02-17T08:00:00",
+          "finish": "2027-02-27T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "totalFloatHours": 80.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80101"
+            },
+            {
+              "typeId": "802",
+              "valueId": "80203"
+            }
+          ]
+        },
+        {
+          "id": "6009",
+          "activityId": "A1090",
+          "wbsId": "5004",
+          "name": "Ground floor slab Tower B",
+          "summary": false,
+          "milestone": false,
+          "type": "task",
+          "calendarId": "97",
+          "start": "2027-03-01T08:00:00",
+          "finish": "2027-03-11T17:00:00",
+          "durationHours": 80.0,
+          "remainingDurationHours": 80.0,
+          "totalFloatHours": 0.0,
+          "constraint": {
+            "type": "start_no_earlier_than",
+            "date": "2027-03-01T08:00:00"
+          },
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0,
+          "codes": [
+            {
+              "typeId": "801",
+              "valueId": "80102"
+            },
+            {
+              "typeId": "802",
+              "valueId": "80201"
+            }
+          ]
+        },
+        {
+          "id": "6010",
+          "activityId": "A1100",
+          "wbsId": "5004",
+          "name": "Structure complete",
+          "summary": false,
+          "milestone": true,
+          "type": "finish_milestone",
+          "calendarId": "97",
+          "start": "2027-03-11T17:00:00",
+          "finish": "2027-03-11T17:00:00",
+          "durationHours": 0.0,
+          "remainingDurationHours": 0.0,
+          "totalFloatHours": 0.0,
+          "percentCompleteType": "duration",
+          "percentComplete": 0.0
+        }
+      ],
+      "relationships": [
+        {
+          "predecessorId": "6000",
+          "successorId": "6001",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6001",
+          "successorId": "6002",
+          "type": "SS",
+          "lagHours": 16.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6001",
+          "successorId": "6003",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6003",
+          "successorId": "6004",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6002",
+          "successorId": "6005",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6004",
+          "successorId": "6005",
+          "type": "FF",
+          "lagHours": 8.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6004",
+          "successorId": "6006",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6006",
+          "successorId": "6007",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6007",
+          "successorId": "6008",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6005",
+          "successorId": "6009",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6006",
+          "successorId": "6009",
+          "type": "SS",
+          "lagHours": 24.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6008",
+          "successorId": "6010",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        },
+        {
+          "predecessorId": "6009",
+          "successorId": "6010",
+          "type": "FS",
+          "lagHours": 0.0,
+          "lagCalendar": "predecessor"
+        }
+      ],
+      "resources": [],
+      "assignments": [],
+      "baselines": [
+        {
+          "index": 0,
+          "activities": [
+            {
+              "activityId": "6000",
+              "start": "2027-01-06T08:00:00",
+              "finish": "2027-01-06T08:00:00",
+              "durationHours": 0.0
+            },
+            {
+              "activityId": "6001",
+              "start": "2027-01-04T08:00:00",
+              "finish": "2027-01-09T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "6002",
+              "start": "2027-01-06T08:00:00",
+              "finish": "2027-01-12T17:00:00",
+              "durationHours": 48.0
+            },
+            {
+              "activityId": "6003",
+              "start": "2027-01-11T08:00:00",
+              "finish": "2027-01-13T17:00:00",
+              "durationHours": 24.0
+            },
+            {
+              "activityId": "6004",
+              "start": "2027-01-14T08:00:00",
+              "finish": "2027-01-22T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "6005",
+              "start": "2027-01-15T08:00:00",
+              "finish": "2027-01-23T17:00:00",
+              "durationHours": 64.0
+            },
+            {
+              "activityId": "6006",
+              "start": "2027-01-23T08:00:00",
+              "finish": "2027-02-04T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "6007",
+              "start": "2027-02-05T08:00:00",
+              "finish": "2027-02-16T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "6008",
+              "start": "2027-02-17T08:00:00",
+              "finish": "2027-02-27T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "6009",
+              "start": "2027-03-01T08:00:00",
+              "finish": "2027-03-11T17:00:00",
+              "durationHours": 80.0
+            },
+            {
+              "activityId": "6010",
+              "start": "2027-03-11T17:00:00",
+              "finish": "2027-03-11T17:00:00",
+              "durationHours": 0.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

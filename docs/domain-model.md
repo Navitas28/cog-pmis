@@ -329,6 +329,7 @@ A vertical pack is versioned configuration, owned by Cognecto, which a tenant ca
 Contents:
 
 - Node types and allowed parent/child rules.
+- Location words per node type: the markers ("Tower", "Floor") and named levels ("Basement", "Ground floor", "Terrace") by which a schedule file names locations, read by the project import's outline classifier (20.5).
 - Item categories and default units.
 - Stage lists per node type or item category (for example Excavation > PCC > Footing > Column > Slab), used by progress entry and by Photon.
 - Layer lists for linear work.
