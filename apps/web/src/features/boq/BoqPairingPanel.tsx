@@ -6,6 +6,7 @@ import { useToast } from "@/components/overlay";
 import { Badge, Button, Segmented, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import { candidateRows, initialChoices, type PairChoices, pairsToSave } from "./boq-pairing";
 
@@ -184,8 +185,8 @@ export function BoqPairingPanel({ batchId }: { batchId: string }) {
                         )}
                         {row && (row.unit || row.quantity || row.rate) && (
                           <span className="tabular mt-1 block text-[0.8125rem] text-muted">
-                            {[row.quantity, row.unit].filter(Boolean).join(" ") || "No quantity"}
-                            {row.rate ? ` at ${row.rate}` : ""}
+                            {[row.quantity && formatQty(row.quantity), row.unit].filter(Boolean).join(" ") || "No quantity"}
+                            {row.rate ? ` at ${formatRate(row.rate)}` : ""}
                           </span>
                         )}
                       </td>

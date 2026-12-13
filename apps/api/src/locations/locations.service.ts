@@ -8,6 +8,7 @@ import { childPath, newId } from "../common/tree";
 import { alignments, locationNodes } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { locationWithoutAllocations } from "./location-gaps";
+import { inTreeOrder } from "./tree-order";
 
 export interface LocationRow {
   id: string;
@@ -44,7 +45,8 @@ export class LocationsService {
       where n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
       order by n.from_chainage nulls first, n.sort, n.code
     `);
-    return res.rows.map((r: Record<string, unknown>) => ({
+    // Depth first, so a flat list indented by depth reads as the tree.
+    return inTreeOrder(res.rows.map((r: Record<string, unknown>) => ({
       id: String(r.id),
       parentId: (r.parent_id as string) ?? null,
       nodeType: String(r.node_type),
@@ -57,7 +59,7 @@ export class LocationsService {
       side: (r.side as string) ?? null,
       allocationCount: Number(r.allocation_count),
       gaps: r.no_allocations === true ? ["location_no_allocations"] : [],
-    }));
+    })));
   }
 
   async create(

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { login, newProject, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { login, needsConverter, newProject, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog F1c: the schedule imports through the generic import wizard from Excel and MS Project XML, a re-import
@@ -101,6 +101,7 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
 const p6Xml = readFileSync(path.join(__dirname, "../services/schedule-converter/src/test/resources/p6/p6-sample.pmxml"));
 
 test("project manager imports a Primavera P6 XML schedule: the file is converted in the background, WBS nodes become summaries", async ({ page }) => {
+  needsConverter();
   const noErrors = watchConsole(page);
   const code = uniqueCode("P6X");
   await login(page);
@@ -154,6 +155,7 @@ function twoProjectXer(): Buffer {
 }
 
 test("project manager imports a Primavera P6 XER: BoQ Item UDFs wait as pending linked work, Activity IDs, codes, UDFs and SS lags show on the schedule", async ({ page }) => {
+  needsConverter();
   const noErrors = watchConsole(page);
   const code = uniqueCode("XER");
   await login(page);
@@ -219,6 +221,7 @@ test("project manager imports a Primavera P6 XER: BoQ Item UDFs wait as pending 
 });
 
 test("project manager picks one project of a P6 file that holds two", async ({ page }) => {
+  needsConverter();
   const noErrors = watchConsole(page);
   const code = uniqueCode("XR2");
   await login(page);
@@ -245,6 +248,7 @@ test("project manager picks one project of a P6 file that holds two", async ({ p
 const mppPath = path.join(__dirname, "../docs/samples/project.mpp");
 
 test("project manager imports an MS Project .mpp schedule, and importing it again changes nothing", async ({ page }) => {
+  needsConverter();
   test.skip(!existsSync(mppPath), "docs/samples/project.mpp is not in this checkout (it is kept out of git); copy the customer's file there to run this test.");
   test.setTimeout(180_000);
   const noErrors = watchConsole(page);
