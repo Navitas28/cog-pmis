@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, FileText, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Page } from "@/components/Page";
-import { useToast } from "@/components/overlay";
+import { useToast, useToastClearance } from "@/components/overlay";
 import { Button, Card, CardBody, CardHeader, ErrorNote, PageLoading, StatTile } from "@/components/ui";
 import { api, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -59,17 +59,25 @@ function Wizard({ view }: { view: ProjectImportView }) {
   const key = projectImportKey(view.id);
   const sawCommit = useRef(stage === "committing");
   const P = L("project");
+  // Messages sit above the footer with the create button, never over it.
+  const footer = useToastClearance<HTMLDivElement>();
 
   const pick = useMutation({
     mutationFn: (projectKey: string) => api.put<ProjectImportView>(`/project-imports/${view.id}/project`, { projectKey }),
     onSuccess: (v) => qc.setQueryData(key, v),
     onError: (e) => toast("error", e.message),
   });
-  // Each choice is sent at once; a choice made while the one before is on its way builds on it, and only the answer
-  // to the latest choice is shown.
+  // Each choice is saved in turn: a choice made while the one before is on its way builds on it and is sent once that
+  // one is answered, so the server always ends with the latest choice (sent together, a slow first request could reach
+  // it last and undo the second). Only the answer to the latest choice is shown.
   const latestRoles = useRef<RoleOverridesInput | null>(null);
+  const rolesQueue = useRef<Promise<unknown>>(Promise.resolve());
   const roles = useMutation({
-    mutationFn: (r: RoleOverridesInput) => api.put<ProjectImportView>(`/project-imports/${view.id}/roles`, r),
+    mutationFn: (r: RoleOverridesInput) => {
+      const sent = rolesQueue.current.catch(() => undefined).then(() => api.put<ProjectImportView>(`/project-imports/${view.id}/roles`, r));
+      rolesQueue.current = sent;
+      return sent;
+    },
     onMutate: (r) => {
       latestRoles.current = r;
     },
@@ -146,21 +154,22 @@ function Wizard({ view }: { view: ProjectImportView }) {
         <>
           <Totals preview={view.preview} updating={roles.isPending} />
           {tab === "roles" ? <RolesStep preview={view.preview} roles={roles.isPending && roles.variables ? roles.variables : view.roles} onChange={(r) => roles.mutate(r)} readOnly={readOnly} /> : <PreviewStep preview={view.preview} />}
-          <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white/95 px-6 py-4 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur">
+          <div ref={footer} className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white/95 px-6 py-4 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur">
             <p className="text-sm text-muted">Nothing is created until you create the {inSentence(P)}.</p>
             <div className="flex gap-3">
               {tab === "preview" ? (
                 <>
-                  <Button onClick={() => setTab("roles")}>
+                  {/* Keys keep the buttons apart: reusing the primary "Preview" button would fade its violet into this one. */}
+                  <Button key="back" onClick={() => setTab("roles")}>
                     <ArrowLeft className="size-4" /> Outline roles
                   </Button>
-                  <Button variant="primary" disabled={readOnly || roles.isPending} loading={commit.isPending} onClick={() => commit.mutate()}>
+                  <Button key="create" variant="primary" disabled={readOnly || roles.isPending} loading={commit.isPending} onClick={() => commit.mutate()}>
                     {stage === "commit_failed" ? <RotateCcw className="size-4" /> : <Check className="size-4" />}
                     {stage === "commit_failed" ? "Try again" : `Create ${inSentence(P)}`}
                   </Button>
                 </>
               ) : (
-                <Button variant="primary" onClick={() => setTab("preview")}>
+                <Button key="preview" variant="primary" onClick={() => setTab("preview")}>
                   Preview <ArrowRight className="size-4" />
                 </Button>
               )}

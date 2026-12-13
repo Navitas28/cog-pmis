@@ -1,14 +1,14 @@
 import type { BoqPairingView, ImportBatchView } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, ChevronUp, Link2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Segmented, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import { candidateRows, initialChoices, type PairChoices, pairsToSave } from "./boq-pairing";
+import { candidateRows, initialChoices, type PairChoices, pairsToSave, undecidedPairs } from "./boq-pairing";
 
 type Filter = "all" | "check" | "none";
 
@@ -17,8 +17,20 @@ type Filter = "all" | "check" | "none";
  * came from a schedule (a project import) are paired with rows of the file, proposed by name and confirmed here.
  * Confirming saves the pairs on the batch and checks the file again, so the rows above show the paired rows as
  * updates of their drafts. Shows nothing when there is nothing to pair.
+ * While pairs wait for a decision the import waits too: `onBlockChange` gets the reason (null once decided), and
+ * "Import without pairing" (`onImportWithoutPairing`) imports as confirmed so far, after saying what that does.
  */
-export function BoqPairingPanel({ batchId }: { batchId: string }) {
+export function BoqPairingPanel({
+  batchId,
+  onBlockChange,
+  onImportWithoutPairing,
+  importing,
+}: {
+  batchId: string;
+  onBlockChange?: (reason: string | null) => void;
+  onImportWithoutPairing?: () => void;
+  importing?: boolean;
+}) {
   const L = useLabels();
   const toast = useToast();
   const qc = useQueryClient();
@@ -58,6 +70,15 @@ export function BoqPairingPanel({ batchId }: { batchId: string }) {
     }
     return depth;
   }, [v, draftById]);
+
+  const undecided = v ? undecidedPairs(v, choices) : { count: 0, rows: 0 };
+  const byCodeCount = v ? v.pairs.filter((p) => p.by === "code").length : 0;
+  const nothingToPair = !v || v.drafts.length - byCodeCount === 0 || v.file.length - byCodeCount === 0;
+  const blockReason = nothingToPair || undecided.count === 0 ? null : `${undecided.count} ${undecided.count === 1 ? "pair is" : "pairs are"} not confirmed yet. Confirm them, or import without pairing.`;
+  useEffect(() => {
+    onBlockChange?.(blockReason);
+  }, [blockReason, onBlockChange]);
+  useEffect(() => () => onBlockChange?.(null), [onBlockChange]);
 
   if (!v) return null;
   const byCode = new Map(v.pairs.filter((p) => p.by === "code").map((p) => [p.draftId, p]));
@@ -117,6 +138,22 @@ export function BoqPairingPanel({ batchId }: { batchId: string }) {
           </Button>
         </div>
       </div>
+      {blockReason && (
+        <div role="note" aria-label="Pairs to decide" className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+          <AlertTriangle className="size-4 shrink-0 text-warn" />
+          <p className="min-w-0 flex-1">
+            <span className="font-medium">{blockReason}</span>{" "}
+            {undecided.rows > 0
+              ? `Without pairing, ${undecided.rows === 1 ? "the row" : `the ${undecided.rows} rows`} proposed for draft ${items} ${undecided.rows === 1 ? "becomes a new" : "become new"} ${undecided.rows === 1 ? inSentence(L("boq_item", "one")) : items} beside ${undecided.rows === 1 ? "its draft" : "their drafts"}, which ${undecided.rows === 1 ? "stays" : "stay"} as ${undecided.rows === 1 ? "it is" : "they are"}.`
+              : "Without pairing, the pairs confirmed so far apply and the rest stay as saved."}
+          </p>
+          {onImportWithoutPairing && (
+            <Button size="sm" className="shrink-0" loading={importing} disabled={save.isPending} onClick={onImportWithoutPairing}>
+              Import without pairing
+            </Button>
+          )}
+        </div>
+      )}
       {open && (
         <div className="space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -23,6 +23,7 @@ import {
 } from "@pmis/shared";
 import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { useToastClearance } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, Input, Segmented, Select } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -226,6 +227,8 @@ export function SettingsForm({
   categories?: string[];
 }) {
   const L = useLabels();
+  // Messages sit above the save bar, never over it.
+  const saveBar = useToastClearance<HTMLDivElement>();
   const inheritLabel = scope === "tenant" ? "Built-in default" : `${L("tenant")} setting`;
   const [own, setOwn] = useState<Set<SettingKey>>(() => new Set(Object.keys(overrides) as SettingKey[]));
   const [draft, setDraft] = useState<Draft>(() => toDraft({ ...inherited, ...overrides }));
@@ -512,7 +515,7 @@ export function SettingsForm({
       </Card>
 
       {canEdit && (
-        <div className="sticky bottom-0 -mx-8 flex items-center justify-end gap-3 border-t border-line bg-white/95 px-8 py-4 backdrop-blur">
+        <div ref={saveBar} className="sticky bottom-0 -mx-8 flex items-center justify-end gap-3 border-t border-line bg-white/95 px-8 py-4 backdrop-blur">
           {!valid && <span className="mr-auto text-sm text-bad">Fix the settings marked in red.</span>}
           <Button
             disabled={!dirty || saving}

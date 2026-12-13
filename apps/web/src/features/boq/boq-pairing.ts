@@ -38,3 +38,22 @@ export function pairsToSave(view: BoqPairingView, choices: PairChoices): { pairs
   for (const p of pairs) count.set(p.key, (count.get(p.key) ?? 0) + 1);
   return { pairs, twice: [...count].filter(([, n]) => n > 1).map(([k]) => k) };
 }
+
+/**
+ * The pairs not decided yet: draft items whose chosen row differs from the pair confirmed on the batch (a proposal
+ * not confirmed, a row chosen by hand, a confirmed pair taken away). Leaving a proposal unpaired is a decision.
+ * `rows`: the rows of the file among them that, imported now, would become new items instead of updating a draft.
+ */
+export function undecidedPairs(view: BoqPairingView, choices: PairChoices): { count: number; rows: number } {
+  const confirmed = new Map(view.pairs.filter((p) => p.by !== "code" && p.confirmed).map((p) => [p.draftId, p.fileKey]));
+  const confirmedRows = new Set(confirmed.values());
+  let count = 0;
+  let rows = 0;
+  for (const d of view.drafts) {
+    const chosen = choices[d.id] ?? "";
+    if (chosen === (confirmed.get(d.id) ?? "")) continue;
+    count++;
+    if (chosen && !confirmedRows.has(chosen)) rows++;
+  }
+  return { count, rows };
+}

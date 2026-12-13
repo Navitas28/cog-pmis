@@ -111,7 +111,7 @@ export function AppShell() {
           </SidebarContext.Provider>
 
           <div className={cn("border-t border-line", collapsed ? "mx-3" : "mx-7")} />
-          <div className={cn("space-y-1 py-5", collapsed ? "px-3" : "px-4")}>
+          <div className={cn("space-y-1 py-4", collapsed ? "px-3" : "px-4")}>
             {(can("settings", "edit") || can("users", "view") || can("integrations", "view")) && (
               <SidebarContext.Provider value={collapsed}>
                 <NavItem to="/settings" active={!!matchRoute({ to: "/settings", fuzzy: true })} icon={Settings}>
@@ -121,7 +121,7 @@ export function AppShell() {
             )}
             <div
               title={collapsed ? [me?.identity?.name, roleName].filter(Boolean).join(", ") : undefined}
-              className={cn("flex items-center gap-3 py-2.5 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
+              className={cn("flex items-center gap-3 py-2 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
             >
               <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
               {!collapsed && (
@@ -135,7 +135,7 @@ export function AppShell() {
               onClick={logout}
               aria-label="Log out"
               title={collapsed ? "Log out" : undefined}
-              className={cn("flex w-full items-center gap-3 rounded-xl py-2.5 text-[0.9375rem] text-ink hover:bg-slate-50", collapsed ? "justify-center" : "px-3")}
+              className={cn("flex w-full items-center gap-3 rounded-xl py-2 text-[0.9375rem] text-ink hover:bg-slate-50", collapsed ? "justify-center" : "px-3")}
             >
               <LogOut className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
               {!collapsed && "Log out"}
@@ -247,7 +247,7 @@ function NavItem({ to, params, active, icon: Icon, children }: { to: string; par
       params={params}
       title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-xl py-2.5 text-[0.9375rem]",
+        "flex items-center gap-3 rounded-xl py-2 text-[0.9375rem]",
         collapsed ? "justify-center" : "px-3",
         active ? "bg-brand-50 font-medium text-brand-600" : "text-ink hover:bg-slate-50",
       )}

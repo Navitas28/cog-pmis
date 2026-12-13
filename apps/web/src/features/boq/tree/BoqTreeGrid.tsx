@@ -4,10 +4,10 @@
  * height, stable row ids), so 10,000 rows scroll, expand and collapse smoothly.
  * The tree state reaches the cells through React context: a toggle redraws the visible cells, not the columns.
  */
-import type { CellKeyDownEvent, CellValueChangedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
+import type { CellKeyDownEvent, CellValueChangedEvent, ColDef, GridApi, ICellRendererParams } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from "lucide-react";
-import { createContext, Fragment, useCallback, useContext, useMemo } from "react";
+import { createContext, Fragment, useCallback, useContext, useMemo, useState } from "react";
 import { gridTheme } from "@/components/grid";
 import { Button, Input } from "@/components/ui";
 import { formatCount } from "@/lib/format";
@@ -91,7 +91,7 @@ export function BoqTreeGrid({
   noRowsText?: string;
 }) {
   const columnDefs = useMemo<ColDef<BoqRow>[]>(
-    () => [{ headerName: "Code", field: "code", colId: "code", pinned: "left", width: 170, cellRenderer: TreeCell }, ...columns],
+    () => [{ headerName: "Code", field: "code", colId: "code", pinned: "left", width: 160, cellRenderer: TreeCell }, ...columns],
     [columns],
   );
   const { isCollapsed, toggle, query, matches } = tree;
@@ -108,31 +108,63 @@ export function BoqTreeGrid({
     [toggle],
   );
 
+  const edge = useRightEdge();
+
   return (
     <TreeContext.Provider value={context}>
-      <AgGridReact<BoqRow>
-        theme={gridTheme}
-        rowData={tree.rows}
-        columnDefs={columnDefs}
-        getRowId={(p) => p.data.id}
-        rowSelection={selectable ? { mode: "multiRow", checkboxes: true, headerCheckbox: true, enableClickSelection: false } : undefined}
-        selectionColumnDef={{ pinned: "left", width: 48 }}
-        onSelectionChanged={(e) => onSelectionChanged(e.api.getSelectedRows())}
-        onCellValueChanged={onCellValueChanged}
-        onCellKeyDown={onCellKeyDown}
-        stopEditingWhenCellsLoseFocus
-        // About ten columns: render them all, so the status of a row is always in the page. Rows stay virtualised.
-        suppressColumnVirtualisation
-        singleClickEdit={false}
-        tooltipShowDelay={400}
-        // Rows appear in place: sliding rows overlap while a search swaps most of them.
-        animateRows={false}
-        rowClassRules={ROW_CLASSES}
-        noRowsOverlayComponent={NoMatches}
-        noRowsOverlayComponentParams={{ text: noRowsText }}
-      />
+      <div className="relative h-full">
+        <AgGridReact<BoqRow>
+          theme={gridTheme}
+          rowData={tree.rows}
+          columnDefs={columnDefs}
+          getRowId={(p) => p.data.id}
+          rowSelection={selectable ? { mode: "multiRow", checkboxes: true, headerCheckbox: true, enableClickSelection: false } : undefined}
+          selectionColumnDef={{ pinned: "left", width: 48 }}
+          onSelectionChanged={(e) => onSelectionChanged(e.api.getSelectedRows())}
+          onCellValueChanged={onCellValueChanged}
+          onCellKeyDown={onCellKeyDown}
+          stopEditingWhenCellsLoseFocus
+          // About ten columns: render them all, so the status of a row is always in the page. Rows stay virtualised.
+          suppressColumnVirtualisation
+          singleClickEdit={false}
+          tooltipShowDelay={400}
+          // Rows appear in place: sliding rows overlap while a search swaps most of them.
+          animateRows={false}
+          rowClassRules={ROW_CLASSES}
+          noRowsOverlayComponent={NoMatches}
+          noRowsOverlayComponentParams={{ text: noRowsText }}
+          onGridReady={edge.update}
+          onBodyScroll={edge.update}
+          onGridSizeChanged={edge.update}
+          onDisplayedColumnsChanged={edge.update}
+          onColumnResized={edge.update}
+        />
+        {/* More columns to the right: a shadow at the edge of the scrolling columns, beside the pinned one. */}
+        <div
+          aria-hidden
+          className={cn("pointer-events-none absolute inset-y-px w-10 bg-gradient-to-l from-slate-900/[0.08] to-transparent transition-opacity", edge.more ? "opacity-100" : "opacity-0")}
+          style={{ right: edge.pinnedRight }}
+        />
+      </div>
     </TreeContext.Provider>
   );
+}
+
+/**
+ * Whether the scrolling columns go on past the right edge of the grid, and how wide the pinned right columns are.
+ * The grid's own scroll bar hides on most laptops until used, so a shadow at the edge says there is more to see.
+ */
+function useRightEdge() {
+  const [state, setState] = useState({ more: false, pinnedRight: 0 });
+  const update = useCallback(({ api }: { api: GridApi<BoqRow> }) => {
+    if (api.isDestroyed()) return;
+    const centre = api.getDisplayedCenterColumns().reduce((sum, c) => sum + c.getActualWidth(), 0);
+    const pinnedRight = api.getDisplayedRightColumns().reduce((sum, c) => sum + c.getActualWidth(), 0);
+    const { right } = api.getHorizontalPixelRange();
+    const next = { more: centre - right > 1, pinnedRight };
+    setState((s) => (s.more === next.more && s.pinnedRight === next.pinnedRight ? s : next));
+  }, []);
+  return { ...state, update };
 }
 
 /** Rows with children stand out a little, top-level ones a little more (styles.css). */

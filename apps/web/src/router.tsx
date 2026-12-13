@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/AppShell";
+import { useToastsFollowNavigation } from "@/components/overlay";
 import { PageLoading } from "@/components/ui";
 import { LoginPage, validateLoginSearch } from "@/features/auth/LoginPage";
 import { useMe } from "@/features/auth/session";
@@ -55,7 +56,13 @@ function RequireAuth() {
   return <AppShell />;
 }
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
+/** Every screen: messages of the screen left behind are cleared on the way to the next. */
+function Root() {
+  useToastsFollowNavigation(useLocation({ select: (l) => l.pathname }));
+  return <Outlet />;
+}
+
+const rootRoute = createRootRoute({ component: Root });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage, validateSearch: validateLoginSearch });
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: "app", component: RequireAuth });
 const portfolioRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: PortfolioPage });

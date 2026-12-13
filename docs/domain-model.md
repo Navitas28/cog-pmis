@@ -155,6 +155,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Working calendar | The working weekdays and holidays a schedule is calculated on. Durations, lags and slack count its working days. A tenant setting; each project picks one (ADR 0014). |
 | Site day | Today as people at the site see it: the date in the project's timezone. Every "today" of a project is the site day: the date figures are shown as at, planned progress, and the latest date allowed for work, measurements, bills and receipts. Never the server's UTC date, which in India is a day behind from midnight to 05:30. |
 | Projected dates | The start and finish an activity is expected to have, calculated from its dependencies, the progress recorded so far and today's date. Actual dates replace them once work starts and finishes. |
+| Projected finish | The date the project is expected to finish: the latest projected finish of its activities. Shown first wherever a finish date is shown. |
+| Planned finish | The end date entered on the project, the finish it was planned and agreed for. Shown beside the projected finish, and used in its place when the project has no schedule. |
 | Slack | How many working days an activity can slip without moving the projected finish of the project. Also called total float. |
 | Critical path | The activities with no slack: any slip in them moves the projected finish of the project. |
 | Delay | Calendar days an activity's (or the project's) projected finish is after its baseline finish. |
@@ -466,6 +468,9 @@ Further types (percentage, cost-plus) come through configuration later.
 - Items not in the original tender are flagged **non-tendered** and reported separately.
   Non-tendered items always belong to a variation.
 - Confirmed items are cancelled, not deleted.
+  Draft items, never submitted, may be deleted with their sub-items, which must all be drafts too; each deletion is in the audit log.
+  An item with quantities assigned to locations cannot be deleted until those are removed (progress and activity links hang on them).
+  Activities that name a deleted item keep the name as pending linked work, and link again once an item with that code has quantities placed.
 
 ### 10.3 Budget
 

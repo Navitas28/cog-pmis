@@ -196,6 +196,10 @@ test("customer journey on project.mpp: a project from the schedule, its data gap
   await expect(pairs.getByRole("row", { name: "1.1.2.1" })).toContainText("Parents paired: EXV-2 with 1.1.2");
   await expect(pairs.getByRole("row", { name: "1.2.4" })).toContainText("Tie");
   await shot(page, "mpp-pairing");
+  // Proposed pairs wait for a decision: the import is held, and importing without them says what it does.
+  await expect(dialog.getByRole("button", { name: /^Import \d+ rows?$/ })).toBeDisabled();
+  await expect(panel.getByRole("note", { name: "Pairs to decide" })).toContainText(/not confirmed yet.*become new BOQ items beside their drafts/);
+  await expect(panel.getByRole("button", { name: "Import without pairing" })).toBeEnabled();
   // The schedule names two items "Columns & around columns - M40" and two "Beams - M20", and has a "Slabs" item beside
   // a "Slabs" group: the person knows which is which.
   for (const [draft, row] of [["1.2.4", "CON-4"], ["1.2.11", "CON-11"], ["1.2.12", "CON-12"], ["1.2.14", "CON-14"]]) {
@@ -254,6 +258,9 @@ test("customer journey on project.mpp: a project from the schedule, its data gap
   await gapBanner(page).getByRole("link", { name: "Allocate the work" }).click();
   await expect(page).toHaveURL(/\/schedule\?linked=pending/);
   await expect(page.getByRole("status").filter({ hasText: PENDING })).toHaveText(new RegExp(`^${pendingAfter} activities`));
+  // The segments count the rows the filter shows, like the chip and the banner.
+  await expect(page.getByRole("tab", { name: `All ${pendingAfter}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ has: page.getByRole("button", { name: /^Details of / }) })).toHaveCount(pendingAfter);
   await shot(page, "mpp-schedule-pending");
 
   // 8. Nothing blocking is left: the bills page has no banner of blocking gaps and allows a new bill.
@@ -328,5 +335,21 @@ test("customer journey without the converter: a project from MS Project XML, the
   await expect(page.getByRole("button", { name: "New bill" })).toBeEnabled();
   await expect(gapBanner(page)).toHaveCount(0);
   await shot(page, "xml-bills-allowed");
+
+  // Draft items, never submitted, can be deleted; one with quantity placed at a location cannot.
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
+  await boqRow(page, "1.1").getByRole("checkbox").check();
+  const remove = page.getByRole("button", { name: "Delete", exact: true });
+  await expect(remove).toBeDisabled();
+  await expect(page.locator("span[title]", { has: remove })).toHaveAttribute("title", /^1\.1 has quantities assigned to locations/);
+  await boqRow(page, "1.1").getByRole("checkbox").uncheck();
+  await boqRow(page, "1.2").getByRole("checkbox").check();
+  await remove.click();
+  const confirm = page.getByRole("dialog", { name: "Delete 1 draft BOQ item?" });
+  await expect(confirm).toContainText("keep the name and wait as pending linked work");
+  await shot(page, "xml-delete-draft");
+  await confirm.getByRole("button", { name: "Delete 1 BOQ item" }).click();
+  await expect(page.getByText("1 draft BOQ item deleted")).toBeVisible();
+  await expect(boqRow(page, "1.2")).toHaveCount(0);
   consoleClean();
 });
