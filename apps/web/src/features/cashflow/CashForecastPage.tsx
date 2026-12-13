@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { Badge, Card, CardBody, CardHeader, ErrorNote, HiddenForRole, PageLoading, Segmented, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { termsText, useBillName } from "@/features/billing/billing-ui";
+import { DataGapBanner, PartialMarker } from "@/features/gaps";
 import { BASIS_COLOR } from "./basis";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
@@ -82,10 +83,11 @@ export function CashForecastPage() {
       title={L("cash_forecast")}
       subtitle={`From ${formatDate(f.dataDate)}: each ${inSentence(L("running_bill"))} on its own ${inSentence(L("payment_terms"))}, those not made yet on the contract's, and the work left on its projected dates.`}
     >
+      <DataGapBanner area="cash" />
       <div className={cn("grid grid-cols-2 gap-5", seesIn && seesOut ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
         {seesIn &&
           tiles.map((t) => (
-            <StatTile key={t.basis} tone={t.tone} label={FORECAST_BASIS_LABELS[t.basis]} value={formatMoneyShort(f.totals.inflow[t.basis])} sub={t.sub} />
+            <StatTile key={t.basis} tone={t.tone} label={FORECAST_BASIS_LABELS[t.basis]} value={t.basis === "planned" ? <>{formatMoneyShort(f.totals.inflow[t.basis])}<PartialMarker area="cash" /></> : formatMoneyShort(f.totals.inflow[t.basis])} sub={t.sub} />
           ))}
         {seesOut && <StatTile tone="lavender" label="Outflow planned" value={formatMoneyShort(f.totals.outflow)} sub="Budget cost of work still to do" />}
       </div>

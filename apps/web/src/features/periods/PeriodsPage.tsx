@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Segmented, Select, StatTile } from "@/components/ui";
 import { useAccess, useMe } from "@/features/auth/session";
+import { DataGapBanner } from "@/features/gaps";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, downloadFile } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -125,6 +126,7 @@ export function PeriodsPage() {
         </>
       }
     >
+      <DataGapBanner area="periods" />
       {data.periods.length === 0 ? (
         <Card>
           <CardBody className="pt-7">

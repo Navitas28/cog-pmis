@@ -8,6 +8,7 @@ import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { DataGapBanner } from "@/features/gaps";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -56,6 +57,7 @@ export function ProgressPage() {
         )
       }
     >
+      <DataGapBanner area="progress" />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label="Achieved" value={formatPercent(achievedPct)} sub={seesValue ? `${formatMoneyShort(achieved)} of ${formatMoneyShort(value)}` : "Share of all allocated work"} />
         <StatTile tone="blue" label="Planned by today" value={formatPercent(plannedPct)} sub={data.hasPlan ? "From the active baseline" : "Freeze a baseline to compare"} />

@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, Loader2
 import { useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
-import { api, downloadFile } from "@/lib/api";
+import { api, downloadFile, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels, withLabels } from "@/lib/labels";
 import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, importPaths, isRunning } from "./imports";
@@ -85,7 +85,8 @@ export function ImportWizard({
     const c = done.counts;
     const n = (x: number) => x.toLocaleString("en-IN");
     toast("ok", `Imported: ${n(c.create)} new, ${n(c.update)} updated${c.skip ? `, ${n(c.skip)} unchanged` : ""}${c.error ? `. ${n(c.error)} ${c.error === 1 ? "row with errors was" : "rows with errors were"} not imported` : ""}.`);
-    await qc.invalidateQueries({ queryKey: ["import-log"] });
+    // The import ran in a job after its commit request returned, so the gaps it closed refresh only now.
+    await Promise.all([qc.invalidateQueries({ queryKey: ["import-log"] }), invalidateGaps(qc)]);
     await onDone();
     onClose();
   };
