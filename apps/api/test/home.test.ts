@@ -62,10 +62,10 @@ describe("portfolio home", () => {
     const ids = home.projects.map((p) => p.id);
     const cash = await db.query(`select basis, sum(amount)::float8 as v from cash_transactions where project_id = any($1) group by basis`, [ids]);
     const by = Object.fromEntries(cash.rows.map((r) => [r.basis, Number(r.v)]));
-    // Billed: each contract's latest bill; receivable: certified bills less what was received against them.
+    // Billed: each contract's latest bill sent to the customer (drafts and bills waiting for approval are not billed yet); receivable: certified bills less what was received against them.
     const bills = await db.query(`select status, claimed_amount::float8 as claimed, certified_amount::float8 as certified, net_payable::float8 as net,
       (select coalesce(sum(amount), 0) from cash_transactions c where c.bill_id = b.id)::float8 as receipts,
-      number = (select max(number) from running_bills x where x.contract_id = b.contract_id) as last
+      number = (select max(number) from running_bills x where x.contract_id = b.contract_id and x.status in ('claimed', 'certified')) as last
       from running_bills b where project_id = any($1)`, [ids]);
     const rows = bills.rows as { status: string; claimed: number; certified: number; net: number; receipts: number; last: boolean }[];
     const latestCertified = await db.query(`select sum(certified_amount)::float8 as v from running_bills b where project_id = any($1) and number = (select max(number) from running_bills x where x.contract_id = b.contract_id and x.status = 'certified')`, [ids]);

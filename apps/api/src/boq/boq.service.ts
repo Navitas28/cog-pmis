@@ -8,6 +8,7 @@ import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { boqItems, boqRevisions, contracts, identities, importBatches } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { isContractConfirmed, pendingQuantities } from "../variations/variation-store";
 import { decimal } from "../variations/variation-values";
@@ -60,6 +61,7 @@ export class BoqService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly approvals: ApprovalsService,
+    private readonly gaps: GapsService,
   ) {}
 
   /**
@@ -327,9 +329,11 @@ export class BoqService {
   /**
    * Submits every draft item of the BOQ for confirmation through the approval engine (ADR 0011). The items wait as
    * Requested until the decision; see BoqApproval.
+   * A hard stop (ADR 0026): refused while any item of the BOQ lacks a rate, quantity or unit.
    */
   async submitForApproval(ctx: RequestContext, projectId: string, note?: string) {
     await this.access.get(ctx, projectId);
+    await this.gaps.require(ctx, projectId, "boq_submit");
     const contract = await this.db.query.contracts.findFirst({
       where: and(eq(contracts.projectId, projectId), eq(contracts.tenantId, ctx.tenantId), eq(contracts.direction, "upstream")),
       orderBy: asc(contracts.createdAt),

@@ -7,6 +7,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { observations } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { coveredShareWithin } from "../progress/chainage";
 import { ProgressService } from "../progress/progress.service";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -109,6 +110,7 @@ export class ObservationsService {
     private readonly audit: AuditService,
     private readonly progress: ProgressService,
     private readonly settings: SettingsService,
+    private readonly gaps: GapsService,
   ) {}
 
   /** Stores one observation. A resend with the same idempotency key returns the stored one; nothing changes. */
@@ -328,9 +330,17 @@ export class ObservationsService {
   /**
    * Accepts an observation: progress moves to the AI estimate through an ai_accepted entry. Progress is recorded on
    * allocations, so an observation of an activity alone cannot be accepted (shortcut 67); it can be rejected.
+   * Accepting records progress, so it is the same hard stop as a site update (ADR 0026): refused while the observed
+   * work's BOQ item lacks a quantity or a unit.
    */
   async accept(ctx: RequestContext, projectId: string, observationId: string) {
     await this.access.get(ctx, projectId);
+    const [observed] = await this.db
+      .select({ allocationId: observations.allocationId })
+      .from(observations)
+      .where(and(eq(observations.id, observationId), eq(observations.projectId, projectId), eq(observations.tenantId, ctx.tenantId)));
+    const boqItemIds = observed?.allocationId ? await this.progress.boqItemsOf(ctx, projectId, [observed.allocationId]) : [];
+    await this.gaps.require(ctx, projectId, "progress_record", { boqItemIds });
     return this.db.transaction(async (tx) => {
       const o = await this.lockOpen(tx, ctx, projectId, observationId);
       if (!o.allocationId) {
