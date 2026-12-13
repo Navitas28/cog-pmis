@@ -18,6 +18,9 @@ const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   JOBS_ENCRYPTION_KEY: "cG1pcy1kZXYtam9icy1rZXktbm90LWZvci1wcm9kISE=",
   // Links in notification emails open the local web app (ADR 0022).
   APP_URL: "http://localhost:5180",
+  // Small pools, so a dev API restarting beside another client stays within a shared pooler's limit (ADR 0024).
+  DATABASE_POOL_MAX: "5",
+  JOBS_POOL_MAX: "2",
 };
 
 /**

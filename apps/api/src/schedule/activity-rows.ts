@@ -178,6 +178,10 @@ export interface PrepareOptions {
   label: Label;
   /** Checks a leaf activity's location and BOQ items against the project. */
   links?: (location: string | null, items: string[], wbs: string) => LinkCheck;
+  /** The project's start and finish dates (yyyy-mm-dd), to warn about activities planned outside them. */
+  projectDates?: { start: string | null; finish: string | null };
+  /** Shows a yyyy-mm-dd date in messages. */
+  formatDate?: (d: string) => string;
 }
 
 /**
@@ -327,11 +331,36 @@ export function prepareActivities(rows: ActivityRowIn[], existing: readonly { id
   }
   // Rows that failed keep the values the file gave.
   for (const r of rows) if (r.issues.length) reset(r.row, origin.get(r)!);
-  return warnings;
+  return [...warnings, ...outsideProject(rows.filter((r) => !r.issues.length), opts)];
 }
 
 /** Puts a row's values back to what they were, dropping fields derived since. */
 function reset(row: Record<string, unknown>, to: Record<string, unknown>) {
   for (const k of Object.keys(row)) if (!(k in to)) delete row[k];
   Object.assign(row, to);
+}
+
+/**
+ * One warning each for activities (not summaries) that start before the project starts or finish after it ends, naming the furthest
+ * one. A warning, not an error: programmes are often drawn before the contract dates are settled.
+ */
+function outsideProject(rows: readonly ActivityRowIn[], opts: PrepareOptions): string[] {
+  const { start, finish } = opts.projectDates ?? {};
+  const fmt = opts.formatDate ?? ((d: string) => d);
+  const As = (n: number) => opts.label("activity", n === 1 ? "one" : "many").toLowerCase();
+  // Summaries span their activities, so only activities are counted.
+  const codes = rows.map((r) => key(r.row.wbs));
+  const leaves = rows.filter((r) => !codes.some((c) => c.startsWith(`${key(r.row.wbs)}.`)));
+  const out: string[] = [];
+  const check = (field: "plannedStart" | "plannedFinish", limit: string | null | undefined, outside: (d: string) => boolean, text: string) => {
+    if (!limit) return;
+    const hits = leaves.map((r) => ({ wbs: str(r.row.wbs), d: str(r.row[field]) })).filter((x): x is { wbs: string; d: string } => !!x.wbs && !!x.d && outside(x.d));
+    if (!hits.length) return;
+    const far = hits.reduce((a, b) => (field === "plannedStart" ? (b.d < a.d ? b : a) : b.d > a.d ? b : a));
+    const verb = field === "plannedStart" ? (hits.length === 1 ? "starts" : "start") : hits.length === 1 ? "finishes" : "finish";
+    out.push(`${hits.length} ${As(hits.length)} ${verb} ${text} ${fmt(limit)}; the ${field === "plannedStart" ? "earliest" : "latest"} is ${far.wbs} on ${fmt(far.d)}. Check the dates in the file or the project's dates.`);
+  };
+  check("plannedStart", start, (d) => d < start!, "before the project starts on");
+  check("plannedFinish", finish, (d) => d > finish!, "after the project ends on");
+  return out;
 }

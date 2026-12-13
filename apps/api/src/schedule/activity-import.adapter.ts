@@ -2,7 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { ACTIVITY_DEFINITION, type CostCurve, type EntityDefinition } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "../common/tree";
-import { activities, activityAllocations, activityDependencies, allocations } from "../db/schema";
+import { formatDate } from "../common/dates";
+import { activities, activityAllocations, activityDependencies, allocations, projects } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 import type { ValidatedRow } from "../imports/engine";
 import { uuidArray } from "../imports/sql";
@@ -93,7 +94,16 @@ export class ActivityImportAdapter implements ImportAdapter {
   async prepare(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[], db: DbOrTx): Promise<string[]> {
     const wantsLinks = rows.some((r) => "location" in r.row || "boqItems" in r.row);
     const links = wantsLinks ? await ActivityLinks.load(db, scope.ctx.tenantId, scope.project!.id, scope.label) : null;
-    return prepareActivities(rows, existing, { label: scope.label, links: links ? (location, items, wbs) => links.check(location, items, wbs) : undefined });
+    const [project] = await db
+      .select({ start: projects.startDate, finish: projects.endDate })
+      .from(projects)
+      .where(and(eq(projects.id, scope.project!.id), eq(projects.tenantId, scope.ctx.tenantId)));
+    return prepareActivities(rows, existing, {
+      label: scope.label,
+      links: links ? (location, items, wbs) => links.check(location, items, wbs) : undefined,
+      projectDates: { start: project?.start ?? null, finish: project?.finish ?? null },
+      formatDate,
+    });
   }
 
   async apply(scope: ImportScope, tx: Tx, rows: PlannedRow[]): Promise<void> {

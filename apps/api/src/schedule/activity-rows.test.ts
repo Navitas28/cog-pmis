@@ -122,4 +122,21 @@ describe("activity rows of a schedule import", () => {
     expect(rs[0]!.row.location).toBeNull();
     expect(rs[2]!.row.boqItems).toBe("2.3, 2.4");
   });
+
+  it("warns once about activities planned before the project starts or after it ends, naming the furthest", () => {
+    const rs = rows([
+      act("1", "Site", null, null),
+      act("1.1", "Excavation", "2026-09-01", "2026-09-30"),
+      act("1.2", "PCC", "2026-09-26", "2026-10-11"),
+      act("2", "Handover", "2028-07-01", "2028-08-15"),
+      act("3", "Finishes", "2027-01-01", "2027-02-01"),
+    ]);
+    const projectDates = { start: "2026-10-01", finish: "2028-07-31" };
+    const warnings = prepareActivities(rs, [], { label, projectDates, formatDate: (d) => d.split("-").reverse().join("-") });
+    expect(warnings).toEqual([
+      "2 activities start before the project starts on 01-10-2026; the earliest is 1.1 on 01-09-2026. Check the dates in the file or the project's dates.",
+      "1 activity finishes after the project ends on 31-07-2028; the latest is 2 on 15-08-2028. Check the dates in the file or the project's dates.",
+    ]);
+    expect(prepareActivities(rows([act("1", "A", "2026-09-01", "2026-09-02")]), [], { label, projectDates: { start: null, finish: null } })).toEqual([]);
+  });
 });

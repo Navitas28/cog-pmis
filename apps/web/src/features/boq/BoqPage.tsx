@@ -13,13 +13,14 @@ import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
 import { useCommentCounts } from "@/features/collaboration/hooks";
 import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
-import { api, downloadFile } from "@/lib/api";
+import { api, ApiError, downloadFile } from "@/lib/api";
 import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { emptyLine, type LineDraft, RaiseVariationModal } from "@/features/variations/variation-ui";
-import { type BoqItemStatus, decimal, ENTITY_DEFINITIONS } from "@pmis/shared";
+import { type BoqItemStatus, categoriesOf, decimal, ENTITY_DEFINITIONS, getPack, stagesFor } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
+import { CategoryChangeModal, type CategoryChange, STAGED_CATEGORY_CHANGE } from "./CategoryChangeModal";
 import { AllocationDrawer } from "./AllocationDrawer";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
 import { BoqTreeGrid, SearchHighlight, TreeToolbar } from "./tree/BoqTreeGrid";
@@ -88,6 +89,13 @@ export function BoqPage() {
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);
   const [raise, setRaise] = useState<LineDraft | null>(null);
+  /** A category change waiting for confirmation: the item has progress recorded by stage. */
+  const [categoryChange, setCategoryChange] = useState<CategoryChange | null>(null);
+  // The vertical pack's item categories; a pack without any (roads) shows no category column.
+  const pack = project.data ? getPack(project.data.vertical) : null;
+  const categories = useMemo(() => (pack ? categoriesOf(pack) : []), [pack]);
+  /** The stages of items without a category, as people read them: "Started / Completed". */
+  const defaultStages = pack ? stagesFor(pack, null).map((st) => L(st.key)).join(" / ") : "";
   // Field visibility (ADR 0019): columns and tiles the role does not see are left out, not shown empty.
   const seesContract = sees("contract_money");
   const seesCost = sees("cost");
@@ -108,8 +116,11 @@ export function BoqPage() {
   const update = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) => api.patch(`/projects/${projectId}/boq/items/${id}`, patch),
     onSuccess: refresh,
-    onError: async (e) => {
-      toast("error", e.message);
+    onError: async (e, { id, patch }) => {
+      // Progress recorded by stage: the change waits for the person to confirm it, the grid shows the saved value.
+      const body = e instanceof ApiError ? (e.body as { code?: string } | undefined) : undefined;
+      if (body?.code === STAGED_CATEGORY_CHANGE && "category" in patch) setCategoryChange({ id, category: (patch.category as string | null) ?? null, message: e.message });
+      else toast("error", e.message);
       await refresh();
     },
   });
@@ -137,6 +148,23 @@ export function BoqPage() {
         tooltipValueGetter: (p) => [p.data?.name, p.data?.description].filter(Boolean).join(" "),
         cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold"),
       },
+      ...(categories.length
+        ? [
+            {
+              headerName: L("category"),
+              field: "category",
+              width: 130,
+              // Not a contract field: it changes on confirmed items too. On a parent it is what new sub-items start with.
+              editable: () => canEdit,
+              cellEditor: "agSelectCellEditor",
+              cellEditorParams: { values: ["", ...categories] },
+              refData: { "": "None", ...Object.fromEntries(categories.map((k) => [k, L(k)])) },
+              tooltipValueGetter: (p) =>
+                p.data && !p.data.isLeaf ? `New ${inSentence(L("sub_item", "many"))} start with this ${inSentence(L("category"))}` : p.data && !p.data.category ? `No ${inSentence(L("category"))}: progress uses ${defaultStages}` : "",
+              cellClass: (p) => (p.data?.isLeaf ? "" : "text-muted"),
+            } satisfies ColDef<BoqRow>,
+          ]
+        : []),
       { headerName: "Unit", field: "unit", width: 80, editable: leafEditable },
       {
         headerName: "Quantity",
@@ -227,11 +255,18 @@ export function BoqPage() {
       },
     );
     return cols;
-  }, [canEdit, canRaise, seesContract, seesCost, L]);
+  }, [canEdit, canRaise, seesContract, seesCost, categories, defaultStages, L]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;
     if (e.oldValue === e.newValue || e.source === "revert") return;
+    if (field === "category") {
+      // "None" in the editor is an empty string; no category is null.
+      const category = (e.newValue as string | null) || null;
+      if (category === ((e.oldValue as string | null) || null)) return;
+      update.mutate({ id: e.data.id, patch: { category } });
+      return;
+    }
     if (e.data.status === "confirmed" && (field === "quantity" || field === "rate")) {
       // Never saved: the grid goes back to the confirmed value and the change becomes a variation line.
       e.node.setDataValue(field, e.oldValue, "revert");
@@ -371,7 +406,8 @@ export function BoqPage() {
 
       {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={seesContract} onClose={() => setSubmitOpen(false)} />}
       {importing && <ImportWizard entity={importing} projectId={projectId} onClose={() => setImporting(null)} onDone={refresh} />}
-      {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} onClose={() => setAddOpen(null)} onDone={refresh} />}
+      {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} categories={categories} onClose={() => setAddOpen(null)} onDone={refresh} />}
+      {categoryChange && <CategoryChangeModal projectId={projectId} change={categoryChange} item={rows.find((r) => r.id === categoryChange.id) ?? null} onClose={() => setCategoryChange(null)} onDone={refresh} />}
       {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise} onClose={() => setRaise(null)} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}
     </Page>

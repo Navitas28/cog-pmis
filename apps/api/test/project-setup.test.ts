@@ -67,6 +67,18 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
       expect(floors.sort()).toEqual(["Floor 1", "Floor 2", "Floor 3", "Floor 4"]);
     });
 
+    it("continues the code sequence apart from the name sequence when duplicating", async () => {
+      // A tower whose first floor is "Floor 0" with code F1: copies are Floor 1, Floor 2 with codes F2, F3, not F1-c.
+      const all = (await pm.get(`/api/v1/projects/${projectId}/locations`).expect(200)).body as { id: string; parentId: string }[];
+      const buildingId = all.find((l) => l.id === towerId)!.parentId;
+      const tower = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: buildingId, nodeType: "tower", name: "Tower 9" }).expect(201)).body;
+      const ground = (await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: tower.id, nodeType: "floor", name: "Floor 0" }).expect(201)).body;
+      await pm.post(`/api/v1/projects/${projectId}/locations/${ground.id}/duplicate`).send({ times: 2 }).expect(201);
+      const locs = (await pm.get(`/api/v1/projects/${projectId}/locations`).expect(200)).body as { name: string; code: string; parentId: string }[];
+      const floors = locs.filter((l) => l.parentId === tower.id).map((l) => [l.name, l.code.slice(tower.code.length)]).sort();
+      expect(floors).toEqual([["Floor 0", "-F1"], ["Floor 1", "-F2"], ["Floor 2", "-F3"]]);
+    });
+
     let leafId: string;
     it("imports a messy BOQ through the import engine: upload, dry run, commit", async () => {
       const file = await buildSampleBoq("building");

@@ -26,7 +26,9 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
   const qty = Number(item.quantity ?? 0);
   const allocated = (allocs.data ?? []).reduce((a, r) => a + Number(r.quantity), 0);
   const remaining = Math.max(0, qty - allocated);
-  const guessLayer = pack.layers.find((l) => (item.category ?? "").toLowerCase() === l.key || item.name.toLowerCase().includes(inSentence(L(l.key))))?.key ?? "";
+  // The layer the item's name names as a word ("Wet mix macadam (WMM)"), if any.
+  const words = new Set(item.name.toLowerCase().split(/[^a-z0-9]+/));
+  const guessLayer = pack.layers.find((l) => words.has(l.key) || L(l.key).toLowerCase().split(/\s+/).every((w) => words.has(w)))?.key ?? "";
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["allocations", project.id, item.id] });

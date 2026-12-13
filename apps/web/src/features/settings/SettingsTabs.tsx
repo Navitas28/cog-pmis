@@ -2,7 +2,7 @@ import type { ModuleKey } from "@pmis/shared";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { segmentedItem, segmentedTrack } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 
 /** Sections of the company settings screen, one route each so a section can be linked to. */
 export function SettingsTabs() {
@@ -17,6 +17,7 @@ export function SettingsTabs() {
     { to: "/settings/integrations", label: "Integrations" },
     { to: "/settings/approvals", label: "Approvals" },
     { to: "/settings/home", label: "Home screens" },
+    { to: "/settings/stages", label: `Progress ${inSentence(L("stage", "many"))}`, module: "settings" },
   ];
   return (
     <nav aria-label="Settings sections" className={segmentedTrack}>

@@ -72,12 +72,15 @@ describe("entity exports", () => {
   const lastExport = async (entityType: string) =>
     (await db.query(`select a.entity_id, a.after, i.email from audit_log a join identities i on i.id = a.actor_id where a.action = 'export' and a.entity_type = $1 order by a.at desc limit 1`, [entityType])).rows[0];
 
-  it("exports the BOQ with the columns it always had, and audits it", async () => {
-    const boq = (await pm.get(`/api/v1/projects/${building}/boq`).expect(200)).body as unknown[];
+  it("exports the BOQ with the columns it always had and the category, and audits it", async () => {
+    const boq = (await pm.get(`/api/v1/projects/${building}/boq`).expect(200)).body as { code: string; category: string | null }[];
     const file = await get(pm, `/projects/${building}/boq/export`);
     expect(file.name).toBe("BOQ");
-    expect(file.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Rate", "Amount", "Budget quantity", "Budget rate", "Budget amount", "Allocated", "Done", "Status"]);
+    expect(file.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Rate", "Amount", "Budget quantity", "Budget rate", "Budget amount", "Allocated", "Done", "Status"]);
     expect(file.rows).toHaveLength(boq.length);
+    // Categories by their label, so the file reads well and imports back to the same keys.
+    expect(file.rows.find((r) => r.Code === "2.2")!.Category).toBe("Structure");
+    expect(file.rows.find((r) => r.Code === "1.2")!.Category).toBeNull();
     // Parents carry rolled-up amounts and no quantity or rate of their own.
     const parent = file.rows.find((r) => r.Quantity === null && typeof r.Amount === "number");
     expect(parent).toBeDefined();
@@ -87,7 +90,7 @@ describe("entity exports", () => {
 
   it("leaves rate, amount and budget columns out for a role that does not see them", async () => {
     const file = await get(site, `/projects/${building}/boq/export`);
-    expect(file.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Budget quantity", "Allocated", "Done", "Status"]);
+    expect(file.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Budget quantity", "Allocated", "Done", "Status"]);
     expect((await lastExport("boq_item")).after.columns).not.toContain("budgetRate");
   });
 
@@ -175,6 +178,10 @@ describe("entity exports", () => {
       expect(file.ws.getCell("C3").dataValidation).toMatchObject({ type: "list", formulae: ['"Package,Stretch,Segment,Structure"'] });
       const boq = await get(pm, `/projects/${building}/boq/template`);
       expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Rate", "Budget quantity", "Budget rate", "Parent code"]);
+      // The category column offers the categories of the project's vertical pack.
+      expect(String(boq.rows[0]!.Category)).toMatch(/^Optional\. One of: Structure, Masonry, Finishes\. /);
+      expect(boq.ws.getCell("D3").dataValidation).toMatchObject({ type: "list", formulae: ['"Structure,Masonry,Finishes"'] });
+      expect(String((await get(pm, `/projects/${road}/boq/template`)).rows[0]!.Category)).toMatch(/^Optional\. Leave empty/);
       expect((await get(pm, `/parties/template`)).header).toEqual(["Name", "Roles", "Tax id"]);
       expect((await get(pm, `/projects/${building}/activities/template`)).header).toEqual(["WBS", "Activity", "Planned start", "Planned finish", "Duration", "Predecessors", "Owner", "Location", "BOQ items", "Cost loading"]);
       expect((await get(pm, `/projects/${road}/allocations/template`)).header).toEqual(["BOQ item code", "Location code", "Quantity", "From chainage", "To chainage", "Side", "Layer"]);

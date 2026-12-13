@@ -55,6 +55,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   rhs: { one: "RHS", many: "RHS" },
   both: { one: "Both sides", many: "Both sides" },
   stage: { one: "Stage", many: "Stages" },
+  category: { one: "Category", many: "Categories" },
 
   // Node types (building)
   site: { one: "Site", many: "Sites" },
@@ -76,6 +77,10 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   wmm: { one: "WMM", many: "WMM" },
   dbm: { one: "DBM", many: "DBM" },
   bc: { one: "BC", many: "BC" },
+
+  // Item categories (stage lists of a vertical pack; "structure" is also a road node type and shares its label)
+  masonry: { one: "Masonry", many: "Masonry" },
+  finishes: { one: "Finishes", many: "Finishes" },
 
   // Stages
   shuttering: { one: "Shuttering", many: "Shuttering" },

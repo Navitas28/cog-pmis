@@ -416,7 +416,7 @@ export function ImportWizard({
               ) : (
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">
-                    {b.warnings.length} warnings. The rows are imported; check these before you confirm.
+                    {b.warnings.length} warnings. Confirming imports these rows anyway, so check them first.
                   </p>
                   <ul className="mt-2 max-h-40 list-disc space-y-1 overflow-y-auto pl-5">
                     {b.warnings.map((w) => (

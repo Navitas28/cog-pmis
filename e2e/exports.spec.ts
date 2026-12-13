@@ -37,8 +37,9 @@ test("project manager exports the BOQ, an item's allocations, the schedule and t
   await expect(page.locator('.ag-row [col-id="code"]')).toHaveCount(2);
   const boq = await download(page, () => boqExcel(page, "Export Excel"));
   expect(boq.name).toBe("WFR-01-boq.xlsx");
-  expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Rate", "Amount", "Budget quantity", "Budget rate", "Budget amount", "Allocated", "Done", "Status"]);
+  expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Rate", "Amount", "Budget quantity", "Budget rate", "Budget amount", "Allocated", "Done", "Status"]);
   expect(boq.rows.map((r) => r[1])).toEqual(["RCC M25 slabs and beams"]);
+  expect(boq.rows.map((r) => r[3])).toEqual(["Structure"]);
 
   // One item's allocations, from its allocation drawer.
   await page.getByPlaceholder("Search code or description").fill("");
@@ -102,7 +103,7 @@ test("site engineer's exports have no money columns", async ({ page }) => {
   const nav = page.getByRole("complementary", { name: "Main navigation" });
   await nav.getByRole("link", { name: "BOQ", exact: true }).click();
   const boq = await download(page, () => boqExcel(page, "Export Excel"));
-  expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Unit", "Quantity", "Budget quantity", "Allocated", "Done", "Status"]);
+  expect(boq.header).toEqual(["Code", "BOQ item", "Description", "Category", "Unit", "Quantity", "Budget quantity", "Allocated", "Done", "Status"]);
   await nav.getByRole("link", { name: "Schedule", exact: true }).click();
   const schedule = await download(page, () => exportButton(page).click());
   expect(schedule.header).not.toContain("Value");

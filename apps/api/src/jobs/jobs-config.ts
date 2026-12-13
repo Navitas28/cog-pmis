@@ -1,5 +1,5 @@
 import type { ConstructorOptions } from "pg-boss";
-import { DATABASE_URL, poolConfig } from "../db/client";
+import { directDatabaseUrl, poolConfig } from "../db/client";
 
 /** The Postgres schema pg-boss keeps its tables in. `npm run db:migrate` creates and upgrades it (ADR 0020). */
 export const JOBS_SCHEMA = "pgboss";
@@ -25,17 +25,19 @@ export function jobsConfigFromEnv(env: NodeJS.ProcessEnv): JobsConfig {
 }
 
 /**
- * Connection settings for pg-boss: the API's database with the same TLS verification (docs/backlog-shortcuts.md A1), on a
- * small pool of its own. `migrate` is true only for `npm run db:migrate`; the running API never changes the schema.
+ * Connection settings for pg-boss: the direct connection (ADR 0024) with the same TLS verification
+ * (docs/backlog-shortcuts.md A1), on a small pool of its own (JOBS_POOL_MAX, default 3). `migrate` is true only for
+ * `npm run db:migrate`; the running API never changes the schema.
  */
-export function bossOptions(migrate: boolean, url = DATABASE_URL): ConstructorOptions {
-  const pool = poolConfig(url);
+export function bossOptions(migrate: boolean, url = directDatabaseUrl()): ConstructorOptions {
+  const pool = poolConfig(url, process.env, "direct");
   return {
     connectionString: pool.connectionString,
     ssl: pool.ssl,
-    max: 4,
+    max: pool.max,
+    connectionTimeoutMillis: pool.connectionTimeoutMillis,
     schema: JOBS_SCHEMA,
-    application_name: "pmis-jobs",
+    application_name: pool.application_name,
     migrate,
     createSchema: migrate,
   };

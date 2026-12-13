@@ -7,6 +7,8 @@ type AllocRow = { id: string; node_path: string; item_path: string };
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}.`);
+/** "1.1", "1.1 and 1.2", "1.1, 1.2 and 1.3". */
+const listText = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : (xs[0] ?? ""));
 
 /**
  * How an activity's location and BOQ items find the allocations it is linked to (domain model 11), on a project's
@@ -74,7 +76,13 @@ export class ActivityLinks {
     const res = this.resolve(location, codes);
     if ("error" in res) return { error: res.error };
     if (res.allocationIds.length) return { allocationIds: res.allocationIds };
-    const what = [codes.length ? `${this.label("boq_item", "one")} ${codes.join(", ")}` : null, location ? `at ${location}` : null].filter(Boolean).join(" ");
-    return { allocationIds: [], warning: `nothing of ${what} is assigned to ${this.label("location", "many").toLowerCase()} yet, so ${this.label("activity", "one").toLowerCase()} ${wbs} has no value.` };
+    const so = `so ${this.label("activity", "one").toLowerCase()} ${wbs} has no value.`;
+    if (!codes.length) return { allocationIds: [], warning: `Nothing is assigned at ${location} yet, ${so}` };
+    const many = codes.length > 1;
+    const items = `${this.label("boq_item", many ? "many" : "one")} ${listText(codes)}`;
+    const warning = location
+      ? `${items} ${many ? "have" : "has"} no quantity assigned at ${location} yet, ${so}`
+      : `${items} ${many ? "are" : "is"} not assigned to any ${this.label("location", "one").toLowerCase()} yet, ${so}`;
+    return { allocationIds: [], warning };
   }
 }

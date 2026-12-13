@@ -631,6 +631,8 @@ export interface ApprovalRequestRow {
   steps: ApprovalStepRow[];
   canDecide: boolean;
   cannotDecideReason: string | null;
+  /** On a single request: who can decide the pending step now, without the submitter. */
+  waitingOn?: { id: string; name: string }[];
 }
 
 export interface ApprovalWorkflowRow {
@@ -833,7 +835,10 @@ export interface MemberView {
   identityId: string;
   name: string;
   email: string;
+  /** E.164; they sign in with a one-time code sent to it. */
+  phone: string | null;
   role: string;
   active: boolean;
   projectCount: number;
+  projectIds: string[];
 }

@@ -76,7 +76,8 @@ export async function projectForecast(
   opts: { calendar: CalendarDef; dataDate: string; progressThrough?: string },
 ): Promise<ProjectForecast> {
   const { calendar, dataDate, progressThrough } = opts;
-  const acts = await db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, tenantId)));
+  // Outline order, as the schedule screen lists them; without it the order changes as rows are updated.
+  const acts = await db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, tenantId))).orderBy(activities.sort, activities.wbs);
   const deps = await db.execute(sql`
     select d.predecessor_id, d.successor_id, d.kind, d.lag_days
     from activity_dependencies d join activities s on s.id = d.successor_id

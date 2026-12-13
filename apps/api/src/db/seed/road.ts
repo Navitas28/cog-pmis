@@ -114,15 +114,15 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
   const rates = { subgrade: 420, gsb: 1_650, wmm: 1_950, dbm: 7_800, bc: 8_900, culvert: 1_850_000 };
   const items = await seedBoq(tx, ctx, projectId, contractId, [
     { code: "1", name: "Earthwork" },
-    { code: "1.1", name: "Subgrade with approved borrow material, 97% MDD", unit: "m3", category: "subgrade", quantity: perStretch.subgrade * 6, rate: rates.subgrade },
+    { code: "1.1", name: "Subgrade with approved borrow material, 97% MDD", unit: "m3", quantity: perStretch.subgrade * 6, rate: rates.subgrade },
     { code: "2", name: "Granular courses" },
-    { code: "2.1", name: "Granular sub-base (GSB), grading III", unit: "m3", category: "gsb", quantity: perStretch.gsb * 6, rate: rates.gsb },
-    { code: "2.2", name: "Wet mix macadam (WMM)", unit: "m3", category: "wmm", quantity: perStretch.wmm * 6, rate: rates.wmm },
+    { code: "2.1", name: "Granular sub-base (GSB), grading III", unit: "m3", quantity: perStretch.gsb * 6, rate: rates.gsb },
+    { code: "2.2", name: "Wet mix macadam (WMM)", unit: "m3", quantity: perStretch.wmm * 6, rate: rates.wmm },
     { code: "3", name: "Bituminous courses" },
-    { code: "3.1", name: "Dense bituminous macadam (DBM), 50 mm", unit: "MT", category: "dbm", quantity: perStretch.dbm * 6, rate: rates.dbm },
-    { code: "3.2", name: "Bituminous concrete (BC), 40 mm", unit: "MT", category: "bc", quantity: perStretch.bc * 6, rate: rates.bc },
+    { code: "3.1", name: "Dense bituminous macadam (DBM), 50 mm", unit: "MT", quantity: perStretch.dbm * 6, rate: rates.dbm },
+    { code: "3.2", name: "Bituminous concrete (BC), 40 mm", unit: "MT", quantity: perStretch.bc * 6, rate: rates.bc },
     { code: "4", name: "Cross drainage" },
-    { code: "4.1", name: "RCC box culvert 2 m x 2 m, complete", unit: "No", category: "structure", quantity: 6, rate: rates.culvert },
+    { code: "4.1", name: "RCC box culvert 2 m x 2 m, complete", unit: "No", quantity: 6, rate: rates.culvert },
   ]);
 
   const layerItem: Record<string, string> = { subgrade: "1.1", gsb: "2.1", wmm: "2.2", dbm: "3.1", bc: "3.2" };
@@ -194,7 +194,7 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
       parentWbs: "7",
       start: s0,
       finish: addDays(s0, 70),
-      allocs: [{ id, quantity: 1, rate: rates.culvert, stages: stagesFor(ROAD_PACK, "structure") }],
+      allocs: [{ id, quantity: 1, rate: rates.culvert, stages: stagesFor(ROAD_PACK, null) }],
       delayDays: 8 + i * 3,
       owner: "Mahesh Gowda",
     });

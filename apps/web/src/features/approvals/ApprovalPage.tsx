@@ -9,9 +9,35 @@ import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, PageLoadin
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow } from "@/lib/types";
 import { ApprovalSteps, RECORD_ROUTES, REQUEST_STATUS, textareaClass } from "./approval-ui";
+
+/** Whom a pending step waits for; when nobody can decide it, where to add someone who can. */
+function WaitingOn({ people }: { people: { id: string; name: string }[] }) {
+  const L = useLabels();
+  const { can } = useAccess();
+  if (people.length) {
+    return (
+      <p className="text-ink">
+        <span className="text-muted">Waiting for </span>
+        {people.map((p) => p.name).join(", ")}
+      </p>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-ink">
+      <p>Nobody else can decide this step now.</p>
+      {can("users", "create") ? (
+        <Link to="/settings/users" className="mt-1 inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
+          Add a {inSentence(L("user"))} who can approve <ArrowUpRight className="size-3.5" />
+        </Link>
+      ) : (
+        <p className="mt-1 text-muted">Ask the person who manages {inSentence(L("user", "many"))} to add an approver to this {inSentence(L("project"))}.</p>
+      )}
+    </div>
+  );
+}
 
 const DONE: Record<ApprovalAction, string> = { approve: "Approved", reject: "Rejected", request_changes: "Changes requested" };
 
@@ -97,7 +123,12 @@ export function ApprovalPage() {
                     </div>
                   </>
                 ) : (
-                  <p className="text-sm text-muted">{r.cannotDecideReason}</p>
+                  <div className="space-y-3 text-sm">
+                    <p className="text-muted">{r.cannotDecideReason}</p>
+                    {r.waitingOn && (
+                      <WaitingOn people={r.waitingOn} />
+                    )}
+                  </div>
                 )}
               </CardBody>
             </Card>

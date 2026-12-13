@@ -6,6 +6,8 @@ import {
   computeRow,
   ENTITY_DEFINITIONS,
   exportFields,
+  fieldGuidance,
+  fieldOf,
   getPack,
   importFields,
   LOCATION_NODE_DEFINITION,
@@ -30,9 +32,9 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
 
   it("leave budget columns out of exports and templates for a role without cost", () => {
     const cols = (visible: ("contract_money" | "cost" | "margin")[]) => exportFields(BOQ_ITEM_DEFINITION, visible).map((f) => f.key);
-    expect(cols(["contract_money", "cost", "margin"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "budgetRate", "budgetAmount", "allocatedQuantity", "doneQuantity", "status"]);
-    expect(cols(["contract_money"])).toEqual(["code", "name", "description", "unit", "quantity", "rate", "amount", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
-    expect(cols([])).toEqual(["code", "name", "description", "unit", "quantity", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
+    expect(cols(["contract_money", "cost", "margin"])).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "amount", "budgetQuantity", "budgetRate", "budgetAmount", "allocatedQuantity", "doneQuantity", "status"]);
+    expect(cols(["contract_money"])).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "amount", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
+    expect(cols([])).toEqual(["code", "name", "description", "category", "unit", "quantity", "budgetQuantity", "allocatedQuantity", "doneQuantity", "status"]);
     expect(importFields(BOQ_ITEM_DEFINITION, ["contract_money"]).map((f) => f.key)).toEqual(["code", "name", "description", "category", "unit", "quantity", "rate", "budgetQuantity", "parentCode"]);
   });
 
@@ -83,9 +85,30 @@ describe("entity definitions (domain model 20.1, ADR 0021)", () => {
     expect(validateRow(LOCATION_NODE_DEFINITION, { code: "P1", name: "Package 1", nodeType: "Package" }, ctx)).toMatchObject({ ok: true, value: { nodeType: "package" } });
     expect(validateRow(LOCATION_NODE_DEFINITION, { code: "F1", name: "Floor 1", nodeType: "floor" }, ctx)).toEqual({
       ok: false,
-      issues: [{ field: "nodeType", message: "Type must be one of Package, Stretch, Segment, Structure" }],
+      issues: [{ field: "nodeType", message: 'Type must be one of Package, Stretch, Segment, Structure, not "floor"' }],
     });
     expect(validateRow(PARTY_DEFINITION, { name: "Kaveri", roles: "vendor; Subcontractor" }, { label })).toMatchObject({ ok: true, value: { roles: ["vendor", "subcontractor"] } });
+  });
+
+  it("takes a BOQ item category from the project's vertical pack, by key or label in any case", () => {
+    const building = { pack: getPack("building"), label: (key: string, form: "one" | "many" = "one") => resolveLabel(key, { vertical: "building" }, form) };
+    const category = (value: unknown, ctx: typeof building) => validateRow(BOQ_ITEM_DEFINITION, { code: "2.2", name: "RCC M25", category: value }, ctx);
+    expect(category("Structure", building)).toMatchObject({ ok: true, value: { category: "structure" } });
+    expect(category("  MASONRY ", building)).toMatchObject({ ok: true, value: { category: "masonry" } });
+    expect(category("finishes", building)).toMatchObject({ ok: true, value: { category: "finishes" } });
+    expect(category("", building)).toMatchObject({ ok: true, value: { category: null } });
+    expect(category("RCC", building)).toEqual({ ok: false, issues: [{ field: "category", message: 'Category must be one of Structure, Masonry, Finishes, not "RCC"' }] });
+    // Roads have no stage lists of their own yet, so no categories: any value is refused.
+    const road = { pack: getPack("road"), label };
+    expect(category("Structure", road)).toEqual({ ok: false, issues: [{ field: "category", message: 'Category "Structure" is not allowed: this project has no values to choose from, so leave it empty' }] });
+    expect(category(null, road)).toMatchObject({ ok: true, value: { category: null } });
+  });
+
+  it("guides a template's category column with the pack's categories", () => {
+    expect(fieldGuidance(fieldOf(BOQ_ITEM_DEFINITION, "category")!, { pack: getPack("building"), label: (k, f) => resolveLabel(k, { vertical: "building" }, f) })).toBe(
+      "Optional. One of: Structure, Masonry, Finishes. Picks the stages progress is recorded by; empty records started and completed only. An empty cell keeps the saved category.",
+    );
+    expect(fieldGuidance(fieldOf(BOQ_ITEM_DEFINITION, "category")!, { pack: getPack("road"), label })).toMatch(/^Optional\. Leave empty: this project has no values to choose from\./);
   });
 
   it("computes fields from their formula and keys rows by their business key", () => {

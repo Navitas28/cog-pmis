@@ -90,18 +90,18 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
   const items = await seedBoq(tx, ctx, projectId, contractId, [
     { code: "1", name: "Earthwork" },
     { code: "1.1", name: "Excavation for foundations" },
-    { code: "1.1.1", name: "Excavation in ordinary soil", unit: "m3", category: "earthwork", quantity: 9200, rate: 285 },
-    { code: "1.1.2", name: "Excavation in hard rock", unit: "m3", category: "earthwork", quantity: 2400, rate: 1150 },
-    { code: "1.2", name: "Backfilling with excavated earth", unit: "m3", category: "earthwork", quantity: 3800, rate: 190 },
-    { code: "2", name: "Concrete works" },
+    { code: "1.1.1", name: "Excavation in ordinary soil", unit: "m3", quantity: 9200, rate: 285 },
+    { code: "1.1.2", name: "Excavation in hard rock", unit: "m3", quantity: 2400, rate: 1150 },
+    { code: "1.2", name: "Backfilling with excavated earth", unit: "m3", quantity: 3800, rate: 190 },
+    { code: "2", name: "Concrete works", category: "structure" },
     { code: "2.1", name: "PCC M10 below foundations", unit: "m3", category: "structure", quantity: 520, rate: 5600 },
     { code: "2.2", name: "RCC M30 raft and footings", unit: "m3", category: "structure", quantity: 3100, rate: 7900 },
     { code: "2.3", name: "RCC M30 columns and shear walls", unit: "m3", category: "structure", quantity: per.column * n, rate: 8600 },
     { code: "2.4", name: "RCC M25 slabs and beams", unit: "m3", category: "structure", quantity: per.slab * n, rate: 7700 },
     { code: "3", name: "Reinforcement steel Fe500D", unit: "MT", category: "structure", quantity: per.steel * n, rate: 72000 },
-    { code: "4", name: "Masonry" },
+    { code: "4", name: "Masonry", category: "masonry" },
     { code: "4.1", name: "200 mm AAC blockwork", unit: "m3", category: "masonry", quantity: per.block * n, rate: 6100 },
-    { code: "5", name: "Finishes" },
+    { code: "5", name: "Finishes", category: "finishes" },
     { code: "5.1", name: "Internal plaster 12 mm", unit: "m2", category: "finishes", quantity: per.plaster * n, rate: 380 },
     { code: "5.2", name: "Internal emulsion painting", unit: "m2", category: "finishes", quantity: per.paint * n, rate: 165 },
     // Agreed late with the customer and not yet confirmed: the BOQ submission in the demo (ADR 0011).
@@ -110,7 +110,8 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
     { code: "6.2", name: "RCC storm water drain", unit: "m", category: "structure", quantity: 640, rate: 4800, status: "draft" },
   ]);
   const rate = (code: string) => ({ "1.1.1": 285, "1.1.2": 1150, "1.2": 190, "2.1": 5600, "2.2": 7900, "2.3": 8600, "2.4": 7700, "3": 72000, "4.1": 6100, "5.1": 380, "5.2": 165 })[code]!;
-  const category = (code: string) => (code.startsWith("4") ? "masonry" : code.startsWith("5") ? "finishes" : code.startsWith("1") ? "earthwork" : "structure");
+  // Earthwork has no category: its progress is recorded as started and completed.
+  const category = (code: string) => (code.startsWith("4") ? "masonry" : code.startsWith("5") ? "finishes" : code.startsWith("1") ? null : "structure");
 
   const allocRows: (typeof s.allocations.$inferInsert)[] = [];
   const alloc = (code: string, nodeId: string, quantity: number): AllocSeed => {

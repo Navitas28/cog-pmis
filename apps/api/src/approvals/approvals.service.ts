@@ -50,6 +50,11 @@ export interface ApprovalRequestView {
   /** Whether the caller may decide the pending step, and if not, why. */
   canDecide: boolean;
   cannotDecideReason: string | null;
+  /**
+   * The people who can decide the pending step now, without the submitter: so a submitter sees whom it waits for, and
+   * that nobody can decide it when nobody can. Only on a single request; empty when it is decided.
+   */
+  waitingOn?: { id: string; name: string }[];
 }
 
 export interface WorkflowView {
@@ -320,7 +325,7 @@ export class ApprovalsService {
    * or the role, only people who can open the project, and only roles with approve on the record's module (ADR 0019).
    * The admin role always has every action and every project, whatever its stored row says (roles/access.ts).
    */
-  private async approvers(tx: Tx, tenantId: string, projectId: string, step: StepApprover, submittedBy: string, module: ModuleKey): Promise<string[]> {
+  private async approvers(tx: Tx | Db, tenantId: string, projectId: string, step: StepApprover, submittedBy: string, module: ModuleKey): Promise<string[]> {
     const who = step.approverId ? sql`i.id = ${step.approverId}` : sql`m.role = ${step.approverRole}`;
     const onProject = sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
     const mayApprove = sql`(r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> ${module}, '[]'::jsonb) @> '["approve"]'::jsonb)`;
@@ -344,7 +349,13 @@ export class ApprovalsService {
     if (!req) throw new NotFoundException("Approval not found");
     await this.access.get(ctx, req.projectId);
     const [view] = await this.views(ctx, sql`r.id = ${requestId}`);
-    return view!;
+    const pending = view!.status === "pending" ? view!.steps.find((s) => s.status === "pending") : undefined;
+    if (!pending) return { ...view!, waitingOn: [] };
+    const step = pending.approver.kind === "person" ? { approverId: pending.approver.identityId, approverRole: null } : { approverId: null, approverRole: pending.approver.role };
+    const ids = await this.approvers(this.db, ctx.tenantId, view!.projectId, step, view!.submittedBy.id, this.registry.get(view!.recordType).module);
+    const names = await this.identityNames(ctx.tenantId, ids);
+    const waitingOn = ids.map((id) => ({ id, name: names.get(id) ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
+    return { ...view!, waitingOn };
   }
 
   /** Requests on a project, newest first: the approval history of its records. */

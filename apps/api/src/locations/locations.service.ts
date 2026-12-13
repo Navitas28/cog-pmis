@@ -170,13 +170,24 @@ export class LocationsService {
       }
     }
 
+    // Codes continue their own sequence among the siblings, apart from names: "Floor 0" may well have code F1.
+    const codeMatch = /^(.*?)(\d+)$/.exec(node.code);
+    let maxCodeNum = codeMatch ? Number(codeMatch[2]) : 0;
+    if (codeMatch) {
+      for (const r of siblingNames.rows as { code: string }[]) {
+        if (!r.code.startsWith(codeMatch[1]!)) continue;
+        const rest = r.code.slice(codeMatch[1]!.length);
+        if (/^\d+$/.test(rest)) maxCodeNum = Math.max(maxCodeNum, Number(rest));
+      }
+    }
+
     const created: string[] = [];
     const rows: (typeof locationNodes.$inferInsert)[] = [];
     for (let i = 1; i <= times; i++) {
       const idMap = new Map<string, { id: string; path: string }>();
       const num = maxNum + i;
       const newRootName = numMatch ? `${numMatch[1]}${num}` : `${node.name} (copy ${i})`;
-      const rootCodeBase = /\d+$/.test(node.code) ? node.code.replace(/\d+$/, (d) => String(num).padStart(d.length, "0")) : `${node.code}-${i}`;
+      const rootCodeBase = codeMatch ? `${codeMatch[1]}${String(maxCodeNum + i).padStart(codeMatch[2]!.length, "0")}` : `${node.code}-${i}`;
       for (const n of subtree) {
         const id = newId();
         const parentRef = n.id === node.id ? (parent ? { id: parent.id, path: parent.path } : null) : idMap.get(n.parentId!)!;

@@ -1,17 +1,18 @@
 import { Injectable } from "@nestjs/common";
-import { BOQ_ITEM_DEFINITION, decimal, type EntityDefinition, inSentence, isBlocking, type VariationLineInput, variationCode } from "@pmis/shared";
+import { BOQ_ITEM_DEFINITION, categoriesOf, decimal, type EntityDefinition, inSentence, isBlocking, stagesFor, type VariationLineInput, variationCode } from "@pmis/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { today } from "../common/dates";
 import { childPath, newId } from "../common/tree";
 import { allocations, boqItems, boqRevisions, contracts, importBatches, importBatchRows, locationNodes, variations } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type SourceRow, type Tx } from "../imports/adapter";
-import { headerCells } from "../imports/engine";
+import { headerCells, type ValidatedRow } from "../imports/engine";
 import type { ImportTable } from "../imports/readers/reader";
 import { uuidArray } from "../imports/sql";
 import { isContractConfirmed, pendingQuantities, upstreamContract } from "../variations/variation-store";
 import { VariationsService } from "../variations/variations.service";
 import { assignable } from "./allocation-rules";
+import { stagedProgress } from "./boq-category";
 import { amountColumn, isLocationField, LOCATION_FIELD_PREFIX, readBoqRows, withLocationFields } from "./boq-import-rows";
 
 /** Fields of an item on the confirmed contract that change only through a variation (ADR 0012). */
@@ -143,6 +144,32 @@ export class BoqImportAdapter implements ImportAdapter {
   }
 
   /**
+   * One note for the whole file when leaf items of it will have no category (domain model 9.2): their progress is
+   * recorded by the default stage list only, which is easy to miss until someone records progress. An empty category
+   * cell keeps the saved category, so an item's category is the file's or else the saved one.
+   */
+  prepare(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[]): string[] {
+    const categories = scope.pack ? categoriesOf(scope.pack) : [];
+    if (!categories.length) return [];
+    const saved = new Map(existing.map((e) => [keyOf(e.values.code), e]));
+    const parents = new Set<string>();
+    for (const r of rows) if (text(r.row.parentCode)) parents.add(keyOf(r.row.parentCode));
+    const inFile = new Set(rows.map((r) => keyOf(r.row.code)));
+    for (const e of existing) if (!inFile.has(keyOf(e.values.code)) && text(e.values.parentCode)) parents.add(keyOf(e.values.parentCode));
+    const missing = rows.filter((r) => !parents.has(keyOf(r.row.code)) && !text(r.row.category) && !text(saved.get(keyOf(r.row.code))?.values.category)).length;
+    if (!missing) return [];
+    const label = scope.label;
+    const one = missing === 1;
+    const stages = stagesFor(scope.pack!, null)
+      .map((st) => label(st.key, "one"))
+      .join(" / ");
+    return [
+      `${missing} ${inSentence(label("boq_item", one ? "one" : "many"))} ${one ? "has" : "have"} no ${inSentence(label("category", "one"))}, so ${one ? "its" : "their"} progress uses ${stages}. ` +
+        `Set it in a ${label("category", "one")} column (${categories.map((k) => label(k, "one")).join(", ")}) or on the ${label("boq", "one")} screen.`,
+    ];
+  }
+
+  /**
    * The rules on the BOQ as it would be after the import: no change while it waits for approval; parents exist (in
    * the BOQ or the file) and are not under their own items; an item with allocations or its own quantity does not
    * silently become a group; quantities per location fit the item and leave allocations with work on them alone;
@@ -163,6 +190,21 @@ export class BoqImportAdapter implements ImportAdapter {
     const confirmed = !!contract && (await isContractConfirmed(db, tenantId, contract.id));
     const byCode = new Map(existing.map((e) => [keyOf(e.values.code), e]));
     const parentOf = (r: PlannedRow) => text("parentCode" in r.row ? r.row.parentCode : r.existing?.parentCode);
+
+    // A category change of an item with progress recorded by stage is confirmed by a person on the BOQ screen, never
+    // made by a file (domain model 12.3).
+    const recategorised = rows.filter((r) => r.action === "update" && r.recordId && "category" in r.values);
+    const staged = await stagedProgress(db, tenantId, recategorised.map((r) => r.recordId!));
+    for (const r of recategorised) {
+      const n = staged.get(r.recordId!);
+      if (!n) continue;
+      const updates = `${n} ${inSentence(scope.label("progress_entry", n === 1 ? "one" : "many"))}`;
+      fail(
+        r,
+        "category",
+        `${r.existing?.code} has ${updates} recorded by ${inSentence(scope.label("stage", "one"))}, so its ${inSentence(scope.label("category", "one"))} is not changed by a file. Change it on the ${scope.label("boq", "one")} screen, which asks you to confirm it.`,
+      );
+    }
 
     // Allocations of the rows' items and of the items they name as parents (a leaf with allocations gets no sub-items).
     const named = new Set(rows.flatMap((r) => (parentOf(r) ? [keyOf(parentOf(r))] : [])));

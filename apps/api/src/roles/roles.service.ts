@@ -1,5 +1,18 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { type Access, accessBeyond, ADMIN_ROLE, isWithin, MODULES, normalizePermissions, type Permissions, type RoleInput, roleKeyFrom, SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
+import {
+  type Access,
+  accessBeyond,
+  ADMIN_ROLE,
+  isWithin,
+  type MemberInput,
+  MODULES,
+  normalizePermissions,
+  type Permissions,
+  type RoleInput,
+  roleKeyFrom,
+  SENSITIVITY_TAGS,
+  type SensitivityTag,
+} from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import type { Tx } from "../approvals/approval-registry";
 import { AuditService } from "../common/audit.service";
@@ -27,9 +40,13 @@ export interface MemberView {
   identityId: string;
   name: string;
   email: string;
+  /** E.164; they sign in with a one-time code sent to it (ADR 0016). */
+  phone: string | null;
   role: string;
   active: boolean;
   projectCount: number;
+  /** The projects they are a member of. A role that sees every project needs none. */
+  projectIds: string[];
 }
 
 const toView = (r: Record<string, unknown>): RoleView => {
@@ -150,23 +167,124 @@ export class RolesService {
 
   // ---------- Members ----------
 
-  async members(ctx: RequestContext): Promise<MemberView[]> {
-    const res = await this.db.execute(sql`
-      select m.id, i.id as identity_id, i.name, i.email, m.role, m.active,
-             (select count(*) from project_members pm where pm.membership_id = m.id and pm.tenant_id = m.tenant_id)::int as project_count
+  async members(ctx: RequestContext, tx: Tx | Db = this.db): Promise<MemberView[]> {
+    const res = await tx.execute(sql`
+      select m.id, i.id as identity_id, i.name, i.email, i.phone, m.role, m.active,
+             coalesce((select array_agg(pm.project_id::text order by pm.project_id) from project_members pm where pm.membership_id = m.id and pm.tenant_id = m.tenant_id), '{}') as project_ids
       from memberships m join identities i on i.id = m.identity_id
       where m.tenant_id = ${ctx.tenantId}
       order by m.active desc, lower(i.name)
     `);
-    return (res.rows as Record<string, unknown>[]).map((r) => ({
-      id: String(r.id),
-      identityId: String(r.identity_id),
-      name: String(r.name),
-      email: String(r.email),
-      role: String(r.role),
-      active: Boolean(r.active),
-      projectCount: Number(r.project_count),
-    }));
+    return (res.rows as Record<string, unknown>[]).map((r) => {
+      const projectIds = r.project_ids as string[];
+      return {
+        id: String(r.id),
+        identityId: String(r.identity_id),
+        name: String(r.name),
+        email: String(r.email),
+        phone: (r.phone as string) ?? null,
+        role: String(r.role),
+        active: Boolean(r.active),
+        projectCount: projectIds.length,
+        projectIds,
+      };
+    });
+  }
+
+  private async member(ctx: RequestContext, membershipId: string): Promise<MemberView> {
+    const m = (await this.members(ctx)).find((x) => x.id === membershipId);
+    if (!m) throw new NotFoundException("Member not found");
+    return m;
+  }
+
+  /**
+   * Adds a person (shortcut 68): an identity in this tenant, a membership of the own company with a role, and the
+   * projects they work on. They sign in with a one-time code sent to the phone (ADR 0016). The role follows the same
+   * rules as assigning one: within the caller's own access, and the admin role only from an admin.
+   */
+  async addMember(ctx: RequestContext, input: MemberInput): Promise<MemberView> {
+    const membershipId = await this.db.transaction(async (tx) => {
+      await this.lockTenant(tx, ctx.tenantId);
+      const caller = await this.callerAccess(tx, ctx);
+      const role = await this.assignableRole(tx, ctx, caller, input.role);
+      const taken = await tx.execute(sql`
+        select i.name, i.email, i.phone, m.active from identities i left join memberships m on m.identity_id = i.id and m.tenant_id = i.home_tenant_id
+        where i.home_tenant_id = ${ctx.tenantId} and (i.email = ${input.email} or i.phone = ${input.phone})
+      `);
+      for (const t of taken.rows as { name: string; email: string; phone: string | null; active: boolean | null }[]) {
+        const what = t.phone === input.phone ? "phone number" : "email";
+        throw new ConflictException(t.active === false ? `${t.name} already has this ${what} and is inactive. Reactivate them instead.` : `${t.name} already has this ${what}.`);
+      }
+      await this.refuseHiddenProjects(tx, ctx, caller, input.projectIds);
+      const party = await tx.execute(sql`select id from parties where tenant_id = ${ctx.tenantId} and 'own' = any(roles) order by created_at limit 1`);
+      const partyId = (party.rows[0] as { id: string } | undefined)?.id ?? null;
+      const identity = await tx.execute(sql`
+        insert into identities (home_tenant_id, email, phone, name) values (${ctx.tenantId}, ${input.email}, ${input.phone}, ${input.name}) returning id
+      `);
+      const identityId = (identity.rows[0] as { id: string }).id;
+      const membership = await tx.execute(sql`
+        insert into memberships (tenant_id, identity_id, party_id, role) values (${ctx.tenantId}, ${identityId}, ${partyId}, ${role.key}) returning id
+      `);
+      const id = (membership.rows[0] as { id: string }).id;
+      for (const projectId of new Set(input.projectIds)) {
+        await tx.execute(sql`insert into project_members (project_id, membership_id, tenant_id) values (${projectId}, ${id}, ${ctx.tenantId})`);
+      }
+      await this.audit.record(
+        ctx,
+        { action: "add_member", entityType: "membership", entityId: id, after: { name: input.name, email: input.email, phone: input.phone, role: role.key, projectIds: [...new Set(input.projectIds)] } },
+        tx,
+      );
+      return id;
+    });
+    return this.member(ctx, membershipId);
+  }
+
+  /**
+   * Sets the projects a member works on. Only projects the caller can open change: a member keeps the projects the
+   * caller cannot see. Members whose role is above the caller's are left alone, as for their role.
+   */
+  async setMemberProjects(ctx: RequestContext, membershipId: string, projectIds: string[]): Promise<MemberView> {
+    if (!isUuid(membershipId)) throw new NotFoundException("Member not found");
+    await this.db.transaction(async (tx) => {
+      await this.lockTenant(tx, ctx.tenantId);
+      const m = await this.lockedMember(tx, ctx, membershipId);
+      const caller = await this.callerAccess(tx, ctx);
+      this.refuseBeyond(caller, await this.get(ctx, m.role, tx), "change the projects of this person");
+      const wanted = [...new Set(projectIds)];
+      await this.refuseHiddenProjects(tx, ctx, caller, wanted);
+      const visible = caller.allProjects ? sql`true` : sql`exists (select 1 from project_members mine where mine.project_id = pm.project_id and mine.membership_id = ${ctx.membershipId} and mine.tenant_id = ${ctx.tenantId})`;
+      const before = ((await tx.execute(sql`select project_id from project_members pm where pm.membership_id = ${membershipId} and pm.tenant_id = ${ctx.tenantId} and ${visible}`)).rows as { project_id: string }[]).map((r) => r.project_id);
+      const removed = before.filter((p) => !wanted.includes(p));
+      const added = wanted.filter((p) => !before.includes(p));
+      if (!removed.length && !added.length) return;
+      if (removed.length) {
+        await tx.execute(sql`delete from project_members where membership_id = ${membershipId} and tenant_id = ${ctx.tenantId} and project_id in (${sql.join(removed.map((p) => sql`${p}`), sql`, `)})`);
+      }
+      for (const projectId of added) await tx.execute(sql`insert into project_members (project_id, membership_id, tenant_id) values (${projectId}, ${membershipId}, ${ctx.tenantId})`);
+      await this.audit.record(ctx, { action: "set_member_projects", entityType: "membership", entityId: membershipId, before: { projectIds: before }, after: { added, removed } }, tx);
+    });
+    return this.member(ctx, membershipId);
+  }
+
+  /**
+   * Deactivates or reactivates a member. A deactivated member is refused on their next request and gets no new
+   * approval tasks; their history stays. Nobody deactivates themselves, and the tenant keeps at least one active admin.
+   */
+  async setMemberActive(ctx: RequestContext, membershipId: string, active: boolean): Promise<MemberView> {
+    if (!isUuid(membershipId)) throw new NotFoundException("Member not found");
+    await this.db.transaction(async (tx) => {
+      await this.lockTenant(tx, ctx.tenantId);
+      const m = await this.lockedMember(tx, ctx, membershipId);
+      if (m.id === ctx.membershipId) throw new ForbiddenException("Nobody deactivates themselves. Ask another person who manages users.");
+      const caller = await this.callerAccess(tx, ctx);
+      if (m.role === ADMIN_ROLE && caller.role.key !== ADMIN_ROLE) throw new ForbiddenException("Only an admin can deactivate or reactivate an admin.");
+      this.refuseBeyond(caller, await this.get(ctx, m.role, tx), active ? "reactivate this person" : "deactivate this person");
+      if (m.active === active) return;
+      if (!active && m.role === ADMIN_ROLE) await this.refuseLastAdmin(tx, ctx.tenantId, "Make someone else an admin before deactivating this one.");
+      await tx.execute(sql`update memberships set active = ${active} where id = ${membershipId} and tenant_id = ${ctx.tenantId}`);
+      await this.audit.record(ctx, { action: active ? "reactivate_member" : "deactivate_member", entityType: "membership", entityId: membershipId, before: { active: m.active }, after: { active } }, tx);
+    });
+    return this.member(ctx, membershipId);
   }
 
   /** Gives a member another role. The tenant always keeps at least one active admin. */
@@ -174,30 +292,52 @@ export class RolesService {
     if (!isUuid(membershipId)) throw new NotFoundException("Member not found");
     await this.db.transaction(async (tx) => {
       await this.lockTenant(tx, ctx.tenantId);
-      const res = await tx.execute(sql`select id, role, active from memberships where id = ${membershipId} and tenant_id = ${ctx.tenantId}`);
-      const m = res.rows[0] as { id: string; role: string; active: boolean } | undefined;
-      if (!m) throw new NotFoundException("Member not found");
+      const m = await this.lockedMember(tx, ctx, membershipId);
       if (m.id === ctx.membershipId) throw new ForbiddenException("Nobody changes their own role. Ask another person who manages users.");
-      const exists = await tx.execute(sql`select 1 from roles where tenant_id = ${ctx.tenantId} and key = ${role}`);
-      if (!exists.rows.length) throw new BadRequestException("That role does not exist");
       const caller = await this.callerAccess(tx, ctx);
-      if ((role === ADMIN_ROLE || m.role === ADMIN_ROLE) && caller.role.key !== ADMIN_ROLE) {
-        throw new ForbiddenException(role === ADMIN_ROLE ? "Only an admin can make someone an admin." : "Only an admin can change the role of an admin.");
-      }
+      if (m.role === ADMIN_ROLE && role !== ADMIN_ROLE && caller.role.key !== ADMIN_ROLE) throw new ForbiddenException("Only an admin can change the role of an admin.");
+      await this.assignableRole(tx, ctx, caller, role);
       this.refuseBeyond(caller, await this.get(ctx, m.role, tx), "change the role of this person");
-      this.refuseBeyond(caller, await this.get(ctx, role, tx), "give this role");
       if (m.role === role) return;
-      if (m.role === ADMIN_ROLE && m.active) {
-        const admins = await tx.execute(sql`select count(*)::int as n from memberships where tenant_id = ${ctx.tenantId} and role = ${ADMIN_ROLE} and active`);
-        if (Number((admins.rows[0] as { n: number }).n) <= 1) throw new ConflictException("This is the only admin. Make someone else an admin first.");
-      }
+      if (m.role === ADMIN_ROLE && m.active) await this.refuseLastAdmin(tx, ctx.tenantId, "This is the only admin. Make someone else an admin first.");
       await tx.execute(sql`update memberships set role = ${role} where id = ${membershipId} and tenant_id = ${ctx.tenantId}`);
       await this.audit.record(ctx, { action: "set_member_role", entityType: "membership", entityId: membershipId, before: { role: m.role }, after: { role } }, tx);
     });
-    return (await this.members(ctx)).find((x) => x.id === membershipId)!;
+    return this.member(ctx, membershipId);
   }
 
   // ---------- internals ----------
+
+  private async lockedMember(tx: Tx, ctx: RequestContext, membershipId: string) {
+    const res = await tx.execute(sql`select id, role, active from memberships where id = ${membershipId} and tenant_id = ${ctx.tenantId}`);
+    const m = res.rows[0] as { id: string; role: string; active: boolean } | undefined;
+    if (!m) throw new NotFoundException("Member not found");
+    return m;
+  }
+
+  /** A role of the tenant the caller may hand out: within their own access, and the admin role only from an admin. */
+  private async assignableRole(tx: Tx, ctx: RequestContext, caller: Access, key: string): Promise<RoleView> {
+    const exists = await tx.execute(sql`select 1 from roles where tenant_id = ${ctx.tenantId} and key = ${key}`);
+    if (!exists.rows.length) throw new BadRequestException("That role does not exist");
+    if (key === ADMIN_ROLE && caller.role.key !== ADMIN_ROLE) throw new ForbiddenException("Only an admin can make someone an admin.");
+    const role = await this.get(ctx, key, tx);
+    this.refuseBeyond(caller, role, "give this role");
+    return role;
+  }
+
+  /** Refuses projects that are not the tenant's, or that the caller cannot open themselves. */
+  private async refuseHiddenProjects(tx: Tx, ctx: RequestContext, caller: Access, projectIds: string[]) {
+    if (!projectIds.length) return;
+    const ids = sql.join([...new Set(projectIds)].map((p) => sql`${p}`), sql`, `);
+    const visible = caller.allProjects ? sql`true` : sql`exists (select 1 from project_members pm where pm.project_id = p.id and pm.membership_id = ${ctx.membershipId} and pm.tenant_id = ${ctx.tenantId})`;
+    const res = await tx.execute(sql`select count(*)::int as n from projects p where p.tenant_id = ${ctx.tenantId} and p.id in (${ids}) and ${visible}`);
+    if (Number((res.rows[0] as { n: number }).n) !== new Set(projectIds).size) throw new BadRequestException("One of the projects does not exist, or you are not a member of it");
+  }
+
+  private async refuseLastAdmin(tx: Tx, tenantId: string, message: string) {
+    const admins = await tx.execute(sql`select count(*)::int as n from memberships where tenant_id = ${tenantId} and role = ${ADMIN_ROLE} and active`);
+    if (Number((admins.rows[0] as { n: number }).n) <= 1) throw new ConflictException(message);
+  }
 
   private values(input: RoleInput) {
     return {

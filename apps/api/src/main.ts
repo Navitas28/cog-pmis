@@ -1,9 +1,10 @@
 import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
+import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import cookieParser from "cookie-parser";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 import type { Pool } from "pg";
+import { DatabaseUnavailableFilter } from "./common/database-unavailable.filter";
 import { PG_POOL } from "./common/db.module";
 import { checkDatabaseConnection, databaseLabel } from "./db/client";
 import { trustProxyHops } from "./env";
@@ -15,6 +16,7 @@ export async function configureApp(app: import("@nestjs/common").INestApplicatio
   const hops = trustProxyHops(process.env.TRUST_PROXY);
   if (hops !== undefined) (app as NestExpressApplication).set("trust proxy", hops);
   app.use(cookieParser());
+  app.useGlobalFilters(new DatabaseUnavailableFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();
   return app;
 }

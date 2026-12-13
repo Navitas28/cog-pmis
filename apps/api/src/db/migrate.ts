@@ -1,13 +1,16 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "node:path";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import { bossOptions, JOBS_SCHEMA } from "../jobs/jobs-config";
-import { checkDatabaseConnection, createDb, DATABASE_URL, isLocalDatabase, poolConfig } from "./client";
+import { checkDatabaseConnection, createDb, directDatabaseUrl, isLocalDatabase, newPool, poolConfig } from "./client";
+
+/** Migrations run on the direct connection, one session for their DDL (ADR 0024). */
+const MIGRATION_URL = directDatabaseUrl();
 
 async function prepare() {
-  const pool = new Pool(poolConfig());
-  await checkDatabaseConnection(pool);
+  const pool = newPool(poolConfig(MIGRATION_URL, process.env, "direct"));
+  await checkDatabaseConnection(pool, MIGRATION_URL);
   // Supabase keeps extensions in the "extensions" schema. Create them there and put that schema on the search path
   // so extension types (ltree, geometry) work without a prefix. Supabase already has this path by default.
   await pool.query(`
@@ -67,12 +70,12 @@ async function installJobs(pool: Pool) {
 
 async function main() {
   await prepare();
-  const { db, pool } = createDb();
+  const { db, pool } = createDb(MIGRATION_URL, "direct");
   await migrate(db, { migrationsFolder: path.join(__dirname, "../../drizzle") });
   await pool.query(ENABLE_RLS);
   await installJobs(pool);
   await pool.end();
-  console.log(`Migrations applied to ${isLocalDatabase() ? "local database" : new URL(DATABASE_URL).host}`);
+  console.log(`Migrations applied to ${isLocalDatabase(MIGRATION_URL) ? "local database" : new URL(MIGRATION_URL).host}`);
 }
 
 main().catch((e) => {

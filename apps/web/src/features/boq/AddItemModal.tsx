@@ -1,13 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
 
-export function AddItemModal({ projectId, parent, onClose, onDone }: { projectId: string; parent: BoqRow | null; onClose: () => void; onDone: () => Promise<void> }) {
+export function AddItemModal({ projectId, parent, categories, onClose, onDone }: { projectId: string; parent: BoqRow | null; categories: string[]; onClose: () => void; onDone: () => Promise<void> }) {
+  const L = useLabels();
   const toast = useToast();
-  const [f, setF] = useState({ code: "", name: "", unit: "", quantity: "", rate: "" });
+  // A sub-item starts with the category of the item it goes under (domain model 9.2).
+  const inherited = parent?.category && categories.includes(parent.category) ? parent.category : "";
+  const [f, setF] = useState({ code: "", name: "", category: inherited, unit: "", quantity: "", rate: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const create = useMutation({
     mutationFn: () =>
@@ -15,6 +19,7 @@ export function AddItemModal({ projectId, parent, onClose, onDone }: { projectId
         parentId: parent?.id ?? null,
         code: f.code || undefined,
         name: f.name,
+        ...(categories.length ? { category: f.category || null } : {}),
         unit: f.unit || null,
         quantity: f.quantity === "" ? null : Number(f.quantity),
         rate: f.rate === "" ? null : Number(f.rate),
@@ -57,6 +62,20 @@ export function AddItemModal({ projectId, parent, onClose, onDone }: { projectId
             <Input value={f.name} onChange={set("name")} autoFocus required />
           </Field>
         </div>
+        {categories.length > 0 && (
+          <div className="col-span-2">
+            <Field label={L("category")} hint={inherited && f.category === inherited ? `Taken from ${parent!.code}. It picks the ${inSentence(L("stage", "many"))} progress is recorded by.` : `Picks the ${inSentence(L("stage", "many"))} progress is recorded by.`}>
+              <Select value={f.category} onChange={set("category")}>
+                <option value="">None</option>
+                {categories.map((k) => (
+                  <option key={k} value={k}>
+                    {L(k)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        )}
         <Field label="Quantity">
           <Input type="number" min="0" step="any" value={f.quantity} onChange={set("quantity")} />
         </Field>

@@ -60,6 +60,7 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Projected finish and delay: each activity's projected bar against its baseline bar, days late, slack, and the critical activities ("Critical" tab).
   Actual dates come from recorded progress; work not started is projected from today on the company's six-day calendar.
 - Progress: record progress at a floor by stage ("Slab cast") or by quantity, with a photo.
+  The stages come from the item's category, set in the BOQ's Category column (earthwork has none, so it offers Started / Completed); Company settings, Progress stages lists every category with its stages and weights.
 - Show that progress is never overwritten: every update is a new entry with its source.
 - Back on the schedule, the activity just recorded and its successors have moved.
 - Overview: floor stack coloured by progress, physical S-curve and cash flow (monthly, quarterly, yearly).

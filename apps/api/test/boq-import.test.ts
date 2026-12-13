@@ -151,7 +151,11 @@ describe("BOQ item import", () => {
     expect(analysis.ignored).toEqual([{ column: 5, header: "Budget rate" }]);
     // The sample under the headers leaves the hidden column's cells out.
     expect(analysis.sample.map((r: (string | null)[]) => r[5])).toEqual([null, null]);
-    expect(checked.warnings).toEqual(['Column "Budget rate" is not read: your role does not see this field.']);
+    expect(checked.warnings).toEqual([
+      'Column "Budget rate" is not read: your role does not see this field.',
+      // The file has no category column, so the item records progress by the default stages (domain model 9.2).
+      "1 BOQ item has no category, so its progress uses Started / Completed. Set it in a Category column (Structure, Masonry, Finishes) or on the BOQ screen.",
+    ]);
     expect(batch.counts).toEqual({ create: 2, update: 0, skip: 0, error: 0 });
     expect((await rowsOf(noCost, id)).every((r) => !("budgetRate" in r.values))).toBe(true);
     const leaf = (await db.query(`select budget_rate, rate from boq_items where project_id = $1 and code = '5.1'`, [projectId])).rows[0];

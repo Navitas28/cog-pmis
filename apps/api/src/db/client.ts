@@ -20,6 +20,42 @@ export const databaseLabel = (url = DATABASE_URL) => new URL(url).host;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export const isLocalDatabase = (url = DATABASE_URL) => LOCAL_HOSTS.has(new URL(url).hostname);
 
+/** Supabase's shared pooler in transaction mode: a server connection only for the length of each transaction (ADR 0024). */
+export const isTransactionPooler = (url: string) => /\.pooler\.supabase\.com$/.test(new URL(url).hostname) && new URL(url).port === "6543";
+
+/**
+ * The connection for work that keeps one database session per client: pg-boss and migrations (ADR 0024).
+ * DIRECT_DATABASE_URL, for Supabase its direct connection (or the session pooler, port 5432, on IPv4-only networks);
+ * without it, DATABASE_URL, which is right for the local database and any server without a transaction pooler.
+ * Refuses to fall back to a transaction pooler, so jobs and migrations never run through one by accident.
+ */
+export function directDatabaseUrl(env: NodeJS.ProcessEnv = process.env, url = DATABASE_URL): string {
+  const direct = env.DIRECT_DATABASE_URL?.trim();
+  if (direct) return direct;
+  if (isTransactionPooler(url)) {
+    throw new Error(
+      "DATABASE_URL is Supabase's transaction pooler (port 6543). Set DIRECT_DATABASE_URL to the direct connection, or the session pooler (port 5432), for background jobs and migrations.",
+    );
+  }
+  return url;
+}
+
+/** Which pool a configuration is for: the API's requests, or pg-boss and migrations on the direct connection. */
+export type PoolRole = "api" | "direct";
+
+const POOL_DEFAULTS: Record<PoolRole, { max: number; maxSetting: string; applicationName: string }> = {
+  api: { max: 10, maxSetting: "DATABASE_POOL_MAX", applicationName: "pmis-api" },
+  direct: { max: 3, maxSetting: "JOBS_POOL_MAX", applicationName: "pmis-jobs" },
+};
+
+function poolMax(role: PoolRole, env: NodeJS.ProcessEnv): number {
+  const { max, maxSetting } = POOL_DEFAULTS[role];
+  const value = env[maxSetting]?.trim();
+  if (!value) return max;
+  if (!/^\d{1,3}$/.test(value) || Number(value) < 1) throw new Error(`${maxSetting} must be a whole number of connections, at least 1, not "${value}"`);
+  return Number(value);
+}
+
 const SUPABASE_HOST = /\.supabase\.(com|co)$/;
 const SUPABASE_CA_FILE = "certs/supabase-root-2021.crt";
 const URL_TLS_PARAMS = ["ssl", "sslmode", "sslrootcert", "sslcert", "sslkey"];
@@ -68,8 +104,19 @@ function readCa(ca: DatabaseCa & { file: string }): string {
  * The local Docker database has no TLS. Every other database is reached over TLS with the server certificate verified
  * (docs/backlog-shortcuts.md A1, apps/api/certs/README.md).
  */
-export function poolConfig(url = DATABASE_URL, env: NodeJS.ProcessEnv = process.env): PoolConfig {
-  const config: PoolConfig = { connectionString: url, max: 10 };
+export function poolConfig(url = DATABASE_URL, env: NodeJS.ProcessEnv = process.env, role: PoolRole = "api"): PoolConfig {
+  const config: PoolConfig = {
+    connectionString: url,
+    max: poolMax(role, env),
+    application_name: POOL_DEFAULTS[role].applicationName,
+    // A request waits at most this long for a free connection, then fails (503) instead of hanging (ADR 0024).
+    connectionTimeoutMillis: 10_000,
+    // Idle connections are closed before a pooler or firewall drops them.
+    idleTimeoutMillis: 15_000,
+    keepAlive: true,
+    // A query that runs this long is abandoned on our side; statement_timeout on the database role stops it there.
+    query_timeout: 60_000,
+  };
   if (isLocalDatabase(url)) return config;
   // pg lets TLS parameters in the URL replace the ssl option, which would silently drop verification.
   const params = new URL(url).searchParams;
@@ -118,8 +165,18 @@ export async function checkDatabaseConnection(
   }
 }
 
-export function createDb(url = DATABASE_URL) {
-  const pool = new Pool(poolConfig(url));
+/**
+ * Pool errors on idle connections (the pooler or the network closed one) are logged, not thrown: without a listener
+ * node-postgres would crash the process. The pool replaces the connection on the next checkout.
+ */
+export function newPool(config: PoolConfig): Pool {
+  const pool = new Pool(config);
+  pool.on("error", (e) => console.error(`Database connection lost while idle (${String(config.application_name)}): ${e.message}`));
+  return pool;
+}
+
+export function createDb(url = DATABASE_URL, role: PoolRole = "api") {
+  const pool = newPool(poolConfig(url, process.env, role));
   return { db: drizzle(pool, { schema }), pool };
 }
 

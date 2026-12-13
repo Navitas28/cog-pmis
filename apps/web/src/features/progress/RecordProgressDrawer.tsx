@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
+import { categoriesOf, getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
 import { Camera, X } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
@@ -281,6 +281,12 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                       <ProgressBar value={pct} className="mt-2" />
                       <p className="mt-1.5 text-[0.8125rem] text-muted">
                         {L("stage")}: {st.reached ? L(st.reached.key) : "Not started"}
+                        {!a.category && categoriesOf(pack).length > 0 && (
+                          <span title={`Set a ${inSentence(L("category"))} on the ${L("boq")} screen to record the ${inSentence(L("stage", "many"))} of its work`}>
+                            {" "}
+                            · No {inSentence(L("category"))}
+                          </span>
+                        )}
                       </p>
                       {st.next.length === 0 && Number(a.doneQuantity) >= Number(a.quantity) ? (
                         <p className="mt-2 text-[0.8125rem] font-medium text-ok">Complete</p>

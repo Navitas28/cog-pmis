@@ -61,7 +61,7 @@ describe("schedule, baseline and progress", () => {
       // The summary spans its activities.
       expect(rows.find((r) => r.businessKey === "1")!.values).toMatchObject({ plannedStart: "2026-09-01", plannedFinish: "2026-10-11" });
       // Blockwork items are not assigned to locations yet: a warning, not an error.
-      expect(batch.warnings.some((w: string) => /BOQ item 3\.1, 3\.2 at Tower 1 > Floor 1/.test(w))).toBe(true);
+      expect(batch.warnings).toContain("Row 14: BOQ items 3.1 and 3.2 have no quantity assigned at Tower 1 > Floor 1 yet, so activity 3.1 has no value.");
     });
 
     it("does not import rows whose location or item does not exist", async () => {

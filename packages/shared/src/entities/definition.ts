@@ -12,7 +12,7 @@ import { decimal } from "../decimal.js";
 import { resolveLabel, withLabels } from "../labels.js";
 import type { FieldTag, SensitivityTag } from "../sensitivity.js";
 import type { DateOrder } from "../settings.js";
-import type { VerticalPack } from "../verticals.js";
+import { categoriesOf, type VerticalPack } from "../verticals.js";
 
 /** The entities with a definition. Keys are fixed internal keys, also used as audit entity types of exports. */
 export const ENTITY_KEYS = ["boq_item", "allocation", "activity", "location_node", "party"] as const;
@@ -37,10 +37,10 @@ export const FIELD_SCALE: Partial<Record<FieldType, number>> = { quantity: 4, mo
 export type FieldSource = "input" | "computed" | "system";
 
 /**
- * Allowed values: a fixed list of keys, or a list taken from the project's vertical pack (node types, layers), so
- * core definitions name no vertical words. Each value is a key; people see the label of the key.
+ * Allowed values: a fixed list of keys, or a list taken from the project's vertical pack (node types, layers, item
+ * categories), so core definitions name no vertical words. Each value is a key; people see the label of the key.
  */
-export type AllowedValues = readonly string[] | { from: "node_types" | "layers" };
+export type AllowedValues = readonly string[] | { from: "node_types" | "layers" | "categories" };
 
 /** Unit of a numeric field, for headers and guidance: money is in the tenant's currency; { field } names the row's own unit field. */
 export type FieldUnit = "currency" | "metre" | "day" | "percent" | { field: string };
@@ -187,7 +187,8 @@ export function allowedValues(field: FieldDef, ctx: DefinitionContext = {}): str
   if (Array.isArray(a)) return [...a];
   const pack = ctx.pack;
   if (!pack) return null;
-  const { from } = a as { from: "node_types" | "layers" };
+  const { from } = a as { from: "node_types" | "layers" | "categories" };
+  if (from === "categories") return categoriesOf(pack);
   return from === "node_types" ? pack.nodeTypes.map((t) => t.key) : pack.layers.map((l) => l.key);
 }
 
@@ -263,7 +264,8 @@ export function fieldGuidance(field: FieldDef, ctx: DefinitionContext = {}): str
   };
   const parts = [field.required ? "Required" : "Optional", kind[field.type]];
   const allowed = allowedValues(field, ctx);
-  if (allowed) parts[1] += `: ${allowed.map((a) => valueLabel(field, a, label)).join(", ")}`;
+  if (allowed?.length) parts[1] += `: ${allowed.map((a) => valueLabel(field, a, label)).join(", ")}`;
+  else if (allowed) parts[1] = "Leave empty: this project has no values to choose from";
   const unit = field.unit;
   if (unit === "metre") parts.push("in metres");
   else if (unit === "day") parts.push("in days");
@@ -341,7 +343,9 @@ function enumCell(v: string, allowed: string[] | null, label: (key: string) => s
   if (!allowed) return v;
   const t = v.trim().toLowerCase();
   const hit = allowed.find((a) => a.toLowerCase() === t || label(a).toLowerCase() === t);
-  return hit ?? { error: `must be one of ${allowed.map(label).join(", ")}` };
+  if (hit) return hit;
+  if (!allowed.length) return { error: `"${v.trim()}" is not allowed: this project has no values to choose from, so leave it empty` };
+  return { error: `must be one of ${allowed.map(label).join(", ")}, not "${v.trim()}"` };
 }
 
 function fieldSchema(field: FieldDef, ctx: DefinitionContext): z.ZodType<unknown> {

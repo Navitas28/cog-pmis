@@ -79,6 +79,7 @@ test("submit the building BOQ; the approver sees it in Approvals waiting on the 
   // The submitter cannot approve their own submission.
   await qs.page.getByRole("status").getByRole("link", { name: "Open approval" }).click();
   await expect(qs.page.getByText("You submitted this request, so someone else must decide it.")).toBeVisible();
+  await expect(qs.page.getByText("Waiting for Vikram Shetty")).toBeVisible();
   await expect(qs.page.getByRole("button", { name: "Approve" })).toHaveCount(0);
   qs.noErrors();
 

@@ -33,7 +33,7 @@ It describes the entity as people see it in a sheet, and is shared by the API an
   - `label`: the column header with `{label key}` placeholders, filled through the label helper (`withLabels`), so terminology renames headers.
   - `type`: `text`, `integer`, `quantity` (exact decimal, 4 places), `money` (exact decimal, 2 places), `date` (YYYY-MM-DD), `boolean`, `enum` or `enum_list`.
     Numbers are decimal strings, never floats.
-  - `unit` (currency, metre, day, percent or the row's own unit field), `required`, `allowed` values (a fixed list of keys, or a list from the project's vertical pack: node types or layers, so core definitions name no vertical words) and `validation` (minimum, positive, maximum, length, pattern).
+  - `unit` (currency, metre, day, percent or the row's own unit field), `required`, `allowed` values (a fixed list of keys, or a list from the project's vertical pack: node types, layers or item categories, so core definitions name no vertical words) and `validation` (minimum, positive, maximum, length, pattern).
   - `source`: `input` (people enter it; an import column), `computed` (worked out from other fields of the row) or `system` (maintained by the system: status, quantity done, a referenced item's name).
     Only input fields are imported.
   - `computed`: a formula as people read it, its inputs, and an exact computation on decimal strings (amount = quantity x rate; budget amount = budget quantity, or quantity, x budget rate).

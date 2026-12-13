@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from "@nestjs/common";
-import { memberRoleInput, roleInput } from "@pmis/shared";
+import { memberActiveInput, memberInput, memberProjectsInput, memberRoleInput, roleInput } from "@pmis/shared";
 import { parseInput } from "../common/errors";
 import { Ctx, Permission, type RequestContext, SignedIn } from "../common/request-context";
 import { RolesService } from "./roles.service";
@@ -45,6 +45,25 @@ export class RolesController {
   @Permission("users", "view")
   members(@Ctx() ctx: RequestContext) {
     return this.roles.members(ctx);
+  }
+
+  /** Adds a person, who then signs in with a code sent to their phone (shortcut 68). */
+  @Post("members")
+  @Permission("users", "create")
+  add(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+    return this.roles.addMember(ctx, parseInput(memberInput, body));
+  }
+
+  @Put("members/:membershipId/projects")
+  @Permission("users", "edit")
+  setProjects(@Ctx() ctx: RequestContext, @Param("membershipId") membershipId: string, @Body() body: unknown) {
+    return this.roles.setMemberProjects(ctx, membershipId, parseInput(memberProjectsInput, body).projectIds);
+  }
+
+  @Put("members/:membershipId/active")
+  @Permission("users", "edit")
+  setActive(@Ctx() ctx: RequestContext, @Param("membershipId") membershipId: string, @Body() body: unknown) {
+    return this.roles.setMemberActive(ctx, membershipId, parseInput(memberActiveInput, body).active);
   }
 
   @Put("members/:membershipId/role")

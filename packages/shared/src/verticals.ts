@@ -136,6 +136,24 @@ export function stagesFor(pack: VerticalPack, category: string | null | undefine
   return (category && pack.stages[category]) || pack.stages.default!;
 }
 
+/**
+ * The item categories of a pack (domain model 9.2): the keys of its stage lists other than "default", in pack order.
+ * A BOQ item's category is one of these or empty; empty items record progress by the default stage list.
+ */
+export function categoriesOf(pack: VerticalPack): string[] {
+  return Object.keys(pack.stages).filter((k) => k !== "default");
+}
+
+/**
+ * The category key a text names in this pack: its key or its label, ignoring case and outer spaces. Null when it
+ * names none. Blank text is not a category either; callers treat it as "no category" before asking.
+ */
+export function matchCategory(pack: VerticalPack, text: string, label: (key: string) => string = (k) => k): string | null {
+  const t = text.trim().toLowerCase();
+  if (!t) return null;
+  return categoriesOf(pack).find((k) => k === t || label(k).trim().toLowerCase() === t) ?? null;
+}
+
 /** Chainage in metres to the conventional "km+m" text, for example 12350 -> "12+350". */
 export function formatChainage(metres: number): string {
   const km = Math.floor(metres / 1000);

@@ -11,7 +11,10 @@ const nullableNum = z.number().nonnegative().nullable().optional();
 const updateItem = z.object({
   name: z.string().trim().min(1).max(500).optional(),
   description: z.string().max(4000).nullable().optional(),
+  /** A category key of the project's vertical pack, or null for none (domain model 9.2). */
   category: z.string().max(100).nullable().optional(),
+  /** Confirms a category change of an item with progress recorded by stage; without it such a change is a 409. */
+  confirmStageChange: z.boolean().optional(),
   unit: z.string().max(30).nullable().optional(),
   quantity: nullableNum,
   rate: nullableNum,
@@ -22,6 +25,8 @@ const createItem = z.object({
   parentId: z.string().uuid().nullish(),
   code: z.string().trim().max(40).optional(),
   name: z.string().trim().min(1).max(500),
+  /** Left out: a sub-item takes its parent's category. */
+  category: z.string().max(100).nullable().optional(),
   unit: z.string().max(30).nullable().optional(),
   quantity: nullableNum,
   rate: nullableNum,

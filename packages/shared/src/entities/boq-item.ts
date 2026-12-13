@@ -41,7 +41,17 @@ export const BOQ_ITEM_DEFINITION = defineEntity({
       aliases: ["item description", "description of item", "description of work", "description of works", "description", "particulars", "work description", "item name", "item of work", "name"],
     },
     { key: "description", label: "Description", type: "text", source: "input", width: 30, aliases: ["specification", "remarks"], help: "Further lines of the item; rows under an item without a code or numbers are added to it" },
-    { key: "category", label: "Category", type: "text", source: "input", exported: false, aliases: ["trade", "work type"], help: "Picks the stage list of the item" },
+    {
+      key: "category",
+      label: "{category}",
+      type: "enum",
+      // The vertical pack's item categories (domain model 9.2): each picks the stage list progress is recorded by.
+      allowed: { from: "categories" },
+      source: "input",
+      width: 14,
+      aliases: ["item category", "trade", "work type"],
+      help: "Picks the {stage:many} progress is recorded by; empty records {started} and {completed} only. An empty cell keeps the saved {category}",
+    },
     { key: "unit", label: "Unit", type: "text", source: "input", validation: { maxLength: 20 }, width: 8, aliases: ["units", "uom", "unit of measurement"] },
     {
       key: "quantity",

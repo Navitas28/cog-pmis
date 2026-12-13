@@ -3,6 +3,7 @@
  * Shared by the API (permission checks, redaction) and the web app (role settings, hiding what a role cannot use).
  */
 import { z } from "zod";
+import { normalizePhone } from "./phone.js";
 import { SENSITIVITY_TAGS, type SensitivityTag } from "./sensitivity.js";
 
 /** The seven actions a role can have on a module. */
@@ -188,6 +189,36 @@ export type RoleInput = z.infer<typeof roleInput>;
 
 /** Assigns a role to a member. */
 export const memberRoleInput = z.object({ role: z.string().min(1).max(60) });
+
+/** The projects a member is added to; replaces the ones the caller can open (domain model 5). */
+export const memberProjectsInput = z.object({ projectIds: z.array(z.uuid()).max(500) });
+
+/** Deactivates or reactivates a member. A deactivated member is refused on their next request. */
+export const memberActiveInput = z.object({ active: z.boolean() });
+
+/**
+ * Adds a person to the tenant (shortcut 68): they sign in with a one-time code sent to the phone (ADR 0016).
+ * The phone is stored in E.164 form; the email names them and receives their notifications.
+ */
+export const memberInput = z.object({
+  name: z.string().trim().min(1, "Give their name").max(120),
+  phone: z
+    .string()
+    .trim()
+    .min(1, "Give their mobile number: they sign in with a code sent to it")
+    .transform((v, ctx) => {
+      const e164 = normalizePhone(v);
+      if (!e164) {
+        ctx.addIssue({ code: "custom", message: "This is not a phone number. Give an Indian mobile number, or + and the country code for another country." });
+        return z.NEVER;
+      }
+      return e164;
+    }),
+  email: z.string().trim().toLowerCase().pipe(z.email("This is not an email address").max(200)),
+  role: z.string().min(1).max(60),
+  projectIds: z.array(z.uuid()).max(500).default([]),
+});
+export type MemberInput = z.infer<typeof memberInput>;
 
 /** A role key from a name: lower case words joined by underscores, as for variance reasons (ADR 0010). */
 export function roleKeyFrom(name: string): string {

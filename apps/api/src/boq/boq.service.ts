@@ -1,8 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { getPack } from "@pmis/shared";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { boqItems, boqRevisions, contracts, identities, importBatches } from "../db/schema";
@@ -10,6 +12,7 @@ import { ProjectAccessService } from "../projects/project-access.service";
 import { isContractConfirmed, pendingQuantities } from "../variations/variation-store";
 import { decimal } from "../variations/variation-values";
 import { BOQ_RECORD } from "./boq-approval";
+import { categoryInput, STAGED_CATEGORY_CHANGE, stagedChangeMessage, stagedProgress } from "./boq-category";
 
 export interface BoqRow {
   id: string;
@@ -184,10 +187,33 @@ export class BoqService {
     ctx: RequestContext,
     projectId: string,
     itemId: string,
-    input: { name?: string; description?: string | null; category?: string | null; unit?: string | null; quantity?: number | null; rate?: number | null; budgetQuantity?: number | null; budgetRate?: number | null },
+    input: {
+      name?: string;
+      description?: string | null;
+      category?: string | null;
+      /** Confirms a category change of an item with progress recorded by stage (domain model 12.3). */
+      confirmStageChange?: boolean;
+      unit?: string | null;
+      quantity?: number | null;
+      rate?: number | null;
+      budgetQuantity?: number | null;
+      budgetRate?: number | null;
+    },
   ) {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
     const item = await this.getItem(ctx, projectId, itemId);
+    // The category is not a contract field: it changes on confirmed items too, but only to a category of the pack.
+    let category: string | null | undefined;
+    if (input.category !== undefined) {
+      category = await this.category(ctx, projectId, project.vertical, input.category);
+      if (category !== item.category && !input.confirmStageChange) {
+        const staged = (await stagedProgress(this.db, ctx.tenantId, [item.id])).get(item.id);
+        if (staged) {
+          const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+          throw new ConflictException({ message: stagedChangeMessage(item.code, staged, label), code: STAGED_CATEGORY_CHANGE, stagedUpdates: staged });
+        }
+      }
+    }
     const contractFields = ["name", "description", "unit", "quantity", "rate"] as const;
     if (item.status === "requested" && contractFields.some((f) => input[f] !== undefined)) throw new ConflictException(WAITING);
     if (ON_CONTRACT.has(item.status) && contractFields.some((f) => input[f] !== undefined)) throw new ConflictException(`${item.code} ${VARIATION_ONLY}`);
@@ -203,7 +229,7 @@ export class BoqService {
     const set: Partial<typeof boqItems.$inferInsert> = {};
     if (input.name !== undefined) set.name = input.name;
     if (input.description !== undefined) set.description = input.description;
-    if (input.category !== undefined) set.category = input.category;
+    if (category !== undefined) set.category = category;
     if (input.unit !== undefined) set.unit = input.unit;
     if (input.quantity !== undefined) set.quantity = num(input.quantity);
     if (input.rate !== undefined) set.rate = num(input.rate);
@@ -215,8 +241,9 @@ export class BoqService {
   }
 
   /** Adds an item, or a sub-item when parentId is given. A leaf that gets a sub-item becomes a parent. */
-  async create(ctx: RequestContext, projectId: string, input: { parentId?: string | null; code?: string; name: string; unit?: string | null; quantity?: number | null; rate?: number | null }) {
-    await this.access.get(ctx, projectId);
+  async create(ctx: RequestContext, projectId: string, input: { parentId?: string | null; code?: string; name: string; category?: string | null; unit?: string | null; quantity?: number | null; rate?: number | null }) {
+    const project = await this.access.get(ctx, projectId);
+    const category = input.category === undefined ? undefined : await this.category(ctx, projectId, project.vertical, input.category);
     const contract = await this.upstreamContract(ctx, projectId);
     if (await isContractConfirmed(this.db, ctx.tenantId, contract.id)) {
       throw new ConflictException("The BOQ is confirmed, so new items are added through a variation, as non-tendered items. Raise a variation instead.");
@@ -260,7 +287,8 @@ export class BoqService {
           quantity: num(input.quantity),
           rate: num(input.rate),
           budgetQuantity: num(input.quantity),
-          category: parent?.category ?? null,
+          // A sub-item takes the category of the item it goes under unless one is given (domain model 9.2).
+          category: category === undefined ? (parent?.category ?? null) : category,
           status: "draft",
         })
         .returning();
@@ -308,6 +336,17 @@ export class BoqService {
     });
     if (!contract) throw new ConflictException("Nothing to submit: this project has no BOQ yet.");
     return this.approvals.submit(ctx, { recordType: BOQ_RECORD, projectId, recordId: contract.id, note });
+  }
+
+  /** A category key of the project's vertical pack from an API input, or null for none; a 400 when the pack has no such category. */
+  private async category(ctx: RequestContext, projectId: string, vertical: string, value: string | null): Promise<string | null> {
+    if (value === null || !value.trim()) return null;
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    try {
+      return categoryInput(getPack(vertical), value, label);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
   }
 
   async getItem(ctx: RequestContext, projectId: string, itemId: string) {

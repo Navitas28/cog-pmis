@@ -113,6 +113,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Site boundary | The outline of a project's site on the map, or a single point (usually the main gate) when the outline is not known. |
 | Chainage | Distance along an alignment, written as km+m (12+350 = 12.350 km). |
 | Vertical pack | A versioned configuration bundle for one vertical: node types, item categories, stage lists, checklists, units, KPIs, templates. |
+| Item category | The kind of work a BOQ item is, from a fixed list of its project's vertical pack (for buildings: structure, masonry, finishes). Picks the stage list its progress is recorded by; an item without one uses the default stage list (9.2). |
+| Stage list | The ordered stages progress on an item is recorded by, each with a weight: the share of the item's work it stands for. The weights of a list add up to 100%. One per item category, plus the default list (9.2). |
 | Contract | A priced agreement. Upstream with the customer (revenue) or downstream with a vendor or subcontractor (cost). |
 | BOQ item | A priced line of work on a contract, with unit, quantity and rate. |
 | Allocation | A BOQ item assigned to a location node (and optionally a linear range) with a quantity. The unit of progress tracking. |
@@ -367,6 +369,43 @@ Rules:
 - Changing a label is audited and takes effect immediately everywhere; no data is migrated.
 - Labels must be unique within a context, so two different keys never show the same name on one screen.
 
+### 9.2 Item categories and stage lists
+
+Each vertical pack has a fixed list of item categories, and a stage list for each, plus a default stage list.
+A category's key is the key of its stage list; its name is the label of that key (9.1).
+
+Rules:
+
+- A BOQ item's category is one of its project's pack categories, or empty.
+  It is checked when an item is added or edited on screen, through the API and on import.
+- The category picks the stage list of the item's progress (12.3).
+  An item without a category uses the default list, Started / Completed.
+- Stages count for their weight of the item's work: reaching a stage means the weights of that stage and every stage before it are done.
+- Leaf items and groups both carry a category.
+  On a leaf it picks the stage list; stages are recorded on allocations, which only leaf items have.
+  On a group it is the category its new sub-items start with: a sub-item added under a group, on screen or by a variation, takes the group's category unless another is chosen.
+  Changing a group's category does not change its sub-items.
+- The BOQ import reads a "Category" column (also headed "Trade" or "Work type"), matching category names or keys in any case.
+  Any other value is an error on its row that lists the allowed names; an empty cell keeps the saved category.
+  The dry run notes, once for the file, how many leaf items will have no category.
+  The BOQ export has the column, with category names, so an exported file imports back unchanged.
+- Changing the category of an item with progress recorded by stage needs the person to confirm it, on the BOQ screen.
+  The recorded progress entries stay as they are (progress values are never overwritten, 12.2); later entries use the stage list of the new category.
+  A file never makes that change: its row is an error.
+- The lists and weights are fixed in the packs for now and shown read only under Company settings, Progress stages (shortcut 89).
+
+Buildings:
+
+| Category | Stages and weights |
+|---|---|
+| Structure (`structure`) | Shuttering 20%, Reinforcement 30%, Slab cast 40%, De-shuttering 10% |
+| Masonry (`masonry`) | Blockwork 60%, Plaster 40% |
+| Finishes (`finishes`) | Base coat 40%, Finish coat 60% |
+| None (default) | Started 50%, Completed 50% |
+
+Roads have no item categories yet: every road item uses the default list, Started 50%, Completed 50%.
+Linear road work is mostly recorded by layer over a chainage range instead (8.2).
+
 ## 10. Contracts and BOQ
 
 ### 10.1 Contract
@@ -393,7 +432,7 @@ Further types (percentage, cost-plus) come through configuration later.
 ### 10.2 BOQ item
 
 - Belongs to one contract.
-- Fields: code, name, description, category, unit, quantity, rate, amount, tax, section, optional image and guideline.
+- Fields: code, name, description, category (one of its vertical pack's item categories, 9.2), unit, quantity, rate, amount, tax, section, optional image and guideline.
 - Optional dimension fields (L, B, H, N) with computed quantity.
 - **Sub-items:** items form a hierarchy of any depth (item > sub-item > sub-sub-item).
   Example: 1 Earthwork > 1.1 Excavation > 1.1.1 Soft soil, 1.1.2 Hard rock.
@@ -531,7 +570,7 @@ Violations are flagged.
 
 ### 12.3 Stage-based progress
 
-- Where a stage list exists, progress can be entered by stage ("Slab cast") and converted to percent by stage weights from the vertical pack.
+- Progress can be entered by stage ("Slab cast") and converted to percent by the stage weights of the item's stage list: its category's, or the default list (9.2).
 - Photon reports stages using the same lists, so human and AI values are comparable.
 
 ### 12.4 Variance signals

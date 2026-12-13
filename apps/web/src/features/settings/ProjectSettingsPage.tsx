@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getPack, type SettingsPatchInput } from "@pmis/shared";
+import { categoriesOf, getPack, type SettingsPatchInput } from "@pmis/shared";
 import { useMemo } from "react";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -27,7 +27,7 @@ export function ProjectSettingsPage() {
   const vertical = project.data?.vertical;
   const categories = useMemo(() => {
     const used = (boq.data ?? []).map((i) => i.category?.trim()).filter((c): c is string => !!c);
-    const pack = vertical ? Object.keys(getPack(vertical).stages).filter((k) => k !== "default") : [];
+    const pack = vertical ? categoriesOf(getPack(vertical)) : [];
     return [...new Map([...used, ...pack].map((c) => [c.toLowerCase(), c])).values()];
   }, [boq.data, vertical]);
   const save = useMutation({

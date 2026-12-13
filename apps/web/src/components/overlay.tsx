@@ -1,5 +1,5 @@
 import { CheckCircle2, X, XCircle } from "lucide-react";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 
@@ -14,17 +14,21 @@ function useEscape(onClose: () => void, open: boolean) {
 
 export function Modal({ open, onClose, title, subtitle, children, footer, size = "md" }: { open: boolean; onClose: () => void; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; size?: "md" | "lg" | "xl" }) {
   useEscape(onClose, open);
+  const titleId = useId();
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
         className={cn("flex max-h-[90vh] w-full flex-col rounded-2xl bg-white shadow-2xl", size === "md" && "max-w-lg", size === "lg" && "max-w-3xl", size === "xl" && "max-w-6xl")}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-7 py-5">
           <div>
-            <h2 className="text-xl font-semibold">{title}</h2>
+            <h2 id={titleId} className="text-xl font-semibold">
+              {title}
+            </h2>
             {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-ink" aria-label="Close">
