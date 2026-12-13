@@ -41,6 +41,7 @@ export function tableJsonBytes(tables: readonly DerivedTable[]): Buffer {
 export class TableJsonReader implements ImportFileReader {
   readonly key = "table_json";
   readonly extensions = [".json"];
+  readonly formatNames = ["JSON tables"];
   readonly hidden = true;
 
   accepts({ bytes }: { name: string; bytes: Buffer }) {

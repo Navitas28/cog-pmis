@@ -5,7 +5,7 @@ import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
-import { activities, activityAllocations, allocations, baselines } from "../db/schema";
+import { activities, activityAllocations, type ActivitySourceFields, allocations, baselines } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
@@ -57,6 +57,13 @@ export interface ActivityRow {
   donePercent: number | null;
   /** The gap rules that count this activity (ADR 0026): activity_pending_link, the schedule page's fix-link filter. */
   gaps: GapRuleKey[];
+  /** From the schedule file it was imported from (ADR 0025): the P6 Activity ID, the task's id in the file (MS Project UID, P6 task_id), its activity codes and UDFs. */
+  sourceActivityId: string | null;
+  externalId: string | null;
+  sourceFields: ActivitySourceFields | null;
+  /** The location and BOQ items it is meant for, as imported; while they have no allocation it has pending linked work. */
+  linkLocation: string | null;
+  linkItems: string | null;
 }
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -184,6 +191,11 @@ export class ScheduleService {
           plannedPercent: value > 0 ? round((planned / value) * 100) : start && finish ? round(fraction * 100) : null,
           donePercent: value > 0 ? round((achieved / value) * 100) : null,
           gaps: pending.has(a.id) ? ["activity_pending_link"] : [],
+          sourceActivityId: a.sourceActivityId ?? null,
+          externalId: a.externalId ?? null,
+          sourceFields: a.sourceFields ?? null,
+          linkLocation: a.linkLocation ?? null,
+          linkItems: a.linkItems ?? null,
         };
       }
       return sum;

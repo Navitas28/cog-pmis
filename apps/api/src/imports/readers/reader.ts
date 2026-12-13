@@ -37,6 +37,8 @@ export interface ImportFileReader {
   readonly key: string;
   /** File extensions it reads, for the upload screen's file picker (".xlsx"). */
   readonly extensions: readonly string[];
+  /** How people call the files it reads, for the upload screen's words ("Excel"; "MS Project", "Primavera P6"). */
+  readonly formatNames: readonly string[];
   /** The entities whose files it reads; every entity when left out. */
   readonly entities?: readonly EntityKey[];
   /** Never offered for uploads: only the API's own callers create its batches (derived batches). */

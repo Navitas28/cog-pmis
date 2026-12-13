@@ -41,6 +41,7 @@ const head = (bytes: Buffer) => bytes.subarray(0, 1024).toString("utf8").replace
 export class MsProjectReader implements ImportFileReader {
   readonly key = "msproject";
   readonly extensions = [".xml"];
+  readonly formatNames = ["MS Project"];
   readonly entities = ["activity"] as const;
 
   // Any XML but Primavera P6 XML, which goes to the schedule converter.

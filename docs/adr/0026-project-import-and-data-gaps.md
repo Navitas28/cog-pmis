@@ -58,6 +58,7 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   An allocation is the unit of progress and money, and an allocation with no quantity would put zeros into every roll-up.
 - **The intended link is kept on the activity instead:** its location and BOQ item text (`link_location`, `link_items`), the same columns an Excel schedule import fills.
   While that text names locations and items that have no allocation yet, the activity has pending linked work.
+  This includes names the project does not have at all yet: a schedule import keeps them with a warning instead of stopping the row, so a schedule can come before its BOQ.
 - **Auto-link.** When an allocation is created, by hand or by import, the activities whose location and item text resolve to it are linked to it with default weights, using the same resolution as the schedule import.
   The link is audited; reverting the allocation batch removes the links it made.
 

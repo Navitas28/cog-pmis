@@ -64,7 +64,7 @@ describe("schedule, baseline and progress", () => {
       expect(batch.warnings).toContain("Row 14: BOQ items 3.1 and 3.2 have no quantity assigned at Tower 1 > Floor 1 yet, so activity 3.1 has no value.");
     });
 
-    it("does not import rows whose location or item does not exist", async () => {
+    it("keeps a location or item the project does not have yet as pending linked work instead of stopping the row", async () => {
       const ExcelJS = (await import("exceljs")).default;
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet("Plan");
@@ -72,12 +72,18 @@ describe("schedule, baseline and progress", () => {
       ws.addRow(["1", "Slab", "01-10-2026", "10-10-2026", "Tower 9 > Floor 1", "2.2"]);
       ws.addRow(["2", "Steel", "01-10-2026", "10-10-2026", "Floor 1", "9.9"]);
       const file = Buffer.from(await wb.xlsx.writeBuffer());
-      const { batch, rows } = await dryRunImport(pm, url("/imports/activity"), file, "bad.xlsx");
-      expect(batch.counts).toEqual({ create: 0, update: 0, skip: 0, error: 2 });
-      expect(rows.map((r) => [r.rowNumber, r.issues])).toEqual([
-        [2, [{ field: "location", column: 4, message: 'Location "Tower 9 > Floor 1" not found. Use a location code or a name path such as "Parent > Child".' }]],
-        [3, [{ field: "boqItems", column: 5, message: "BOQ item 9.9 not found." }]],
+      const { batch, rows } = await dryRunImport(pm, url("/imports/activity"), file, "pending.xlsx");
+      expect(batch.counts).toEqual({ create: 2, update: 0, skip: 0, error: 0 });
+      expect(rows.map((r) => [r.rowNumber, r.issues, r.values.location, r.values.boqItems])).toEqual([
+        [2, [], "Tower 9 > Floor 1", "2.2"],
+        [3, [], "Floor 1", "9.9"],
       ]);
+      expect(batch.warnings).toEqual(
+        expect.arrayContaining([
+          'Row 2: Location "Tower 9 > Floor 1" is not in the project yet. Activity 1 keeps it as pending linked work and links to the work there once it is added.',
+          "Row 3: BOQ item 9.9 is not in the project yet. Activity 2 keeps it as pending linked work and links to its work once it is added.",
+        ]),
+      );
     });
 
     it("imports, and a second import of the same file changes nothing instead of duplicating", async () => {

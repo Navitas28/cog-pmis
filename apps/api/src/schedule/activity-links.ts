@@ -14,7 +14,11 @@ const listText = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).
  * How an activity's location and BOQ items find the allocations it is linked to (domain model 11), on a project's
  * locations, items and allocations loaded once per import step.
  * Location: a location code, or a name path such as "Parent > Child" matched from the end; covers its subtree.
- * BOQ items: item codes; a parent code covers its sub-items. With both, the allocations of those items in that place.
+ * BOQ items: item codes; a parent code covers its sub-items. A text that is not a code but starts with one and a
+ * space ("2.1 Earthwork excavation", as schedule files often name the item) names that code.
+ * With both, the allocations of those items in that place.
+ * A location or item the project does not have yet is pending linked work (ADR 0026), not an error: the activity
+ * keeps the names and links to nothing until all of them exist and work is assigned there.
  */
 export class ActivityLinks {
   private constructor(
@@ -39,8 +43,11 @@ export class ActivityLinks {
     return new ActivityLinks(nodes.rows as NodeRow[], new Map(itemRows.map((i) => [norm(i.code), { path: i.path }])), allocs.rows as AllocRow[], label);
   }
 
-  /** The allocations a location and items name, or the error that stops the row. */
-  resolve(location: string | null, codes: readonly string[]): { allocationIds: string[] } | { error: NonNullable<LinkCheck["error"]> } {
+  /**
+   * The allocations a location and items name, or the error that stops the row (a location that names several).
+   * Names the project does not have yet come back as `missing`, with no allocations.
+   */
+  resolve(location: string | null, codes: readonly string[]): { allocationIds: string[]; missing?: Missing } | { error: NonNullable<LinkCheck["error"]> } {
     const L = this.label;
     let nodePath: string | null = null;
     if (location) {
@@ -59,21 +66,31 @@ export class ActivityLinks {
             return parts.length <= names.length && parts.every((p, i) => names[names.length - parts.length + i] === p);
           });
       const what = L("location", "one");
-      if (!matches.length) return { error: { field: "location", message: `${what} "${location}" not found. Use a ${what.toLowerCase()} code or a name path such as "Parent > Child".` } };
       if (matches.length > 1) return { error: { field: "location", message: `${what} "${location}" matches ${matches.length} ${L("location", "many").toLowerCase()}. Use its code or a longer path.` } };
-      nodePath = matches[0]!.path;
+      nodePath = matches[0]?.path ?? null;
     }
-    const unknown = codes.filter((c) => !this.items.has(norm(c)));
-    if (unknown.length) return { error: { field: "boqItems", message: `${L("boq_item", "one")} ${unknown.join(", ")} not found.` } };
-    const itemPaths = codes.map((c) => this.items.get(norm(c))!.path);
+    const unknown = codes.filter((c) => !this.item(c));
+    const locationMissing = !!location && nodePath === null;
+    if (locationMissing || unknown.length) return { allocationIds: [], missing: { location: locationMissing ? location : null, items: unknown } };
+    const itemPaths = codes.map((c) => this.item(c)!.path);
     const found = this.allocs.filter((r) => (!nodePath || under(r.node_path, nodePath)) && (!itemPaths.length || itemPaths.some((p) => under(r.item_path, p))));
     return { allocationIds: found.map((r) => r.id) };
   }
 
-  /** The prepare step's check: an error, or a warning when nothing is assigned there yet so the activity has no value. */
+  /** An item by its code, or by the code a text starts with ("2.1 Earthwork excavation"). */
+  private item(text: string): { path: string } | undefined {
+    const n = norm(text);
+    return this.items.get(n) ?? (n.includes(" ") ? this.items.get(n.slice(0, n.indexOf(" "))) : undefined);
+  }
+
+  /**
+   * The prepare step's check: an error, or a warning when the project does not have a named location or item yet
+   * (pending linked work) or nothing is assigned there yet, so the activity has no value.
+   */
   check(location: string | null, codes: readonly string[], wbs: string): LinkCheck {
     const res = this.resolve(location, codes);
     if ("error" in res) return { error: res.error };
+    if (res.missing) return { allocationIds: [], warning: this.missingText(res.missing, wbs) };
     if (res.allocationIds.length) return { allocationIds: res.allocationIds };
     const so = `so ${this.label("activity", "one").toLowerCase()} ${wbs} has no value.`;
     if (!codes.length) return { allocationIds: [], warning: `Nothing is assigned at ${location} yet, ${so}` };
@@ -84,4 +101,20 @@ export class ActivityLinks {
       : `${items} ${many ? "are" : "is"} not assigned to any ${this.label("location", "one").toLowerCase()} yet, ${so}`;
     return { allocationIds: [], warning };
   }
+
+  /** "BOQ item 9.9 is not in the project yet. Activity 2 keeps it as pending linked work and links ... once it is added." */
+  private missingText(m: Missing, wbs: string): string {
+    const L = this.label;
+    const names = [
+      ...(m.location ? [`${L("location", "one")} "${m.location}"`] : []),
+      ...(m.items.length ? [`${L("boq_item", m.items.length > 1 ? "many" : "one")} ${listText(m.items)}`] : []),
+    ];
+    const one = !!m.location !== m.items.length > 0 && m.items.length <= 1;
+    const to = m.location && !m.items.length ? "the work there" : m.items.length && !m.location ? `${one ? "its" : "their"} work` : "the work";
+    const project = L("project", "one").toLowerCase();
+    return `${listText(names)} ${one ? "is" : "are"} not in the ${project} yet. ${L("activity", "one")} ${wbs} keeps ${one ? "it" : "them"} as pending linked work and links to ${to} once ${one ? "it is" : "they are"} added.`;
+  }
 }
+
+/** Names of an activity's linked work the project does not have yet. */
+type Missing = { location: string | null; items: string[] };

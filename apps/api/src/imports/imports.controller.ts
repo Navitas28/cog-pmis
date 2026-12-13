@@ -45,6 +45,13 @@ export class ImportsController {
     return this.imports.upload(ctx, entity, null, file);
   }
 
+  /** The files an entity's import reads, for the upload screen's file picker. */
+  @Get("imports/formats/:entity")
+  @SignedIn()
+  formats(@Param("entity") entity: string) {
+    return this.imports.formats(entity);
+  }
+
   @Get("projects/:projectId/imports")
   @SignedIn()
   projectLog(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {

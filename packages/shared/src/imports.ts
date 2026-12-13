@@ -94,6 +94,8 @@ export interface ImportFieldView {
   guidance: string;
   /** Fields shown together under this heading, only when matched or added (quantities per location). */
   group?: string;
+  /** Matched automatically and not shown on the mapping step: a column a file reader writes for the import itself. */
+  hidden?: true;
 }
 
 /** The file read with a sheet and header row: what the mapping step needs. */
@@ -123,6 +125,16 @@ export type ImportUpload = ImportAnalysis | { batch: ImportBatchView };
 
 /** Whether an upload answered the mapping step, rather than a batch still being read. */
 export const isImportAnalysis = (u: ImportUpload): u is ImportAnalysis => "sheets" in u;
+
+/** The files an entity's import reads (from its readers), for the upload screen's file picker and words. */
+export interface ImportFormatsView {
+  /** ".xlsx", ".xer", ... each once. */
+  extensions: string[];
+  /** How people call them, each once: ["Excel"], ["Excel", "MS Project", "Primavera P6", "MPX"]. */
+  names: string[];
+  /** The names in a sentence: "Excel", "Excel, MS Project, Primavera P6 or MPX". */
+  label: string;
+}
 
 /** One row of a batch, as the dry run planned it or the commit did it. Values the caller's role does not see are left out. */
 export interface ImportRowView {
