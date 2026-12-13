@@ -2,11 +2,11 @@ import { type INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
 import { buildSampleBuildingSchedule, buildSampleRoadScheduleXml } from "../src/schedule/sample-schedule";
-import { createTestApp, dryRunImport, importBoq, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, dryRunImport, importBoq, importThroughEngine, loginAs, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
-const today = new Date().toISOString().slice(0, 10);
+const today = siteToday();
 
 async function importSampleBoq(app: INestApplication, pm: Agent, projectId: string, kind: "building" | "road") {
   await importBoq(app, pm, projectId, await buildSampleBoq(kind));

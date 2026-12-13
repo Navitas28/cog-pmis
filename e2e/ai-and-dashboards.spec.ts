@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { importBoq, login, newProject, roadStretches, spread, watchConsole, uniqueCode, pick } from "./helpers";
+import { importBoq, login, newProject, roadStretches, siteToday, spread, watchConsole, uniqueCode, pick } from "./helpers";
 
 /**
  * Day 4 acceptance: Photon posts an observation that disagrees with site progress through the public API,
@@ -158,7 +158,7 @@ test("road: accepting range observations that disagree with the site adds and re
   };
   // The site reports WMM done from 2+000 to 3+000 on both sides.
   const b2 = (await api<{ id: string; code: string }[]>("get", `/projects/${projectId}/boq`)).find((i) => i.code === "B2")!;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = siteToday();
   await api("post", `/projects/${projectId}/progress-entries`, { mode: "range", workDate: today, boqItemId: b2.id, layer: "wmm", side: "both", fromChainage: 2000, toChainage: 3000 });
   const allocs = await api<{ id: string; boqItemId: string; locationNodeId: string; fromChainage: string }[]>("get", `/projects/${projectId}/allocations?boqItemId=${b2.id}`);
   const at = (from: number) => allocs.find((a) => Number(a.fromChainage) === from)!;

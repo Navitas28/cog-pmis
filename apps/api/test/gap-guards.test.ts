@@ -2,21 +2,16 @@ import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { todayIn } from "../src/common/dates";
 import { DB } from "../src/common/db.module";
 import { type RequestContext } from "../src/common/request-context";
 import { loadAccess } from "../src/roles/access";
 import { ScheduleService } from "../src/schedule/schedule.service";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, loginAs, siteDay } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 type Res = Awaited<ReturnType<Agent["get"]>>;
 
-const day = (n: number) => {
-  const d = new Date(`${todayIn("Asia/Kolkata")}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+const day = siteDay;
 
 /**
  * Hard stops (ADR 0026, plan B2): each guarded action answers 409 with the blocking gaps while one is open, and goes

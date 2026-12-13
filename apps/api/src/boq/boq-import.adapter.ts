@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { BOQ_ITEM_DEFINITION, categoriesOf, decimal, type EntityDefinition, inSentence, isBlocking, stagesFor, type VariationLineInput, variationCode } from "@pmis/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import { childPath, newId } from "../common/tree";
 import { allocations, boqItems, boqRevisions, contracts, importBatches, importBatchRows, locationNodes, variations } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type SourceRow, type Tx } from "../imports/adapter";
@@ -63,6 +63,8 @@ interface AllocationState {
 interface VariationContext {
   pending: Map<string, { net: string }>;
   pendingRates: Map<string, string>;
+  /** Today at the site: the effective date of a rate change the import proposes. */
+  today: string;
 }
 
 /**
@@ -617,7 +619,7 @@ export class BoqImportAdapter implements ImportAdapter {
       where l.tenant_id = ${tenantId} and v.project_id = ${projectId} and v.status = 'submitted' and l.kind = 'rate' and l.status = 'proposed'
       order by v.submitted_at, l.sort
     `);
-    return { pending, pendingRates: new Map((res.rows as { boq_item_id: string; rate: string }[]).map((r) => [r.boq_item_id, r.rate])) };
+    return { pending, pendingRates: new Map((res.rows as { boq_item_id: string; rate: string }[]).map((r) => [r.boq_item_id, r.rate])), today: todayIn(scope.project!.timezone) };
   }
 
   /** Allocations of items, with the reason each cannot change (work reported, a frozen baseline, a closed period, measurements). */
@@ -707,7 +709,7 @@ function lineChanges(item: { id: string; quantity: string | null; rate: string |
   const rate = text(row.rate);
   const expected = decimal.add(item.quantity ?? "0", ctx.pending.get(item.id)?.net ?? "0");
   if ("quantity" in row && quantity !== null && decimal.cmp(quantity, expected) !== 0) out.push({ kind: "quantity", boqItemId: item.id, quantityChange: decimal.sub(quantity, expected) });
-  if ("rate" in row && rate !== null && decimal.cmp(rate, ctx.pendingRates.get(item.id) ?? item.rate ?? "0") !== 0) out.push({ kind: "rate", boqItemId: item.id, rate, effectiveDate: today() });
+  if ("rate" in row && rate !== null && decimal.cmp(rate, ctx.pendingRates.get(item.id) ?? item.rate ?? "0") !== 0) out.push({ kind: "rate", boqItemId: item.id, rate, effectiveDate: ctx.today });
   return out;
 }
 

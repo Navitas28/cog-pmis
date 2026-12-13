@@ -4,7 +4,7 @@ import { type CostCurve, getPack, type ProgressInput, type ProgressSource, type 
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { progressEntries } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
@@ -16,7 +16,6 @@ import { type ChainageRange, coverageOf, coveredLength, coveredRanges, lanesOf, 
 import { rollUp } from "./rollup";
 
 const EPS = 1e-6;
-const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
 const pct = percentOf;
 
@@ -69,7 +68,7 @@ export class ProgressService {
    */
   async record(ctx: RequestContext, projectId: string, input: ProgressInput) {
     const project = await this.access.get(ctx, projectId);
-    if (input.workDate > addDays(today(), 1)) throw new BadRequestException("Work date cannot be in the future");
+    if (input.workDate > todayIn(project.timezone)) throw new BadRequestException("Work date cannot be in the future");
     await this.gaps.require(ctx, projectId, "progress_record", { boqItemIds: await this.itemsTouched(ctx, projectId, input) });
     const source: ProgressSource = ctx.source === "adapter" ? "import" : "manual";
     const base = { tenantId: ctx.tenantId, projectId, workDate: input.workDate, source, note: input.note || null, createdBy: ctx.identityId };
@@ -287,8 +286,9 @@ export class ProgressService {
   }
 
   /** Every location with value-weighted planned and achieved percent (domain model 8.4). */
-  async locations(ctx: RequestContext, projectId: string, asOf = today()) {
-    await this.access.get(ctx, projectId);
+  async locations(ctx: RequestContext, projectId: string, asOfDate?: string) {
+    const project = await this.access.get(ctx, projectId);
+    const asOf = asOfDate ?? todayIn(project.timezone);
     const [nodes, allocs, plan, ai] = await Promise.all([
       this.db.execute(sql`
         select id, parent_id, node_type, code, name, nlevel(path) - 1 as depth, sort, from_chainage, to_chainage
@@ -355,8 +355,9 @@ export class ProgressService {
    * is unplanned, so the planned line then ends below 100% (reported as unplannedValue).
    * An earlier baseline can be read instead of the active one, to compare plans; each keeps the curves it was frozen with.
    */
-  async curve(ctx: RequestContext, projectId: string, asOf = today(), baselineId?: string) {
-    await this.access.get(ctx, projectId);
+  async curve(ctx: RequestContext, projectId: string, asOfDate?: string, baselineId?: string) {
+    const project = await this.access.get(ctx, projectId);
+    const asOf = asOfDate ?? todayIn(project.timezone);
     const which = baselineId ? sql`b.id = ${baselineId}` : sql`b.active`;
     const [baseline, acts, achievedRows, totals] = await Promise.all([
       this.db.execute(sql`select b.id, b.name, b.frozen_at from baselines b where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and ${which} limit 1`),

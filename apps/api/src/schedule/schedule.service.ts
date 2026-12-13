@@ -3,7 +3,7 @@ import type { CostCurve, GapRuleKey } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { activities, activityAllocations, type ActivitySourceFields, allocations, baselines } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
@@ -85,7 +85,7 @@ export class ScheduleService {
 
   /** Activities in outline order, with baseline dates, links, planned and done percent, and the forecast. */
   async list(ctx: RequestContext, projectId: string): Promise<ActivityRow[]> {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
     const [acts, base, linkRows, depRows, forecast, pendingRows] = await Promise.all([
       this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
       this.db.execute(sql`
@@ -138,7 +138,7 @@ export class ScheduleService {
     }
     const preds = new Map([...links].map(([k, l]) => [k, predecessorList(l)]));
 
-    const on = today();
+    const on = todayIn(project.timezone);
     const children = new Map<string | null, typeof acts>();
     for (const a of acts) children.set(a.parentId, [...(children.get(a.parentId) ?? []), a]);
     const out: ActivityRow[] = [];

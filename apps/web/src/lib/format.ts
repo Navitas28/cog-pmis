@@ -35,6 +35,12 @@ export function formatQty(value: number | string | null | undefined, digits = 2)
   return v.toLocaleString("en-IN", { maximumFractionDigits: digits });
 }
 
+/** Today in the browser, as YYYY-MM-DD: the day at the site for dates people enter. Never the UTC date, a day behind in India before 05:30. */
+export function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "-";
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);

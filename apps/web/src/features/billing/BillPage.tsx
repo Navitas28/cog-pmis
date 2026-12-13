@@ -13,10 +13,10 @@ import { DataGapBanner, useGapBlocked } from "@/features/gaps";
 import { useProject } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatDate, formatMoneyShort, formatQty } from "@/lib/format";
+import { formatDate, formatMoneyShort, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BillDetail, BillLine } from "@/lib/types";
-import { BILL_STATUS, money, placeOf, ReceiptModal, termsText, todayIso, useBillName } from "./billing-ui";
+import { BILL_STATUS, money, placeOf, ReceiptModal, termsText, useBillName } from "./billing-ui";
 
 interface Cert {
   quantity: string;

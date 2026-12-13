@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, type Settings } from "@pmis/shared";
 import { Client } from "pg";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, dryRunImport, loginAs } from "./helpers";
+import { createTestApp, dryRunImport, loginAs, siteDay } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface ProjectSettings {
@@ -161,7 +161,7 @@ describe("settings", () => {
 
     const row = review.rows.find((r) => r.behind && !r.reason)!;
     const owner = (await db.query(`select id from identities where email = 'site@navkar.demo'`)).rows[0].id;
-    const body = { recoveryAction: "Cover the stretch and pump out water", ownerId: owner, dueDate: addDays(new Date().toISOString().slice(0, 10), 7) };
+    const body = { recoveryAction: "Cover the stretch and pump out water", ownerId: owner, dueDate: siteDay(7) };
     const url = `/api/v1/projects/${road}/periods/${closed.id}/variances/${row.allocationId}`;
     await pm.put(url).send({ ...body, reason: "design" }).expect(400);
     await pm.put(url).send({ ...body, reason: "monsoon_rain" }).expect(200);

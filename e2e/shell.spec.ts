@@ -8,7 +8,7 @@ test("sidebar collapses to an icon rail, keeps navigation working and remembers 
 
   await page.getByRole("combobox", { name: "Switch project", exact: true }).click();
   await page.getByRole("option").first().click();
-  await expect(page.getByRole("link", { name: "BOQ" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "BOQ", exact: true })).toBeVisible();
   const wide = (await sidebar.boundingBox())!.width;
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
@@ -18,7 +18,7 @@ test("sidebar collapses to an icon rail, keeps navigation working and remembers 
   await page.screenshot({ path: "test-results/sidebar-collapsed.png" });
 
   // Icon-only links keep their accessible names and still navigate.
-  await page.getByRole("link", { name: "BOQ" }).click();
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
   await expect(page).toHaveURL(/\/boq$/);
 
   await page.reload();

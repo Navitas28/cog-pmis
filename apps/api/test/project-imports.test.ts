@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/main";
 import { PROJECT_IMPORT_QUEUE_OPTIONS } from "../src/project-imports/project-imports.service";
-import { drainJobs, loginAs } from "./helpers";
+import { drainJobs, loginAs, siteDay } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -161,7 +161,7 @@ describe("project import", () => {
     expect(gaps.find((g) => g.rule === "boq_item_no_rate")).toMatchObject({ severity: "blocking", count: 46 }); // the leaf items: 59 less 2 trades and 11 items with sub-items
     expect(gaps.map((g) => g.rule)).toEqual(expect.arrayContaining(["calendar_no_holidays"]));
     expect(gaps.map((g) => g.rule)).not.toContain("contract_no_customer");
-    const bill = await pm.post(`/api/v1/projects/${projectId}/bills`).send({ billDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+    const bill = await pm.post(`/api/v1/projects/${projectId}/bills`).send({ billDate: siteDay(-1) });
     expect(bill.status, JSON.stringify(bill.body)).toBe(409);
     expect(bill.body.gaps.map((g: DataGap) => g.rule)).toContain("boq_item_no_rate");
 
@@ -200,17 +200,24 @@ describe("project import", () => {
     await pm.post(`/api/v1/project-imports/${sample.id}/revert`).expect(409);
   });
 
-  it("imports a P6 file: Activity IDs as codes, WBS nodes as BOQ items, its calendar with the holiday, baseline 1 from the file", async () => {
+  it("imports a P6 file: Activity IDs as codes, WBS nodes as BOQ items and summary activities, its calendar with the holiday, baseline 1 from the file", async () => {
     answer = { status: 200, body: fixture("p6-sample.json") };
     const imp = await converted(pm, xer(), "p6-sample.xer", { name: "Tower block" });
-    expect(imp).toMatchObject({ status: "previewed", projectKey: "4321", preview: { activities: { count: 11 }, links: 13 } });
+    expect(imp).toMatchObject({ status: "previewed", projectKey: "4321", preview: { activities: { count: 15, summaries: 4 }, links: 13 } });
     expect(imp.preview!.calendar).toMatchObject({ name: "Six day week", workdays: ["mon", "tue", "wed", "thu", "fri", "sat"], holidays: [{ date: "2027-01-26", name: "Holiday" }] });
     const done = await committed(pm, imp.id);
     expect(done.status, JSON.stringify(done.result?.failure)).toBe("committed");
     const projectId = done.projectId!;
     const acts = (await db.query(`select wbs, source_activity_id from activities where project_id = $1 order by wbs`, [projectId])).rows;
-    expect(acts).toHaveLength(11);
-    expect(acts.every((a) => a.wbs === a.source_activity_id)).toBe(true);
+    // 11 activities keyed by Activity ID, under 4 summaries for the WBS nodes that hold them (keyed WBS:<wbs_id>).
+    const summaries = acts.filter((a) => a.wbs.startsWith("WBS:"));
+    expect(summaries).toHaveLength(4);
+    expect(summaries.every((a) => a.source_activity_id === null)).toBe(true);
+    const keyed = acts.filter((a) => !a.wbs.startsWith("WBS:"));
+    expect(keyed).toHaveLength(11);
+    expect(keyed.every((a) => a.wbs === a.source_activity_id)).toBe(true);
+    const unparented = (await db.query(`select a.wbs from activities a where a.project_id = $1 and a.parent_id is null and a.wbs not like 'WBS:%'`, [projectId])).rows;
+    expect(unparented, "every activity sits under its WBS node").toEqual([]);
     expect(done.result!.baseline).toMatchObject({ from: "file" });
     const settings = (await pm.get(`/api/v1/projects/${projectId}/settings`).expect(200)).body.effective;
     expect(settings.calendars.find((c: { key: string }) => c.key === settings.scheduleCalendar)).toMatchObject({ name: "Six day week", holidays: [{ date: "2027-01-26", name: "Holiday", everyYear: false }] });
@@ -229,7 +236,8 @@ describe("project import", () => {
     const picked = (await pm.put(`/api/v1/project-imports/${imp.id}/project`).send({ projectKey: "4712" }).expect(200)).body as ProjectImportView;
     expect(picked).toMatchObject({ status: "previewed", needsProject: false, projectKey: "4712", preview: { activities: { count: 1 } } });
     const other = (await pm.put(`/api/v1/project-imports/${imp.id}/project`).send({ projectKey: "4711" }).expect(200)).body as ProjectImportView;
-    expect(other.preview!.activities.count).toBe(3);
+    // 3 activities and the 2 WBS nodes that hold them.
+    expect(other.preview!.activities.count).toBe(5);
   });
 
   it("keeps nothing when a step fails: the project and its earlier steps are removed and the reason is shown", async () => {

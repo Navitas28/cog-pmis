@@ -7,7 +7,7 @@ import { type Db, DB } from "../src/common/db.module";
 import { inTransaction } from "../src/jobs/in-transaction";
 import { JobsService } from "../src/jobs/jobs.service";
 import { TASK_REMINDERS_QUEUE } from "../src/tasks/task-reminders";
-import { createTestApp, drainJobs, loginAs } from "./helpers";
+import { createTestApp, drainJobs, loginAs, siteDay } from "./helpers";
 
 type Agent = ReturnType<typeof request.agent>;
 interface Notification {
@@ -54,8 +54,7 @@ interface Task {
   closedByName: string | null;
 }
 
-const DAY = 86_400_000;
-const daysFromToday = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+const daysFromToday = siteDay;
 
 /** Comments, mentions, tasks and notifications (domain model 17, ADR 0022), on the seeded demo tenant and the local Mailpit. */
 describe("comments, tasks and notifications", () => {

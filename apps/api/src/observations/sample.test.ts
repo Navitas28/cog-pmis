@@ -20,7 +20,7 @@ const allocations = Array.from({ length: 10 }, (_, i) => ({
 }));
 
 describe("sample observations", () => {
-  const obs = sampleObservations({ projectId: "00000000-0000-4000-8000-0000000000bb", allocations, count: 6, now: new Date("2026-12-11T06:00:00Z"), seed: 3 });
+  const obs = sampleObservations({ projectId: "00000000-0000-4000-8000-0000000000bb", allocations, count: 6, now: new Date("2026-12-11T06:00:00Z"), timeZone: "Asia/Kolkata", seed: 3 });
 
   it("produces valid observations for allocations with reported progress", () => {
     expect(obs).toHaveLength(6);
@@ -45,5 +45,12 @@ describe("sample observations", () => {
     expect(stageAtPercent(stages, 19)).toBeUndefined();
     expect(stageAtPercent(stages, 90)).toBe("slab_cast");
     expect(stageAtPercent(stages, 100)).toBe("deshuttering");
+  });
+
+  it("captures hours before now, but never before the site day began", () => {
+    expect(obs.map((o) => o.capturedAt)).toEqual(["2026-12-11T04:00:00.000Z", "2026-12-11T03:00:00.000Z", "2026-12-11T02:00:00.000Z", "2026-12-11T01:00:00.000Z", "2026-12-11T00:00:00.000Z", "2026-12-10T23:00:00.000Z"]);
+    // 00:30 on 14 Dec in India: everything is captured that day, from midnight there.
+    const early = sampleObservations({ projectId: "00000000-0000-4000-8000-0000000000bb", allocations, count: 3, now: new Date("2026-12-13T19:00:00Z"), timeZone: "Asia/Kolkata", seed: 3 });
+    expect(early.map((o) => o.capturedAt)).toEqual(["2026-12-13T18:30:00.000Z", "2026-12-13T18:30:00.000Z", "2026-12-13T18:30:00.000Z"]);
   });
 });

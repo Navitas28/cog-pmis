@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, reportText, roadStretches, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
+import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, reportText, roadStretches, siteToday, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
 
 /**
  * Day 5: period review on a building. Open the first period from the plan, adjust a target, record progress dated
@@ -95,11 +95,11 @@ test("building: target, close, variance review and recovery task", async ({ page
   await expect(page.getByText("December 2026 opened with targets proposed from the plan")).toBeVisible();
   // An open period closes only after its last day; until then the button is there but disabled, and says when.
   const closeDecember = page.getByRole("button", { name: "Close December 2026" });
-  if (new Date().toISOString().slice(0, 10) < "2026-12-31") {
+  if (siteToday() <= "2026-12-31") {
     await expect(closeDecember).toBeDisabled();
     await expect(closeDecember).toHaveAccessibleDescription("You can close December 2026 after 31 Dec 2026");
     await expect(page.getByText("You can close December 2026 after 31 Dec 2026")).toBeVisible();
-  } else if (new Date().toISOString().slice(0, 10) > "2027-01-01") {
+  } else {
     await expect(closeDecember).toBeEnabled();
     await expect(page.getByText("You can close December 2026 after")).toHaveCount(0);
   }

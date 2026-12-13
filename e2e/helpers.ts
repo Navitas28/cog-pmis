@@ -65,6 +65,9 @@ export function watchConsole(page: Page, expected: RegExp[] = []) {
  * A unique project code, so a test can run again against the same stack (Playwright UI mode, --repeat-each).
  * Each `npm run e2e` starts from a fresh database, so nothing needs cleaning up afterwards.
  */
+/** Today at the site of every e2e project (Asia/Kolkata, the default), as the API reads it: never the UTC date. */
+export const siteToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
 export const uniqueCode = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
 /** Chooses an option in a styled dropdown (components/dropdown.tsx), found by its accessible name. */
@@ -97,7 +100,7 @@ export async function boqExcel(page: Page, item: "Import BOQ items" | "Import al
 }
 
 export async function importBoq(page: Page, file: string) {
-  await page.getByRole("link", { name: "BOQ" }).click();
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
   await page.getByRole("button", { name: "Import Excel" }).first().click();
   await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
   await page.getByRole("button", { name: "Check rows" }).click();

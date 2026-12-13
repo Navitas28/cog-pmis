@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts", "src/**/*.test.ts"],
     globalSetup: ["test/global-setup.ts"],
+    setupFiles: ["test/clock-setup.ts"],
     env: {
       DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${testDatabaseName()}`,
       NODE_ENV: "test",
