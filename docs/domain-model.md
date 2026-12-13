@@ -101,6 +101,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Import adapter | The part of an entity's module that the import engine calls to load, check, write and revert its records, and to say what uses them downstream (ADR 0021). |
 | Schedule document | One schedule file read into our own neutral form, whatever tool wrote it (MS Project, Primavera P6): its projects, WBS, activities, links, calendars, codes, user-defined fields and baselines, with durations and lags in hours. What every schedule import and project import reads (ADR 0025). |
 | Project import | Creating a whole project from one schedule file: the project, its location tree, draft BOQ items, activities with their links, the calendar and baseline 1, written as ordinary import batches and reverted as one (ADR 0026). |
+| BOQ pairing | The step of a BOQ import that pairs rows of the file with draft BOQ items whose codes differ (after a project import the drafts carry the schedule's outline numbers): by code, then proposed by name similarity with a score and its reasons, confirmed or changed by a person. A paired draft keeps its code and name and takes the row's unit, quantity and rate (domain model 20.5). |
 | Outline role | What one level or branch of a schedule's outline stands for in a project import: BOQ group, BOQ item, sub-item, location, or activity only. Proposed from the file and the vertical pack, changed by the user. Every task still becomes an activity. |
 | One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it, and ten wrong codes for one phone in a day lock the phone (ADR 0016). |
 | Login failure | One wrong one-time code or wrong password, kept for a day with the phone or email and the client address. Lockouts count login failures in rolling windows; a successful sign-in clears none (ADR 0016). |
@@ -898,7 +899,15 @@ A project import builds a whole project from one schedule file on top of the imp
    The commit is all or nothing: when a step fails (a batch with rows that cannot be imported), the new project is deleted with everything in it, and the import shows the reason and the rows; it can be committed again.
 5. Reverting the project import removes baseline 1, reverts its batches in reverse order and archives the project when nothing else was added to it; otherwise it is refused with the reason.
 
-A BOQ Excel imported afterwards fills unit, quantity and rate on the draft items, matched by code, then by name with the user confirming pairs (shortcut 91).
+A BOQ Excel imported afterwards fills unit, quantity and rate on the draft items (BOQ pairing, shortcut 91):
+
+- Rows match draft items by code first.
+  When codes differ, the dry run proposes pairs by name similarity, top down, each with a score and its reasons; repeated names ("upto 1.5 m depth" under several items) go to the draft under the paired parent, and a pair never crosses groups already paired with others.
+  A tie is not proposed: the user chooses.
+- The user confirms or changes the pairs; the confirmed pairs are saved on the batch and the file is checked again, so the rows show as updates of their drafts.
+- A paired draft keeps its code (activities name it by that code) and its name; it takes the row's unit, quantity, rate and quantities per location, and the row's text becomes its description unless the draft's says more. Its first quantity starts its budget quantity, as for a new item.
+- Rows left unpaired become new items; drafts left unpaired stay drafts with their gaps.
+- Reverting the batch brings the drafts back as the project import made them.
 
 **Data gaps.**
 A project may stay incomplete; what is missing is shown, not hidden in totals.

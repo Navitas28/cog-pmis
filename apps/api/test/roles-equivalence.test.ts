@@ -164,6 +164,9 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "ImportsController.rows": "any",
   "ImportsController.file": "any",
   "ImportsController.formats": "any",
+  // BOQ pairing (plan C7): follows its import batch, so the import engine's checks apply (BOQ module, project, uploader).
+  "BoqPairingController.view": "any",
+  "BoqPairingController.save": "any",
   // Data gaps (ADR 0026): every project member; the service shows each gap only to roles that see its module and fields.
   "GapsController.list": "any",
   "NotificationsController.list": "any",

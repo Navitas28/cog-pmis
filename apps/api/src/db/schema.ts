@@ -1073,6 +1073,12 @@ export const importBatches = pgTable(
      * import that a revert walks back through. Deleting the project removes both.
      */
     parentImportId: uuid("parent_import_id").references((): AnyPgColumn => projectImports.id),
+    /**
+     * Rows of the file a person paired with existing records whose business key differs (a BOQ file merged into the
+     * draft items of a project import, plan C7): the row's key as the file writes it and the record's id. The adapter
+     * matches each paired row to its record; the record keeps its own key. Empty for most batches.
+     */
+    pairs: jsonb("pairs").$type<{ key: string; recordId: string }[]>().notNull().default([]),
   },
   (t) => [
     index("import_batches_project").on(t.tenantId, t.projectId, t.createdAt),
