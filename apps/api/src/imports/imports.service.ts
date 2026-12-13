@@ -16,6 +16,7 @@ import {
   type ImportAction,
   type ImportAnalysis,
   type ImportBatchView,
+  type ImportFormatsView,
   type ImportRowsPage,
   type ImportStatus,
   type ImportUpload,
@@ -148,6 +149,16 @@ export class ImportsService implements OnModuleInit {
   /** File extensions people may upload for an entity, each once. */
   extensions(entity: EntityKey): string[] {
     return [...new Set(this.readersOf(entity).flatMap((r) => [...r.extensions]))];
+  }
+
+  /**
+   * The files people may upload for an entity, for the upload screen: their extensions and how people call them
+   * ("Excel, MS Project, Primavera P6 or MPX"), from the readers.
+   */
+  formats(entity: string): ImportFormatsView {
+    const adapter = this.adapter(entity);
+    const names = [...new Set(this.readersOf(adapter.entity).flatMap((r) => [...r.formatNames]))];
+    return { extensions: this.extensions(adapter.entity), names, label: names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : (names[0] ?? "") };
   }
 
   /** Readers that take uploads of an entity; hidden readers only read derived batches. */
@@ -718,6 +729,7 @@ export class ImportsService implements OnModuleInit {
         businessKey: scope.definition.businessKey.includes(f.key),
         guidance: fieldGuidance(f, ctxDef),
         ...(f.group ? { group: withLabels(f.group, scope.label) } : {}),
+        ...(f.importHidden ? { hidden: true as const } : {}),
       })),
       mapping,
       ignored: ignoredColumns(scope.definition, headers, scope.label, ctx.access.fields),

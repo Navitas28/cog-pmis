@@ -104,6 +104,9 @@ describe("schedule import through the converter", () => {
     const plant = await pm.get(`/api/v1/imports/batches/${up.body.batch.id}/analysis`).query({ sheet: "WTP-1 Water treatment plant" }).expect(200);
     expect(plant.body.headers).toEqual(["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names", "Parent", "Concrete grade note", "Planned m3", "Activity ID", "Structure", "Source fields"]);
     expect(plant.body.mapping).toMatchObject({ externalId: 0, wbs: 1, name: 2, plannedStart: 3, plannedFinish: 4, predecessors: 5, owner: 6, parent: 7, sourceActivityId: 10, sourceFields: 12 });
+    // Source fields are the reader's own column: matched by itself, never offered to people on the mapping step.
+    expect(plant.body.fields.find((f: { key: string }) => f.key === "sourceFields")).toMatchObject({ hidden: true });
+    expect(plant.body.fields.find((f: { key: string }) => f.key === "sourceActivityId")).not.toHaveProperty("hidden");
 
     const dry = await pm.post(`/api/v1/imports/batches/${up.body.batch.id}/dry-run`).send({ sheet: plant.body.sheet, headerRow: plant.body.headerRow, mapping: plant.body.mapping }).expect(200);
     // The three activities and the two WBS nodes they sit under, as summaries.
@@ -262,9 +265,50 @@ describe("schedule import through the converter", () => {
     expect((await outline()).find((r) => r.wbs === "A1030")).toMatchObject({ parent: "WBS:5003" });
   });
 
+  it("imports the P6 sample into a project without its BOQ items: the BoQ Item UDF is pending linked work, and links once the item has work assigned", async () => {
+    const p = (await pm.post("/api/v1/projects").send({ code: `PS-${unique}`, name: "P6 sample", vertical: "building", startDate: "2027-01-01", endDate: "2027-12-31" }).expect(201)).body.id as string;
+    const pUrl = (x: string) => `/api/v1/projects/${p}${x}`;
+    answer({ status: 200, body: p6Sample });
+    const up = await pm.post(pUrl("/imports/activity")).attach("file", xer(), "tower.xer").expect(201);
+    await drainJobs(app);
+    const a = (await pm.get(`/api/v1/imports/batches/${up.body.batch.id}/analysis`).expect(200)).body;
+    // The "BoQ Item" UDF links by its exact header; the suggested mapping is checked as it is.
+    expect(a.mapping.boqItems).toBe(a.headers.indexOf("BoQ Item"));
+    const dry = (await pm.post(`/api/v1/imports/batches/${a.batch.id}/dry-run`).send({ sheet: a.sheet, headerRow: a.headerRow, mapping: a.mapping }).expect(200)).body;
+    expect(dry.counts).toEqual({ create: 15, update: 0, skip: 0, error: 0 });
+    expect(dry.warnings).toEqual(expect.arrayContaining(["Row 5: BOQ item 2.1 Earthwork excavation upto 1.5 m is not in the project yet. Activity A1010 keeps it as pending linked work and links to its work once it is added."]));
+    await pm.post(`/api/v1/imports/batches/${a.batch.id}/commit`).expect(200);
+
+    type Row = { wbs: string; sourceActivityId: string | null; externalId: string | null; sourceFields: { codes: Record<string, string>; udfs: Record<string, unknown> } | null; linkLocation: string | null; linkItems: string | null; linkCount: number; gaps: string[]; predecessors: string[] };
+    const rows = async () => new Map(((await pm.get(pUrl("/activities")).expect(200)).body as Row[]).map((r) => [r.wbs, r]));
+    const acts = await rows();
+    expect(acts.get("A1010")).toMatchObject({
+      sourceActivityId: "A1010",
+      externalId: "6001",
+      sourceFields: { codes: { Tower: "A" }, udfs: { "BoQ Item": "2.1 Earthwork excavation upto 1.5 m", "Planned Quantity": 1250.5 } },
+      linkLocation: null,
+      linkItems: "2.1 Earthwork excavation upto 1.5 m",
+      linkCount: 0,
+      gaps: ["activity_pending_link"],
+    });
+    expect(acts.get("A1060")!.sourceFields).toEqual({ codes: { Floor: "GF", Tower: "A" }, udfs: {} });
+
+    // The item arrives with work assigned: the activities naming "2.1 ..." link to it by its code.
+    const site = (await pm.post(pUrl("/locations")).send({ nodeType: "site", name: "Main site" }).expect(201)).body.id;
+    const item = (await pm.post(pUrl("/boq/items")).send({ code: "2.1", name: "Earthwork excavation upto 1.5 m", unit: "cum", quantity: 100, rate: 300 }).expect(201)).body.id;
+    await pm.post(pUrl("/allocations")).send({ boqItemId: item, locationNodeId: site, quantity: 100 }).expect(201);
+    const after = await rows();
+    expect([after.get("A1010")!.linkCount, after.get("A1020")!.linkCount, after.get("A1040")!.linkCount]).toEqual([1, 1, 0]);
+    expect(after.get("A1010")!.gaps).toEqual([]);
+  });
+
   it("offers the new formats on the upload screen, and an Excel .xls still reads as Excel", async () => {
     const refused = await pm.post(url("/imports/activity")).attach("file", Buffer.from("not a schedule"), "notes.txt").expect(400);
     expect(refused.body.message).toBe("This file cannot be imported. Upload a .xlsx, .xls, .xml, .mpp, .xer or .mpx file.");
+    // The upload screen's file picker and words come from the readers.
+    expect((await pm.get("/api/v1/imports/formats/activity").expect(200)).body).toEqual({ extensions: [".xlsx", ".xls", ".xml", ".mpp", ".xer", ".mpx"], names: ["Excel", "MS Project", "Primavera P6", "MPX"], label: "Excel, MS Project, Primavera P6 or MPX" });
+    expect((await pm.get("/api/v1/imports/formats/boq_item").expect(200)).body).toEqual({ extensions: [".xlsx", ".xls"], names: ["Excel"], label: "Excel" });
+    await pm.get("/api/v1/imports/formats/nothing").expect(404);
   });
 
   it("keeps MS Project XML on its own reader, with its custom fields kept: the sample road schedule imports again as No change", async () => {

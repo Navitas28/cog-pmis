@@ -18,6 +18,7 @@ const UNREADABLE = "This file could not be read as an Excel workbook (.xlsx or .
 export class ExcelReader implements ImportFileReader {
   readonly key = "excel";
   readonly extensions = [".xlsx", ".xls"];
+  readonly formatNames = ["Excel"];
 
   // A real workbook only: .xlsx is a zip, .xls an OLE compound file. Without this any text file reads as one column.
   // MS Project's .mpp is an OLE compound file too, read by the converted schedule reader.

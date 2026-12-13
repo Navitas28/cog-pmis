@@ -19,12 +19,11 @@ import { formatDate, formatMoneyShort, formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/lib/types";
 import { ExportButton } from "@/features/exports/ExportButton";
+import { sourceFieldList } from "@/features/imports/source-fields";
+import { ActivityDetail } from "./ActivityDetail";
 import { LinkDrawer } from "./LinkDrawer";
 import { ImportButton } from "@/features/imports/ImportButton";
-import { type ImportFormats, ImportWizard } from "@/features/imports/ImportWizard";
-
-/** A schedule comes from Excel or from MS Project saved as XML. */
-const SCHEDULE_FORMATS: ImportFormats = { extensions: [".xlsx", ".xls", ".xml"], label: "Excel or MS Project (XML)" };
+import { ImportWizard } from "@/features/imports/ImportWizard";
 
 export function SchedulePage() {
   const projectId = useProjectId();
@@ -44,6 +43,7 @@ export function SchedulePage() {
   const [importOpen, setImportOpen] = useState(false);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [linkFor, setLinkFor] = useState<ActivityRow | null>(null);
+  const [detailFor, setDetailFor] = useState<ActivityRow | null>(null);
   // An earlier baseline's curve to compare with; null shows the active one.
   const [compareId, setCompareId] = useState<string | null>(null);
   const compared = useQuery({
@@ -77,7 +77,7 @@ export function SchedulePage() {
       actions={
         <>
           {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly, gap: fix.rule }} />}
-          <ImportButton entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
+          <ImportButton entity="activity" projectId={projectId} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
           {canEdit && (
             <span className="inline-flex" title={freezeBlock.reason ?? undefined}>
               <Button variant="primary" disabled={!tasks.length || freezeBlock.blocked} onClick={() => setFreezeOpen(true)}>
@@ -93,7 +93,7 @@ export function SchedulePage() {
         <EmptyState
           icon={CalendarRange}
           title="No schedule yet"
-          body={`Import the programme from Excel or MS Project (XML). ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.`}
+          body={`Import the programme from Excel, MS Project or Primavera P6. ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.`}
           action={
             canImport && (
               <Button variant="primary" onClick={() => setImportOpen(true)}>
@@ -175,14 +175,25 @@ export function SchedulePage() {
                   <FixFilterChip rule={fix.rule} count={rows.filter((r) => r.gaps.includes(fix.rule!)).length} onClear={fix.clear} />
                 </div>
               )}
-              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} />
+              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} onDetail={setDetailFor} />
             </CardBody>
           </Card>
         </>
       )}
 
-      {importOpen && <ImportWizard entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} onClose={() => setImportOpen(false)} onDone={refresh} />}
+      {importOpen && <ImportWizard entity="activity" projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {freezeOpen && <FreezeDialog projectId={projectId} baselines={baselines.data!} unlinked={tasks.length - linked} onClose={() => setFreezeOpen(false)} onDone={refresh} />}
+      {detailFor && (
+        <ActivityDetail
+          activity={detailFor}
+          canLink={canEdit}
+          onClose={() => setDetailFor(null)}
+          onLink={() => {
+            setLinkFor(detailFor);
+            setDetailFor(null);
+          }}
+        />
+      )}
       {linkFor && <LinkDrawer projectId={projectId} activity={linkFor} onClose={() => setLinkFor(null)} onDone={refresh} />}
     </Page>
   );
@@ -207,6 +218,7 @@ function ActivityTable({
   canEdit,
   seesValue,
   onLink,
+  onDetail,
 }: {
   rows: ActivityRow[];
   today: string | null;
@@ -216,6 +228,8 @@ function ActivityTable({
   canEdit: boolean;
   seesValue: boolean;
   onLink: (a: ActivityRow) => void;
+  /** Opens the activity's detail: its ids in the schedule file, linked work, codes and UDFs. */
+  onDetail: (a: ActivityRow) => void;
 }) {
   const L = useLabels();
   const projectId = useProjectId();
@@ -296,11 +310,18 @@ function ActivityTable({
                       <span className="w-5 shrink-0" />
                     )}
                     <span className="tabular min-w-12 shrink-0 whitespace-nowrap text-[0.8125rem] text-muted">{r.wbs}</span>
-                    <span className={cn("truncate", r.isSummary && "font-semibold")}>{r.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => onDetail(r)}
+                      aria-label={`Details of ${r.name}`}
+                      className={cn("min-w-0 truncate text-left decoration-brand-300 underline-offset-4 hover:text-brand-700 hover:underline", r.isSummary && "font-semibold")}
+                    >
+                      {r.name}
+                    </button>
                   </div>
-                  {(r.predecessors.length > 0 || r.owner || r.costCurve) && (
+                  {rowNote(r) && (
                     <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: (flat ? 0 : r.depth * 20) + 84 }}>
-                      {[r.predecessors.length ? `After ${r.predecessors.join(", ")}` : null, r.owner, r.costCurve ? `${COST_CURVE_LABELS[r.costCurve]} cost loading` : null].filter(Boolean).join(" · ")}
+                      {rowNote(r)}
                     </p>
                   )}
                 </td>
@@ -369,6 +390,19 @@ function ActivityTable({
       </table>
     </div>
   );
+}
+
+/** The line under an activity: its predecessors, owner, curve and the activity codes of its schedule file. */
+function rowNote(r: ActivityRow): string {
+  const codes = sourceFieldList(r.sourceFields).filter((x) => x.kind === "code");
+  return [
+    r.predecessors.length ? `After ${r.predecessors.join(", ")}` : null,
+    r.owner,
+    r.costCurve ? `${COST_CURVE_LABELS[r.costCurve]} cost loading` : null,
+    ...codes.map((x) => `${x.name}: ${x.value}`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Delay against the baseline finish, with slack or the critical flag under it. */

@@ -47,6 +47,7 @@ export class ConvertedScheduleReader implements ImportFileReader {
   readonly key = "converted_schedule";
   // P6 XML is .xml too; MS Project XML's reader lists that extension already.
   readonly extensions = [".mpp", ".xer", ".mpx"];
+  readonly formatNames = ["MS Project", "Primavera P6", "MPX"];
   readonly entities = ["activity"] as const;
 
   constructor(private readonly client: ScheduleConverterClient) {}

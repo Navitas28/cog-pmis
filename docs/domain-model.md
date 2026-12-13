@@ -552,11 +552,14 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
   The file owns names, planned dates, owners and predecessors (written MS Project style, "1.2SS+2d"); a duration gives a missing finish; actual dates stay as recorded.
   Parents come from dotted codes, also of activities already in the schedule; summaries span their activities and hold no links of their own.
   Location and BOQ item columns link each activity to the allocations they name; a re-import links work assigned since, keeps the weight of links it keeps, and replaces links set by hand.
+  A location or BOQ item the project does not have yet is a warning, not an error: the activity keeps the names as pending linked work and links once they exist with work assigned.
+  An item named by its code and description ("2.1 Earthwork excavation", as P6 UDFs often hold it) is matched by the code.
+  Only a location name that matches several locations stops the row.
   Predecessors outside the file and the schedule are skipped with a warning; dependency loops are errors.
 - **Schedule files:** MS Project (`.mpp`, MSPDI XML, MPX) and Primavera P6 (XER, PMXML) are read into a schedule document first, so every format takes one path into the import (`adr/0025-schedule-converter.md`).
   MS Project XML is read by the API itself; the other formats go through the schedule converter, and without it only MS Project XML can be imported.
   A file holding several projects asks which one to import.
-  P6 Activity IDs, activity codes and UDFs are kept with each activity, owned by the file; predecessors name activities by Activity ID, or by unique id when there is none, never by a WBS code that many P6 activities share.
+  P6 Activity IDs, activity codes and UDFs are kept with each activity, owned by the file, and shown in the activity's detail on the schedule (codes also on its row); predecessors name activities by Activity ID, or by unique id when there is none, never by a WBS code that many P6 activities share.
   Durations and lags arrive in hours with each calendar's hours per day and are converted to working days once (shortcut 86 until that lands).
   The milestone flag is not kept yet (shortcut 83).
 - **Project from a schedule file:** a project import (section 20.5) creates a project with its activities, links, calendar and baseline 1 from one schedule file.

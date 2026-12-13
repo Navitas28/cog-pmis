@@ -68,7 +68,7 @@ export class ActivityImportAdapter implements ImportAdapter {
         ...ACTIVITY_DEFINITION.fields,
         // The work the location and items link to, as the prepare step resolves them; compared and restored, never mapped.
         { key: "linkedWork", label: "Linked work", type: "text", source: "system", exported: false },
-        { key: "externalId", label: "Unique ID", type: "text", source: "input", exported: false, validation: { maxLength: 100 }, aliases: ["uid", "task uid"], help: "The task's id in MS Project, kept with the {activity}" },
+        { key: "externalId", label: "Unique ID", type: "text", source: "input", exported: false, validation: { maxLength: 100 }, aliases: ["uid", "task uid"], help: "The task's id in the schedule file (MS Project UID, Primavera P6 task id), kept with the {activity}" },
         // Schedule files read through the converter (ADR 0025): the P6 Activity ID, and the file's activity codes and UDFs.
         // The summary a row sits under when its code does not say it: a P6 activity under its WBS node (ADR 0025).
         {
@@ -90,6 +90,7 @@ export class ActivityImportAdapter implements ImportAdapter {
           source: "input",
           exported: false,
           matchExact: true,
+          importHidden: true,
           validation: { maxLength: 100_000 },
           help: "The activity codes and UDFs of the schedule file, as its reader writes them",
         },

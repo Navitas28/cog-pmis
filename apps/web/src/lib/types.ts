@@ -143,6 +143,13 @@ export interface ActivityRow {
   donePercent: number | null;
   /** The gap rules that count this activity (ADR 0026), for the fix-link filter. */
   gaps: GapRuleKey[];
+  /** From the schedule file (ADR 0025): the P6 Activity ID, the task's id in the file, its activity codes (by code type, the value's code) and UDFs. */
+  sourceActivityId: string | null;
+  externalId: string | null;
+  sourceFields: { codes: Record<string, string>; udfs: Record<string, string | number | boolean | null> } | null;
+  /** The location and BOQ items it is meant for, as imported; pending linked work while they have no allocation. */
+  linkLocation: string | null;
+  linkItems: string | null;
 }
 
 /** An activity's links with their weights, its curve, and where else each allocation of the project is linked. */

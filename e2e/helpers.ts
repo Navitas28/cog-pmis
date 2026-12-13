@@ -143,7 +143,7 @@ export async function importScheduleAndFreeze(page: Page, file: string, count: n
   // The generic import wizard (backlog F1c): upload, columns matched by their headers, check, confirm.
   await page.getByRole("button", { name: "Import schedule" }).first().click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Drop your Excel or MS Project (XML) file here")).toBeVisible();
+  await expect(dialog.getByText("Drop your schedule file here")).toBeVisible();
   await dialog.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
   await expect(dialog.getByText("First rows of the file")).toBeVisible();
   await dialog.getByRole("button", { name: "Check rows" }).click();
