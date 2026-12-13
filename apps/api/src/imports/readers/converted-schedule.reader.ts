@@ -1,12 +1,9 @@
-import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import type { ScheduleDocument } from "@pmis/shared";
+import { parseScheduleDocument, type ScheduleDocument } from "@pmis/shared";
 import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./reader";
 import { scheduleDocumentToActivityTable, scheduleSheets } from "./schedule-activity-table";
 import { ScheduleConverterClient } from "./schedule-converter.client";
 
-/** Converted documents kept in memory, so the steps of one import (upload, mapping, dry run, commit) convert once. */
-const CACHE_SIZE = 4;
 /** The sheet of a file with one project, as MS Project XML has. */
 const SHEET = "Tasks";
 
@@ -39,6 +36,8 @@ const FILE_NAME: Record<Format, string> = { mpp: "schedule.mpp", xer: "schedule.
  * gives one sheet per project, named by its code and name, so the import's sheet step is where people pick the
  * project; a file with one project gives the one sheet "Tasks".
  *
+ * The conversion is the reader's `prepare` step, so the import engine runs it once, in the background job that reads
+ * the upload (never in a request, ADR 0025), and keeps the schedule document; `open` reads that document.
  * Failures are ScheduleConversionErrors: `retryable` when the converter is not configured, down or too slow ("Schedule
  * conversion is unavailable; upload MS Project XML."), not when it refused the file (its own message).
  */
@@ -49,7 +48,6 @@ export class ConvertedScheduleReader implements ImportFileReader {
   // P6 XML is .xml too; MS Project XML's reader lists that extension already.
   readonly extensions = [".mpp", ".xer", ".mpx"];
   readonly entities = ["activity"] as const;
-  private readonly cache = new Map<string, Promise<ScheduleDocument>>();
 
   constructor(private readonly client: ScheduleConverterClient) {}
 
@@ -57,8 +55,16 @@ export class ConvertedScheduleReader implements ImportFileReader {
     return scheduleFormatOf(file) !== null;
   }
 
+  /** Converts the file into its schedule document, as JSON bytes. */
+  async prepare(file: { name: string; bytes: Buffer }): Promise<Buffer> {
+    const format = scheduleFormatOf(file) ?? "mpp";
+    const doc = await this.client.convert(file.bytes, FILE_NAME[format]);
+    return Buffer.from(JSON.stringify(doc));
+  }
+
+  /** Opens a converted file: the schedule document `prepare` returned. */
   async open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook> {
-    const doc = await this.convert(bytes);
+    const doc = documentOf(bytes);
     const sheets = doc.projects.length === 1 ? [{ sheet: SHEET, projectId: doc.projects[0]!.id }] : scheduleSheets(doc);
     const tables = new Map<string, ImportTable>();
     return {
@@ -71,22 +77,12 @@ export class ConvertedScheduleReader implements ImportFileReader {
       },
     };
   }
+}
 
-  /** The file's schedule document, converted once per file content while it stays in the cache. */
-  private convert(bytes: Buffer): Promise<ScheduleDocument> {
-    const key = createHash("sha256").update(bytes).digest("hex");
-    const hit = this.cache.get(key);
-    if (hit) {
-      this.cache.delete(key);
-      this.cache.set(key, hit);
-      return hit;
-    }
-    const format = scheduleFormatOf({ name: ".mpp", bytes }) ?? "mpp";
-    const pending = this.client.convert(bytes, FILE_NAME[format]);
-    this.cache.set(key, pending);
-    // A failure is not kept: the next attempt asks the converter again.
-    pending.catch(() => this.cache.delete(key));
-    while (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
-    return pending;
+function documentOf(bytes: Buffer): ScheduleDocument {
+  try {
+    return parseScheduleDocument(JSON.parse(bytes.toString("utf8")));
+  } catch {
+    throw new Error("This file has not been converted; upload it again.");
   }
 }

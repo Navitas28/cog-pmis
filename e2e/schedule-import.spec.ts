@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { login, newProject, tileValue, uniqueCode, watchConsole } from "./helpers";
@@ -92,5 +94,39 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
   await page.getByRole("link", { name: "Schedule", exact: true }).click();
   await expect(page.getByText("Plastering")).toHaveCount(0);
   await expect(page.getByText("Footings", { exact: true })).toBeVisible();
+  noErrors();
+});
+
+/** The Primavera P6 sample of the schedule converter's tests (P6 XML): four WBS nodes over eleven activities. */
+const p6Xml = readFileSync(path.join(__dirname, "../services/schedule-converter/src/test/resources/p6/p6-sample.pmxml"));
+
+test("project manager imports a Primavera P6 XML schedule: the file is converted in the background, WBS nodes become summaries", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  const code = uniqueCode("P6X");
+  await login(page);
+  await newProject(page, "Building", code, `P6 ${code}`);
+  await page.getByRole("link", { name: "Schedule", exact: true }).click();
+
+  await page.getByRole("button", { name: "Import schedule" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "tower.xml", mimeType: "application/xml", buffer: p6Xml });
+  // Read by the converter in the background job; the columns show once it is done.
+  await expect(dialog.getByText("First rows of the file")).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByLabel("Parent", { exact: true })).toHaveValue("7");
+  // No BOQ in this project yet: the file's "BoQ Item" UDF is not linked.
+  await dialog.getByLabel("BOQ items", { exact: true }).selectOption("");
+  await dialog.getByRole("button", { name: "Check rows" }).click();
+  await expect(tileValue(page, "New activities")).toHaveText("15");
+  await expect(tileValue(page, "Errors")).toHaveText("0");
+  await page.screenshot({ path: "test-results/schedule-import-p6.png" });
+  await dialog.getByRole("button", { name: "Import 15 rows" }).click();
+  await expect(page.getByText("Imported: 15 new, 0 updated.")).toBeVisible();
+  // Activities sit under their WBS nodes: the top node open, the nodes under it folded.
+  const activities = page.getByRole("table").last();
+  await expect(activities.getByRole("row", { name: "Substructure" })).toContainText("WBS:5001");
+  await expect(activities.getByRole("row", { name: "Site handover" })).toContainText("A1000");
+  await activities.getByRole("button", { name: "Expand Foundations" }).click();
+  await expect(activities.getByRole("row", { name: "Raft Tower A" })).toContainText("A1040");
+  await page.screenshot({ path: "test-results/schedule-import-p6-outline.png" });
   noErrors();
 });

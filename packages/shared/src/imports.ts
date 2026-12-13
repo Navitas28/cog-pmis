@@ -19,13 +19,15 @@ export const IMPORT_MAX_BYTES = 15 * 1024 * 1024;
 
 /**
  * Where a batch is:
- * - uploaded: the file is stored and read; columns are being matched.
+ * - uploaded: the file is stored and read; columns are being matched. A file that needs converting first (MPP, XER,
+ *   P6 XML, MPX) is read by a background job: until it is done the batch has no sheet and `reading` is true.
  * - validating: a background dry run is running.
  * - validated: the dry run is done; the person confirms or changes the mapping.
  * - committing: a background commit is running.
  * - committed: the rows are saved.
  * - reverted: the batch was undone.
- * - failed: a background dry run failed (the error says why); the dry run can be run again.
+ * - failed: a background dry run failed (the error says why); the dry run can be run again. When the file itself could
+ *   not be read (no sheet), it has to be uploaded again.
  */
 export const IMPORT_STATUSES = ["uploaded", "validating", "validated", "committing", "committed", "reverted", "failed"] as const;
 export type ImportStatus = (typeof IMPORT_STATUSES)[number];
@@ -64,6 +66,11 @@ export interface ImportBatchView {
   warnings: string[];
   /** Runs as background jobs (more than IMPORT_JOB_THRESHOLD rows). */
   background: boolean;
+  /**
+   * The file is still being read in the background (converted): the mapping step waits until this turns false. While
+   * the job tries again, `error` says why it waits; if it gives up, the batch is "failed" with no sheet.
+   */
+  reading: boolean;
   createdBy: { id: string; name: string };
   createdAt: string;
   validatedAt: string | null;
@@ -105,6 +112,15 @@ export interface ImportAnalysis {
   /** Columns matching fields the caller's role does not see: never read (ADR 0019). */
   ignored: { column: number; header: string }[];
 }
+
+/**
+ * What an upload answers: the mapping step at once, or for a file read in the background only the batch, `reading`.
+ * The screen then follows the batch until it is read and asks for the mapping step (`GET .../analysis`).
+ */
+export type ImportUpload = ImportAnalysis | { batch: ImportBatchView };
+
+/** Whether an upload answered the mapping step, rather than a batch still being read. */
+export const isImportAnalysis = (u: ImportUpload): u is ImportAnalysis => "sheets" in u;
 
 /** One row of a batch, as the dry run planned it or the commit did it. Values the caller's role does not see are left out. */
 export interface ImportRowView {

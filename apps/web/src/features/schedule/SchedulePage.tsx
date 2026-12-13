@@ -295,7 +295,7 @@ function ActivityTable({
                     ) : (
                       <span className="w-5 shrink-0" />
                     )}
-                    <span className="tabular w-12 shrink-0 text-[0.8125rem] text-muted">{r.wbs}</span>
+                    <span className="tabular min-w-12 shrink-0 whitespace-nowrap text-[0.8125rem] text-muted">{r.wbs}</span>
                     <span className={cn("truncate", r.isSummary && "font-semibold")}>{r.name}</span>
                   </div>
                   {(r.predecessors.length > 0 || r.owner || r.costCurve) && (

@@ -31,6 +31,9 @@ const XER = Buffer.from("ERMHDR\t19.12\t2027-01-04\tProject\tadmin\n%T\tPROJECT\
 const PMXML = Buffer.from('\uFEFF<?xml version="1.0" encoding="UTF-8"?>\n<APIBusinessObjects xmlns="http://xmlns.oracle.com/Primavera/P6/V19.12/API/BusinessObjects"><Project/></APIBusinessObjects>');
 const MPX = Buffer.from("MPX,Microsoft Project for Windows,4.0,ANSI\r\n");
 
+/** Converts a file with the reader's prepare step, as the engine's reading job does, then opens what it kept. */
+const read = async (reader: ConvertedScheduleReader, bytes: Buffer, name: string, maxRows = 100) => reader.open(await reader.prepare({ name, bytes }), { maxRows });
+
 describe("Converted schedule reader", () => {
   it("takes MPP, XER, P6 XML and MPX files by their first bytes, for activities only, and leaves Excel and MS Project XML to their readers", () => {
     const { client } = converter(docOf("xer", [project("1", "One", "A1")]));
@@ -48,7 +51,7 @@ describe("Converted schedule reader", () => {
 
   it("converts the file and gives the activity table of the builder, one sheet named Tasks for a file of one project", async () => {
     const { client, calls } = converter(docOf("xer", [project("7", "Plant", "A1000")]));
-    const book = await new ConvertedScheduleReader(client).open(XER, { maxRows: 100 });
+    const book = await read(new ConvertedScheduleReader(client), XER, "plant.xer");
     expect(calls).toEqual(["schedule.xer"]);
     expect(book.sheets).toEqual(["Tasks"]);
     expect(book.table("Tasks").rows).toEqual([
@@ -60,24 +63,26 @@ describe("Converted schedule reader", () => {
 
   it("offers one sheet per project of a file with several, so the import asks which project to read", async () => {
     const { client } = converter(docOf("pmxml", [project("1", "Plant", "A1"), project("2", "Pump house", "B1")]));
-    const book = await new ConvertedScheduleReader(client).open(PMXML, { maxRows: 100 });
+    const book = await read(new ConvertedScheduleReader(client), PMXML, "plant.xml");
     expect(book.sheets).toEqual(["P1 Plant", "P2 Pump house"]);
     expect(book.table("P2 Pump house").rows[1]![1]).toBe("B1");
   });
 
-  it("converts the same file once, however often the import opens it", async () => {
+  it("converts in its prepare step only: opening the kept document asks the converter nothing, and anything else is refused", async () => {
     const { client, calls } = converter(docOf("mpp", [project("1", "Plant", "A1")]));
     const reader = new ConvertedScheduleReader(client);
-    await reader.open(OLE, { maxRows: 100 });
-    await reader.open(OLE, { maxRows: 100 });
-    await reader.open(MPX, { maxRows: 100 });
+    const kept = await reader.prepare({ name: "plan.mpp", bytes: OLE });
+    await reader.open(kept, { maxRows: 100 });
+    await reader.open(kept, { maxRows: 100 });
+    await reader.prepare({ name: "plan.mpx", bytes: MPX });
     expect(calls).toEqual(["schedule.mpp", "schedule.mpx"]);
+    await expect(reader.open(XER, { maxRows: 100 })).rejects.toThrow("This file has not been converted; upload it again.");
   });
 
   it("passes on the converter's failure, and caps the rows", async () => {
     const refused = new ScheduleConversionError("The file could not be read.", false, 422);
-    await expect(new ConvertedScheduleReader(converter(refused).client).open(XER, { maxRows: 100 })).rejects.toBe(refused);
-    const big = await new ConvertedScheduleReader(converter(docOf("xer", [project("1", "Plant", "A1")])).client).open(XER, { maxRows: 0 });
+    await expect(read(new ConvertedScheduleReader(converter(refused).client), XER, "plant.xer")).rejects.toBe(refused);
+    const big = await read(new ConvertedScheduleReader(converter(docOf("xer", [project("1", "Plant", "A1")])).client), XER, "plant.xer", 0);
     expect(() => big.table("Tasks")).toThrow("The schedule has more than 0 tasks. Split the file and import the parts one after another.");
   });
 });

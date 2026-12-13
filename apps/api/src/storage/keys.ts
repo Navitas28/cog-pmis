@@ -14,3 +14,6 @@ export const mediaPrefix = (tenantId: string, projectId: string, mediaId: string
  */
 export const importFileKey = (tenantId: string, projectId: string | null, batchId: string, ext: string) =>
   `${projectId ? projectPrefix(tenantId, projectId) : `${tenantId}/tenant/`}imports/${batchId}/source${ext}`;
+
+/** What a reader's prepare step made of an imported file (a converted schedule document), beside it: `.../read.json`. */
+export const importReadKey = (fileKey: string) => `${fileKey.slice(0, fileKey.lastIndexOf("/") + 1)}read.json`;

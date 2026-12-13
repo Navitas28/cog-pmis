@@ -12,6 +12,11 @@
  *   turned from hours into working days of the calendar the link is counted on (elapsed: 24 hours a day), rounded to
  *   whole days. A link to a task the table leaves out (the project summary task) reads "UID 0", which the import reports.
  * - Resource Names: the first resource assigned.
+ * - Parent (P6, when activities sit under WBS nodes): the WBS column of the row's summary. Every WBS node with
+ *   activities under it becomes a summary row, keyed "WBS:<node id>" (the P6 wbs_id, which stays the same when the
+ *   file is exported again and when the node is renamed or moved; the prefix keeps it apart from Activity IDs), named
+ *   by the node, placed under its parent node; activities are placed under their node. Rows run in outline order:
+ *   a node, its activities, then its child nodes (by the file's sequence).
  * - One column per activity UDF with a value, named by the UDF (an MS Project custom field named "Location" or
  *   "BOQ items" links activities to the work).
  * - Activity ID (P6), when any activity has one.
@@ -21,15 +26,17 @@
  * Columns for codes and UDFs no activity uses are left out.
  *
  * Not read yet (shortcut 86 and the plan's out-of-scope list): durations (finishes are always in the file), baselines,
- * constraints, actual dates and progress; P6 WBS nodes do not become activities, so P6 activities import flat.
+ * constraints, actual dates and progress.
  */
-import type { ScheduleActivity, ScheduleCalendar, ScheduleDocument, ScheduleProject } from "@pmis/shared";
+import type { ScheduleActivity, ScheduleCalendar, ScheduleDocument, ScheduleProject, ScheduleWbsNode } from "@pmis/shared";
 import type { ImportCell, ImportTable } from "./reader";
 
 /** Formats whose files are MS Project's, whose task 0 is the project summary task. */
 const MS_PROJECT_FORMATS = new Set(["mpp", "mpx", "mspdi"]);
 /** Hours of a working day when the file names no calendar. */
 const DEFAULT_HOURS_PER_DAY = 8;
+/** The WBS column of a P6 WBS node's summary row; the prefix keeps it apart from Activity IDs. */
+export const wbsNodeKey = (nodeId: string) => `WBS:${nodeId}`;
 
 /** A project of a document as a sheet the import offers: one sheet per project, so a file of several asks which. */
 export interface ScheduleSheet {
@@ -59,8 +66,9 @@ export function scheduleSheets(doc: ScheduleDocument): ScheduleSheet[] {
  */
 export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId?: string, opts: { maxRows?: number } = {}): ImportTable {
   const project = projectOf(doc, projectId);
-  const acts = activitiesOf(doc, project);
-  if (opts.maxRows !== undefined && acts.length > opts.maxRows) throw new Error(`The schedule has more than ${opts.maxRows.toLocaleString("en-IN")} tasks. Split the file and import the parts one after another.`);
+  const outline = wbsOutline(project, activitiesOf(doc, project));
+  const acts = outline.activities;
+  if (opts.maxRows !== undefined && outline.rows.length > opts.maxRows) throw new Error(`The schedule has more than ${opts.maxRows.toLocaleString("en-IN")} tasks. Split the file and import the parts one after another.`);
 
   const keyOf = new Map(acts.map((a) => [a.id, a.activityId ?? a.wbsCode ?? a.outlineNumber ?? a.id]));
 
@@ -91,7 +99,7 @@ export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId
   }
 
   // Column names: the fixed ones, then UDFs and codes in the file's order, each name used once.
-  const headers: string[] = ["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names"];
+  const headers: string[] = ["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names", ...(outline.nodes.size ? ["Parent"] : [])];
   const taken = new Set(headers.map((h) => h.toLowerCase()));
   const nameOnce = (name: string, kind: string) => {
     let n = name.trim() || kind;
@@ -110,7 +118,15 @@ export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId
   headers.push(...udfs.map((u) => u.column), ...(hasActivityId ? ["Activity ID"] : []), ...codes.map((c) => c.column), ...(hasSourceFields ? ["Source fields"] : []));
 
   const rows: ImportCell[][] = [headers];
-  for (const a of acts) {
+  const parentOf = (wbsId: string | undefined) => (wbsId && outline.nodes.has(wbsId) ? wbsNodeKey(wbsId) : null);
+  const width = headers.length;
+  for (const item of outline.rows) {
+    if ("node" in item) {
+      const n = item.node;
+      rows.push([null, wbsNodeKey(n.id), n.name.trim() || n.code || wbsNodeKey(n.id), null, null, null, null, parentOf(n.parentId), ...Array<null>(width - 8).fill(null)]);
+      continue;
+    }
+    const a = item.activity;
     const udfValues = new Map((a.udfs ?? []).map((u) => [u.udfId, u.value]));
     const codeValues = new Map((a.codes ?? []).map((c) => [c.typeId, c.valueId]));
     const udfCells = udfs.map((u) => cell(udfValues.get(u.id)));
@@ -128,14 +144,55 @@ export function scheduleDocumentToActivityTable(doc: ScheduleDocument, projectId
       day(a.finish ?? a.plannedFinish),
       predecessors.get(a.id)?.join(", ") ?? null,
       owner.get(a.id) ?? null,
+      ...(outline.nodes.size ? [parentOf(a.wbsId)] : []),
       ...udfCells,
       ...(hasActivityId ? [a.activityId ?? null] : []),
       ...codeCells,
       ...(hasSourceFields ? [anySource ? JSON.stringify(source) : null] : []),
     ]);
   }
-  return { rows, texts: rows.map((r) => r.map((c) => (c === null ? null : String(c)))) };
+  // Code and UDF columns are named by people: they match fields only by their whole name ("Location" links, "Duration
+  // Type" is not the duration).
+  const exactColumns = [...udfs.map((u) => u.column), ...codes.map((c) => c.column)].map((c) => headers.indexOf(c));
+  return { rows, texts: rows.map((r) => r.map((c) => (c === null ? null : String(c)))), exactColumns };
 }
+
+/**
+ * The rows of a project in outline order. P6 (activities under WBS nodes): each WBS node with activities under it, then
+ * its activities, then its child nodes by sequence; activities under no node first. Other files: the activities as
+ * they are, with no nodes.
+ */
+function wbsOutline(project: ScheduleProject, acts: ScheduleActivity[]): { activities: ScheduleActivity[]; nodes: Map<string, ScheduleWbsNode>; rows: OutlineRow[] } {
+  const all = new Map(project.wbs.map((n) => [n.id, n]));
+  if (!acts.some((a) => a.wbsId && all.has(a.wbsId))) return { activities: acts, nodes: new Map(), rows: acts.map((activity) => ({ activity })) };
+  const under = new Map<string, ScheduleActivity[]>();
+  for (const a of acts) if (a.wbsId && all.has(a.wbsId)) under.set(a.wbsId, [...(under.get(a.wbsId) ?? []), a]);
+  const kids = new Map<string | null, ScheduleWbsNode[]>();
+  for (const n of project.wbs) {
+    const p = n.parentId && all.has(n.parentId) ? n.parentId : null;
+    kids.set(p, [...(kids.get(p) ?? []), n]);
+  }
+  for (const list of kids.values()) list.sort((x, y) => (x.sequence ?? 0) - (y.sequence ?? 0));
+  // Nodes with activities somewhere under them; a node seen twice (a loop in the file) is left out the second time.
+  const nodes = new Map<string, ScheduleWbsNode>();
+  const rows: OutlineRow[] = acts.filter((a) => !(a.wbsId && all.has(a.wbsId))).map((activity) => ({ activity }));
+  const seen = new Set<string>();
+  const walk = (n: ScheduleWbsNode): OutlineRow[] => {
+    if (seen.has(n.id)) return [];
+    seen.add(n.id);
+    const below = (kids.get(n.id) ?? []).flatMap(walk);
+    const own = (under.get(n.id) ?? []).map((activity) => ({ activity }));
+    if (!own.length && !below.length) return [];
+    nodes.set(n.id, n);
+    return [{ node: n }, ...own, ...below];
+  };
+  for (const n of kids.get(null) ?? []) rows.push(...walk(n));
+  // Activities of nodes in a loop of parents, which no walk reaches, sit under no node.
+  for (const a of acts) if (a.wbsId && all.has(a.wbsId) && !nodes.has(a.wbsId)) rows.push({ activity: a });
+  return { activities: acts, nodes, rows };
+}
+
+type OutlineRow = { node: ScheduleWbsNode } | { activity: ScheduleActivity };
 
 function projectOf(doc: ScheduleDocument, projectId: string | undefined): ScheduleProject {
   if (projectId === undefined) {

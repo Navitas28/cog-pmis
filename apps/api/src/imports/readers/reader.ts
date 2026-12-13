@@ -17,6 +17,11 @@ export interface ImportTable {
   rows: ImportCell[][];
   /** The text each cell displays, so a code formatted "1.10" keeps its zero. Same shape as rows. */
   texts: (string | null)[][];
+  /**
+   * Columns matched to fields only by a header equal to a field's label or alias, never by its start: columns named by
+   * people in the source file (a schedule's activity codes and UDFs), so "Duration Type" does not become the duration.
+   */
+  exactColumns?: readonly number[];
 }
 
 /** A file opened by a reader. */
@@ -38,7 +43,17 @@ export interface ImportFileReader {
   readonly hidden?: boolean;
   /** Whether it reads this file, judged by its first bytes (and name only where the format has no signature). */
   accepts(file: { name: string; bytes: Buffer }): boolean;
-  /** Opens the file. Throws an Error with a message for people when it cannot. `maxRows` caps the rows of a table. */
+  /**
+   * Readers whose files need a slow step before they can be read, such as a call to the schedule converter: turns the
+   * uploaded file into the bytes `open` reads. The engine runs it once per upload, in a background job, keeps what it
+   * returns beside the file and opens that from then on; the upload answers before the file is read. Throws an Error
+   * with a message for people when it cannot (a retryable ScheduleConversionError is tried again).
+   */
+  prepare?(file: { name: string; bytes: Buffer }): Promise<Buffer>;
+  /**
+   * Opens the file (what `prepare` returned, for readers that have it). Throws an Error with a message for people
+   * when it cannot. `maxRows` caps the rows of a table.
+   */
   open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook>;
 }
 

@@ -54,9 +54,9 @@ export function detectLayout(def: EntityDefinition, sheets: { name: string; tabl
 /**
  * Field key to column for a header row: the person's saved mapping first (a field takes the column whose header is
  * the one it was mapped to last time, unless that header is exactly another field's label), then labels and aliases. Each column fills one field; only fields the role
- * sees are mapped.
+ * sees are mapped. Columns in `exactOnly` match a label or alias only exactly (ImportTable.exactColumns).
  */
-export function suggestMapping(def: EntityDefinition, headers: (string | null)[], label: Label, visible: readonly SensitivityTag[], saved: Record<string, string> | null): Record<string, number> {
+export function suggestMapping(def: EntityDefinition, headers: (string | null)[], label: Label, visible: readonly SensitivityTag[], saved: Record<string, string> | null, exactOnly: readonly number[] = []): Record<string, number> {
   const fields = importFields(def, visible);
   const out: Record<string, number> = {};
   const used = new Set<number>();
@@ -73,7 +73,7 @@ export function suggestMapping(def: EntityDefinition, headers: (string | null)[]
     }
   }
   const rest = headers.map((h, i) => (used.has(i) ? null : h));
-  const matched = matchColumns({ ...def, fields: fields.filter((f) => out[f.key] === undefined) }, rest, label, visible);
+  const matched = matchColumns({ ...def, fields: fields.filter((f) => out[f.key] === undefined) }, rest, label, visible, exactOnly);
   return { ...out, ...matched };
 }
 

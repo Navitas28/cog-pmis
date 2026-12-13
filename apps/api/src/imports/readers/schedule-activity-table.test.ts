@@ -45,13 +45,49 @@ const p6: ScheduleDocument = { version: 1, source: { format: "xer", fileName: "p
 describe("Schedule document to activity table", () => {
   it("keys P6 activities by Activity ID, never by the WBS code they share, with links by Activity ID and lags in working days of the right calendar", () => {
     const t = scheduleDocumentToActivityTable(p6, "4711");
-    expect(t.rows[0]).toEqual(["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names", "Structure", "Concrete m3", "Activity ID", "Area", "Source fields"]);
+    expect(t.rows[0]).toEqual(["Unique ID", "WBS", "Name", "Start", "Finish", "Predecessors", "Resource Names", "Parent", "Structure", "Concrete m3", "Activity ID", "Area", "Source fields"]);
     expect(t.rows.slice(1)).toEqual([
-      ["101", "A1000", "Excavation", "2027-01-04", "2027-01-20", null, null, "Clarifier", 12.5, "A1000", "CLR", '{"codes":{"Area":"CLR"},"udfs":{"Concrete m3":12.5,"Structure":"Clarifier"}}'],
-      ["102", "A1010", "PCC", "2027-01-15", "2027-01-28", "A1000SS+3d", "Civil crew", null, null, "A1010", "FLT", '{"codes":{"Area":"FLT"},"udfs":{}}'],
-      ["103", "A1020", "Curing", "2027-01-29", "2027-02-04", "A1010FS+2d, A1000FF-2d", null, null, null, "A1020", null, null],
+      // The WBS node the activities sit under, as their summary.
+      [null, "WBS:w1", "Civil works", null, null, null, null, null, null, null, null, null, null],
+      ["101", "A1000", "Excavation", "2027-01-04", "2027-01-20", null, null, "WBS:w1", "Clarifier", 12.5, "A1000", "CLR", '{"codes":{"Area":"CLR"},"udfs":{"Concrete m3":12.5,"Structure":"Clarifier"}}'],
+      ["102", "A1010", "PCC", "2027-01-15", "2027-01-28", "A1000SS+3d", "Civil crew", "WBS:w1", null, null, "A1010", "FLT", '{"codes":{"Area":"FLT"},"udfs":{}}'],
+      ["103", "A1020", "Curing", "2027-01-29", "2027-02-04", "A1010FS+2d, A1000FF-2d", null, "WBS:w1", null, null, "A1020", null, null],
     ]);
-    expect(t.texts[2]).toEqual(["102", "A1010", "PCC", "2027-01-15", "2027-01-28", "A1000SS+3d", "Civil crew", null, null, "A1010", "FLT", '{"codes":{"Area":"FLT"},"udfs":{}}']);
+    expect(t.texts[3]).toEqual(["102", "A1010", "PCC", "2027-01-15", "2027-01-28", "A1000SS+3d", "Civil crew", "WBS:w1", null, null, "A1010", "FLT", '{"codes":{"Area":"FLT"},"udfs":{}}']);
+    // Code and UDF columns match fields only by their whole name.
+    expect(t.exactColumns).toEqual([8, 9, 11]);
+  });
+
+  it("places WBS nodes in outline order by sequence, leaves out nodes with no activities under them, and puts activities under no node first", () => {
+    const doc: ScheduleDocument = {
+      ...p6,
+      projects: [
+        {
+          ...plant,
+          relationships: [],
+          wbs: [
+            { id: "w2", name: "Structure", sequence: 2 },
+            { id: "w1", name: "Earthwork", sequence: 1 },
+            { id: "w3", parentId: "w2", name: "Slabs", sequence: 1 },
+            { id: "w4", name: "Empty", sequence: 3 },
+          ],
+          activities: [
+            { id: "1", activityId: "S1", wbsId: "w3", name: "Slab", summary: false, milestone: false },
+            { id: "2", activityId: "E1", wbsId: "w1", name: "Dig", summary: false, milestone: false },
+            { id: "3", activityId: "M1", name: "Start", summary: false, milestone: true },
+          ],
+        },
+      ],
+    };
+    const t = scheduleDocumentToActivityTable(doc);
+    expect(t.rows.slice(1).map((r) => [r[1], r[7]])).toEqual([
+      ["M1", null],
+      ["WBS:w1", null],
+      ["E1", "WBS:w1"],
+      ["WBS:w2", null],
+      ["WBS:w3", "WBS:w2"],
+      ["S1", "WBS:w3"],
+    ]);
   });
 
   it("needs the project when the file has several, and lists them as sheets to pick from", () => {

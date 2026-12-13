@@ -8,7 +8,7 @@ import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter
 import type { ValidatedRow } from "../imports/engine";
 import { uuidArray } from "../imports/sql";
 import { ActivityLinks } from "./activity-links";
-import { compareWbs, daysBetween, linkedWorkOf, linkedWorkText, parentWbs, predecessorsOf, predecessorsText, prepareActivities, textOrNull, wbsKey } from "./activity-rows";
+import { compareWbs, daysBetween, linkedWorkOf, linkedWorkText, outlineDepths, outlineParents, predecessorsOf, predecessorsText, prepareActivities, textOrNull, wbsKey } from "./activity-rows";
 import type { DependencyKind } from "./schedule-calc";
 
 const CHUNK = 500;
@@ -70,6 +70,18 @@ export class ActivityImportAdapter implements ImportAdapter {
         { key: "linkedWork", label: "Linked work", type: "text", source: "system", exported: false },
         { key: "externalId", label: "Unique ID", type: "text", source: "input", exported: false, validation: { maxLength: 100 }, aliases: ["uid", "task uid"], help: "The task's id in MS Project, kept with the {activity}" },
         // Schedule files read through the converter (ADR 0025): the P6 Activity ID, and the file's activity codes and UDFs.
+        // The summary a row sits under when its code does not say it: a P6 activity under its WBS node (ADR 0025).
+        {
+          key: "parent",
+          label: "Parent",
+          type: "text",
+          source: "input",
+          exported: false,
+          matchExact: true,
+          validation: { maxLength: 60 },
+          aliases: ["parent wbs"],
+          help: "The WBS of the summary the {activity} sits under, when its own WBS code does not say it (a Primavera P6 WBS node)",
+        },
         { key: "sourceActivityId", label: "Activity ID", type: "text", source: "input", exported: false, matchExact: true, validation: { maxLength: 100 }, help: "The Activity ID of a Primavera P6 file, kept with the {activity}" },
         {
           key: "sourceFields",
@@ -89,6 +101,7 @@ export class ActivityImportAdapter implements ImportAdapter {
     const res = await db.execute(sql`
       select a.id, a.wbs, a.name, a.planned_start::text as planned_start, a.planned_finish::text as planned_finish, a.owner_name, a.cost_curve,
              a.external_id, a.source_activity_id, a.source_fields, a.link_location, a.link_items,
+             (select p.wbs from activities p where p.id = a.parent_id and p.tenant_id = a.tenant_id and p.project_id = a.project_id) as parent_wbs,
              coalesce((
                select json_agg(json_build_object('wbs', p.wbs, 'kind', d.kind, 'lagDays', d.lag_days))
                from activity_dependencies d join activities p on p.id = d.predecessor_id and p.tenant_id = d.tenant_id
@@ -118,6 +131,7 @@ export class ActivityImportAdapter implements ImportAdapter {
           location: text(r.link_location),
           boqItems: text(r.link_items),
           externalId: text(r.external_id),
+          parent: text(r.parent_wbs),
           sourceActivityId: text(r.source_activity_id),
           sourceFields: sourceFieldsText(r.source_fields),
           linkedWork: linkedWorkText(r.links as { allocationId: string; weight: string }[]),
@@ -157,7 +171,8 @@ export class ActivityImportAdapter implements ImportAdapter {
       const set = this.columns(r.values);
       if (Object.keys(set).length) await tx.update(activities).set(set).where(and(eq(activities.id, r.recordId!), eq(activities.tenantId, tenantId), eq(activities.projectId, projectId)));
     }
-    // Dependencies after every activity exists, so a row may depend on a row further down.
+    // Parents and dependencies after every activity exists, so a row may name a row further down.
+    await this.writeParents(tx, scope, rows.filter((r) => "parent" in r.values).map((r) => ({ id: r.recordId!, parent: r.values.parent })));
     await this.writeDependencies(tx, scope, rows.filter((r) => "predecessors" in r.values).map((r) => ({ id: r.recordId!, predecessors: r.values.predecessors })));
     await this.writeLinks(tx, scope, rows.filter((r) => "linkedWork" in r.values).map((r) => ({ id: r.recordId!, linkedWork: r.values.linkedWork })));
     await this.rebuildOutline(tx, scope);
@@ -211,6 +226,7 @@ export class ActivityImportAdapter implements ImportAdapter {
       const set = this.columns(u.before);
       if (Object.keys(set).length) await tx.update(activities).set(set).where(and(eq(activities.id, u.id), eq(activities.tenantId, tenantId), eq(activities.projectId, projectId)));
     }
+    await this.writeParents(tx, scope, records.updated.filter((u) => "parent" in u.before).map((u) => ({ id: u.id, parent: u.before.parent })));
     await this.writeDependencies(tx, scope, records.updated.filter((u) => "predecessors" in u.before).map((u) => ({ id: u.id, predecessors: u.before.predecessors })));
     // Links come back as they were, with their weights.
     await this.writeLinks(tx, scope, records.updated.filter((u) => "linkedWork" in u.before).map((u) => ({ id: u.id, linkedWork: u.before.linkedWork })));
@@ -282,6 +298,31 @@ export class ActivityImportAdapter implements ImportAdapter {
     for (let i = 0; i < deps.length; i += CHUNK) await tx.insert(activityDependencies).values(deps.slice(i, i + CHUNK)).onConflictDoNothing();
   }
 
+  /**
+   * Sets the parents activities name (codes of the schedule's activities); rebuildOutline then follows them where
+   * their own codes do not say otherwise. A parent that is not an activity of the project is none.
+   */
+  private async writeParents(tx: Tx, scope: ImportScope, list: { id: string; parent: unknown }[]) {
+    if (!list.length) return;
+    const tenantId = scope.ctx.tenantId;
+    const projectId = scope.project!.id;
+    const all = await tx.select({ id: activities.id, wbs: activities.wbs }).from(activities).where(and(eq(activities.tenantId, tenantId), eq(activities.projectId, projectId)));
+    const idOf = new Map(all.map((a) => [key(a.wbs), a.id]));
+    const own = new Set(all.map((a) => a.id));
+    const rows = list.filter((l) => own.has(l.id)).map((l) => ({ id: l.id, parentId: (text(l.parent) && idOf.get(key(l.parent))) || null }));
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const values = sql.join(
+        rows.slice(i, i + CHUNK).map((r) => sql`(${r.id}::uuid, ${r.parentId}::uuid)`),
+        sql`, `,
+      );
+      await tx.execute(sql`
+        update activities a set parent_id = v.parent_id
+        from (values ${values}) as v(id, parent_id)
+        where a.id = v.id and a.tenant_id = ${tenantId} and a.project_id = ${projectId}
+      `);
+    }
+  }
+
   /** Replaces the links of activities with the given ones (allocation and weight), as `linkedWork` writes them. */
   private async writeLinks(tx: Tx, scope: ImportScope, list: { id: string; linkedWork: unknown }[]) {
     if (!list.length) return;
@@ -301,9 +342,11 @@ export class ActivityImportAdapter implements ImportAdapter {
   }
 
   /**
-   * Works out the outline of the whole schedule again: each activity's parent is the activity with the longest code
-   * its own code starts with ("1.2" for "1.2.3"), an activity with activities under it is a summary, summaries span
-   * the dates of their activities (deepest first), and activities sort in outline order of their codes.
+   * Works out the outline of the whole schedule again: each activity's parent is the one it names (stored by an import
+   * with a Parent column, a P6 WBS node) unless its code says otherwise, else the activity with the longest code its
+   * own code starts with ("1.2" for "1.2.3"), as outlineParents decides; an activity with activities under it is a
+   * summary, summaries span the dates of their activities (deepest first), and activities sort in outline order:
+   * each parent before its activities, brothers in order of their codes.
    */
   private async rebuildOutline(tx: Tx, scope: ImportScope) {
     const tenantId = scope.ctx.tenantId;
@@ -312,19 +355,30 @@ export class ActivityImportAdapter implements ImportAdapter {
       .from(activities)
       .where(and(eq(activities.tenantId, tenantId), eq(activities.projectId, scope.project!.id)));
     const byKey = new Map(all.map((a) => [key(a.wbs), a]));
-    // Outline order by code, kept in sort for the screens and reports that order by it.
-    const order = new Map([...all].sort((x, y) => compareWbs(x.wbs, y.wbs)).map((a, i) => [a.id, i + 1]));
-    const next = new Map(all.map((a) => [a.id, { parentId: null as string | null, isSummary: false, start: a.plannedStart, finish: a.plannedFinish, sort: order.get(a.id)! }]));
-    const children = new Map<string, string[]>();
+    const wbsOf = new Map(all.map((a) => [a.id, a.wbs]));
+    const { parents } = outlineParents(new Map(all.map((a) => [key(a.wbs), { wbs: a.wbs, parent: a.parentId ? (wbsOf.get(a.parentId) ?? null) : null }])));
+    const next = new Map(all.map((a) => [a.id, { parentId: null as string | null, isSummary: false, start: a.plannedStart, finish: a.plannedFinish, sort: 0 }]));
+    const children = new Map<string | null, string[]>();
     for (const a of all) {
-      const p = parentWbs(a.wbs, (k) => byKey.has(k));
-      if (!p) continue;
-      const parent = byKey.get(key(p))!;
-      next.get(a.id)!.parentId = parent.id;
-      next.get(parent.id)!.isSummary = true;
-      children.set(parent.id, [...(children.get(parent.id) ?? []), a.id]);
+      const p = parents.get(key(a.wbs));
+      const parent = p ? byKey.get(p)! : null;
+      if (parent) {
+        next.get(a.id)!.parentId = parent.id;
+        next.get(parent.id)!.isSummary = true;
+      }
+      children.set(parent?.id ?? null, [...(children.get(parent?.id ?? null) ?? []), a.id]);
     }
-    const depth = (wbs: string) => wbs.split(".").length;
+    // Outline order, kept in sort for the screens and reports that order by it.
+    let sort = 0;
+    const place = (parentId: string | null) => {
+      for (const id of (children.get(parentId) ?? []).sort((x, y) => compareWbs(wbsOf.get(x)!, wbsOf.get(y)!))) {
+        next.get(id)!.sort = ++sort;
+        place(id);
+      }
+    };
+    place(null);
+    const depths = outlineDepths(parents);
+    const depth = (wbs: string) => depths.get(key(wbs))!;
     for (const a of all.filter((x) => children.has(x.id)).sort((x, y) => depth(y.wbs) - depth(x.wbs))) {
       const kids = children.get(a.id)!.map((c) => next.get(c)!);
       const n = next.get(a.id)!;

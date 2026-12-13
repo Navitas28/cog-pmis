@@ -12,11 +12,12 @@ import { SettingsTabs } from "@/features/settings/SettingsTabs";
 import { api } from "@/lib/api";
 import { formatDateTime, formatTimeAgo } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import { importLogPath, STATUS_LABEL, STATUS_TONE } from "./imports";
+import { batchStatus, importLogPath } from "./imports";
 
 /** What a batch did, in words: "3 new, 2 updated, 1 unchanged, 1 with errors". */
 function outcome(b: ImportBatchView): string {
   const c = b.counts;
+  if (b.sheet === null && (b.status === "uploaded" || b.status === "failed")) return b.error ?? "";
   if (b.status === "uploaded" || b.status === "failed" || b.status === "validating") return `${b.totalRows.toLocaleString("en-IN")} rows`;
   const parts = [c.create && `${c.create.toLocaleString("en-IN")} new`, c.update && `${c.update.toLocaleString("en-IN")} updated`, c.skip && `${c.skip.toLocaleString("en-IN")} unchanged`, c.error && `${c.error.toLocaleString("en-IN")} with errors`];
   return parts.filter(Boolean).join(", ") || "No rows";
@@ -87,7 +88,7 @@ export function ImportLog({ projectId }: { projectId: string | null }) {
                     <td className="px-4 py-3">{what(b.entity)}</td>
                     <td className="whitespace-nowrap px-4 py-3">{b.createdBy.name}</td>
                     <td className="px-4 py-3">
-                      <Badge tone={STATUS_TONE[b.status]}>{STATUS_LABEL[b.status]}</Badge>
+                      <Badge tone={batchStatus(b).tone}>{batchStatus(b).label}</Badge>
                       {b.revertedBy && b.revertedAt && (
                         <p className="mt-1 text-[0.8125rem] text-muted" title={formatDateTime(b.revertedAt)}>
                           by {b.revertedBy.name}
