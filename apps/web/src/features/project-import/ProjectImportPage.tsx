@@ -243,9 +243,9 @@ function Totals({ preview, updating }: { preview: ProjectImportPreview; updating
         />
         <StatTile
           label="Issues to check"
-          value={warnings.toLocaleString("en-IN")}
+          value={warnings ? `${warnings.toLocaleString("en-IN")} ${warnings === 1 ? "warning" : "warnings"}` : "No warnings"}
           valueTone={warnings ? "warn" : undefined}
-          sub={notes ? `and ${notes.toLocaleString("en-IN")} ${notes === 1 ? "note" : "notes"}` : "No notes"}
+          sub={notes ? `${notes.toLocaleString("en-IN")} ${notes === 1 ? "note" : "notes"} to read` : "No notes"}
           tone="peach"
         />
       </div>

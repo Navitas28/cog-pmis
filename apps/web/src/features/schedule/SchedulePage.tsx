@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { COST_CURVE_LABELS, type GapRuleKey } from "@pmis/shared";
 import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
 import { Page } from "@/components/Page";
@@ -24,6 +24,22 @@ import { ActivityDetail } from "./ActivityDetail";
 import { LinkDrawer } from "./LinkDrawer";
 import { ImportButton } from "@/features/imports/ImportButton";
 import { ImportWizard } from "@/features/imports/ImportWizard";
+
+/**
+ * The activities count leaves summaries out (they roll up the activities under them); the summaries the schedule also
+ * holds show beside it, so the count agrees with the import's.
+ */
+function activitiesValue(count: number, summaries: number): ReactNode {
+  if (!summaries) return count.toLocaleString("en-IN");
+  return (
+    <>
+      {count.toLocaleString("en-IN")}
+      <span className="ml-2 text-[0.8125rem] font-normal text-muted">
+        plus {summaries.toLocaleString("en-IN")} {summaries === 1 ? "summary" : "summaries"}
+      </span>
+    </>
+  );
+}
 
 export function SchedulePage() {
   const projectId = useProjectId();
@@ -109,7 +125,7 @@ export function SchedulePage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-            <StatTile tone="lavender" label={L("activity", "many")} value={tasks.length} sub={`${linked} linked to ${L("boq")} work`} />
+            <StatTile tone="lavender" label={L("activity", "many")} value={activitiesValue(tasks.length, rows.length - tasks.length)} sub={`${linked} linked to ${L("boq")} work`} />
             <StatTile tone="blue" label={L("baseline")} value={active ? active.name : "Not frozen"} sub={active ? `Frozen ${formatDate(active.frozenAt)}` : "Freeze to measure delay"} valueTone={active ? undefined : "warn"} />
             <StatTile
               tone="mint"
@@ -146,10 +162,16 @@ export function SchedulePage() {
                 <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
               ) : shown.error ? (
                 <ErrorNote error={shown.error} />
-              ) : shown.data && shown.data.months.length ? (
+              ) : !shown.data ? (
+                <PageLoading />
+              ) : shown.data.months.length ? (
                 <SCurve curve={shown.data} />
               ) : (
-                <PageLoading />
+                <EmptyState
+                  icon={Lock}
+                  title={`${shownBaseline!.name} plans dates only`}
+                  body={`None of its ${inSentence(L("activity", "many"))} is linked to work with quantities and rates, so it spreads no value over the months. A ${inSentence(L("project"))} created from a schedule file starts this way. The S-curve appears once a ${inSentence(L("baseline"))} is frozen with linked work that has quantities and rates.`}
+                />
               )}
             </CardBody>
           </Card>

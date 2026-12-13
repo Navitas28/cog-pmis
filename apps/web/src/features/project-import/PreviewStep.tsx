@@ -21,7 +21,7 @@ export function PreviewStep({ preview }: { preview: ProjectImportPreview }) {
         <Card>
           <CardHeader
             title="Issues found"
-            subtitle={groups.length ? "Shown for you to check, never fixed on their own. Fix them in the file and upload it again, or carry on and fix them later." : undefined}
+            subtitle={groups.length ? "Each says what the import does with the lines. Your file is never changed: fix them in it and upload it again, or carry on and fix them later." : undefined}
           />
           <CardBody className="space-y-4">
             {groups.length === 0 && <p className="text-[0.9375rem] text-muted">No issues found in the file.</p>}

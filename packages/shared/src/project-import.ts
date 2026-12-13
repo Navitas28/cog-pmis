@@ -19,6 +19,13 @@ import { VERTICAL_KEYS } from "./verticals.js";
  * - failed: the conversion or the commit failed (`error` says why). After a failed conversion, upload again; after a
  *   failed commit nothing was kept, and the import can be committed again (after changing roles, say).
  */
+/**
+ * The status of a project that is kept only for the record (domain model 20.5): reverting its project import archives
+ * it. An archived project is left out of the project list, the portfolio and its counts, nothing in it changes, and
+ * its code stays reserved. A direct link still opens it, saying it is archived.
+ */
+export const ARCHIVED_PROJECT_STATUS = "archived";
+
 export const PROJECT_IMPORT_STATUSES = ["uploaded", "previewed", "committing", "committed", "reverted", "failed"] as const;
 export type ProjectImportStatus = (typeof PROJECT_IMPORT_STATUSES)[number];
 
@@ -26,7 +33,7 @@ export type ProjectImportStatus = (typeof PROJECT_IMPORT_STATUSES)[number];
 export const OUTLINE_ROLES = ["boq_group", "boq_item", "sub_item", "location", "activity_only"] as const;
 export type OutlineRole = (typeof OUTLINE_ROLES)[number];
 
-/** Issues the classifier shows, never fixes. */
+/** Issues the classifier shows; each says what the import does with the lines, and the file is never changed. */
 export const CLASSIFY_ISSUE_KINDS = ["duplicate_name", "merged_names", "possible_typo", "range", "several_locations", "boq_only_line", "no_location"] as const;
 export type ClassifyIssueKind = (typeof CLASSIFY_ISSUE_KINDS)[number];
 

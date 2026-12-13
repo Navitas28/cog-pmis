@@ -51,6 +51,8 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   for (const floor of ["Ground floor", "First floor", "Second floor", "Tird floor"]) await expect(locations.getByRole("treeitem", { name: floor })).toBeVisible();
   const typos = page.getByRole("region", { name: "Possible typos" });
   await expect(typos).toContainText('"Tird floor" may be a misspelling of "Third floor"');
+  await expect(tileValue(page, "Issues to check")).toHaveText("1 warning");
+  await expect(page.getByText("Each says what the import does with the lines. Your file is never changed")).toBeVisible();
   const items = page.getByRole("table", { name: "Draft BOQ items" });
   await expect(items.getByRole("row")).toHaveCount(4);
   await expect(items).toContainText("Columns");
@@ -64,8 +66,12 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   await expect(page.getByRole("heading", { name: "Project setup" })).toBeVisible();
   await expect(page.getByText(/BOQ items have no rate/)).toBeVisible();
 
-  // The import log shows the three steps under the project import, with no revert of a step on its own.
+  // Baseline 1 holds the file's dates only, with no work linked yet: the planned S-curve says so instead of loading.
   const projectUrl = page.url();
+  await page.goto(`${projectUrl}/schedule`);
+  await expect(page.getByText("Baseline 1 plans dates only", { exact: true })).toBeVisible();
+
+  // The import log shows the three steps under the project import, with no revert of a step on its own.
   await page.goto(`${projectUrl}/imports`);
   const log = page.getByRole("table", { name: "Imports" });
   await expect(log.getByRole("row", { name: "Project import" })).toContainText("in 3 steps");
@@ -82,6 +88,18 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   await page.getByRole("button", { name: "Revert import" }).click();
   await expect(page.getByText(`The project ${code} is archived.`)).toBeVisible();
   await expect(row).toContainText("Reverted");
+
+  // The archived project leaves the portfolio and the project picker; a direct link says it is archived.
+  await page.getByRole("link", { name: "Portfolio" }).click();
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(code)).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Switch project" }).click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(page.getByRole("option", { name: /Tower block from MS Project/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto(`${projectUrl}/schedule`);
+  await expect(page.getByText("This project is archived")).toBeVisible();
+  await expect(page.getByText(`the code ${code} stays reserved`)).toBeVisible();
   consoleClean();
 });
 

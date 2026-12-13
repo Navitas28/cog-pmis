@@ -1,6 +1,6 @@
 import type { BoqPairingView, ImportBatchView } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, ChevronUp, Link2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Link2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Badge, Button, Segmented, Select } from "@/components/ui";
@@ -133,9 +133,19 @@ export function BoqPairingPanel({
           <Button variant="pill" size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />} {open ? "Hide pairs" : "Review pairs"}
           </Button>
-          <Button variant="primary" size="sm" disabled={!dirty || twice.length > 0} loading={save.isPending} onClick={() => save.mutate(pairs)}>
-            Confirm {pairs.length} {pairs.length === 1 ? "pair" : "pairs"}
-          </Button>
+          {dirty ? (
+            <Button variant="primary" size="sm" disabled={twice.length > 0} loading={save.isPending} onClick={() => save.mutate(pairs)}>
+              {pairs.length ? `Confirm ${pairs.length} ${pairs.length === 1 ? "pair" : "pairs"}` : "Confirm no pairs"}
+            </Button>
+          ) : (
+            saved.size > 0 && (
+              // Nothing new to confirm: the pairs on the batch are the ones chosen.
+              <span role="status" className="inline-flex h-8 items-center gap-1.5 px-1 text-[0.8125rem] font-medium text-ok">
+                <CheckCircle2 className="size-4" />
+                {`${saved.size} ${saved.size === 1 ? "pair" : "pairs"} confirmed`}
+              </span>
+            )
+          )}
         </div>
       </div>
       {blockReason && (

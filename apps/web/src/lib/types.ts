@@ -35,6 +35,8 @@ export interface Project {
   name: string;
   vertical: "building" | "road";
   city: string | null;
+  /** "archived" once its project import was reverted (domain model 20.5); ProjectGate shows that instead of its screens. */
+  status: string;
   startDate: string | null;
   endDate: string | null;
   /** The party of the upstream contract, the one running bills go to; null until set. */

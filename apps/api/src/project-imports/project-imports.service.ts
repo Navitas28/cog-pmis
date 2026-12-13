@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException, type OnModuleInit } from "@nestjs/common";
 import {
+  ARCHIVED_PROJECT_STATUS,
   can,
   ENTITY_DEFINITIONS,
   getPack,
@@ -35,7 +36,7 @@ import { parseMsProjectXml } from "../imports/readers/msproject.reader";
 import { isRetryableConversionError, ScheduleConversionError, ScheduleConverterClient } from "../imports/readers/schedule-converter.client";
 import { DEFAULT_QUEUE_OPTIONS, JobsService, type JobInfo } from "../jobs/jobs.service";
 import { ProjectAccessService } from "../projects/project-access.service";
-import { ProjectsService } from "../projects/projects.service";
+import { projectCodeTaken, ProjectsService } from "../projects/projects.service";
 import { loadAccess } from "../roles/access";
 import { ScheduleService } from "../schedule/schedule.service";
 import { SettingsService } from "../settings/settings.service";
@@ -202,7 +203,7 @@ export class ProjectImportsService implements OnModuleInit {
       if (child.status === "committed") await this.imports.revert(ctx, child.id);
     }
     await this.db.transaction(async (tx) => {
-      await tx.update(projects).set({ status: "archived" }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
+      await tx.update(projects).set({ status: ARCHIVED_PROJECT_STATUS }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
       await tx
         .update(projectImports)
         .set({ status: "reverted", revertedAt: new Date(), revertedBy: ctx.identityId, updatedAt: new Date() })
@@ -414,8 +415,8 @@ export class ProjectImportsService implements OnModuleInit {
   /** Refuses a project code already used and a customer of another tenant before any work is done. */
   private async checkProjectInput(ctx: RequestContext, input: ProjectImportCreateInput) {
     const label = await this.labels(ctx.tenantId, input.vertical);
-    const [taken] = await this.db.select({ id: projects.id }).from(projects).where(and(eq(projects.tenantId, ctx.tenantId), eq(projects.code, input.code)));
-    if (taken) throw new ConflictException(`${label("project", "one")} code "${input.code}" is already used`);
+    const [taken] = await this.db.select({ status: projects.status }).from(projects).where(and(eq(projects.tenantId, ctx.tenantId), eq(projects.code, input.code)));
+    if (taken) throw new ConflictException(projectCodeTaken(input.code, taken.status, label("project", "one")));
     const others = await this.db
       .select({ id: projectImports.id, input: projectImports.projectInput })
       .from(projectImports)

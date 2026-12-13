@@ -312,6 +312,9 @@ test("customer journey without the converter: a project from MS Project XML, the
   await panel.getByRole("button", { name: /^Confirm \d+ pairs$/ }).click();
   await expect(page.getByText(/^\d+ pairs confirmed\./)).toBeVisible();
   await expect(panel.getByText("0 not paired", { exact: true })).toBeVisible();
+  // Nothing new to confirm: the panel says the pairs are confirmed instead of offering to confirm them again.
+  await expect(panel.getByRole("status")).toHaveText("5 pairs confirmed");
+  await expect(panel.getByRole("button", { name: /^Confirm/ })).toHaveCount(0);
   await importRows(page, dialog, /^Imported: 0 new, \d+ updated/);
   await expect(boqRow(page, "2.1")).toContainText("5,400");
   await expect(gapBanner(page).getByRole("listitem").filter({ hasText: /no rate|no quantity|no unit/ })).toHaveCount(0);

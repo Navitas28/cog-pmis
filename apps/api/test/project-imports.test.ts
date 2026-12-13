@@ -211,6 +211,24 @@ describe("project import", () => {
     await pm.post(`/api/v1/project-imports/${sample.id}/revert`).expect(409);
   });
 
+  it("hides the archived project from the project list and the portfolio, keeps it readable and unchangeable, and its code reserved", async () => {
+    const projectId = sample.projectId!;
+    const archivedCode = (await db.query(`select code from projects where id = $1`, [projectId])).rows[0].code;
+    expect(((await pm.get("/api/v1/projects").expect(200)).body as { id: string }[]).map((p) => p.id)).not.toContain(projectId);
+    const portfolio = (await pm.get("/api/v1/portfolio").expect(200)).body as { projects: { id: string }[]; attention: { projectId: string }[] };
+    expect(portfolio.projects.map((p) => p.id)).not.toContain(projectId);
+    expect(portfolio.attention.map((a) => a.projectId)).not.toContain(projectId);
+    // A direct link still opens it, saying it is archived; nothing in it changes.
+    expect((await pm.get(`/api/v1/projects/${projectId}`).expect(200)).body).toMatchObject({ id: projectId, status: "archived" });
+    const refused = await pm.post(`/api/v1/projects/${projectId}/locations`).send({ parentId: null, nodeType: "building", name: "Clubhouse", code: "CLUB" }).expect(409);
+    expect(refused.body.message).toBe("This project is archived, so nothing in it can change.");
+    expect(await count("location_nodes", projectId)).toBe(0);
+    // Its code stays reserved, for a new project and for a project import alike.
+    const again = { code: archivedCode, name: "Again", vertical: "building" };
+    expect((await pm.post("/api/v1/projects").send(again).expect(409)).body.message).toBe(`Project code "${archivedCode}" is kept by an archived project`);
+    expect((await upload(pm, roadXml, "road.xml", { code: archivedCode }).expect(409)).body.message).toBe(`Project code "${archivedCode}" is kept by an archived project`);
+  });
+
   it("imports a P6 file: Activity IDs as codes, WBS nodes as BOQ items and summary activities, its calendar with the holiday, baseline 1 from the file", async () => {
     answer = { status: 200, body: fixture("p6-sample.json") };
     const imp = await converted(pm, xer(), "p6-sample.xer", { name: "Tower block" });
@@ -288,7 +306,7 @@ describe("project import", () => {
   });
 
   it("refuses a project code already used, and files that are not schedules", async () => {
-    const used = (await db.query(`select code from projects where tenant_id = (select tenant_id from memberships m join identities i on i.id = m.identity_id where i.email = 'pm@navkar.demo' limit 1) limit 1`)).rows[0].code;
+    const used = (await db.query(`select code from projects where tenant_id = (select tenant_id from memberships m join identities i on i.id = m.identity_id where i.email = 'pm@navkar.demo' limit 1) and status <> 'archived' limit 1`)).rows[0].code;
     expect((await upload(pm, roadXml, "road.xml", { code: used }).expect(409)).body.message).toBe(`Project code "${used}" is already used`);
     expect((await upload(pm, Buffer.from("a,b\n1,2"), "boq.csv").expect(400)).body.message).toMatch(/This file type is not supported/);
   });
