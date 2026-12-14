@@ -136,7 +136,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
   return (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label="Model setup" data-testid="building-setup">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line px-5 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-600">
             <Building2 className="size-5" />
           </div>
@@ -147,12 +147,13 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
             </p>
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-3">
+        {/* On a narrow screen the steps take a line of their own under the title; the close button stays top right. */}
+        <div className="order-last w-full xl:order-none xl:w-auto">
           <Stepper steps={steps} current={step} onGo={(k) => setStep(k as Step)} />
-          <button type="button" onClick={onCancel} className="grid size-8 place-items-center rounded-full text-muted hover:bg-slate-100 hover:text-ink" aria-label="Close setup">
-            <X className="size-4" />
-          </button>
         </div>
+        <button type="button" onClick={onCancel} className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-slate-100 hover:text-ink" aria-label="Close setup">
+          <X className="size-4" />
+        </button>
       </header>
 
       {step === "column" && <ColumnStep model={model} columns={columns} current={columnId} onPick={pick} projectId={projectId} />}
