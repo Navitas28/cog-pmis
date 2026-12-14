@@ -229,7 +229,7 @@ function Figures({ view }: { view: PanelView }) {
           value={variance?.text ?? "-"}
           valueClass={variance ? TONE_TEXT[variance.tone] : undefined}
           className="bg-tile-peach"
-          sub={variance ? (variance.points < 0 ? inSentence(L("behind_plan")) : variance.points > 0 ? inSentence(L("ahead_of_plan")) : inSentence(L("on_plan"))) : L("no_plan")}
+          sub={variance ? (variance.points < 0 ? inSentence(L("behind_plan")) : variance.points > 0 ? inSentence(L("ahead_of_plan")) : inSentence(L("on_plan"))) : inSentence(L("no_plan"))}
         />
         <Tile
           label={L("ai_estimate")}

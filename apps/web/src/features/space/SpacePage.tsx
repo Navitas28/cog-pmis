@@ -317,7 +317,7 @@ function SpaceView({
   ];
 
   return (
-    <div className="h-full" style={{ "--panel-w": PANEL_W, "--chrome-right": panelOpen ? "calc(var(--panel-w) + 0.75rem)" : "0px" } as CSSProperties}>
+    <div className="h-full" style={{ "--panel-w": PANEL_W, "--chrome-right": panelOpen ? "calc(var(--panel-w) + 0.75rem)" : "0px", "--chrome-bottom": `${chromeY[1]}px` } as CSSProperties}>
       <Scene
         model={model}
         frame={frame}

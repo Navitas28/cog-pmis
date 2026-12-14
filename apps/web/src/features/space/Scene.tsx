@@ -745,7 +745,7 @@ function RoadScene(props: SceneProps): ReactNode {
         </div>
       )}
       {flying && (
-        <div className={cn("pointer-events-auto absolute bottom-[5.75rem] left-[calc((100%-var(--chrome-right,0px))/2)] z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 text-xs ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="fly-hud" data-label-obstacle>
+        <div className={cn("pointer-events-auto absolute bottom-[calc(var(--chrome-bottom,5rem)+0.5rem)] left-[calc((100%-var(--chrome-right,0px))/2)] z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 text-xs ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="fly-hud" data-label-obstacle>
           <span className="font-medium text-muted">{L("chainage")}</span>
           <span ref={flyReadout} data-testid="fly-chainage" className="tabular w-12 text-[0.8125rem] font-semibold text-ink">
             {formatChainage(start)}

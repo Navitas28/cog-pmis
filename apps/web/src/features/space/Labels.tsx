@@ -165,36 +165,45 @@ export function LabelTracker({ items, layer, liftRef, fade }: LabelTrackerProps)
   const invalidate = useThree((s) => s.invalidate);
   const canvas = useThree((s) => s.gl.domElement);
   useEffect(() => invalidate(), [items, invalidate]);
-  // A control appearing or going over the canvas (a panel, a table, a card) moves the labels out of its way.
+  // The controls over the canvas, measured only when one appears, goes or changes size (not every frame); a control
+  // appearing moves the labels out of its way.
+  const obstacles = useRef<Box[]>([]);
   useEffect(() => {
     const root = canvas.closest(`[${LABEL_ROOT}]`);
     if (!root) return;
-    const resized = new ResizeObserver(() => invalidate());
+    const measure = () => {
+      obstacles.current = obstaclesOf(root, canvas);
+      invalidate();
+    };
+    const resized = new ResizeObserver(measure);
     const watch = () => {
       resized.disconnect();
       for (const el of root.querySelectorAll(`[${LABEL_OBSTACLE}]`)) resized.observe(el);
-      invalidate();
+      measure();
     };
     const added = new MutationObserver(watch);
     added.observe(root, { childList: true, subtree: true });
+    // Controls also move without changing size (the chrome easing aside for the panel): measure once that settles.
+    const moved = (e: Event) => e.target instanceof Element && root.contains(e.target) && measure();
+    root.addEventListener("transitionend", moved);
     watch();
     return () => {
       added.disconnect();
       resized.disconnect();
+      root.removeEventListener("transitionend", moved);
     };
   }, [canvas, invalidate]);
-  useFrame(({ camera, size }) => placeLabels(items, layer.current, liftRef?.current, fade, camera, size, obstaclesOf(canvas)));
+  useFrame(({ camera, size }) => placeLabels(items, layer.current, liftRef?.current, fade, camera, size, obstacles.current));
   return null;
 }
 
 /** The controls over the canvas, as boxes in canvas pixels (only those shown). */
-function obstaclesOf(canvas: HTMLCanvasElement): Box[] {
-  const root = canvas.closest(`[${LABEL_ROOT}]`);
-  if (!root) return [];
+function obstaclesOf(root: Element, canvas: HTMLCanvasElement): Box[] {
   const origin = canvas.getBoundingClientRect();
   const out: Box[] = [];
   for (const el of root.querySelectorAll<HTMLElement>(`[${LABEL_OBSTACLE}]`)) {
-    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // checkVisibility is missing on older Safari (iPads): a hidden control has no box there anyway.
+    if (typeof el.checkVisibility === "function" && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     out.push({ x: r.left - origin.left + r.width / 2, y: r.top - origin.top + r.height / 2, w: r.width + 2 * EDGE_PX, h: r.height + 2 * EDGE_PX });
