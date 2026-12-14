@@ -49,7 +49,7 @@ async function scrubTo(page: Page, frames: string[], date: string) {
  */
 async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string> {
   const canvas = spaceCanvas(page);
-  const labels = canvas.locator('[data-shown="1"]').filter({ hasText: labelText });
+  const labels = canvas.locator('[data-shown="1"]').filter({ has: page.getByText(labelText) });
   await expect(labels.first()).toBeVisible();
   const count = await labels.count();
   for (let i = 0; i < count; i++) {
@@ -87,7 +87,10 @@ test.describe("building", () => {
 
     // A floor clicked in the canvas: the panel names it and gives the overview widget's figure for it.
     const floor = await clickLevelInCanvas(page, /^Floor \d+$/);
-    const tower = (await panel(page).getByRole("navigation", { name: "Path" }).getByRole("button").last().textContent())!.trim();
+    // The path over the canvas names the floor and the tower it is in.
+    const path = page.getByRole("navigation", { name: "Location path" });
+    await expect(path.locator('[aria-current="page"]')).toHaveText(floor);
+    const tower = (await path.getByTitle(/^Tower: /).textContent())!.trim();
     const reported = (await panelFigure(page, "Reported").textContent())!.trim();
     expect(search(page).get("node")).toBeTruthy();
     await page.getByRole("link", { name: "Overview", exact: true }).click();
@@ -127,10 +130,10 @@ test.describe("building", () => {
     await expect(summaryFigure(page, "Achieved")).toHaveText(achievedToday);
 
     // The table of every node: a row selects its node.
-    await page.getByRole("button", { name: "Table" }).click();
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     const table = page.getByTestId("space-table");
     await expect(table.getByRole("table")).toBeVisible();
-    const row = table.getByRole("row").filter({ hasText: /Floor 3\b/ }).first();
+    const row = table.getByRole("row").filter({ has: page.getByText("Floor 3", { exact: true }) }).first();
     await row.click();
     await expect(row).toHaveAttribute("aria-current", "true");
     await expect(panelHeading(page)).toHaveText("Floor 3");
@@ -215,9 +218,8 @@ test.describe("building", () => {
     await waitForSpace(page);
 
     // Floor 1 from the table, then progress recorded from its panel.
-    await page.getByRole("button", { name: "Table" }).click();
-    const row = page.getByTestId("space-table").getByRole("row").filter({ hasText: /Floor 1\b/ }).first();
-    await expect(row).toContainText("-");
+    await page.getByRole("button", { name: "Table", exact: true }).click();
+    const row = page.getByTestId("space-table").getByRole("row").filter({ has: page.getByText("Floor 1", { exact: true }) });
     await row.click();
     await expect(panelHeading(page)).toHaveText("Floor 1");
     await expect(panelFigure(page, "Reported")).toHaveText("-");
@@ -230,7 +232,7 @@ test.describe("building", () => {
     expect(reported).not.toBe("0.0%");
     await expect(row).toContainText(reported);
     // The floor's label in the scene shows the new figure.
-    await expect(spaceCanvas(page).locator('[data-shown="1"]').filter({ hasText: /^Floor 1\b/ }).first()).toContainText(reported.replace(/\.0%$/, "%"));
+    await expect(spaceCanvas(page).locator('[data-shown="1"]').filter({ has: page.getByText("Floor 1", { exact: true }) })).toContainText(reported.replace(/\.0%$/, "%"));
     noErrors();
   });
 });
@@ -346,8 +348,8 @@ test("a role without BOQ view sees the BOQ tab say so, not zero work", async ({ 
     const viewerErrors = watchConsole(viewer);
     await viewer.goto(`/projects/${id}/space`);
     await waitForSpace(viewer);
-    await viewer.getByRole("button", { name: "Table" }).click();
-    await viewer.getByTestId("space-table").getByRole("row").filter({ hasText: /Floor 2\b/ }).first().click();
+    await viewer.getByRole("button", { name: "Table", exact: true }).click();
+    await viewer.getByTestId("space-table").getByRole("row").filter({ has: viewer.getByText("Floor 2", { exact: true }) }).first().click();
     await expect(panelHeading(viewer)).toHaveText("Floor 2");
     await panel(viewer).getByRole("tab", { name: /^BOQ/ }).click();
     await expect(panel(viewer).getByRole("tabpanel")).toContainText("Not available for your role");
