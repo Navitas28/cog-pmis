@@ -21,6 +21,8 @@
   --color-ok: #15803d;
   --color-warn: #b45309;
   --color-bad: #c0362c;
+  /* Work behind plan (stack view ring, 3D variance and schedule modes). BEHIND_COLOR in progress-colors.ts mirrors it. */
+  --color-behind: #fbbf24;
   /* Compact type scale. The root is 14px, so every rem-based size and spacing in the app is 87.5% of the Tailwind default. */
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.4;
