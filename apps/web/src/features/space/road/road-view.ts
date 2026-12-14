@@ -20,6 +20,10 @@ const OPENING_ELEVATION_DEG = 16;
 const OPENING_SIDEWAYS_DEG = 22;
 /** How far back the opening view stands, as a share of the stretch it frames. */
 const OPENING_DISTANCE_SHARE = 0.62;
+/** Where along the framed stretch the view looks: a little short of its middle, as the far half reads smaller. */
+const OPENING_FOCUS_SHARE = 0.45;
+/** The canvas shape the distance is tuned at (DEFAULT_LENS). */
+const LAPTOP_ASPECT = 1.6;
 const DEG = Math.PI / 180;
 
 /** The box around a stretch of road, from samples along it. */
@@ -60,9 +64,10 @@ export function roadViewPose(line: AlignmentLine, road: CorridorExtent, lens: Le
   const back: Vec3 = [sx * Math.cos(up), Math.sin(up), sz * Math.cos(up)];
   // Look at a point a little short of the stretch's middle, from far enough back that the stretch fills the view's
   // depth (a box fit would back off for the near corners and show the whole road again).
-  const focus = from + (to - from) * 0.45;
+  const focus = from + (to - from) * OPENING_FOCUS_SHARE;
   const [fx, fy] = line.pointAt(focus);
   const target: Vec3 = [fx, road.groundAt(focus) + road.heightM / 2, -fy];
-  const distance = (to - from) * OPENING_DISTANCE_SHARE * Math.max(1, 1.6 / lens.aspect);
+  // A canvas narrower than a laptop's stands back further, so the stretch still fits across.
+  const distance = (to - from) * OPENING_DISTANCE_SHARE * Math.max(1, LAPTOP_ASPECT / lens.aspect);
   return { target, position: [target[0] + back[0] * distance, target[1] + back[1] * distance, target[2] + back[2] * distance] };
 }

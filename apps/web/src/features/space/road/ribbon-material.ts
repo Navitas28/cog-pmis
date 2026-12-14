@@ -143,7 +143,9 @@ export function ribbonMaterial(texture: DataTexture, tint: Color, carriagewayV: 
 /**
  * Keeps the road readable from afar: uniforms shared by every ribbon and the median. Each vertex moves out from its
  * centreline point (the `centre` attribute) so the road's full width spans at least uMinWidthPx on screen, easing back
- * to true width as the camera comes close. Only the drawing widens; picking uses the true geometry.
+ * to true width as the camera comes close. Only the drawing widens; picking and shadows use the true geometry. The road's
+ * group moves only up and down, so local x and z are world x and z here. Far from the camera a widened road can fold on a
+ * bend tighter than its widened width; at that size it is a few pixels.
  */
 export interface WidthBoost {
   /** The road's full width in metres. */
@@ -157,6 +159,7 @@ export interface WidthBoost {
 const MIN_ROAD_WIDTH_PX = 16;
 
 export function widthBoost(widthM: number): WidthBoost {
+  // The lens is set before the first render (setWidthBoostLens); 800 px a metre at one metre is a 900 px canvas at 35 degrees.
   return { uWidthM: { value: widthM }, uPixelsAtOneMetre: { value: 800 }, uMinWidthPx: { value: MIN_ROAD_WIDTH_PX } };
 }
 

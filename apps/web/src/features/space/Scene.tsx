@@ -14,7 +14,7 @@ import { FLOATING_SHADOW } from "./scene-utils";
 import { type LocalPoint, toLocal, type Vec3 } from "./geometry/frame";
 import { buildMassing, type LevelPrism } from "./geometry/massing";
 import { LabelTracker, Labels, type SpaceLabel, useLabelLayer } from "./Labels";
-import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, stackHeight } from "./RoadCorridor";
+import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, roadWidthM, stackHeight } from "./RoadCorridor";
 import { type AlignmentLine, alignmentLine } from "./road/alignment";
 import { ChainageMarkers, MarkerSpacing } from "./road/ChainageMarkers";
 import { markerChainages } from "./road/markers";
@@ -457,7 +457,7 @@ function RoadScene(props: SceneProps): ReactNode {
   const start = alignment?.startChainage ?? 0;
   const end = alignment?.endChainage ?? 0;
   const line = useMemo(() => alignmentLine(alignmentLocal, start, end), [alignmentLocal, start, end]);
-  const halfWidth = crossSection ? crossSection.medianWidthM / 2 + crossSection.carriagewayWidthM + crossSection.shoulderWidthM : 0;
+  const halfWidth = crossSection ? roadWidthM(crossSection) / 2 : 0;
   const rect = useMemo<LocalRect | null>(() => {
     if (alignmentLocal.length < 2) return null;
     const [w, s, e, n] = extentOf(alignmentLocal);
@@ -521,9 +521,8 @@ function RoadScene(props: SceneProps): ReactNode {
 
   const path = useMemo(() => {
     if (alignmentLocal.length < 2) return null;
-    const length = line.lengthM || 1;
-    return flyPath(alignmentLocal, flySpeed, { groundAt: (d) => topAt(start + (d / length) * (end - start)) });
-  }, [alignmentLocal, line, flySpeed, topAt, start, end]);
+    return flyPath(line.points, flySpeed, { groundAt: (d) => topAt(line.chainageAlong(d)) });
+  }, [alignmentLocal, line, flySpeed, topAt]);
   const flyAlong = useMemo(
     () =>
       path
@@ -532,13 +531,13 @@ function RoadScene(props: SceneProps): ReactNode {
             playing: flying,
             onTick: (d: number) => {
               const length = line.lengthM || 1;
-              if (flyReadout.current) flyReadout.current.textContent = formatChainage(start + (d / length) * (end - start));
+              if (flyReadout.current) flyReadout.current.textContent = formatChainage(line.chainageAlong(d));
               if (flyBar.current) flyBar.current.style.width = `${(d / length) * 100}%`;
             },
             onEnd: () => onFlyingChange?.(false),
           }
         : null,
-    [path, flying, line, start, end, onFlyingChange],
+    [path, flying, line, onFlyingChange],
   );
 
   const tooltip = hover && crossSection ? hoverText(hover, frame, crossSection, nodeById, L) : null;

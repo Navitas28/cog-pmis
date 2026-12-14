@@ -51,23 +51,26 @@ interface Rail {
   my: Float64Array;
 }
 
-function railOf(line: LocalPoint[], startChainage: number, endChainage: number): Rail | null {
+/**
+ * The centreline as it is swept: repeated points skipped, and any point where the line doubles back (turns more than
+ * 120 degrees at one point: a spike, or a way joined the wrong way round in the source data) left out until none
+ * remains, each kept point with its chainage in proportion along the line as drawn (start at the first point, end at the
+ * last, as the API measures it). Null when the line has no length. Everything placed along the road uses this line, so
+ * markers, labels and the camera sit on the road as drawn.
+ */
+export function sweptLine(line: LocalPoint[], startChainage: number, endChainage: number): { points: LocalPoint[]; chainages: number[] } | null {
   const pts: LocalPoint[] = [];
   for (const p of line) {
     const last = pts[pts.length - 1];
     if (!last || last[0] !== p[0] || last[1] !== p[1]) pts.push(p);
   }
   if (pts.length < 2) return null;
-
-  // Chainage in proportion along the line as drawn, start at the first point and end at the last, as the API measures it.
   const along = [0];
   for (let i = 1; i < pts.length; i++) along.push(along[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
   const length = along[pts.length - 1]!;
   if (!(length > 0)) return null;
   const chainageOf = (i: number) => (i === pts.length - 1 ? endChainage : startChainage + ((endChainage - startChainage) * along[i]!) / length);
 
-  // A point where the line doubles back (a spike, or a way joined the wrong way round in the source data) cannot be
-  // swept: it is left out, the points either side keeping their chainage, until no such point remains.
   const kept = pts.map((_, i) => i);
   for (let changed = true; changed; ) {
     changed = false;
@@ -81,15 +84,20 @@ function railOf(line: LocalPoint[], startChainage: number, endChainage: number):
       }
     }
   }
+  return { points: kept.map((i) => pts[i]!), chainages: kept.map(chainageOf) };
+}
 
-  const count = kept.length;
+function railOf(line: LocalPoint[], startChainage: number, endChainage: number): Rail | null {
+  const swept = sweptLine(line, startChainage, endChainage);
+  if (!swept) return null;
+  const count = swept.points.length;
   const x = new Float64Array(count);
   const y = new Float64Array(count);
   const chainage = new Float64Array(count);
   for (let k = 0; k < count; k++) {
-    x[k] = pts[kept[k]!]![0];
-    y[k] = pts[kept[k]!]![1];
-    chainage[k] = chainageOf(kept[k]!);
+    x[k] = swept.points[k]![0];
+    y[k] = swept.points[k]![1];
+    chainage[k] = swept.chainages[k]!;
   }
 
   // Left normal of each segment.
@@ -130,8 +138,11 @@ function railOf(line: LocalPoint[], startChainage: number, endChainage: number):
  * inner edge is clipped), or both edges when that is not enough, so faces there collapse to nothing rather than flip,
  * and the edges pick up again once the road has come round.
  */
-function edgeRails(rail: Rail, a: number, b: number): { ax: Float64Array; ay: Float64Array; bx: Float64Array; by: Float64Array } {
+function edgeRails(rail: Rail, a: number, b: number): { ax: Float64Array; ay: Float64Array; bx: Float64Array; by: Float64Array; aFrom: Int32Array; bFrom: Int32Array } {
   const n = rail.count;
+  // The rail point each edge point was offset from (a held point keeps its own), for the centres.
+  const aFrom = new Int32Array(n);
+  const bFrom = new Int32Array(n);
   const ax = new Float64Array(n);
   const ay = new Float64Array(n);
   const bx = new Float64Array(n);
@@ -147,19 +158,26 @@ function edgeRails(rail: Rail, a: number, b: number): { ax: Float64Array; ay: Fl
     ay[i] = rail.y[i]! + rail.my[i]! * a;
     bx[i] = rail.x[i]! + rail.mx[i]! * b;
     by[i] = rail.y[i]! + rail.my[i]! * b;
+    aFrom[i] = i;
+    bFrom[i] = i;
     if (i === 0 || !flipped(i)) continue;
-    const [rax, ray] = [ax[i]!, ay[i]!];
-    ax[i] = ax[i - 1]!;
-    ay[i] = ay[i - 1]!;
+    const holdA = () => {
+      ax[i] = ax[i - 1]!;
+      ay[i] = ay[i - 1]!;
+      aFrom[i] = aFrom[i - 1]!;
+    };
+    holdA();
     if (!flipped(i)) continue;
-    [ax[i], ay[i]] = [rax, ray];
+    ax[i] = rail.x[i]! + rail.mx[i]! * a;
+    ay[i] = rail.y[i]! + rail.my[i]! * a;
+    aFrom[i] = i;
     bx[i] = bx[i - 1]!;
     by[i] = by[i - 1]!;
+    bFrom[i] = bFrom[i - 1]!;
     if (!flipped(i)) continue;
-    ax[i] = ax[i - 1]!;
-    ay[i] = ay[i - 1]!;
+    holdA();
   }
-  return { ax, ay, bx, by };
+  return { ax, ay, bx, by, aFrom, bFrom };
 }
 
 /** One rail of a face along the line: its offset left of the centreline, its height and its `v`. */
@@ -179,7 +197,7 @@ function solid(rail: Rail, a: number, b: number, bottom: number, top: number): R
   const s = b > a ? 1 : -1;
   let vi = 0;
   let ii = 0;
-  const { ax, ay, bx, by } = edgeRails(rail, a, b);
+  const { ax, ay, bx, by, aFrom, bFrom } = edgeRails(rail, a, b);
 
   const put = (i: number, [offset, height, v]: Edge) => {
     const atA = offset === a;
@@ -188,8 +206,9 @@ function solid(rail: Rail, a: number, b: number, bottom: number, top: number): R
     positions[vi * 3 + 2] = -(atA ? ay[i]! : by[i]!);
     uvs[vi * 2] = rail.chainage[i]!;
     uvs[vi * 2 + 1] = v;
-    centres[vi * 2] = rail.x[i]!;
-    centres[vi * 2 + 1] = -rail.y[i]!;
+    const from = atA ? aFrom[i]! : bFrom[i]!;
+    centres[vi * 2] = rail.x[from]!;
+    centres[vi * 2 + 1] = -rail.y[from]!;
     vi++;
   };
 

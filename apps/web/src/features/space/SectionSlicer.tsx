@@ -192,7 +192,6 @@ function SectionDrawing({ crossSection, stack, hex, paleHex, label }: { crossSec
 
 /** A slider along the whole road with a tick and its chainage at each marker. */
 function ChainageRuler({ start, end, value, onChange, label }: { start: number; end: number; value: number; onChange: (c: number) => void; label: string }) {
-  // The ruler is about 540 px wide.
   const ticks = markerChainages(start, end, markerStep(RULER_PX / Math.max(1, end - start)));
   const at = (c: number) => `${((c - start) / (end - start || 1)) * 100}%`;
   return (

@@ -145,7 +145,7 @@ describe("sweepCorridor", () => {
       }
     }
     // Volume of the subgrade on both sides: about length x width x thickness (bends add and take a little), less the
-    // 100 m spike the line doubles back along near 1+700 (left out, 2 x 100 m of line).
+    // 100 m spike the line doubles back along at 2+050 to 2+160 (left out, 2 x 100 m of line).
     const lhs = volume(ribbons[0]!);
     const rhs = volume(ribbons[1]!);
     const swept = 5000 - 200;
@@ -168,7 +168,7 @@ describe("sweepCorridor", () => {
     for (const ribbon of sweepCorridor(hairpin, 0, 220, section)) expect(flippedTopTriangles(ribbon)).toBe(0);
   });
 
-  it("does not fold the 5 km fixture's kink at 2+000 either", () => {
+  it("does not fold the 5 km fixture where its line doubles back near 2+050 either", () => {
     for (const ribbon of sweepCorridor(fixtureLine, alignment.startChainage, alignment.endChainage, section)) expect(flippedTopTriangles(ribbon)).toBe(0);
   });
 

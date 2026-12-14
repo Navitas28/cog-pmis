@@ -60,6 +60,11 @@ const PEEL_GAP_SHARE = 0.32;
 const NO_RANGE: [number, number] = [-1, -1];
 const noRaycast = () => undefined;
 
+/** The road's full width: both carriageways and shoulders and the median. */
+export function roadWidthM(crossSection: CrossSection): number {
+  return 2 * (crossSection.carriagewayWidthM + crossSection.shoulderWidthM) + crossSection.medianWidthM;
+}
+
 /** The scene height of the exaggerated stack. */
 export function stackHeight(crossSection: CrossSection, exaggeration: number): number {
   return crossSection.layers.reduce((s, l) => s + l.thicknessM, 0) * exaggeration;
@@ -80,7 +85,7 @@ export function peelGap(crossSection: CrossSection, exaggeration: number): numbe
 export function RoadCorridor(props: RoadCorridorProps): ReactNode {
   const { alignmentLocal, startChainage, endChainage, crossSection, nodes, frame, visibleLayers, peel, exaggeration, groundAt, showPlanned, cut, selectedId, hoveredId, onSelect, onHover, liftRef, liftIds } = props;
   const invalidate = useThree((s) => s.invalidate);
-  const roadWidth = 2 * (crossSection.carriagewayWidthM + crossSection.shoulderWidthM) + crossSection.medianWidthM;
+  const roadWidth = roadWidthM(crossSection);
   const boost = useMemo(() => widthBoost(roadWidth), [roadWidth]);
   // The road keeps a readable width on screen from afar: the boost follows the canvas and lens before each render.
   useFrame(({ size, camera }) => setWidthBoostLens(boost, size.height, (camera as PerspectiveCamera).fov ?? 35));

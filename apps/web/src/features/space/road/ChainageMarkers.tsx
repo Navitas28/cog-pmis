@@ -54,21 +54,25 @@ export function MarkerSpacing({ line, topAt, onStep }: { line: AlignmentLine; to
       }),
     [line, topAt],
   );
+  // Buffers reused every frame: screen x, y and whether in view per km marker, and the gaps between neighbours.
+  const buffers = useRef<{ x: Float64Array; y: Float64Array; shown: Uint8Array; gaps: Float64Array } | null>(null);
   useFrame(({ camera, size }) => {
-    const screen: ([number, number] | null)[] = kms.map((p) => {
-      projected.copy(p).project(camera);
-      return projected.z > 1 || Math.abs(projected.x) > 1.2 || Math.abs(projected.y) > 1.2 ? null : [((projected.x + 1) / 2) * size.width, ((1 - projected.y) / 2) * size.height];
-    });
-    const gaps: number[] = [];
-    for (let i = 1; i < screen.length; i++) {
-      const a = screen[i - 1];
-      const b = screen[i];
-      if (a && b) gaps.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    if (buffers.current?.x.length !== kms.length) buffers.current = { x: new Float64Array(kms.length), y: new Float64Array(kms.length), shown: new Uint8Array(kms.length), gaps: new Float64Array(kms.length) };
+    const { x, y, shown, gaps } = buffers.current;
+    let count = 0;
+    for (let i = 0; i < kms.length; i++) {
+      projected.copy(kms[i]!).project(camera);
+      shown[i] = projected.z <= 1 && Math.abs(projected.x) <= 1.2 && Math.abs(projected.y) <= 1.2 ? 1 : 0;
+      x[i] = ((projected.x + 1) / 2) * size.width;
+      y[i] = ((1 - projected.y) / 2) * size.height;
+      if (i > 0 && shown[i] && shown[i - 1]) gaps[count++] = Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!);
     }
-    if (!gaps.length) return;
-    gaps.sort((x, y) => x - y);
-    const gapPx = gaps[Math.floor((gaps.length - 1) * GAP_PERCENTILE)]!;
-    const step = markerStep(gapPx / 1000);
+    // Fewer than two km markers in view: the camera is close in, every km has room.
+    let step = 1000;
+    if (count) {
+      const used = gaps.subarray(0, count).sort();
+      step = markerStep(used[Math.floor((count - 1) * GAP_PERCENTILE)]! / 1000);
+    }
     if (step === last.current) return;
     last.current = step;
     onStep(step);
