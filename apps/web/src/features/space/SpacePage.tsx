@@ -6,7 +6,6 @@ import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { legendFor } from "@/features/project/progress-colors";
 import { useProject, useProjectId } from "@/features/project/useProject";
-import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import type { Project } from "@/lib/types";
@@ -184,7 +183,7 @@ function SpaceView({
   const qc = useQueryClient();
   const [search, update] = useSpaceSearch();
   const [reframe, setReframe] = useState(0);
-  const [isolatedId, setIsolatedId] = useState<string | null>(null);
+  const [isolatedRaw, setIsolatedId] = useState<string | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [immersive, setImmersive] = useImmersiveMode();
@@ -195,6 +194,8 @@ function SpaceView({
 
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
   const selectedId = search.node && nodeById.has(search.node) ? search.node : null;
+  // Isolation belongs to the selection it was made from: selecting outside it shows everything again.
+  const isolatedId = isolatedRaw && selectedId && isAncestorOrSelf(nodeById, isolatedRaw, selectedId) ? isolatedRaw : null;
   const mode = search.mode ?? "progress";
   const view = search.view ?? "3d";
   const explode = search.explode ?? 0;
@@ -223,11 +224,6 @@ function SpaceView({
     hadThread.current = thread;
   }, [thread, qc, project.id]);
 
-  // Isolation belongs to the selection it was made from: selecting outside it shows everything again.
-  useEffect(() => {
-    if (!isolatedId) return;
-    if (!selectedId || !isAncestorOrSelf(nodeById, isolatedId, selectedId)) setIsolatedId(null);
-  }, [selectedId, isolatedId, nodeById]);
 
   const stepBack = () => {
     if (flying) return setFlying(false);
@@ -275,7 +271,8 @@ function SpaceView({
     [tableOpen, model, frame, ai, settings, nodeById, mode, L],
   );
   const legend = useMemo(() => {
-    const items: { label: string; color?: string; swatch?: ReactNode }[] = legendFor(mode, settings, L);
+    // A copy: the progress legend is a shared constant.
+    const items: { label: string; color?: string; swatch?: ReactNode }[] = [...legendFor(mode, settings, L)];
     // Variance and schedule colour behind plan amber already; the other modes mark it with a dot.
     if (mode === "progress" || mode === "ai") items.push({ label: `Over ${settings.statusDelayedPts} pts behind plan`, swatch: <span className="size-2 rounded-full bg-behind" /> });
     return items;
@@ -343,7 +340,7 @@ function SpaceView({
               <ModeSwitch value={mode} onChange={(m) => update({ mode: m })} legend={legend} note={note} className="pointer-events-auto" />
             </div>
             <div className="ml-auto flex flex-col items-end gap-2">
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-col items-end gap-2">
                 <ViewPresets view={view} onChange={setView} className="pointer-events-auto" />
                 <PillGroup label="View tools" className="pointer-events-auto">
                   {!road && <PillButton icon={Layers} label="Explode" pressed={explode > 0} onClick={toggleExplode} shortcut="E" testId="space-explode" />}

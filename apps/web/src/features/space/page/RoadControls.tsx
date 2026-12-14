@@ -1,5 +1,5 @@
 import type { CrossSection } from "@pmis/shared";
-import { Eye, EyeOff, Layers2, Mountain, Navigation, Scissors, Satellite } from "lucide-react";
+import { Layers2, Mountain, Navigation, Scissors, Satellite } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
@@ -42,17 +42,15 @@ export function LayerChips({ crossSection, visible, onChange, className }: { cro
               set(next);
             }}
             className={cn(
-              "flex h-8 items-center gap-1.5 rounded-full pl-1.5 pr-3 text-[0.8125rem] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:cursor-default",
-              on ? "text-ink hover:bg-slate-50" : "text-slate-400 hover:bg-slate-50 hover:text-muted",
+              "flex h-8 items-center gap-2 rounded-full pl-2 pr-3 text-[0.8125rem] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:cursor-default",
+              on ? "text-ink hover:bg-slate-50" : "text-slate-400 line-through decoration-slate-300 hover:bg-slate-50 hover:text-muted",
             )}
           >
             <span
               aria-hidden
-              className={cn("grid size-5 place-items-center rounded-full ring-1 ring-inset transition-opacity", on ? "ring-black/10" : "opacity-35 ring-black/5")}
+              className={cn("size-4 rounded-full ring-1 ring-inset transition-opacity", on ? "ring-black/10" : "opacity-30 ring-black/5")}
               style={{ background: tints[i] }}
-            >
-              {on ? <Eye className="size-3 text-white/90 drop-shadow" strokeWidth={2.25} /> : <EyeOff className="size-3 text-ink/70" strokeWidth={2.25} />}
-            </span>
+            />
             {L(l.layer)}
           </button>
         );

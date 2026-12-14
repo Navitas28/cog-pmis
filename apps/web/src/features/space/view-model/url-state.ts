@@ -7,7 +7,7 @@ import { CAMERA_PRESETS, type CameraPresetName } from "./types";
  * Every field is optional; a missing one is the default (no selection, progress, today, 3d, 0, all layers).
  * `thread` is the comment drawer over any project screen (RecordThreadDrawer); it is kept so a comment stays open.
  */
-export interface SpaceSearch {
+export type SpaceSearch = {
   node?: string;
   mode?: SpaceMode;
   /** YYYY-MM-DD. */
@@ -17,7 +17,7 @@ export interface SpaceSearch {
   /** Road layer keys shown; missing (or empty, as the scene reads it) shows all. */
   layers?: string[];
   thread?: string;
-}
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
