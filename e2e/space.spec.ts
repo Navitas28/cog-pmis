@@ -24,7 +24,7 @@ const panelHeading = (page: Page) => panel(page).getByRole("heading", { level: 2
 const panelFigure = (page: Page, label: string) => panel(page).getByRole("region", { name: "Figures" }).locator("p", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::p[1]");
 const slider = (page: Page) => page.getByRole("slider", { name: "Timeline date" });
 /** A figure of the time slider's summary (Achieved, Planned, Gap). */
-const summaryFigure = (page: Page, term: string) => page.locator("dt", { hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::dd[1]");
+const summaryFigure = (page: Page, term: string) => page.locator("dt", { hasText: new RegExp(`^\\s*${term}\\s*$`) }).locator("xpath=following-sibling::dd[1]");
 const modeRadio = (page: Page, name: string) => page.getByRole("radiogroup", { name: "Colour by" }).getByRole("radio", { name, exact: true });
 const search = (page: Page) => new URL(page.url()).searchParams;
 
@@ -44,8 +44,9 @@ async function scrubTo(page: Page, frames: string[], date: string) {
 }
 
 /**
- * Clicks a level in the canvas where its label points: the label rides beside the level's corner on screen, with a
- * leader line to it, so a point a little left of the leader is on the level itself. Returns the level the panel opens on.
+ * Clicks a level in the canvas where its label points: each side label has a leader line whose dot sits on the
+ * level's corner, so a point a little inside from the dot is on the level itself. Waits for the camera to settle (the
+ * label stops moving) first. Returns the level the panel opens on.
  */
 async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string> {
   const canvas = spaceCanvas(page);
@@ -53,10 +54,20 @@ async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string
   await expect(labels.first()).toBeVisible();
   const count = await labels.count();
   for (let i = 0; i < count; i++) {
-    const box = (await labels.nth(i).boundingBox())!;
-    await page.mouse.click(box.x - 36, box.y + box.height / 2);
+    // The leader line's dot: the first span of the leader, the label's first child.
+    const dot = labels.nth(i).locator("xpath=./span[1]/span[1]");
+    if (!(await dot.count())) continue;
+    let box = await dot.boundingBox();
+    await expect(async () => {
+      const now = await dot.boundingBox();
+      const still = !!box && !!now && Math.abs(now.x - box.x) < 1 && Math.abs(now.y - box.y) < 1;
+      box = now;
+      expect(still, "the camera is still moving").toBe(true);
+    }).toPass({ intervals: [250] });
+    await page.mouse.click(box!.x - 10, box!.y + box!.height / 2);
     const heading = panelHeading(page);
-    if (await heading.isVisible().catch(() => false)) {
+    await heading.waitFor({ timeout: 2_000 }).catch(() => undefined);
+    if (await heading.isVisible()) {
       const name = (await heading.textContent())!.trim();
       if (labelText.test(name)) return name;
     }
@@ -66,6 +77,8 @@ async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string
 
 test.describe("building", () => {
   test("from the overview to a floor: figures match, tabs, modes, time slider and the table", async ({ page }) => {
+    // Many steps, each drawn in software WebGL: more than the default minute on a busy machine.
+    test.setTimeout(150_000);
     const noErrors = watchConsole(page);
     await login(page);
     await pick(page, "Switch project", /^Whitefield Residences/);
@@ -125,7 +138,8 @@ test.describe("building", () => {
     await stepFrames(page, -3);
     await expect(page).toHaveURL(/[?&]at=\d{4}-\d{2}-\d{2}/);
     await expect(summaryFigure(page, "Achieved")).not.toHaveText(achievedToday);
-    await page.keyboard.press("End");
+    // Three months on is today again (End would go to the plan's finish).
+    await stepFrames(page, 3);
     await expect(page).not.toHaveURL(/[?&]at=/);
     await expect(summaryFigure(page, "Achieved")).toHaveText(achievedToday);
 
@@ -141,6 +155,7 @@ test.describe("building", () => {
   });
 
   test("the URL keeps the node, mode, view and time across a reload, and back steps out", async ({ page }) => {
+    test.setTimeout(120_000);
     const noErrors = watchConsole(page);
     await login(page);
     const id = await projectId(page, BUILDING);
@@ -222,14 +237,16 @@ test.describe("building", () => {
     const row = page.getByTestId("space-table").getByRole("row").filter({ has: page.getByText("Floor 1", { exact: true }) });
     await row.click();
     await expect(panelHeading(page)).toHaveText("Floor 1");
-    await expect(panelFigure(page, "Reported")).toHaveText("-");
+    // Work is assigned to the floor and none is done yet.
+    await expect(panelFigure(page, "Reported")).toHaveText("0.0%");
     await panel(page).getByRole("button", { name: "Record progress" }).click();
     await page.getByRole("listitem", { name: /^2\.2 / }).getByLabel("Stage reached").selectOption({ label: "Completed (100%)" });
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/Progress update saved/)).toBeVisible();
-    await expect(panelFigure(page, "Reported")).toHaveText(/^\d+\.\d%$/);
+    // The panel refreshes once the update is saved.
+    await expect(panelFigure(page, "Reported")).not.toHaveText("0.0%");
     const reported = (await panelFigure(page, "Reported").textContent())!.trim();
-    expect(reported).not.toBe("0.0%");
+    expect(reported).toMatch(/^\d+\.\d%$/);
     await expect(row).toContainText(reported);
     // The floor's label in the scene shows the new figure.
     await expect(spaceCanvas(page).locator('[data-shown="1"]').filter({ has: page.getByText("Floor 1", { exact: true }) })).toContainText(reported.replace(/\.0%$/, "%"));
