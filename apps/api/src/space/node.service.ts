@@ -17,6 +17,8 @@ import { SettingsService } from "../settings/settings.service";
 const LATEST_OBSERVATIONS = 5;
 
 type Row = Record<string, unknown>;
+/** A slice of the active baseline's planned value on one allocation. */
+type PlanRow = { allocationId: string; value: number; start: string; finish: string; curve: CostCurve };
 type Project = Awaited<ReturnType<ProjectAccessService["get"]>>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -49,7 +51,7 @@ export class SpaceNodeService {
       await this.db.execute(sql`
         select n.id, n.node_type, n.code, n.name, n.id = t.id as self, t.path::text as root_path,
                exists (
-                 select 1 from baseline_allocations bal join baselines b on b.id = bal.baseline_id
+                 select 1 from baseline_allocations bal join baselines b on b.id = bal.baseline_id and b.tenant_id = bal.tenant_id
                  where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active
                ) as has_plan
         from location_nodes t
@@ -113,13 +115,13 @@ export class SpaceNodeService {
   }
 
   /** The active baseline's planned value of allocations in the subtree, with the dates and curve that spread it. */
-  private async plan(ctx: RequestContext, projectId: string, inSubtree: SQL) {
+  private async plan(ctx: RequestContext, projectId: string, inSubtree: SQL): Promise<PlanRow[]> {
     const res = await this.db.execute(sql`
       select bal.allocation_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
       from baseline_allocations bal
-      join baselines b on b.id = bal.baseline_id
-      join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
-      join allocations a on a.id = bal.allocation_id and a.tenant_id = b.tenant_id
+      join baselines b on b.id = bal.baseline_id and b.tenant_id = bal.tenant_id
+      join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id and ba.tenant_id = bal.tenant_id
+      join allocations a on a.id = bal.allocation_id and a.tenant_id = bal.tenant_id
       join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
       where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active and ${inSubtree}
     `);
@@ -281,14 +283,14 @@ function allocationOf(r: Row): NodeSummaryAllocation {
 function progressOf(
   nodeId: string,
   work: Row[],
-  plan: { allocationId: string; value: number; start: string; finish: string; curve: CostCurve }[],
+  plan: PlanRow[],
   ai: Awaited<ReturnType<typeof latestAiEstimates>>,
   today: string,
   hasPlan: boolean,
 ): NodeSummary["progress"] {
   const plannedByAlloc = new Map<string, number>();
   for (const p of plan) plannedByAlloc.set(p.allocationId, (plannedByAlloc.get(p.allocationId) ?? 0) + p.value * plannedFractionAt(p.start, p.finish, today, p.curve));
-  const t = rollUp(
+  const node = rollUp(
     [{ id: nodeId, parentId: null }],
     work.map((a) => {
       const estimate = ai.get(String(a.id));
@@ -302,11 +304,11 @@ function progressOf(
     }),
   ).get(nodeId)!;
   return {
-    percent: t.percent,
-    plannedPercent: hasPlan ? t.plannedPercent : null,
-    ai: t.ai ? { value: t.ai.value.toFixed(2), percent: t.ai.percent, reportedPercent: t.ai.reportedPercent, variance: t.ai.variance } : null,
-    value: t.value.toFixed(2),
-    achievedValue: t.achieved.toFixed(2),
-    plannedValue: t.planned.toFixed(2),
+    percent: node.percent,
+    plannedPercent: hasPlan ? node.plannedPercent : null,
+    ai: node.ai ? { value: node.ai.value.toFixed(2), percent: node.ai.percent, reportedPercent: node.ai.reportedPercent, variance: node.ai.variance } : null,
+    value: node.value.toFixed(2),
+    achievedValue: node.achieved.toFixed(2),
+    plannedValue: node.planned.toFixed(2),
   };
 }

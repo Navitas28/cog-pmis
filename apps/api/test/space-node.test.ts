@@ -79,10 +79,10 @@ describe("space node summary", () => {
         .expect(201)
     ).body.key;
     const tenant = (await db.query(`select id from tenants where code = 'navkar'`)).rows[0].id;
-    const identity = (await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, 'follower@navkar.demo', '+919000000098', 'Fara Lobo') returning id`, [tenant])).rows[0].id;
+    const identity = (await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, 'follower@navkar.demo', '+919000000387', 'Fara Lobo') returning id`, [tenant])).rows[0].id;
     const membership = (await db.query(`insert into memberships (tenant_id, identity_id, role) values ($1, $2, $3) returning id`, [tenant, identity, role])).rows[0].id;
     await db.query(`insert into project_members (project_id, membership_id, tenant_id) values ($1, $2, $3)`, [building, membership, tenant]);
-    narrow = await loginByPhone(app, "+919000000098");
+    narrow = await loginByPhone(app, "+919000000387");
   });
 
   afterAll(async () => {
@@ -223,5 +223,13 @@ describe("space node summary", () => {
     await other.get(`/api/v1/projects/${building}/space/nodes/${tower.id}`).expect(404);
     const own = (await other.get("/api/v1/projects").expect(200)).body as { id: string }[];
     for (const p of own) await other.get(`/api/v1/projects/${p.id}/space/nodes/${tower.id}`).expect(404);
+    // A node of the other tenant's project: found there by its own tenant, never under this tenant's project.
+    const foreign = (
+      await db.query(
+        `insert into location_nodes (tenant_id, project_id, node_type, code, name, path) select tenant_id, id, 'site', 'S9', 'Other site', 'S9' from projects where code = 'OC-01' returning id, project_id`,
+      )
+    ).rows[0];
+    expect((await summary(other, foreign.project_id, foreign.id)).node.name).toBe("Other site");
+    await pm.get(`/api/v1/projects/${building}/space/nodes/${foreign.id}`).expect(404);
   });
 });
