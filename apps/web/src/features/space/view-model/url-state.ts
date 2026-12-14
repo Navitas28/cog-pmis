@@ -14,7 +14,7 @@ export interface SpaceSearch {
   at?: string;
   view?: CameraPresetName;
   explode?: number;
-  /** Road layer keys shown; missing shows all, empty shows none. */
+  /** Road layer keys shown; missing (or empty, as the scene reads it) shows all. */
   layers?: string[];
   thread?: string;
 }
@@ -43,7 +43,8 @@ export function parseSpaceSearch(search: Record<string, unknown>): SpaceSearch {
   if (CAMERA_PRESETS.includes(search.view as CameraPresetName)) out.view = search.view as CameraPresetName;
   const explode = unit(search.explode);
   if (explode) out.explode = explode;
-  if (Array.isArray(search.layers)) out.layers = search.layers.filter((l): l is string => typeof l === "string" && l !== "");
+  const layers = Array.isArray(search.layers) ? search.layers.filter((l): l is string => typeof l === "string" && l !== "") : [];
+  if (layers.length) out.layers = layers;
   if (typeof search.thread === "string" && search.thread) out.thread = search.thread;
   return out;
 }
@@ -57,7 +58,7 @@ export function serialiseSpaceSearch(state: SpaceSearch): SpaceSearch {
   if (state.view && state.view !== "3d") out.view = state.view;
   const explode = unit(state.explode);
   if (explode) out.explode = explode;
-  if (state.layers) out.layers = state.layers;
+  if (state.layers?.length) out.layers = state.layers;
   if (state.thread) out.thread = state.thread;
   return out;
 }

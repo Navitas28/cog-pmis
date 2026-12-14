@@ -30,8 +30,8 @@ describe("parseSpaceSearch", () => {
     expect(parseSpaceSearch({ explode: 0 })).toEqual({});
   });
 
-  it("keeps an empty layer list: every layer hidden is a choice too", () => {
-    expect(parseSpaceSearch({ layers: [] })).toEqual({ layers: [] });
+  it("reads an empty layer list as every layer, the default", () => {
+    expect(parseSpaceSearch({ layers: [] })).toEqual({});
     expect(parseSpaceSearch({ layers: ["gsb", 3, ""] })).toEqual({ layers: ["gsb"] });
   });
 
@@ -42,7 +42,7 @@ describe("parseSpaceSearch", () => {
 
 describe("serialiseSpaceSearch", () => {
   it("leaves the defaults out so URLs stay short", () => {
-    expect(serialiseSpaceSearch({ mode: "progress", view: "3d", explode: 0 })).toEqual({});
+    expect(serialiseSpaceSearch({ mode: "progress", view: "3d", explode: 0, layers: [] })).toEqual({});
   });
 
   it("writes the state that differs from the defaults", () => {
@@ -61,7 +61,7 @@ describe("serialiseSpaceSearch", () => {
   });
 
   it("reads back what it wrote", () => {
-    const state = { node: TOWER, mode: "variance" as const, at: "2027-01-31", view: "south" as const, explode: 1, layers: [], thread: "task:x" };
+    const state = { node: TOWER, mode: "variance" as const, at: "2027-01-31", view: "south" as const, explode: 1, layers: ["gsb"], thread: "task:x" };
     expect(parseSpaceSearch(serialiseSpaceSearch(state))).toEqual(state);
   });
 });
