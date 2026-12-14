@@ -814,8 +814,8 @@ Two views over the same location tree: the GIS map (ADR 0009) and the 3D space (
 - **Shapes per node:** a node shape holds a footprint, a base elevation and a height, with its source.
   - Now (Phase A): `generated` from a few questions.
     The user draws a tower footprint on the map and gives the typical floor height, the ground floor and basement floor heights and the ground level; the floors are generated in tree order, basements below ground.
-  - Next (CAD phase B1, backlog H1): 2D DWG or DXF plans per floor, lined up by two reference points; closed outlines become zones mapped to nodes, and the plan is drawn on its floor slab.
-  - Optional (CAD phase B2, backlog H2): IFC models, whose storeys map to floor nodes and spaces to zones.
+  - Next (backlog H1): 2D DWG or DXF plans per floor, lined up by two reference points; closed outlines become zones mapped to nodes, and the plan is drawn on its floor slab.
+  - Optional (backlog H2): IFC models, whose storeys map to floor nodes and spaces to zones.
   - All sources write the same node shapes, so the viewer does not care where a shape came from.
     Regenerating from the questions never touches `dxf` or `ifc` shapes.
 - **Mapping:** each CAD layer, zone or IFC element is mapped to a location node, not to a package or contract.

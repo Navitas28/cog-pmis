@@ -28,13 +28,13 @@ CAD is second, a picture is third.
    This alone gives the second screenshot, with zero CAD.
 2. **CAD import (Phase B), 2D first, 3D as an option.**
    Customers hold mostly 2D AutoCAD drawings, so 2D leads; IFC stays available for the few with BIM models.
-   - **B1, 2D plans (DWG or DXF):** the user uploads DWG or DXF as they have it; DWG is converted to DXF server-side in a background job, so nobody has to export anything.
+   - **H1, 2D plans (DWG or DXF):** the user uploads DWG or DXF as they have it; DWG is converted to DXF server-side in a background job, so nobody has to export anything.
      One plan per floor (or one typical plan applied to a range of floors).
      The user picks the units and two reference points (for example grid A1 and D4) so every floor lines up on the same origin.
      Closed polylines and hatches become zones; room or flat names from text labels become zone names.
      The mapping screen links layers and zones to nodes; unmapped stays reference only.
      The plan lines are also drawn on the floor slab in 3D, so a floor opened in the 3D space shows its real plan, not a blank box.
-   - **B2, 3D models (IFC), optional:** storeys map to floor nodes automatically, spaces map to zones, elements carry quantities.
+   - **H2, 3D models (IFC), optional:** storeys map to floor nodes automatically, spaces map to zones, elements carry quantities.
      IFC can even create the location tree, which ties into project import (ADR 0026).
    - Both paths end in the same node shape plus model mapping, so the 3D space does not care where a shape came from.
    - Road drawings (plan and profile, typical cross-section) in 2D can later prefill the alignment and the cross-section template.
@@ -114,8 +114,8 @@ Concrete bar, so "fantastic" is testable:
 ## Proposed phasing
 
 - **A - 3D space for both verticals:** buildings (footprint + questions, stacked floors) and roads (alignment + cross-section template, layered corridor on terrain), node panel, colour modes, time slider, full UX bar above.
-- **B1 - 2D CAD:** DWG or DXF per-floor plans, alignment by reference points, zone mapping, plan drawn on the floor slab.
-- **B2 - 3D CAD (option):** IFC import with auto storey mapping and tree creation.
+- **H1 - 2D CAD:** DWG or DXF per-floor plans, alignment by reference points, zone mapping, plan drawn on the floor slab.
+- **H2 - 3D CAD (option):** IFC import with auto storey mapping and tree creation.
 - **C - AI assist:** picture or drawing prefills the questionnaire; drone mesh overlay later.
 - **Later:** guided shape designer beyond simple questions.
 

@@ -6,7 +6,7 @@
 Phase A is the first build: shapes come from the location tree plus a few questions (no CAD yet), for both verticals, with a time slider (4D replay) as a must-have for the demo.
 The 3D model is a view of the location tree; no business rule moves into it.
 The bar is maximum functionality and maximum UX: it must look and feel premium.
-CAD import (B1 2D DWG/DXF first, B2 IFC optional) is a later plan; Phase A stores shapes so B1/B2 write the same records.
+CAD import (backlog H1: 2D DWG/DXF first; H2: IFC optional) is a later plan; Phase A stores shapes so H1 and H2 write the same records.
 
 ## What exists and is reused
 
@@ -198,3 +198,8 @@ Master runs `npm run check` after each merge; a red check goes back to the agent
 - E2E `e2e/space.spec.ts` (`npm run e2e`): building - draw footprint, answer questions, canvas `data-ready`, click floor, panel figures match the overview widget, record progress from the panel and see the colour change, scrub slider; road - set cross-section, toggle and peel layers, section cut shows layer status, slider replays coverage. Terrain tiles served from a fixture via `page.route` for stability.
 - Screenshot tests (`toHaveScreenshot`) at fixed camera presets for building and road, Chrome launched with software WebGL (`--use-angle=swiftshader`) for stable pixels.
 - Manual: `npm run dev`, open seeded projects, review every state at 1440x900 and on a tablet viewport.
+
+## Decisions taken during the build
+
+- CAD phases are named H1 (2D DWG/DXF) and H2 (IFC) to match `docs/backlog-shortcuts.md`; "B1/B2" there are Settings items.
+- Lanes for coverage are `lhs` and `rhs` only (as `lanesOf` returns); work on `both` counts on both lanes. The median is drawn as a neutral strip from the cross-section's median width and carries no coverage in Phase A.
