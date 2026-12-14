@@ -244,7 +244,7 @@ Building, Whitefield Residences (4 minutes):
   Say: one click from the dashboard, no plug-in, no model file to maintain.
 - The scene: two towers of Floor 1 to Floor 12, each floor coloured by progress weighted by value, with a pill label per tower and floor.
   The legend under the colour switch says what each colour means; a floor more than the delayed threshold behind plan carries an amber dot.
-  Point at Tower 2: it is visibly lower in colour than Tower 1, and its floors carry the amber dots.
+  Point at Tower 2: it is visibly lower in colour than Tower 1, and more of its floors carry the amber dot (its top floors have not started).
   Say: where the job stands, at a glance, without reading a single table.
 - Camera: "3D Iso", "Top Plan", "South" and "East" at the top right (keys 1 to 4); drag to orbit, scroll to zoom.
 - Explode: "Explode" (key E) pulls the floors apart, so every floor and its label can be seen.
