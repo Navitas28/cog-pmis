@@ -1,15 +1,16 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { can, type CostCurve, HINDRANCE_REASON, type NodeSummary, type NodeSummaryActivity, type NodeSummaryAllocation, scheduleCalendarOf, type Side } from "@pmis/shared";
+import { can, type NodeSummary, type NodeSummaryActivity, type NodeSummaryAllocation, scheduleCalendarOf, type Side } from "@pmis/shared";
 import { type SQL, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import { percentOf } from "../common/percent";
 import type { RequestContext } from "../common/request-context";
+import { numOrNull, strOrNull } from "../common/row-values";
 import { latestAiEstimates } from "../observations/ai-estimate";
-import { rollUp } from "../progress/rollup";
+import { loadActiveBaselinePlan, plannedValueByAllocation, type PlanSlice, rollUpProgress } from "../progress/node-progress";
+import { openHindrances } from "../periods/hindrances";
 import { ProjectAccessService } from "../projects/project-access.service";
-import { plannedFractionAt } from "../schedule/cost-loading";
 import { projectForecast } from "../schedule/forecast.service";
 import { SettingsService } from "../settings/settings.service";
 
@@ -17,11 +18,7 @@ import { SettingsService } from "../settings/settings.service";
 const LATEST_OBSERVATIONS = 5;
 
 type Row = Record<string, unknown>;
-/** A slice of the active baseline's planned value on one allocation. */
-type PlanRow = { allocationId: string; value: number; start: string; finish: string; curve: CostCurve };
 type Project = Awaited<ReturnType<ProjectAccessService["get"]>>;
-const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
-const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /**
  * The node summary (ADR 0027): progress, BOQ allocations, activities, observations, hindrances and task and comment
@@ -63,15 +60,16 @@ export class SpaceNodeService {
     const self = chain.find((r) => r.self);
     if (!self) throw new NotFoundException("Location not found");
     /** Rows whose location `n` is in the subtree. */
-    const inSubtree = sql`n.path <@ ${String(self.root_path)}::ltree`;
+    const rootPath = String(self.root_path);
+    const inSubtree = sql`n.path <@ ${rootPath}::ltree`;
 
     const [work, plan, ai, activities, observations, hindrances, counts] = await Promise.all([
       this.work(ctx, projectId, inSubtree),
-      this.plan(ctx, projectId, inSubtree),
+      loadActiveBaselinePlan(this.db, ctx.tenantId, projectId, { subtreeOf: rootPath }),
       latestAiEstimates(this.db, ctx.tenantId, projectId),
       can(ctx.access, "schedule", "view") ? this.activities(ctx, project, inSubtree, today) : [],
       can(ctx.access, "observations", "view") ? this.observations(ctx, projectId, inSubtree) : { open: 0, latest: [] },
-      can(ctx.access, "periods", "view") ? this.hindrances(ctx, projectId, inSubtree, today) : [],
+      can(ctx.access, "periods", "view") ? this.hindrances(ctx, projectId, rootPath, today) : [],
       this.counts(ctx, projectId, nodeId),
     ]);
 
@@ -114,26 +112,6 @@ export class SpaceNodeService {
     return res.rows as Row[];
   }
 
-  /** The active baseline's planned value of allocations in the subtree, with the dates and curve that spread it. */
-  private async plan(ctx: RequestContext, projectId: string, inSubtree: SQL): Promise<PlanRow[]> {
-    const res = await this.db.execute(sql`
-      select bal.allocation_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
-      from baseline_allocations bal
-      join baselines b on b.id = bal.baseline_id and b.tenant_id = bal.tenant_id
-      join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id and ba.tenant_id = bal.tenant_id
-      join allocations a on a.id = bal.allocation_id and a.tenant_id = bal.tenant_id
-      join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
-      where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active and ${inSubtree}
-    `);
-    return (res.rows as Row[]).map((r) => ({
-      allocationId: String(r.allocation_id),
-      value: Number(r.planned_value),
-      start: String(r.planned_start),
-      finish: String(r.planned_finish),
-      curve: r.cost_curve as CostCurve,
-    }));
-  }
-
   /** Activities linked to work in the subtree, each once, by planned start, with the schedule forecast (ADR 0014). */
   private async activities(ctx: RequestContext, project: Project, inSubtree: SQL, today: string): Promise<NodeSummaryActivity[]> {
     const rows = this.db.execute(sql`
@@ -159,8 +137,8 @@ export class SpaceNodeService {
         code: String(r.code),
         name: String(r.name),
         status: f?.status ?? "not_started",
-        plannedStart: str(r.planned_start),
-        plannedFinish: str(r.planned_finish),
+        plannedStart: strOrNull(r.planned_start),
+        plannedFinish: strOrNull(r.planned_finish),
         actualStart: f?.actualStart ?? null,
         actualFinish: f?.actualFinish ?? null,
         projectedFinish: f?.projectedFinish ?? null,
@@ -195,37 +173,24 @@ export class SpaceNodeService {
         workName: r.item_code !== null ? `${String(r.item_code)} ${String(r.item_name)}` : String(r.activity_name ?? ""),
         estimatedPercent: Number(r.estimated_percent),
         confidence: Number(r.confidence),
-        note: str(r.note),
+        note: strOrNull(r.note),
       })),
     };
   }
 
-  /** Open recovery actions of period reviews that gave the hindrance reason, for work in the subtree (as on the project home). */
-  private async hindrances(ctx: RequestContext, projectId: string, inSubtree: SQL, today: string): Promise<NodeSummary["hindrances"]> {
-    const res = await this.db.execute(sql`
-      select t.id, t.title, p.start_date::text as since, t.due_date::text as due_date, ps.allocation_id, b.code as item_code, b.name as item_name
-      from period_snapshots ps
-      join periods p on p.id = ps.period_id and p.tenant_id = ps.tenant_id
-      join tasks t on t.id = ps.task_id and t.tenant_id = ps.tenant_id
-      join allocations a on a.id = ps.allocation_id and a.tenant_id = ps.tenant_id
-      join boq_items b on b.id = a.boq_item_id and b.tenant_id = ps.tenant_id
-      join location_nodes n on n.id = a.location_node_id and n.tenant_id = ps.tenant_id
-      where ps.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId} and ps.reason = ${HINDRANCE_REASON} and t.status = 'open' and ${inSubtree}
-      order by t.due_date nulls last, p.start_date, b.code
-    `);
-    return (res.rows as Row[]).map((r) => {
-      const dueDate = str(r.due_date);
-      return {
-        id: String(r.id),
-        title: String(r.title),
-        since: String(r.since),
-        dueDate,
-        overdue: dueDate !== null && dueDate < today,
-        allocationId: String(r.allocation_id),
-        itemCode: String(r.item_code),
-        itemName: String(r.item_name),
-      };
-    });
+  /** Open recovery actions of period reviews that gave the hindrance reason, for work in the subtree (the project home's, narrowed). */
+  private async hindrances(ctx: RequestContext, projectId: string, rootPath: string, today: string): Promise<NodeSummary["hindrances"]> {
+    const open = await openHindrances(this.db, ctx.tenantId, projectId, today, { subtreeOf: rootPath });
+    return open.map((h) => ({
+      id: h.task.id,
+      title: h.task.title,
+      since: h.periodStart,
+      dueDate: h.task.dueDate,
+      overdue: h.task.overdue,
+      allocationId: h.allocationId,
+      itemCode: h.itemCode,
+      itemName: h.itemName,
+    }));
   }
 
   /**
@@ -259,49 +224,40 @@ function allocationOf(r: Row): NodeSummaryAllocation {
     boqItemId: String(r.boq_item_id),
     itemCode: String(r.item_code),
     itemName: String(r.item_name),
-    unit: str(r.unit),
+    unit: strOrNull(r.unit),
     locationId: String(r.location_node_id),
     locationName: String(r.location_name),
-    layer: str(r.layer),
-    fromChainage: num(r.from_chainage),
-    toChainage: num(r.to_chainage),
+    layer: strOrNull(r.layer),
+    fromChainage: numOrNull(r.from_chainage),
+    toChainage: numOrNull(r.to_chainage),
     side: (r.side as Side | null) ?? null,
     allocatedQuantity: String(r.quantity),
     doneQuantity: String(r.done),
     leftQuantity: String(r.left_quantity),
     percent: percentOf(Math.min(Number(r.done), allocated), allocated),
-    rate: str(r.rate),
-    amount: str(r.amount),
+    rate: strOrNull(r.rate),
+    amount: strOrNull(r.amount),
   };
 }
 
 /**
  * The subtree's value-weighted progress, computed as progress/locations computes its row for the node: every allocation
- * in the subtree rolls up into the node with `rollUp`, planned value from the active baseline at today, AI figures over
+ * in the subtree rolls up into the node with `rollUpProgress`, planned value from the active baseline at today, AI figures over
  * the allocations with an AI estimate.
  */
 function progressOf(
   nodeId: string,
   work: Row[],
-  plan: PlanRow[],
+  plan: PlanSlice[],
   ai: Awaited<ReturnType<typeof latestAiEstimates>>,
   today: string,
   hasPlan: boolean,
 ): NodeSummary["progress"] {
-  const plannedByAlloc = new Map<string, number>();
-  for (const p of plan) plannedByAlloc.set(p.allocationId, (plannedByAlloc.get(p.allocationId) ?? 0) + p.value * plannedFractionAt(p.start, p.finish, today, p.curve));
-  const node = rollUp(
+  const node = rollUpProgress(
     [{ id: nodeId, parentId: null }],
-    work.map((a) => {
-      const estimate = ai.get(String(a.id));
-      return {
-        locationNodeId: nodeId,
-        value: Number(a.value),
-        achieved: Number(a.achieved),
-        planned: plannedByAlloc.get(String(a.id)) ?? 0,
-        ai: estimate ? { estimated: (estimate.percent / 100) * Number(a.value) } : undefined,
-      };
-    }),
+    work.map((a) => ({ id: String(a.id), locationNodeId: nodeId, value: Number(a.value), achieved: Number(a.achieved) })),
+    plannedValueByAllocation(plan, today),
+    ai,
   ).get(nodeId)!;
   return {
     percent: node.percent,

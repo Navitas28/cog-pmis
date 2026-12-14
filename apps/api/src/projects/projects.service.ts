@@ -7,6 +7,7 @@ import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
+import { projectAlignment } from "../spatial/project-alignment";
 import { ProjectAccessService } from "./project-access.service";
 
 /** Why a project code cannot be used again: another project has it, or an archived one keeps it reserved. */
@@ -215,25 +216,31 @@ export class ProjectsService {
     const memberFilter =
       ctx.access.allProjects ? sql`true` : sql`exists (select 1 from project_members pm where pm.project_id = p.id and pm.membership_id = ${ctx.membershipId})`;
     const res = await this.db.execute(sql`
-      with alloc as (
-        select a.project_id, a.id, a.quantity, coalesce(b.rate, 0) as rate,
-               least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id), 0), a.quantity) as done
-        from allocations a join boq_items b on b.id = a.boq_item_id
+      with done as (
+        select pe.allocation_id, sum(pe.quantity) as quantity from progress_entries pe where pe.tenant_id = ${ctx.tenantId} group by pe.allocation_id
+      ),
+      -- Allocated and achieved value per project, summed in one pass over the tenant's allocations.
+      alloc as (
+        select a.project_id, sum(a.quantity * coalesce(b.rate, 0)) as allocated, sum(least(coalesce(d.quantity, 0), a.quantity) * coalesce(b.rate, 0)) as achieved
+        from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
+        left join done d on d.allocation_id = a.id
         where a.tenant_id = ${ctx.tenantId}
+        group by a.project_id
       )
       select p.id, p.code, p.name, p.vertical, p.city, p.status, p.start_date, p.end_date,
              c.name as customer_name, g.name as group_name,
-             (select count(*) from location_nodes n where n.project_id = p.id)::int as location_count,
-             coalesce((select sum(b.quantity * b.rate) from boq_items b where b.project_id = p.id and b.is_leaf), 0)::text as boq_value,
-             coalesce((select sum(quantity * rate) from alloc where alloc.project_id = p.id), 0)::text as allocated_value,
-             coalesce((select sum(done * rate) from alloc where alloc.project_id = p.id), 0)::text as achieved_value,
+             (select count(*) from location_nodes n where n.project_id = p.id and n.tenant_id = p.tenant_id)::int as location_count,
+             coalesce((select sum(b.quantity * b.rate) from boq_items b where b.project_id = p.id and b.tenant_id = p.tenant_id and b.is_leaf), 0)::text as boq_value,
+             coalesce(alloc.allocated, 0)::text as allocated_value,
+             coalesce(alloc.achieved, 0)::text as achieved_value,
              ST_AsGeoJSON(coalesce(
                ST_PointOnSurface(p.geom),
-               (select ST_LineInterpolatePoint(a.geom, 0.5) from alignments a where a.project_id = p.id and a.geom is not null and GeometryType(a.geom) = 'LINESTRING' order by a.name limit 1)
+               (select ST_LineInterpolatePoint(a.geom, 0.5) from ${projectAlignment(sql`p.id`, sql`p.tenant_id`)} a where GeometryType(a.geom) = 'LINESTRING')
              ), 6) as position
       from projects p
-      left join parties c on c.id = p.customer_party_id
-      left join portfolio_groups g on g.id = p.portfolio_group_id
+      left join parties c on c.id = p.customer_party_id and c.tenant_id = p.tenant_id
+      left join portfolio_groups g on g.id = p.portfolio_group_id and g.tenant_id = p.tenant_id
+      left join alloc on alloc.project_id = p.id
       where p.tenant_id = ${ctx.tenantId} and p.status <> ${ARCHIVED_PROJECT_STATUS} and ${memberFilter}
       order by p.created_at
     `);

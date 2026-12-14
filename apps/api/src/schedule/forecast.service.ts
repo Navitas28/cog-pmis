@@ -6,6 +6,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { activities } from "../db/schema";
+import { workDoneBy } from "../progress/as-of";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { actualDatesFromProgress, type LinkedProgress } from "./actuals";
@@ -101,7 +102,7 @@ export async function projectForecast(
   const progress = await db.execute(sql`
     select allocation_id, work_date::text as work_date, sum(quantity) as quantity
     from progress_entries where project_id = ${projectId} and tenant_id = ${tenantId}
-      ${progressThrough ? sql`and work_date <= ${progressThrough}` : sql``}
+      ${workDoneBy(progressThrough, sql`work_date`)}
     group by allocation_id, work_date
   `);
 

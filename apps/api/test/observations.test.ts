@@ -2,7 +2,7 @@ import { type INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, importBoq, loginAs, siteToday } from "./helpers";
+import { createTestApp, importBoq, loginAs, siteDay, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 const today = siteToday();
@@ -170,6 +170,25 @@ describe("AI observations", () => {
     loc = (await pm.get(url("/progress/locations")).expect(200)).body;
     expect(loc.locations.find((l) => l.id === floor2Id)!.ai).toBeNull();
     await pm.post(url(`/observations/${old.body.observation.id}/reject`)).send({ reason: "Out of date" }).expect(201);
+  });
+
+  it("records an accepted observation captured ahead of the site's day (a clock running fast) as work done today, never in the future", async () => {
+    // The camera's clock runs two days ahead; the site has reported 50% of floor 2 (the test above).
+    const ahead = await photon(obs({ locationNodeId: floor2Id, allocationId: floor2Rcc, stage: undefined, estimatedPercent: 60, capturedAt: new Date(Date.now() + 2 * 86_400_000).toISOString() })).expect(201);
+    await pm.post(url(`/observations/${ahead.body.observation.id}/accept`)).expect(201);
+    const entries = (await pm.get(url(`/progress-entries?allocationId=${floor2Rcc}`)).expect(200)).body as { workDate: string; source: string }[];
+    expect(entries[0]).toMatchObject({ source: "ai_accepted", workDate: today });
+    // So the figures as of today are the figures without a date, as the model timeline's today frame shows them.
+    const now = (await pm.get(url("/progress/locations")).expect(200)).body as { locations: { id: string; percent: number }[] };
+    const asOfToday = (await pm.get(url(`/progress/locations?asOf=${today}`)).expect(200)).body as typeof now;
+    expect(asOfToday.locations.find((l) => l.id === floor2Id)!.percent).toBe(60);
+    expect(asOfToday.locations.map((l) => l.percent)).toEqual(now.locations.map((l) => l.percent));
+    const timeline = (await pm.get(url("/space/timeline")).expect(200)).body as { today: string; frames: { date: string; nodes: { id: string; percent: number | null }[] }[] };
+    const todayFrame = timeline.frames.find((f) => f.date === timeline.today)!;
+    expect(todayFrame.nodes.find((n) => n.id === floor2Id)!.percent).toBe(60);
+    // Site updates are refused a future date outright.
+    const refused = await pm.post(url("/progress-entries")).send({ mode: "allocations", workDate: siteDay(1), entries: [{ allocationId: floor2Rcc, quantity: 1 }] }).expect(400);
+    expect(refused.body.message).toBe("Work date cannot be in the future");
   });
 
   it("generates sample observations through the same validation", async () => {

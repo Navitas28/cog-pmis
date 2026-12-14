@@ -1,11 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { can, type DataGap, type GapArea, gapPassedMessage, type GapRuleKey, HINDRANCE_REASON, homeWidgets, type ModuleKey } from "@pmis/shared";
+import { can, type DataGap, type GapArea, gapPassedMessage, type GapRuleKey, homeWidgets, type ModuleKey } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { GapsService } from "../gaps/gaps.service";
+import { openHindrances } from "../periods/hindrances";
 import { liveFigures, periodTotals, snapshotFigures } from "../periods/periods";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { ScheduleForecastService } from "../schedule/forecast.service";
@@ -44,25 +45,6 @@ export interface Milestone {
   status: ActivityStatus;
   delayDays: number | null;
   critical: boolean;
-}
-
-/** A hindrance: the open recovery action of an item behind target for the hindrance variance reason. */
-export interface Hindrance {
-  periodId: string;
-  periodStart: string;
-  periodEnd: string;
-  allocationId: string;
-  itemCode: string;
-  itemName: string;
-  locationName: string;
-  recoveryAction: string;
-  task: {
-    id: string;
-    title: string;
-    dueDate: string | null;
-    overdue: boolean;
-    assigneeName: string | null;
-  };
 }
 
 /**
@@ -105,7 +87,7 @@ export class ProjectHomeService {
       widgets.includes("setup") ? this.setup(ctx, projectId) : null,
       wants("s_curve", "periods") ? this.targetLine(ctx, projectId) : null,
       wants("milestones", "schedule") ? this.milestones(ctx, projectId) : null,
-      wants("hindrances", "periods") ? this.hindrances(ctx, projectId, today) : null,
+      wants("hindrances", "periods") ? openHindrances(this.db, ctx.tenantId, projectId, today) : null,
     ]);
     return { projectId, today, widgets, setup, targets, milestones, hindrances };
   }
@@ -211,43 +193,6 @@ export class ProjectHomeService {
         status: f?.status ?? "not_started",
         delayDays: f?.delayDays ?? null,
         critical: f?.critical ?? false,
-      };
-    });
-  }
-
-  /** Open recovery actions of period reviews that gave the hindrance reason, soonest due first. */
-  private async hindrances(ctx: RequestContext, projectId: string, today: string): Promise<Hindrance[]> {
-    const res = await this.db.execute(sql`
-      select ps.period_id, p.start_date::text as period_start, p.end_date::text as period_end, ps.allocation_id, ps.recovery_action,
-             t.id as task_id, t.title, t.due_date::text as due_date, i.name as assignee_name, b.code as item_code, b.name as item_name, n.name as location_name
-      from period_snapshots ps
-      join periods p on p.id = ps.period_id and p.tenant_id = ps.tenant_id
-      join tasks t on t.id = ps.task_id and t.tenant_id = ps.tenant_id
-      left join identities i on i.id = t.assignee_id
-      join allocations a on a.id = ps.allocation_id and a.tenant_id = ps.tenant_id
-      join boq_items b on b.id = a.boq_item_id and b.tenant_id = ps.tenant_id
-      join location_nodes n on n.id = a.location_node_id and n.tenant_id = ps.tenant_id
-      where ps.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId} and ps.reason = ${HINDRANCE_REASON} and t.status = 'open'
-      order by t.due_date nulls last, p.start_date, b.code
-    `);
-    return (res.rows as Record<string, string | null>[]).map((r) => {
-      const due = r.due_date ?? null;
-      return {
-        periodId: r.period_id!,
-        periodStart: r.period_start!,
-        periodEnd: r.period_end!,
-        allocationId: r.allocation_id!,
-        itemCode: r.item_code!,
-        itemName: r.item_name!,
-        locationName: r.location_name!,
-        recoveryAction: r.recovery_action ?? "",
-        task: {
-          id: r.task_id!,
-          title: r.title!,
-          dueDate: due,
-          overdue: due !== null && due < today,
-          assigneeName: r.assignee_name ?? null,
-        },
       };
     });
   }
