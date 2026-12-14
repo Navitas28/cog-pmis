@@ -121,27 +121,30 @@ export function AppShell() {
                 </NavItem>
               </SidebarContext.Provider>
             )}
-            <div
-              title={collapsed ? [me?.identity?.name, roleName].filter(Boolean).join(", ") : undefined}
-              className={cn("flex items-center gap-3 py-2 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
-            >
-              <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
-              {!collapsed && (
-                <div className="min-w-0">
-                  <p className="truncate">{me?.identity?.name}</p>
-                  <p className="truncate text-xs text-muted">{roleName}</p>
-                </div>
-              )}
+            {/* Who is signed in, with log out beside the name, so the footer leaves the navigation room on a laptop screen. */}
+            <div className={cn("flex items-center", collapsed ? "flex-col gap-1" : "gap-1")}>
+              <div
+                title={collapsed ? [me?.identity?.name, roleName].filter(Boolean).join(", ") : undefined}
+                className={cn("flex min-w-0 items-center gap-3 py-2 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "flex-1 pl-3")}
+              >
+                <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
+                {!collapsed && (
+                  <div className="min-w-0">
+                    <p className="truncate">{me?.identity?.name}</p>
+                    <p className="truncate text-xs text-muted">{roleName}</p>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                aria-label="Log out"
+                title="Log out"
+                className={cn("grid shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink", collapsed ? "h-10 w-full" : "size-10")}
+              >
+                <LogOut className="size-5" strokeWidth={1.75} />
+              </button>
             </div>
-            <button
-              onClick={logout}
-              aria-label="Log out"
-              title={collapsed ? "Log out" : undefined}
-              className={cn("flex w-full items-center gap-3 rounded-xl py-2 text-[0.9375rem] text-ink hover:bg-slate-50", collapsed ? "justify-center" : "px-3")}
-            >
-              <LogOut className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
-              {!collapsed && "Log out"}
-            </button>
           </div>
         </aside>
 
@@ -188,8 +191,9 @@ function ProjectNav({ projectId }: { projectId: string }) {
 }
 
 /**
- * The navigation between the logo and the footer. On a short screen it scrolls inside its own area; fades at its
- * edges show there is more above (a fade) or below (a shadow over the footer line), and the screen open is kept in view.
+ * The navigation between the logo and the footer. On a short screen it scrolls inside its own area; white fades at its
+ * edges show there is more above or below, so an item the edge cuts through fades out instead of looking clipped, and
+ * the screen open is kept in view.
  */
 function ScrollingNav({ className, children }: { className: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
@@ -217,7 +221,7 @@ function ScrollingNav({ className, children }: { className: string; children: Re
         <div>{children}</div>
       </nav>
       <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white from-25% to-transparent transition-opacity", edges.above ? "opacity-100" : "opacity-0")} />
-      <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-slate-900/[0.07] to-transparent transition-opacity", edges.below ? "opacity-100" : "opacity-0")} />
+      <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white from-30% to-transparent transition-opacity", edges.below ? "opacity-100" : "opacity-0")} />
     </div>
   );
 }
