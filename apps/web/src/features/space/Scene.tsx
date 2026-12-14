@@ -101,6 +101,8 @@ const SITE_LINE = "#8f87ee";
  * slab at ground level yet above the top of the level below ground (the slab reveal is 0.03 m, Building.tsx).
  */
 const GROUND_Y = -0.05;
+/** How long a click on a level waits for a second click before it selects. */
+const DOUBLE_CLICK_MS = 260;
 const CONTACT_Y = -0.015;
 
 /**
@@ -125,6 +127,17 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
   }, []);
   const labelLayer = useLabelLayer();
   const down = useRef<{ x: number; y: number } | null>(null);
+  // A click on a level selects it once a double-click can no longer follow: selecting at once would fly the camera
+  // between the two clicks, and the double-click (show alone) would land on another level or on nothing.
+  const clickTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(clickTimer.current), []);
+  const selectSoon = useCallback(
+    (id: string | null) => {
+      clearTimeout(clickTimer.current);
+      clickTimer.current = setTimeout(() => onSelect(id), DOUBLE_CLICK_MS);
+    },
+    [onSelect],
+  );
 
   const prisms = useMemo(() => (model.origin ? buildMassing(model.nodes, model.space, model.origin) : []), [model]);
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
@@ -167,6 +180,7 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
         onPointerMissed={(e) => {
           const d = down.current;
           if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+          clearTimeout(clickTimer.current);
           if (e.type === "dblclick") onIsolate(null);
           else onSelect(null);
         }}
@@ -189,9 +203,10 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
             selectedId={selectedId}
             hoveredId={hoveredId}
             isolatedId={isolatedId}
-            onSelect={onSelect}
+            onSelect={selectSoon}
             onHover={setHoveredId}
             onIsolate={(id) => {
+              clearTimeout(clickTimer.current);
               onIsolate(id);
               if (id) onSelect(id);
             }}

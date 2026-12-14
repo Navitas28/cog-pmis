@@ -60,6 +60,8 @@ const FLY_SMOOTH_S = 0.55;
 /** Width kept clear for the labels beside the model, in pixels. */
 export const LABEL_ROOM_PX = 280;
 const NO_INSET_Y = [0, 0] as const;
+/** The label room takes at most this share of the width left beside a panel. */
+const LABEL_ROOM_SHARE = 0.3;
 /** How fast the view's centre follows a panel opening or closing (per second, exponential). */
 const INSET_EASE = 9;
 /** A selection is framed no closer than this share of the whole model's framing distance, so it keeps its context. */
@@ -90,27 +92,32 @@ export function CameraRig({
   const first = useRef(true);
   // Frame into the canvas less the panel over it, the room the level labels take beside the model, and the controls
   // floating at its top and bottom.
-  const room = Math.max(0, Math.min(insetRight?.(size.width) ?? 0, size.width * 0.6)) + Math.max(0, labelRoom);
-  const [top, bottom] = insetY;
+  const panel = Math.max(0, Math.min(insetRight?.(size.width) ?? 0, size.width * 0.6));
+  // The label room shrinks on a narrow canvas (a tablet beside the panel), so the model never gets squeezed to nothing.
+  const room = panel + Math.max(0, Math.min(labelRoom, (size.width - panel) * LABEL_ROOM_SHARE));
+  const top = Math.min(insetY[0], size.height * 0.4);
+  const bottom = Math.min(insetY[1], size.height * 0.4);
   const freeH = Math.max(1, size.height - top - bottom);
   const lens = {
     fovDeg: (2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * (freeH / Math.max(1, size.height))) * 180) / Math.PI,
     aspect: Math.max(0.5, size.width - room) / freeH,
   };
-  // The view's centre sits in the middle of the free area: the projection is shifted so, easing as a panel comes and
-  // goes.
+  // The view's centre sits in the middle of the free area: the projection is shifted so, easing as a panel, a table or
+  // a card comes and goes.
   const shift = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   useFrame((_, delta) => {
-    const target = room / 2;
-    const y = (bottom - top) / 2;
+    const tx = room / 2;
+    const ty = (bottom - top) / 2;
     const last = shift.current;
-    const now = last?.x ?? target;
-    const x = Math.abs(target - now) < 0.5 ? target : now + (target - now) * (1 - Math.exp(-INSET_EASE * Math.min(delta, 0.1)));
+    const k = 1 - Math.exp(-INSET_EASE * Math.min(delta, 0.1));
+    const ease = (now: number | undefined, to: number) => (now === undefined || Math.abs(to - now) < 0.5 ? to : now + (to - now) * k);
+    const x = ease(last?.x, tx);
+    const y = ease(last?.y, ty);
     if (last && x === last.x && y === last.y && last.w === size.width && last.h === size.height) return;
     shift.current = { x, y, w: size.width, h: size.height };
     if (x === 0 && y === 0) camera.clearViewOffset();
     else camera.setViewOffset(size.width, size.height, x, y, size.width, size.height);
-    if (x !== target) invalidate();
+    if (x !== tx || y !== ty) invalidate();
   }, -1);
   const radius = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2;
   const focusKey = focus ? [...focus.min, ...focus.max].map((n) => n.toFixed(2)).join(",") : "";

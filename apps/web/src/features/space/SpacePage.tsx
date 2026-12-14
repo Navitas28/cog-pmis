@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
 import { AlertTriangle, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Table2 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { legendFor } from "@/features/project/progress-colors";
@@ -163,8 +163,6 @@ function hasShapes(model: SpaceModel): boolean {
 const PANEL_W = "min(30rem, 46%)";
 /** The same in pixels for a canvas width, with the panel's margin and a gap: what the camera frames clear of. */
 const panelCover = (width: number) => Math.min(480, 0.46 * width) + 24;
-/** Pixels the path and colour switch cover at the top of the canvas, and the time slider at the bottom. */
-const CHROME_Y = [120, 84] as const;
 
 function SpaceView({
   project,
@@ -296,6 +294,11 @@ function SpaceView({
     mode === "ai" ? `AI marked where it differs from reported by ${settings.aiVarianceThresholdPts} pts or more` : at && today && at > today ? "After today the plan moves; work done stays as of today" : null;
 
   const panelOpen = selectedId !== null;
+  // The camera frames between the controls at the top and the bottom of the canvas, measured, so it also holds on a
+  // tablet where they wrap, and when the table or the section card opens.
+  const topBar = useRef<HTMLDivElement>(null);
+  const bottomBar = useRef<HTMLDivElement>(null);
+  const chromeY = useChromeInsets(topBar, bottomBar);
   const shortcuts: ShortcutRow[] = [
     { keys: ["1", "2", "3", "4"], does: "Camera views" },
     { keys: ["E"], does: road ? "Peel the layers" : "Explode" },
@@ -344,14 +347,14 @@ function SpaceView({
         flying={flying}
         onFlyingChange={setFlying}
         rightInset={panelOpen ? panelCover : undefined}
-        insetY={CHROME_Y}
+        insetY={chromeY}
       >
         <div
           className="pointer-events-none absolute inset-0 z-10 transition-[right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           style={{ right: "var(--chrome-right)" }}
           data-testid="space-chrome"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 p-3" data-crumbs-room>
+          <div ref={topBar} className="flex flex-wrap items-start justify-between gap-3 p-3" data-crumbs-room>
             <div className="flex min-w-0 flex-col items-start gap-2">
               <Breadcrumbs trail={trail} rootLabel={project.name} onSelect={select} className="pointer-events-auto" />
               <ModeSwitch value={mode} onChange={(m) => update({ mode: m })} legend={legend} note={note} className="pointer-events-auto" />
@@ -405,7 +408,7 @@ function SpaceView({
             </div>
           </div>
 
-          <div className="absolute inset-x-3 bottom-3 flex flex-col items-stretch gap-2">
+          <div ref={bottomBar} className="absolute inset-x-3 bottom-3 flex flex-col items-stretch gap-2">
             {section !== null && model.crossSection && model.alignment && (
               <SectionSlicer
                 crossSection={model.crossSection}
@@ -475,6 +478,27 @@ function SpaceView({
 }
 
 const NO_AI: SpaceTimeline["ai"] = [];
+
+/** The heights the bar at the top and the stack at the bottom of the canvas cover, kept up to date as they change. */
+function useChromeInsets(top: RefObject<HTMLDivElement | null>, bottom: RefObject<HTMLDivElement | null>): readonly [number, number] {
+  const [insets, setInsets] = useState<readonly [number, number]>([120, 84]);
+  useLayoutEffect(() => {
+    const t = top.current;
+    const b = bottom.current;
+    if (!t || !b) return;
+    const measure = () => {
+      // The bottom stack sits 0.75rem above the edge; its own height plus that margin is covered.
+      const next = [Math.round(t.offsetHeight), Math.round(b.offsetHeight + 12)] as const;
+      setInsets((now) => (now[0] === next[0] && now[1] === next[1] ? now : next));
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(t);
+    watch.observe(b);
+    measure();
+    return () => watch.disconnect();
+  }, [top, bottom]);
+  return insets;
+}
 
 function isAncestorOrSelf(byId: Map<string, SpaceModel["nodes"][number]>, ancestorId: string, nodeId: string): boolean {
   for (let n = byId.get(nodeId); n; n = n.parentId ? byId.get(n.parentId) : undefined) if (n.id === ancestorId) return true;

@@ -19,7 +19,7 @@ const OPENING_MAX_M = 1200;
 const OPENING_ELEVATION_DEG = 16;
 const OPENING_SIDEWAYS_DEG = 22;
 /** How far back the opening view stands, as a share of the stretch it frames. */
-const OPENING_DISTANCE_SHARE = 0.62;
+const OPENING_DISTANCE_SHARE = 0.9;
 /** Where along the framed stretch the view looks: a little short of its middle, as the far half reads smaller. */
 const OPENING_FOCUS_SHARE = 0.45;
 /** The canvas shape the distance is tuned at (DEFAULT_LENS). */
