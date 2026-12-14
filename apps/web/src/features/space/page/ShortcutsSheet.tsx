@@ -1,7 +1,7 @@
 import { Keyboard, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
-import { FLOATING_SHADOW } from "../CameraRig";
+import { FLOATING_SHADOW } from "../scene-utils";
 import { usePresence } from "../ui/motion";
 import { Key } from "./chrome";
 

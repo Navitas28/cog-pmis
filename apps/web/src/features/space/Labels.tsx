@@ -74,7 +74,7 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
     for (const [id, el] of layer.current.elements) layer.current.sizes.set(id, { w: el.offsetWidth, h: el.offsetHeight });
   });
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+    <div className="pointer-events-none absolute inset-0 isolate overflow-hidden" aria-hidden="true">
       {items.map((l) => (
         <div
           key={l.id}

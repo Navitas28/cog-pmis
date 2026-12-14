@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { SpaceModel, SpaceTimeline } from "@pmis/shared";
+import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
 import { AlertTriangle, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Table2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
@@ -48,7 +48,7 @@ export function SpacePage(): ReactNode {
   const [setup, setSetup] = useState<{ columnNodeId: string | null } | null>(null);
   const [intro, setIntro] = useState(false);
 
-  const kind = model.data?.space.kind ?? null;
+  const kind = model.data?.space.kind ?? (project.data ? getPack(project.data.vertical).space.kind : null);
   const needsSetup = useMemo(() => (model.data ? !hasShapes(model.data) : false), [model.data]);
 
   if (model.error || project.error) {

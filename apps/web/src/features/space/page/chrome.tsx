@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { FLOATING_SHADOW } from "../CameraRig";
+import { FLOATING_SHADOW } from "../scene-utils";
 
 /** A frosted pill holding a row of controls over the canvas, the same look as the camera views (ViewPresets). */
 export function PillGroup({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
