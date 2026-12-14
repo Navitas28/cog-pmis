@@ -147,8 +147,12 @@ export function Field({ label, hint, error, htmlFor, children }: { label: string
   );
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cn("rounded-xl border border-line bg-white", className)}>{children}</section>;
+export function Card({ id, className, children }: { id?: string; className?: string; children: ReactNode }) {
+  return (
+    <section id={id} className={cn("rounded-xl border border-line bg-white", className)}>
+      {children}
+    </section>
+  );
 }
 
 /** Section title row inside a card. */

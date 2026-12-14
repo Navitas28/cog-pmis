@@ -102,6 +102,16 @@ describe("schedule calculation", () => {
     expect(dates(f, "3")).toEqual([at(30), at(39)]);
     expect(f.baselineFinish).toBe(at(29));
     expect([f.projectedFinish, f.delayDays]).toEqual([at(39), 10]);
+
+    // The schedule screen says why work not started is late: Footings and Columns are pushed by the activity before
+    // them, Excavation by nothing but the day. Planned percent is by value where work is linked, by time where not.
+    const rows = (await pm.get(url("/activities")).expect(200)).body as { wbs: string; pushedBy: string | null; plannedBasis: string | null }[];
+    expect(rows.map((r) => [r.wbs, r.pushedBy, r.plannedBasis])).toEqual([
+      ["1", null, "value"],
+      ["2", "1", "time"],
+      ["3", "2", "time"],
+      ["4", null, "time"],
+    ]);
   });
 
   it("sets the actual start from progress and moves the activity, its successors and the project finish", async () => {

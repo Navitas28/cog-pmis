@@ -45,6 +45,11 @@ export interface ActivityForecast {
   critical: boolean;
   /** Calendar days the projected (or actual) finish is after the baseline finish; negative when ahead. */
   delayDays: number | null;
+  /**
+   * The predecessor whose link pushed this work later than it would go on its own (its planned start, the data date,
+   * or for started work its remaining duration). Null when nothing pushed it, once done, and on summaries.
+   */
+  drivenBy: string | null;
 }
 
 export interface ScheduleForecast {
@@ -72,6 +77,8 @@ interface Node {
   es: number;
   ef: number;
   lf: number;
+  /** The predecessor whose link set es (or ef, for started work), when one did. */
+  drivenBy: string | null;
 }
 
 interface Edge {
@@ -84,6 +91,8 @@ interface Edge {
 const DAY = 86_400_000;
 const calendarDays = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const isoMinusDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * DAY).toISOString().slice(0, 10);
+/** The forecast of an activity with nothing to project from (no dates, or a summary over none): not started, no dates. */
+const notScheduled = (id: string): ActivityForecast => ({ id, status: "not_started", projectedStart: null, projectedFinish: null, slackDays: null, critical: false, delayDays: null, drivenBy: null });
 
 export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
   const { activities, dataDate } = input;
@@ -99,7 +108,7 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
     const status: ActivityStatus = a.actualFinish ? "done" : a.actualStart ? "in_progress" : "not_started";
     if (status === "not_started" && (!a.plannedStart || !a.plannedFinish)) continue;
     const dur = a.plannedStart && a.plannedFinish ? Math.max(1, cal.workdaysBetween(a.plannedStart, a.plannedFinish)) : 1;
-    nodes.set(a.id, { a, status, dur, es: 0, ef: 0, lf: 0 });
+    nodes.set(a.id, { a, status, dur, es: 0, ef: 0, lf: 0, drivenBy: null });
   }
 
   const edges = expandSummaryLinks(input.dependencies, activities, byId, nodes);
@@ -126,8 +135,11 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
       let ef = Math.max(t, n.es) + remaining;
       for (const e of incoming) {
         const p = nodes.get(e.pred)!;
-        if (e.kind === "ff") ef = Math.max(ef, p.ef + e.lag);
-        if (e.kind === "sf") ef = Math.max(ef, p.es + e.lag);
+        const held = e.kind === "ff" ? p.ef + e.lag : e.kind === "sf" ? p.es + e.lag : null;
+        if (held !== null && held > ef) {
+          ef = held;
+          n.drivenBy = e.pred;
+        }
       }
       n.ef = ef;
     } else {
@@ -135,10 +147,12 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
       let es = Math.max(cal.indexOf(n.a.plannedStart!, "on_or_after"), t);
       for (const e of incoming) {
         const p = nodes.get(e.pred)!;
-        if (e.kind === "fs") es = Math.max(es, p.ef + e.lag);
-        if (e.kind === "ss") es = Math.max(es, p.es + e.lag);
-        if (e.kind === "ff") es = Math.max(es, p.ef + e.lag - n.dur);
-        if (e.kind === "sf") es = Math.max(es, p.es + e.lag - n.dur);
+        const held = e.kind === "fs" ? p.ef + e.lag : e.kind === "ss" ? p.es + e.lag : e.kind === "ff" ? p.ef + e.lag - n.dur : p.es + e.lag - n.dur;
+        // Only a link that moves the start past the plan and the data date pushes the work.
+        if (held > es) {
+          es = held;
+          n.drivenBy = e.pred;
+        }
       }
       n.es = es;
       n.ef = es + n.dur;
@@ -177,7 +191,7 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
     const projectedStart = n.status === "not_started" ? cal.dateOf(n.es) : (n.a.actualStart ?? n.a.actualFinish!);
     const projectedFinish = n.status === "done" ? n.a.actualFinish! : cal.dateOf(n.ef - 1);
     const slackDays = n.status === "done" ? null : n.lf - n.ef;
-    out.set(n.a.id, { id: n.a.id, status: n.status, projectedStart, projectedFinish, slackDays, critical: slackDays !== null && slackDays <= 0, delayDays: delayOf(projectedFinish, n.a) });
+    out.set(n.a.id, { id: n.a.id, status: n.status, projectedStart, projectedFinish, slackDays, critical: slackDays !== null && slackDays <= 0, delayDays: delayOf(projectedFinish, n.a), drivenBy: n.status === "done" ? null : n.drivenBy });
   }
 
   // Summaries span their activities.
@@ -186,7 +200,7 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
     if (!a.isSummary) continue;
     const kids = (leavesOf.get(a.id) ?? []).map((id) => out.get(id)).filter((f): f is ActivityForecast => !!f);
     if (!kids.length) {
-      out.set(a.id, { id: a.id, status: "not_started", projectedStart: null, projectedFinish: null, slackDays: null, critical: false, delayDays: null });
+      out.set(a.id, notScheduled(a.id));
       continue;
     }
     const open = kids.filter((k) => k.slackDays !== null).map((k) => k.slackDays!);
@@ -199,10 +213,11 @@ export function calculateSchedule(input: ScheduleInput): ScheduleForecast {
       slackDays: open.length ? Math.min(...open) : null,
       critical: kids.some((k) => k.critical),
       delayDays: delayOf(projectedFinish, a),
+      drivenBy: null,
     });
   }
   for (const a of activities) {
-    if (!out.has(a.id)) out.set(a.id, { id: a.id, status: "not_started", projectedStart: null, projectedFinish: null, slackDays: null, critical: false, delayDays: null });
+    if (!out.has(a.id)) out.set(a.id, notScheduled(a.id));
   }
 
   const leafResults = [...nodes.keys()].map((id) => out.get(id)!);

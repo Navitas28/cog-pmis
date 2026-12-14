@@ -163,4 +163,40 @@ describe("schedule calculation", () => {
     // P has started, so its start link to Q cannot hold it; only the project end does.
     expect(pick(r, "P")).toMatchObject({ projectedFinish: "2027-01-08", slackDays: 2, critical: false });
   });
+
+  it("names the predecessor that pushed work later than its plan, not the data date or a finished predecessor on time", () => {
+    // Wednesday 6 January and A has not started: A waits for the data date, B (finish to start) waits for A.
+    const r = calculateSchedule({ ...network, dataDate: "2027-01-06" });
+    expect(pick(r, "A").drivenBy).toBeNull();
+    expect(pick(r, "B").drivenBy).toBe("A");
+    expect(pick(r, "F").drivenBy).toBe("B");
+
+    // A finished on Tuesday 12 January instead of Friday 8; data date Wednesday 13 January. B starts on the data date
+    // anyway, so the data date holds it, not A. E waits for D, which waits for C: each names the one that set its dates.
+    const late = network.activities.map((a) => (a.id === "A" ? { ...a, actualStart: "2027-01-04", actualFinish: "2027-01-12" } : a));
+    const l = calculateSchedule({ ...network, activities: late, dataDate: "2027-01-13" });
+    expect([pick(l, "A").drivenBy, pick(l, "B").drivenBy, pick(l, "C").drivenBy]).toEqual([null, null, null]);
+    expect(pick(l, "D").drivenBy).toBe("C");
+    expect(pick(l, "E").drivenBy).toBe("D");
+
+    // On plan nothing is pushed.
+    const onPlan = calculateSchedule({ ...network, dataDate: "2027-01-01" });
+    expect([...onPlan.activities.values()].filter((a) => a.drivenBy !== null)).toEqual([]);
+  });
+
+  it("names the predecessor whose finish link holds back the finish of started work", () => {
+    const r = calculateSchedule({
+      activities: [
+        act("P", "2027-01-04", "2027-01-08", { actualStart: "2027-01-04", percentDone: 0.4 }),
+        act("Q", "2027-01-05", "2027-01-07"),
+        act("R", "2027-01-04", "2027-01-07", { actualStart: "2027-01-04", percentDone: 0.5 }),
+      ],
+      dependencies: [dep("P", "Q", "ss", 1), dep("Q", "R", "ff", 2)],
+      calendar: fiveDay,
+      dataDate: "2027-01-06",
+    });
+    expect(pick(r, "R").drivenBy).toBe("Q");
+    // Q starts on the data date, later than P allows: the data date holds it, not P.
+    expect(pick(r, "Q").drivenBy).toBeNull();
+  });
 });

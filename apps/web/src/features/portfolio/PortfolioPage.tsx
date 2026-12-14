@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { ATTENTION_KINDS, type ProjectHealth, type WidgetArea, widgetDef, type WidgetKey } from "@pmis/shared";
+import { ATTENTION_KINDS, type ProjectHealth, type WidgetArea, widgetDef, type WidgetKey, withLabels } from "@pmis/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, ChevronRight, FolderKanban, Lock, MapPin, OctagonAlert, Plus, ScanEye, TrendingDown } from "lucide-react";
-import { lazy, type ReactNode, Suspense } from "react";
+import { Fragment, lazy, type ReactNode, Suspense } from "react";
 import { VerticalIcon } from "@/components/AppShell";
 import { Page } from "@/components/Page";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar, StatTile } from "@/components/ui";
@@ -16,10 +16,11 @@ import { LabelScope, inSentence, useLabels } from "@/lib/labels";
 import type { Home, HomeProject } from "@/lib/types";
 import { ApprovalsCard, CostRiskCard, PortfolioCashFlowCard } from "./DirectorWidgets";
 import type { PortfolioHome } from "./home-types";
+import { cardDates, healthCounts, healthNote } from "./project-health";
 
 const PortfolioMap = lazy(() => import("./PortfolioMap"));
 
-const healthTone: Record<ProjectHealth, "ok" | "warn" | "bad" | "neutral"> = { on_track: "ok", delayed: "warn", critical: "bad", no_plan: "neutral" };
+const healthTone: Record<ProjectHealth, "ok" | "warn" | "bad" | "neutral"> = { on_track: "ok", delayed: "warn", critical: "bad", no_value: "neutral", no_plan: "neutral" };
 
 /**
  * Home screen (domain model 19). Directors (admins) see the whole portfolio; project managers and site engineers
@@ -137,7 +138,16 @@ function Summary({ home, director }: { home: PortfolioHome; director: boolean })
         tone="lavender"
         label={L("project", "many")}
         value={list.length}
-        sub={[`${count("on_track")} ${inSentence(L("on_track"))}`, `${count("delayed")} ${inSentence(L("delayed"))}`, `${count("critical")} ${inSentence(L("critical"))}`].join(" · ")}
+        sub={healthCounts(
+          list.map((p) => p.health),
+          L,
+        ).map((c, i) => (
+          // Each count stays on one line; the list wraps between them.
+          <Fragment key={c}>
+            {i > 0 && " · "}
+            <span className="whitespace-nowrap">{c}</span>
+          </Fragment>
+        ))}
       />
       {seesMoney ? (
         <>
@@ -146,14 +156,14 @@ function Summary({ home, director }: { home: PortfolioHome; director: boolean })
         </>
       ) : (
         <>
-          <StatTile tone="blue" label={L("on_track")} value={count("on_track")} sub={`Of ${list.length} ${inSentence(L("project", list.length === 1 ? "one" : "many"))}`} valueTone={count("on_track") === list.length ? "ok" : undefined} />
+          <StatTile tone="blue" label={L("on_track")} value={count("on_track")} sub={`of ${list.length} ${inSentence(L("project", list.length === 1 ? "one" : "many"))}`} valueTone={count("on_track") === list.length ? "ok" : undefined} />
           <StatTile tone="mint" label="Behind plan" value={count("delayed") + count("critical")} sub={`${count("critical")} ${inSentence(L("critical"))}`} valueTone={count("critical") ? "bad" : count("delayed") ? "warn" : "ok"} />
         </>
       )}
       {director && sees("margin") ? (
         <StatTile tone="peach" label="Net cash" value={formatMoneyShort(m.netCash)} valueTone={m.netCash < 0 ? "bad" : undefined} sub={`Received minus paid to ${inSentence(L("vendor", "many"))}`} />
       ) : (
-        <StatTile tone="peach" label="Needs attention" value={home.attention.length} valueTone={home.attention.length ? "warn" : "ok"} sub="Items listed below" />
+        <StatTile tone="peach" label="Needs attention" value={home.attention.length} valueTone={home.attention.length ? "warn" : "ok"} sub={home.attention.length === 1 ? "item listed below" : "items listed below"} />
       )}
     </div>
   );
@@ -164,6 +174,9 @@ function ProjectCard({ p, blockingGaps }: { p: HomeProject; blockingGaps: number
   const L = useLabels();
   const seesMoney = useAccess().sees("contract_money");
   const gap = p.plannedPercent === null ? null : p.progressPercent - p.plannedPercent;
+  const note = healthNote(p, L);
+  const dates = cardDates(p);
+  const fromSchedule = withLabels("From the {schedule}: no date is set on the {project}", (k, f) => L(k, f));
   return (
     <Link to="/projects/$projectId" params={{ projectId: p.id }} className="group block rounded-xl border border-line bg-white p-6 transition-shadow hover:shadow-md" aria-label={p.name}>
       <div className="flex items-start gap-4">
@@ -191,10 +204,12 @@ function ProjectCard({ p, blockingGaps }: { p: HomeProject; blockingGaps: number
         </div>
         {blockingGaps > 0 && (
           <Badge tone="bad" className="shrink-0">
-            <span title={`${blockingGaps} blocking data ${blockingGaps === 1 ? "gap" : "gaps"}: see ${inSentence(L("project"))} setup`}>Setup incomplete</span>
+            <span title={`${blockingGaps} to fix: see ${inSentence(L("project"))} setup`}>Setup incomplete</span>
           </Badge>
         )}
-        <Badge tone={healthTone[p.health]}>{L(p.health)}</Badge>
+        <Badge tone={healthTone[p.health]} className="shrink-0">
+          <span title={note ?? undefined}>{L(p.health)}</span>
+        </Badge>
         <ChevronRight className="size-5 shrink-0 text-slate-400 transition-colors group-hover:text-brand-600" />
       </div>
       <div className="mt-6 flex items-end justify-between">
@@ -205,7 +220,7 @@ function ProjectCard({ p, blockingGaps }: { p: HomeProject; blockingGaps: number
         <div className="text-center">
           <p className="text-sm text-muted">Planned today</p>
           <p className="tabular text-[1.0625rem] font-semibold">
-            {p.plannedPercent === null ? "-" : `${p.plannedPercent.toFixed(1)}%`}
+            {p.plannedPercent === null ? <span title={note ?? undefined}>-</span> : `${p.plannedPercent.toFixed(1)}%`}
             {gap !== null && <span className={cn("ml-1.5 text-sm font-medium", gap < 0 ? "text-bad" : "text-ok")}>({`${gap >= 0 ? "+" : ""}${gap.toFixed(1)} pts`})</span>}
           </p>
         </div>
@@ -223,13 +238,13 @@ function ProjectCard({ p, blockingGaps }: { p: HomeProject; blockingGaps: number
       </div>
       <ProgressBar value={p.progressPercent} planned={p.plannedPercent ?? undefined} className="mt-3" />
       <div className="mt-3 flex justify-between text-[0.8125rem] text-muted">
-        <span>Start {formatDate(p.startDate)}</span>
+        <span title={dates.start.fromSchedule ? fromSchedule : undefined}>Start {formatDate(dates.start.date)}</span>
         {p.period && seesMoney && (
           <span>
             {periodLabel(p.period)}: achieved {formatMoneyShort(p.period.achievedValue)} of {formatMoneyShort(p.period.targetValue)} {inSentence(L("target"))}
           </span>
         )}
-        <span>Finish {formatDate(p.endDate)}</span>
+        <span title={dates.finish.fromSchedule ? fromSchedule : undefined}>Finish {formatDate(dates.finish.date)}</span>
       </div>
     </Link>
   );
@@ -273,10 +288,10 @@ function AttentionItem({ a }: { a: Home["attention"][number] }) {
   const spec: Record<Home["attention"][number]["kind"], { icon: ReactNode; text: string; to: string; tone: string }> = {
     critical: { icon: <TrendingDown className="size-4" />, text: `${L("critical")}: well behind the baseline plan`, to: "/projects/$projectId", tone: "bg-red-50 text-red-700" },
     delayed: { icon: <TrendingDown className="size-4" />, text: `${L("delayed")}: behind the baseline plan`, to: "/projects/$projectId", tone: "bg-amber-50 text-amber-700" },
-    // The project overview's setup widget lists the gaps with a link to fix each.
+    // The project overview's setup widget lists the gaps with a link to fix each, and counts the blocking ones "N to fix".
     blocking_gaps: {
       icon: <OctagonAlert className="size-4" />,
-      text: `Setup incomplete: ${n} blocking data ${n === 1 ? "gap" : "gaps"}`,
+      text: `Setup incomplete: ${n} to fix`,
       to: "/projects/$projectId",
       tone: "bg-red-50 text-red-700",
     },

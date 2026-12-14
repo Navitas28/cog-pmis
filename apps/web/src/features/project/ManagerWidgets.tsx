@@ -1,17 +1,18 @@
 import { useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, CalendarClock, Flag, OctagonAlert } from "lucide-react";
+import { AlertTriangle, CalendarClock, CircleCheck, Flag, OctagonAlert } from "lucide-react";
 import { Badge, Card, CardBody, CardHeader, EmptyState, PillAction, ProgressBar } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { Hindrance, Milestone, ProjectSetup } from "./home-types";
-import { setupView } from "./project-setup";
+import { PROJECT_SETUP_ID, setupView } from "./project-setup";
 
 const SHOWN = 6;
 
 /**
  * Project setup (ADR 0023, 0026): what the project still lacks, by the area where each gap is fixed, with a link to the
- * filtered screen for each. Blocking gaps say which actions they stop. Hidden once nothing is missing.
+ * filtered screen for each. Blocking gaps say which actions they stop; the passed checks close the list so the counts
+ * add up. Hidden once nothing is missing.
  */
 export function ProjectSetupCard({ projectId, setup }: { projectId: string; setup: ProjectSetup | null }) {
   const L = useLabels();
@@ -19,14 +20,46 @@ export function ProjectSetupCard({ projectId, setup }: { projectId: string; setu
   const v = setupView(setup, L);
   if (!v) return null;
   return (
-    <Card>
-      <CardHeader title={`${L("project")} setup`} subtitle="Fill in what is missing so every figure is complete and nothing is held up." />
-      <CardBody className="pt-1">
-        <div className="mb-2 flex items-center justify-between gap-4 text-sm">
-          <span className="font-medium">{v.summary}</span>
-          <span className="tabular text-muted">{v.percent}%</span>
-        </div>
-        <ProgressBar value={v.percent} />
+    // The project header's "Setup incomplete" pill scrolls here; the margin keeps the title clear of the sticky header.
+    <Card id={PROJECT_SETUP_ID} className="scroll-mt-28">
+      <CardHeader
+        title={`${L("project")} setup`}
+        subtitle={
+          <>
+            <span className="block">Some data is missing, for example because the {inSentence(L("project"))} came from a schedule file.</span>
+            <span className="block">{v.guidance}</span>
+          </>
+        }
+      />
+      <CardBody className="pt-2">
+        <ul className="mb-4 flex flex-wrap items-center gap-2" aria-label="Setup checks">
+          {v.counts.blocking && (
+            <li>
+              <Badge tone="bad" className="items-start whitespace-normal rounded-xl">
+                <OctagonAlert className="mt-[0.1875rem] size-3.5 shrink-0" aria-hidden />
+                {v.counts.blocking}
+              </Badge>
+            </li>
+          )}
+          {v.counts.warnings && (
+            <li>
+              <Badge tone="warn">
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                {v.counts.warnings}
+              </Badge>
+            </li>
+          )}
+          {v.counts.passed && (
+            <li>
+              <Badge tone="ok">
+                <CircleCheck className="size-3.5 shrink-0" aria-hidden />
+                {v.counts.passed}
+              </Badge>
+            </li>
+          )}
+        </ul>
+        <ProgressBar value={v.progress.percent} />
+        <p className="tabular mt-2 text-right text-[0.8125rem] text-muted">{v.progress.label}</p>
         <div className={cn("mt-6 grid gap-x-10 gap-y-5", v.groups.length > 1 && "xl:grid-cols-2")}>
           {v.groups.map((g) => (
             <section key={g.area} aria-label={`${L("project")} setup: ${g.title}`} className="min-w-0">
@@ -50,6 +83,19 @@ export function ProjectSetupCard({ projectId, setup }: { projectId: string; setu
             </section>
           ))}
         </div>
+        {v.passed.length > 0 && (
+          <section aria-label={`${L("project")} setup: passed`} className="mt-6 border-t border-line pt-4">
+            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-muted">Passed</h3>
+            <ul className="mt-2 flex flex-wrap gap-x-8 gap-y-1.5">
+              {v.passed.map((p) => (
+                <li key={p.rule} className="flex items-center gap-2 text-[0.8125rem] text-muted">
+                  <CircleCheck className="size-4 shrink-0 text-ok" aria-hidden />
+                  {p.message}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </CardBody>
     </Card>
   );

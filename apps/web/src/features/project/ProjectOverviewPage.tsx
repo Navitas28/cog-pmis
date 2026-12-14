@@ -16,7 +16,7 @@ import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurv
 import { CashFlowCard } from "./CashFlowCard";
 import type { ProjectHome } from "./home-types";
 import { HindrancesCard, MilestonesCard, ProjectSetupCard } from "./ManagerWidgets";
-import { setupView } from "./project-setup";
+import { PROJECT_SETUP_ID, setupBadge, setupView } from "./project-setup";
 import { StackView } from "./StackView";
 import type { SpatialInfo } from "./SiteMap";
 import { useProject, useProjectId } from "./useProject";
@@ -37,7 +37,7 @@ export function ProjectOverviewPage() {
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
 
   return (
-    <Page title={p?.name ?? "Project"} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
+    <Page title={p?.name ?? L("project")} titleAside={<SetupIncompletePill badge={home.data ? setupBadge(home.data.setup, L) : null} />} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
       {projects.isLoading || home.isLoading ? (
         <PageLoading />
       ) : !p ? (
@@ -48,6 +48,26 @@ export function ProjectOverviewPage() {
         <OverviewWidgets project={p} home={home.data!} curve={curve.data} />
       )}
     </Page>
+  );
+}
+
+/**
+ * The red "Setup incomplete" pill beside the project name while blocking data gaps the role can see are open (the same
+ * rule and tooltip as the portfolio badge, ADR 0026). Clicking it scrolls to the Project setup widget.
+ */
+function SetupIncompletePill({ badge }: { badge: { title: string } | null }) {
+  if (!badge) return null;
+  return (
+    <button
+      type="button"
+      title={badge.title}
+      className="block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+      onClick={() => document.getElementById(PROJECT_SETUP_ID)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+    >
+      <Badge tone="bad" className="transition-colors hover:bg-red-100">
+        Setup incomplete
+      </Badge>
+    </button>
   );
 }
 
@@ -167,7 +187,8 @@ function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: Pro
               tone="peach"
               label="Projected finish"
               value={forecast.isPending ? "-" : formatDate(projectedFinish)}
-              sub={p.endDate ? `Planned finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
+              // Without a planned finish: the planned start, or that work has not started (never "Started -").
+              sub={p.endDate ? `Planned finish ${formatDate(p.endDate)}` : p.startDate ? `Planned start ${formatDate(p.startDate)}` : p.progressPercent > 0 ? "No planned dates" : "Not started"}
             />
           ) : (
             <StatTile tone="peach" label="Planned finish" value={formatDate(p.endDate)} sub={`No ${inSentence(L("schedule"))} to project from yet`} />

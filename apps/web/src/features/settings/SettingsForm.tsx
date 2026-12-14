@@ -213,6 +213,7 @@ export function SettingsForm({
   onSave,
   periodNote,
   categories = [],
+  importLog,
 }: {
   scope: "tenant" | "project";
   /** What applies where this scope sets nothing. */
@@ -225,6 +226,8 @@ export function SettingsForm({
   periodNote?: ReactNode;
   /** Item categories to suggest for cost loading curves. */
   categories?: string[];
+  /** Link to the import log of this scope, in the Imports card's header. */
+  importLog?: ReactNode;
 }) {
   const L = useLabels();
   // Messages sit above the save bar, never over it.
@@ -417,7 +420,11 @@ export function SettingsForm({
       </Card>
 
       <Card>
-        <CardHeader title="Imports" subtitle="How text dates in imported files, such as Excel programmes, are read. Real Excel dates and dates such as 2026-10-21 are always read correctly." />
+        <CardHeader
+          title="Imports"
+          subtitle="How text dates in imported files, such as Excel programmes, are read. Real Excel dates and dates such as 2026-10-21 are always read correctly."
+          actions={importLog}
+        />
         <CardBody className="divide-y divide-line pt-0">
           {row(
             "scheduleDateOrder",

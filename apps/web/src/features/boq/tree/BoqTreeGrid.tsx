@@ -9,11 +9,13 @@ import { AgGridReact } from "ag-grid-react";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from "lucide-react";
 import { createContext, Fragment, useCallback, useContext, useMemo, useState } from "react";
 import { gridTheme } from "@/components/grid";
+import { TruncatedCellText } from "@/components/grid-tooltip";
 import { Button, Input } from "@/components/ui";
 import { formatCount } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import { descriptionTip } from "../boq-cells";
 import type { TreeRows } from "./useTreeRows";
 
 const INDENT = 20;
@@ -53,7 +55,7 @@ function TreeCell({ data }: ICellRendererParams<BoqRow>) {
 }
 
 /** Text with the searched words marked. */
-export function SearchHighlight({ value }: ICellRendererParams<BoqRow>) {
+function SearchHighlight({ value }: ICellRendererParams<BoqRow>) {
   const { query } = useTree();
   const text = value === null || value === undefined ? "" : String(value);
   const at = query ? text.toLowerCase().indexOf(query) : -1;
@@ -64,6 +66,20 @@ export function SearchHighlight({ value }: ICellRendererParams<BoqRow>) {
       <mark className="rounded-sm bg-amber-100 px-px text-ink">{text.slice(at, at + query.length)}</mark>
       {text.slice(at + query.length)}
     </Fragment>
+  );
+}
+
+/**
+ * The description cell: the name with the searched words marked. Its tooltip shows only when the cell cuts the name
+ * off, or when the item has a description that says more than its name (descriptionTip).
+ */
+export function DescriptionCell(params: ICellRendererParams<BoqRow>) {
+  if (!params.data) return null;
+  const tip = descriptionTip(params.data.name, params.data.description);
+  return (
+    <TruncatedCellText params={params} tooltip={tip.text} always={tip.always}>
+      <SearchHighlight {...params} />
+    </TruncatedCellText>
   );
 }
 
@@ -128,6 +144,8 @@ export function BoqTreeGrid({
           suppressColumnVirtualisation
           singleClickEdit={false}
           tooltipShowDelay={400}
+          // Below the cell, so a tooltip never hides the row above it (a group name, say).
+          tooltipPosition="bottom-start"
           // Rows appear in place: sliding rows overlap while a search swaps most of them.
           animateRows={false}
           rowClassRules={ROW_CLASSES}

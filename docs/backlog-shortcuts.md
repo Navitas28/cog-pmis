@@ -402,7 +402,7 @@ Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from
 
 ## Phase G - Schedule files and incomplete projects
 
-Follows the project import and data gaps work (`docs/plans/project-import-and-data-gaps.md`, ADR 0025 and ADR 0026), which added shortcuts 90-100.
+Follows the project import and data gaps work (`docs/plans/project-import-and-data-gaps.md`, ADR 0025 and ADR 0026), which added shortcuts 90-102.
 Read both ADRs first.
 
 ### G1. Schedule fidelity
@@ -491,6 +491,29 @@ Acceptance:
 - After a revert, removing the company calendar the import added names no archived project.
 - A project created from `project.mpp` shows its floors in the widget.
 
+### G7. Revert guard for batches committed before migration 0039
+
+Pays back 101.
+
+- At deployment, fill `committed_values` of the create rows of committed batches from their records as they are, so every revert compares every input field.
+
+Depends on the revert guard for created records (domain model 20.2).
+
+Acceptance:
+- A batch committed before migration 0039 whose draft BOQ item was given a rate after the backfill refuses its revert, naming the item.
+
+### G8. Revert of a batch whose created records were deleted since
+
+Pays back 102.
+
+- Either amend domain model 20.2 so a created record deleted since is skipped, or refuse the revert naming the record and offer to revert the rest with the deletions confirmed.
+
+Depends on the revert guard for created records (domain model 20.2).
+Decision: skip (proposed) or refuse with a confirmation.
+
+Acceptance:
+- A project import whose draft BOQ item was deleted after the commit reverts as the decided rule says, and the import log says which records were already gone.
+
 ## Decisions needed from the product owner
 
 | Item | Decision |
@@ -507,5 +530,6 @@ Acceptance:
 | F3 | Production email provider and SMTP account (the SMTP adapter works with any provider). |
 | G2 | Whether role suggestions learn across projects of one company. |
 | G4 | Default days and roles for gap tasks. |
+| G8 | Whether a revert skips created records deleted since (proposed) or refuses with a confirmation. |
 | G5 | Which customer needs export, P6 depth or a native image, and whether two-way sync is wanted. |
 | All | Deployment target and region (API, database and S3 in one region). |

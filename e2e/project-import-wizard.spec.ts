@@ -5,13 +5,15 @@ import { login, tileValue, uniqueCode, watchConsole } from "./helpers";
 /**
  * A new project from a schedule file (ADR 0026, domain model 20.5), the way a project manager does it: upload an MS
  * Project XML with the project's details, check the outline roles and change one, check the preview and its issues,
- * create the project and land on its home with the setup list, see the steps nested in its import log, then revert it.
+ * create the project and land on its home with the setup list, see the steps nested in its import log, see the revert
+ * refused while a draft BOQ item it created holds a rate set since, then revert it.
  * MS Project XML is read without the schedule converter, so this needs no Java.
  */
 const SCHEDULE = path.join(__dirname, "fixtures/tower-block-schedule.xml");
 
 test("creates a project from a schedule file, then reverts it", async ({ page }) => {
-  const consoleClean = watchConsole(page);
+  // The revert refused while a BOQ item the import created holds a rate set since.
+  const consoleClean = watchConsole(page, [/status of 409 \(Conflict\)/]);
   const code = uniqueCode("TB");
   await login(page);
 
@@ -79,10 +81,32 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   await expect(log.getByRole("row", { name: "tower-block-schedule.xml - Activities" })).toBeVisible();
   await expect(log.getByRole("button", { name: "Revert" })).toHaveCount(0);
 
-  // Revert the whole import from the New project page: the project is archived.
+  // A rate set in the BOQ grid on a draft item the import created: reverting would lose it, so it is refused, with
+  // the reason in the dialog, and nothing changes.
+  const projectId = new URL(projectUrl).pathname.split("/")[2]!;
+  const boqRows = async () => (await (await page.request.get(`/api/v1/projects/${projectId}/boq`)).json()) as { id: string; code: string; isLeaf: boolean; rate: string | null }[];
+  const leaf = (await boqRows()).find((r) => r.isLeaf)!;
+  await page.goto(`${projectUrl}/boq`);
+  await page.locator(`.ag-row[row-id="${leaf.id}"] [col-id="rate"]`).dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("5000");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await boqRows()).find((r) => r.id === leaf.id)!.rate).toBe("5000.00");
+  await page.goto(`${projectUrl}/imports`);
   await log.getByRole("link", { name: /Revert it as a whole/ }).click();
   const list = page.getByRole("table", { name: "Project imports" });
   const row = list.getByRole("row", { name: new RegExp(`^${code} `) });
+  await row.getByRole("button", { name: "Revert" }).click();
+  await page.getByRole("button", { name: "Revert import" }).click();
+  const dialog = page.getByRole("dialog", { name: "Revert this import?" });
+  await expect(dialog.getByRole("alert")).toHaveText(`This import cannot be reverted: ${leaf.code} was changed after it.`);
+  await expect(dialog.getByRole("button", { name: "Revert import" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).last().click();
+  await expect(row).toContainText("Created");
+  expect((await boqRows()).find((r) => r.id === leaf.id)!.rate).toBe("5000.00");
+
+  // With the rate cleared again, the whole import reverts from the New project page: the project is archived.
+  expect((await page.request.patch(`/api/v1/projects/${projectId}/boq/items/${leaf.id}`, { data: { rate: null } })).status()).toBe(200);
   await expect(row).toContainText("Created");
   await row.getByRole("button", { name: "Revert" }).click();
   await page.getByRole("button", { name: "Revert import" }).click();

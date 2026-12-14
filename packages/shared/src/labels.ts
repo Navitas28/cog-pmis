@@ -22,6 +22,8 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   boq_item: { one: "BOQ item", many: "BOQ items" },
   sub_item: { one: "Sub-item", many: "Sub-items" },
   boq_group: { one: "BOQ group", many: "BOQ groups" },
+  // The unit of measure of a BOQ item (m3, nos); not the "unit" node type of a building.
+  measure_unit: { one: "Unit", many: "Units" },
   allocation: { one: "Allocation", many: "Allocations" },
   activity: { one: "Activity", many: "Activities" },
   baseline: { one: "Baseline", many: "Baselines" },
@@ -106,6 +108,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   on_track: { one: "On track", many: "On track" },
   delayed: { one: "Delayed", many: "Delayed" },
   critical: { one: "Critical", many: "Critical" },
+  no_value: { one: "No value yet", many: "No value yet" },
   no_plan: { one: "No plan", many: "No plan" },
 
   // Roles
@@ -166,4 +169,15 @@ export function inSentence(label: string): string {
 export function withLabels(text: string, label: (key: string, form: "one" | "many") => string): string {
   const out = text.replace(/\{(\w+)(?::(one|many))?\}/g, (_, key: string, form?: "one" | "many") => inSentence(label(key, form ?? "one")));
   return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+/**
+ * withLabels for a text with a {name} placeholder, the one record's own name ("{name} has no value"): the labels are
+ * filled around it and the name goes in as it is, never read for label keys itself.
+ */
+export function withLabelsAndName(text: string, label: (key: string, form: "one" | "many") => string, name: string): string {
+  return text
+    .split("{name}")
+    .map((part) => withLabels(part, label))
+    .join(name);
 }

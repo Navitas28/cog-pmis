@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { categoriesOf, getPack, type SettingsPatchInput } from "@pmis/shared";
 import { useMemo } from "react";
 import { useFixFilter } from "@/components/fix-filter";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
-import { ErrorNote, PageLoading } from "@/components/ui";
+import { ErrorNote, PageLoading, PillAction } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { periodLabel } from "@/features/periods/PeriodsPage";
 import { useProject, useProjectId } from "@/features/project/useProject";
@@ -19,6 +20,7 @@ export function ProjectSettingsPage() {
   const projectId = useProjectId();
   const project = useProject();
   const L = useLabels();
+  const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const { can } = useAccess();
@@ -64,6 +66,7 @@ export function ProjectSettingsPage() {
           saving={save.isPending}
           onSave={(input) => save.mutate(input)}
           categories={categories}
+          importLog={<PillAction onClick={() => navigate({ to: "/projects/$projectId/imports", params: { projectId } })}>Import log</PillAction>}
           periodNote={
             next
               ? `The next ${inSentence(L("period"))} is ${periodLabel({ kind: periods.data!.kind, ...next })} (${next.start} to ${next.end}). ${L("period", "many")} already opened keep their dates.`

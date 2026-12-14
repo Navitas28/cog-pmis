@@ -28,6 +28,8 @@ export interface ActivityForecastRow {
   critical: boolean;
   /** Calendar days the projected finish is after the baseline finish (planned finish without a baseline). */
   delayDays: number | null;
+  /** The predecessor whose link pushed this work past its plan and the data date (schedule-calc `drivenBy`). */
+  drivenById: string | null;
 }
 
 export interface ProjectForecast {
@@ -155,6 +157,7 @@ export async function projectForecast(
       slackDays: f.slackDays,
       critical: f.critical,
       delayDays: f.delayDays,
+      drivenById: f.drivenBy,
     };
   });
   const leaves = input.filter((a) => !a.isSummary);

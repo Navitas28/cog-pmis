@@ -18,6 +18,8 @@ type Filter = ImportAction | "all";
 const PAGE = 100;
 /** The checked rows' issues column: pinned to the right edge with a soft edge, so it shows however many columns are mapped. */
 const ISSUES_COLUMN = "sticky right-0 w-[18rem] min-w-[18rem] shadow-[inset_1px_0_0_var(--color-line),-6px_0_8px_-6px_rgb(15_23_42/0.12)]";
+/** The issues column of a page of rows without any: narrow and in the flow, so it hides none of the mapped columns. */
+const NO_ISSUES_COLUMN = "w-[6rem] min-w-[6rem] text-muted";
 const STEPS: { key: Step; label: string }[] = [
   { key: "upload", label: "Choose file" },
   { key: "project", label: "Choose project" },
@@ -98,6 +100,7 @@ export function ImportWizard({
     enabled: checked,
     placeholderData: (prev) => prev,
   });
+  const issuesColumn = rows.data?.rows.some((r) => r.issues.length) ? ISSUES_COLUMN : NO_ISSUES_COLUMN;
 
   const finish = async (done: ImportBatchView) => {
     const c = done.counts;
@@ -510,8 +513,9 @@ export function ImportWizard({
             <StatTile tone="lavender" label={`New ${many}`} value={b.counts.create.toLocaleString("en-IN")} sub="Rows with a key not seen before" />
             <StatTile tone="blue" label="Updates" value={b.counts.update.toLocaleString("en-IN")} sub="Only the changed cells are written" />
             <StatTile tone="mint" label="No change" value={b.counts.skip.toLocaleString("en-IN")} sub="Same as saved, or rows left out" />
+            {/* Warning-toned only when some rows cannot be imported; at none it reads as all clear. */}
             <StatTile
-              tone="peach"
+              tone={b.counts.error ? "peach" : "mint"}
               label="Errors"
               value={b.counts.error.toLocaleString("en-IN")}
               valueTone={b.counts.error ? "bad" : "ok"}
@@ -568,6 +572,7 @@ export function ImportWizard({
             )}
           </div>
           <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
+            {/* The issues stay in view at the right edge only on a page of rows that has some. */}
             <table className="w-full text-sm" aria-label="Rows">
               <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[0.8125rem] text-muted">
                 <tr>
@@ -579,7 +584,7 @@ export function ImportWizard({
                     </th>
                   ))}
                   {/* Issues stay in view at the right edge while the mapped columns scroll under them. */}
-                  <th className={cn("px-3 py-2 font-medium bg-slate-50", ISSUES_COLUMN)}>Issues</th>
+                  <th className={cn("px-3 py-2 font-medium bg-slate-50", issuesColumn)}>Issues</th>
                 </tr>
               </thead>
               <tbody>
@@ -607,7 +612,7 @@ export function ImportWizard({
                         </td>
                       );
                     })}
-                    <td className={cn("bg-inherit px-3 py-2", ISSUES_COLUMN)}>
+                    <td className={cn("bg-inherit px-3 py-2", issuesColumn)}>
                       {r.issues.map((x, i) => (
                         <div key={i} className={cn("flex items-start gap-1.5", isBlocking(x) ? "text-bad" : "text-amber-800")}>
                           {isBlocking(x) ? <XCircle className="mt-0.5 size-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />}

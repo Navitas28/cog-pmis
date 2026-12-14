@@ -4,12 +4,17 @@
  * (GapsService.require answers 409 with the body DataGapConflict).
  *
  * This file is the catalogue of rules: their fixed keys, severity, areas, the actions they block, who may see them,
- * their message and their fix link. The API holds one count query per rule key; the web renders from the same entries.
- * Domain words are {label key} placeholders filled by withLabels; {count} is the number of records the gap covers.
+ * their message, their passed text and their fix link. The API holds one count query per rule key; the web renders from the same entries.
+ * Domain words are {label key} placeholders filled by withLabels; {count} is the number of records the gap covers, and
+ * {name} the name of the one record a project-wide gap is about (the active baseline), given by the rule.
+ *
+ * A rule may also not apply to a project yet (the active baseline's value, while nothing allocated carries value): it is
+ * then neither open nor passed, and is left out of the passed checks and their total, so a check only reads as passed
+ * when it is really true.
  */
 import { z } from "zod";
 import { type Access, can, type ModuleKey, sees } from "./access.js";
-import { withLabels } from "./labels.js";
+import { withLabels, withLabelsAndName } from "./labels.js";
 import { type SensitivityTag } from "./sensitivity.js";
 
 /** blocking: refuses the actions it names until fixed. warning: a figure is incomplete or an assumption was made; nothing is blocked (ADR 0026). */
@@ -45,6 +50,18 @@ export const GAP_ACTION_TEXT: Record<GapAction, string> = {
   baseline_save: "save a {baseline}",
 };
 
+/**
+ * Each action as a short noun phrase, to finish "4 to fix before ...". Actions with the same phrase (creating and
+ * submitting a running bill) read once.
+ */
+export const GAP_ACTION_NOUN: Record<GapAction, string> = {
+  boq_submit: "{boq} approval",
+  bill_create: "{running_bill:many}",
+  bill_submit: "{running_bill:many}",
+  progress_record: "{progress_entry:many}",
+  baseline_save: "a new {baseline}",
+};
+
 export const GAP_RULE_KEYS = [
   "boq_item_no_rate",
   "boq_item_no_quantity",
@@ -52,10 +69,17 @@ export const GAP_RULE_KEYS = [
   "contract_no_customer",
   "activity_pending_link",
   "no_baseline",
+  "baseline_no_value",
   "calendar_no_holidays",
   "location_no_allocations",
 ] as const;
 export type GapRuleKey = (typeof GAP_RULE_KEYS)[number];
+
+/**
+ * The rules whose message names the one record the gap is about with {name}: their entry says `named: true`, and
+ * their gap rule in the API must answer the name with its count (the compiler holds both to this list).
+ */
+export type NamedGapRuleKey = "baseline_no_value";
 
 /**
  * The records a guarded action touches, passed to GapsService.require so the rules about those
@@ -75,8 +99,8 @@ export interface GapFix {
   label: string;
 }
 
-export interface GapRuleDef {
-  key: GapRuleKey;
+export interface GapRuleDef<K extends GapRuleKey = GapRuleKey> {
+  key: K;
   severity: GapSeverity;
   areas: readonly GapArea[];
   /** Actions refused while the gap is open. Only blocking rules block, and every blocking rule blocks something. */
@@ -85,51 +109,64 @@ export interface GapRuleDef {
   module: ModuleKey;
   /** The sensitivity tag a role must see to see the gap (rules about money fields). */
   needs?: SensitivityTag;
-  /** Message for one record and for several, with {count} and {label key} placeholders. */
+  /** Whether the message names the one record the gap is about ({name}): true exactly for NamedGapRuleKey. */
+  named: K extends NamedGapRuleKey ? true : false;
+  /** Message for one record and for several, with {count}, {label key} and, for a named rule, {name} placeholders. */
   message: { one: string; many: string };
+  /** What the rule says once nothing is open, with {label key} placeholders: "Every {boq_item} has a rate". */
+  passed: string;
   fix: GapFix;
 }
 
-export const GAP_RULES: Record<GapRuleKey, GapRuleDef> = {
+export const GAP_RULES: { [K in GapRuleKey]: GapRuleDef<K> } = {
   boq_item_no_rate: {
     key: "boq_item_no_rate",
+    named: false,
     severity: "blocking",
     areas: ["boq", "schedule", "bills", "cash", "position"],
     blocks: ["boq_submit", "bill_create", "bill_submit", "baseline_save"],
     module: "boq",
     needs: "contract_money",
     message: { one: "{count} {boq_item} has no rate", many: "{count} {boq_item:many} have no rate" },
+    passed: "Every {boq_item} has a rate",
     fix: { path: "/boq", search: { missing: "rate" }, label: "Add rates" },
   },
   boq_item_no_quantity: {
     key: "boq_item_no_quantity",
+    named: false,
     severity: "blocking",
     areas: ["boq", "progress", "bills", "cash", "position"],
     blocks: ["boq_submit", "bill_create", "bill_submit", "progress_record"],
     module: "boq",
     message: { one: "{count} {boq_item} has no quantity", many: "{count} {boq_item:many} have no quantity" },
+    passed: "Every {boq_item} has a quantity",
     fix: { path: "/boq", search: { missing: "quantity" }, label: "Add quantities" },
   },
   boq_item_no_unit: {
     key: "boq_item_no_unit",
+    named: false,
     severity: "blocking",
     areas: ["boq", "progress", "bills", "cash", "position"],
     blocks: ["boq_submit", "bill_create", "bill_submit", "progress_record"],
     module: "boq",
-    message: { one: "{count} {boq_item} has no unit", many: "{count} {boq_item:many} have no unit" },
-    fix: { path: "/boq", search: { missing: "unit" }, label: "Add units" },
+    message: { one: "{count} {boq_item} has no {measure_unit}", many: "{count} {boq_item:many} have no {measure_unit}" },
+    passed: "Every {boq_item} has a {measure_unit}",
+    fix: { path: "/boq", search: { missing: "unit" }, label: "Add {measure_unit:many}" },
   },
   contract_no_customer: {
     key: "contract_no_customer",
+    named: false,
     severity: "blocking",
     areas: ["project", "bills", "cash"],
     blocks: ["bill_create", "bill_submit"],
     module: "projects",
     message: { one: "{count} {contract} has no {customer}", many: "{count} {contract:many} have no {customer}" },
+    passed: "Every {contract} has a {customer}",
     fix: { path: "/settings", search: { section: "customer" }, label: "Set the {customer}" },
   },
   activity_pending_link: {
     key: "activity_pending_link",
+    named: false,
     severity: "warning",
     areas: ["schedule", "progress"],
     blocks: [],
@@ -138,33 +175,58 @@ export const GAP_RULES: Record<GapRuleKey, GapRuleDef> = {
       one: "{count} {activity} names work that has no {allocation} yet",
       many: "{count} {activity:many} name work that has no {allocation} yet",
     },
+    passed: "Every {activity} is linked to its work",
     fix: { path: "/schedule", search: { linked: "pending" }, label: "Allocate the work" },
   },
   no_baseline: {
     key: "no_baseline",
+    named: false,
     severity: "warning",
     areas: ["schedule", "progress", "periods", "cash"],
     blocks: [],
     module: "schedule",
     message: { one: "The {project} has no {baseline}", many: "The {project} has no {baseline}" },
+    passed: "The {project} has a {baseline}",
+    fix: { path: "/schedule", search: {}, label: "Save a {baseline}" },
+  },
+  /**
+   * The active baseline was frozen with no planned value while the project's allocations now carry value (a schedule
+   * imported before its items were priced and assigned). Planned progress, the S-curve and the status have nothing to
+   * weigh by until a new baseline is saved. It does not apply until the project has a plan (an active baseline with
+   * dated activities) and allocated value, so a project still missing rates or allocations sees those gaps, not this
+   * one as well, and never reads it as passed.
+   */
+  baseline_no_value: {
+    key: "baseline_no_value",
+    named: true,
+    severity: "warning",
+    areas: ["schedule"],
+    blocks: [],
+    module: "schedule",
+    message: { one: "{name} has no value", many: "{name} has no value" },
+    passed: "The {baseline} carries the planned value",
     fix: { path: "/schedule", search: {}, label: "Save a {baseline}" },
   },
   calendar_no_holidays: {
     key: "calendar_no_holidays",
+    named: false,
     severity: "warning",
     areas: ["schedule"],
     blocks: [],
     module: "schedule",
     message: { one: "The working calendar has no holidays", many: "The working calendar has no holidays" },
+    passed: "The working calendar has holidays",
     fix: { path: "/settings", search: {}, label: "Add holidays" },
   },
   location_no_allocations: {
     key: "location_no_allocations",
+    named: false,
     severity: "warning",
     areas: ["locations", "boq"],
     blocks: [],
     module: "locations",
     message: { one: "{count} {location} has no {allocation:many}", many: "{count} {location:many} have no {allocation:many}" },
+    passed: "Every {location} has {allocation:many}",
     fix: { path: "/locations", search: { allocations: "none" }, label: "Allocate {boq_item:many}" },
   },
 };
@@ -206,10 +268,15 @@ export type DataGapConflict = z.infer<typeof dataGapConflict>;
 
 type Label = (key: string, form: "one" | "many") => string;
 
-/** A rule's message for a count, with the labels filled in: "3 BOQ items have no rate". */
-export function gapMessage(rule: GapRuleKey, count: number, label: Label): string {
+/** A rule's message for a count, with the labels filled in: "3 BOQ items have no rate". `name` fills {name} of a named rule ("Baseline 1 has no value"). */
+export function gapMessage(rule: GapRuleKey, count: number, label: Label, name?: string): string {
   const m = GAP_RULES[rule].message;
-  return withLabels((count === 1 ? m.one : m.many).replace("{count}", String(count)), label);
+  return withLabelsAndName((count === 1 ? m.one : m.many).replace("{count}", String(count)), label, name ?? "");
+}
+
+/** A rule's passed text with the labels filled in: "Every BOQ item has a rate". */
+export function gapPassedMessage(rule: GapRuleKey, label: Label): string {
+  return withLabels(GAP_RULES[rule].passed, label);
 }
 
 /** The sentence of a refused action: "To create a running bill, first fix these: 3 BOQ items have no rate." */

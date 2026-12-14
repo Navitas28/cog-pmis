@@ -164,11 +164,28 @@ export const projectImportResultSchema = z.object({
 });
 export type ProjectImportResult = z.infer<typeof projectImportResultSchema>;
 
-/** The stored summary: the file's projects, the preview and, after a commit, its result. */
+/**
+ * Why the file is not read: the schedule converter could not be reached (`converter_unavailable`, a passing failure
+ * that is retried) or the file was refused or could not be parsed (`unreadable`).
+ */
+export const PROJECT_IMPORT_CONVERSION_FAILURES = ["converter_unavailable", "unreadable"] as const;
+export type ProjectImportConversionFailure = (typeof PROJECT_IMPORT_CONVERSION_FAILURES)[number];
+
+/** The last conversion attempt that failed: why, the job that retries it, and the attempts made and allowed. */
+export const projectImportConversionSchema = z.object({
+  failure: z.enum(PROJECT_IMPORT_CONVERSION_FAILURES),
+  jobId: z.string(),
+  failedAttempts: z.number().int(),
+  attempts: z.number().int(),
+});
+export type ProjectImportConversion = z.infer<typeof projectImportConversionSchema>;
+
+/** The stored summary: the file's projects, the preview and, after a commit, its result; before conversion, its last failure. */
 export const projectImportSummarySchema = z.object({
   projects: z.array(projectImportFileProjectSchema).default([]),
   preview: projectImportPreviewSchema.nullable().default(null),
   result: projectImportResultSchema.nullable().default(null),
+  conversion: projectImportConversionSchema.nullable().default(null),
 });
 export type ProjectImportSummary = z.infer<typeof projectImportSummarySchema>;
 
@@ -183,6 +200,13 @@ export interface ProjectImportView {
   reader: string;
   /** Whether the file is converted; until then the preview is null. */
   converted: boolean;
+  /** Why the file is not read, while the converter is retried and after the last attempt; null otherwise. */
+  errorKind: ProjectImportConversionFailure | null;
+  /**
+   * While the converter cannot be reached and another attempt is due: that attempt's number (the first is 1), the
+   * number of attempts in all, and when it starts (null while it runs). Null otherwise.
+   */
+  retry: { attempt: number; attempts: number; at: string | null } | null;
   /** The project to create, as entered. */
   project: ProjectImportCreateInput;
   /** The projects of the file; more than one means the person picks one. */
@@ -212,4 +236,4 @@ export interface ProjectImportView {
 }
 
 /** `GET /project-imports`: the tenant's project imports, newest first. */
-export type ProjectImportListItem = Pick<ProjectImportView, "id" | "status" | "error" | "fileName" | "project" | "projectId" | "createdBy" | "createdAt" | "committedAt" | "revertedAt" | "mine">;
+export type ProjectImportListItem = Pick<ProjectImportView, "id" | "status" | "error" | "errorKind" | "fileName" | "project" | "projectId" | "createdBy" | "createdAt" | "committedAt" | "revertedAt" | "mine">;

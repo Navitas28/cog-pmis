@@ -203,6 +203,26 @@ describe("data gaps", () => {
       expect(await rules(admin, id)).not.toContain("no_baseline");
     });
 
+    it("baseline without value: warns once allocations carry value the active baseline was frozen without, until a new baseline is saved", async () => {
+      const id = await newProject({ customer: "A developer" });
+      const activity = (
+        await db.query(`insert into activities (tenant_id, project_id, wbs, name, planned_start, planned_finish) select tenant_id, id, '1', 'Work', '2027-01-04', '2027-01-29' from projects where id = $1 returning id`, [id])
+      ).rows[0].id as string;
+      await admin.post(`/api/v1/projects/${id}/baselines`).send({ name: "Baseline 1" }).expect(201);
+      // Frozen with no value, but nothing carries value yet either: the missing rates and allocations are the gaps to fix first.
+      expect(await rules(admin, id)).not.toContain("baseline_no_value");
+
+      const item = await addItem(id, complete);
+      expect(await rules(admin, id)).not.toContain("baseline_no_value");
+      const alloc = (await admin.post(`/api/v1/projects/${id}/allocations`).send({ boqItemId: item.id, locationNodeId: (await addFloor(id)).id, quantity: 5 }).expect(201)).body as Item;
+      await admin.put(`/api/v1/projects/${id}/activities/${activity}/allocations`).send({ allocationIds: [alloc.id] }).expect(200);
+      const open = (await gaps(admin, id, "schedule")).find((g) => g.rule === "baseline_no_value");
+      expect(open).toMatchObject({ severity: "warning", blocks: [], count: 1, message: "Baseline 1 has no value", fix: { path: "/schedule", search: {}, label: "Save a baseline" } });
+
+      await admin.post(`/api/v1/projects/${id}/baselines`).send({ name: "Baseline 2" }).expect(201);
+      expect(await rules(admin, id)).not.toContain("baseline_no_value");
+    });
+
     it("calendar: warns when the project's schedule calendar has no holidays", async () => {
       const id = await newProject({ customer: "A developer" });
       expect(await rules(admin, id)).not.toContain("calendar_no_holidays");

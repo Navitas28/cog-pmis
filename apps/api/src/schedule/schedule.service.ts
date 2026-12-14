@@ -56,6 +56,13 @@ export interface ActivityRow {
   value: string;
   /** Planned percent done today, from the active baseline dates and frozen curves (or current dates without a baseline). */
   plannedPercent: number | null;
+  /**
+   * What plannedPercent weighs: `value` of linked work, or `time` (the share of the activity's dates gone by) when it
+   * has no linked value. Null without a planned percent. The project's planned percent is always by value.
+   */
+  plannedBasis: "value" | "time" | null;
+  /** The code of the predecessor whose link pushed this work later than its plan and the data date; null when none did. */
+  pushedBy: string | null;
   /** Value-weighted percent done from linked allocations. Null when nothing is linked. */
   donePercent: number | null;
   /** The gap rules that count this activity (ADR 0026): activity_pending_link, the schedule page's fix-link filter. */
@@ -141,6 +148,7 @@ export class ScheduleService {
     }
     const preds = new Map([...links].map(([k, l]) => [k, predecessorList(l)]));
 
+    const codeOf = new Map(acts.map((a) => [a.id, activityCode(a)]));
     const on = todayIn(project.timezone);
     const children = new Map<string | null, typeof acts>();
     for (const a of acts) children.set(a.parentId, [...(children.get(a.parentId) ?? []), a]);
@@ -193,6 +201,8 @@ export class ScheduleService {
           value: value.toFixed(2),
           // Without linked value, fall back to time: planned share of the activity's own dates.
           plannedPercent: value > 0 ? round((planned / value) * 100) : start && finish ? round(fraction * 100) : null,
+          plannedBasis: value > 0 ? "value" : start && finish ? "time" : null,
+          pushedBy: f.drivenById ? (codeOf.get(f.drivenById) ?? null) : null,
           donePercent: value > 0 ? round((achieved / value) * 100) : null,
           gaps: pending.has(a.id) ? ["activity_pending_link"] : [],
           sourceActivityId: a.sourceActivityId ?? null,

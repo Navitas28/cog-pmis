@@ -123,6 +123,14 @@ describe("activity import", () => {
     expect(acts.get("1")!.plannedFinish).toBe("2026-11-10");
   });
 
+  it("refuses to revert activities it created once their dates were changed, and names them", async () => {
+    await db.query(`update activities set planned_finish = '2026-10-22' where project_id = $1 and wbs = '1.1'`, [projectId]);
+    const refused = await pm.post(`/api/v1/imports/batches/${first.id}/revert`).expect(409);
+    expect(refused.body.message).toBe("This import cannot be reverted: 1.1 was changed after it.");
+    expect(await list()).toHaveLength(4);
+    await db.query(`update activities set planned_finish = '2026-10-20' where project_id = $1 and wbs = '1.1'`, [projectId]);
+  });
+
   it("refuses to revert activities that are in a baseline, and reverts them once they are not", async () => {
     const base = (await pm.post(url("/baselines")).send({ name: "Check" }).expect(201)).body;
     const refused = await pm.post(`/api/v1/imports/batches/${first.id}/revert`).expect(409);
@@ -285,7 +293,12 @@ describe("activity import links", () => {
     expect((await activity(wbs(".2"))).linkCount).toBe(2);
     expect((await importThroughEngine(pm, url("/imports/activity"), withExcavation)).counts).toEqual({ create: 0, update: 0, skip: 3, error: 0 });
 
-    // Floor 1 of tower 2 has progress, so the activities linked to its work are used downstream.
+    // The later imports changed the BOQ items floor 2 names: deleting it would lose them.
+    const changed = await pm.post(`/api/v1/imports/batches/${created.id}/revert`).expect(409);
+    expect(changed.body.message).toBe(`This import cannot be reverted: ${wbs(".2")} was changed after it.`);
+    // As the first import left it (the work linked since is the system's): floor 1 of tower 2 has progress, so the
+    // activities linked to its work are used downstream.
+    await db.query(`update activities set link_items = '2.3' where project_id = $1 and wbs = $2`, [projectId, wbs(".2")]);
     const refused = await pm.post(`/api/v1/imports/batches/${created.id}/revert`).expect(409);
     expect(refused.body.message).toBe(`This import cannot be reverted: Activity ${wbs(".1")} has progress recorded on its linked work.`);
     await db.query(`delete from activities where project_id = $1 and wbs like $2`, [projectId, `${wbs("")}%`]);

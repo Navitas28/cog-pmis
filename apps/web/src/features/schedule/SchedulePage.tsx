@@ -21,6 +21,7 @@ import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/l
 import { ExportButton } from "@/features/exports/ExportButton";
 import { sourceFieldList } from "@/features/imports/source-fields";
 import { ActivityDetail } from "./ActivityDetail";
+import { delayReason, plannedLine } from "./activity-words";
 import { LinkDrawer } from "./LinkDrawer";
 import { ImportButton } from "@/features/imports/ImportButton";
 import { ImportWizard } from "@/features/imports/ImportWizard";
@@ -79,6 +80,7 @@ export function SchedulePage() {
   const rows = activities.data!;
   const tasks = rows.filter((r) => !r.isSummary);
   const linked = tasks.filter((r) => r.linkCount > 0).length;
+  const valued = tasks.some((r) => r.plannedBasis === "value");
   const active = baselines.data!.find((b) => b.active) ?? null;
   const c = curve.data;
   const comparing = compareId !== null && baselines.data!.some((b) => b.id === compareId);
@@ -134,7 +136,13 @@ export function SchedulePage() {
               valueTone={f?.delayDays && f.delayDays > 0 ? "warn" : undefined}
               sub={f ? delayText(f.delayDays, active ? `the ${inSentence(L("baseline"))}` : "plan") : undefined}
             />
-            <StatTile tone="peach" label="Achieved to date" value={formatPercent(c?.achievedPercentToDate)} sub={c?.plannedPercentToDate == null ? "Weighted by value" : `Planned ${formatPercent(c.plannedPercentToDate)}, weighted by value`} />
+            <StatTile
+              tone="peach"
+              label="Achieved to date"
+              value={formatPercent(c?.achievedPercentToDate)}
+              // Weighted by value: with no linked value there is nothing to weigh, and rows show planned percent by time.
+              sub={!valued ? "Weighted by value; none linked yet" : c?.plannedPercentToDate == null ? "Weighted by value" : `Planned ${formatPercent(c.plannedPercentToDate)}, weighted by value`}
+            />
           </div>
 
           <Card>
@@ -398,8 +406,8 @@ function ActivityTable({
                       {seesValue && <p className="tabular mt-1 text-xs text-muted">of {formatMoneyShort(r.value)}</p>}
                     </>
                   ) : (
-                    <span className="text-[0.8125rem] text-muted">
-                      {r.isSummary ? "" : "Not linked · "}Planned {formatPercent(r.plannedPercent, 0)}
+                    <span className="whitespace-nowrap text-[0.8125rem] text-muted" title={r.plannedBasis === "time" ? "No linked value: the share of its dates gone by" : undefined}>
+                      {plannedLine(r)}
                     </span>
                   )}
                 </td>
@@ -433,14 +441,31 @@ function rowNote(r: ActivityRow): string {
     .join(" · ");
 }
 
-/** Delay against the baseline finish, with slack or the critical flag under it. */
+/**
+ * Delay against the baseline finish, with slack or the critical flag under it. Work pushed by a predecessor says so
+ * under the delay instead, the critical flag beside the delay and the slack in the tooltip.
+ */
 function DelayCell({ row: r }: { row: ActivityRow }) {
   if (r.delayDays === null) return <span className="text-muted">-</span>;
   const n = Math.abs(r.delayDays);
   const days = `${n} ${n === 1 ? "day" : "days"}`;
+  const delay = <span className={cn("tabular", r.delayDays > 0 ? "font-medium text-warn" : r.delayDays < 0 ? "text-ok" : "text-muted")}>{r.delayDays > 0 ? `${days} late` : r.delayDays < 0 ? `${days} early` : "On time"}</span>;
+  const reason = delayReason(r);
+  if (reason) {
+    const slack = r.slackDays !== null ? `Slack ${r.slackDays} ${r.slackDays === 1 ? "day" : "days"}` : undefined;
+    return (
+      <div className="text-[0.8125rem]" title={slack}>
+        <p className="flex items-center gap-1.5">
+          {delay}
+          {r.critical && <Badge tone="bad">Critical</Badge>}
+        </p>
+        <p className="text-xs text-muted">{reason}</p>
+      </div>
+    );
+  }
   return (
     <div className="text-[0.8125rem]">
-      <p className={cn("tabular", r.delayDays > 0 ? "font-medium text-warn" : r.delayDays < 0 ? "text-ok" : "text-muted")}>{r.delayDays > 0 ? `${days} late` : r.delayDays < 0 ? `${days} early` : "On time"}</p>
+      <p>{delay}</p>
       {r.status === "done" ? (
         <p className="text-xs text-muted">Done</p>
       ) : r.critical ? (

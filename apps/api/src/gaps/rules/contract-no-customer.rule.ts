@@ -7,7 +7,7 @@ import { type GapRule, type GapRuleScope, RegisterGapRule } from "../gap-rule";
 /** Upstream contracts with no customer: a bill would go to no one. Project-wide, so it ignores the scope's records. */
 @Injectable()
 @RegisterGapRule()
-export class ContractNoCustomerRule implements GapRule {
+export class ContractNoCustomerRule implements GapRule<"contract_no_customer"> {
   readonly key = "contract_no_customer" as const;
   constructor(@InjectDb() private readonly db: Db) {}
 

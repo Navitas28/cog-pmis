@@ -6,7 +6,7 @@ import { countBoqItems, countBoqItemsByProject } from "./boq-items";
 /** BOQ items with no unit (or a blank one): their quantities cannot be read. */
 @Injectable()
 @RegisterGapRule()
-export class BoqItemNoUnitRule implements GapRule {
+export class BoqItemNoUnitRule implements GapRule<"boq_item_no_unit"> {
   readonly key = "boq_item_no_unit" as const;
   constructor(@InjectDb() private readonly db: Db) {}
 

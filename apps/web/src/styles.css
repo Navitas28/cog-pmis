@@ -58,3 +58,7 @@ body { @apply bg-canvas text-ink antialiased; font-size: 0.9375rem; }
  */
 .ag-row.boq-group-top { background-color: #f5f5fa; }
 .ag-row.boq-group { background-color: #fafafd; }
+/* A cell a fix link asks for (/boq?missing=rate): a light violet wash with a fine edge, like the fix filter chip. */
+.ag-cell.boq-fix-cell { background-color: var(--color-brand-50); box-shadow: inset 0 0 0 1px var(--color-brand-200); }
+/* A grid tooltip keeps the line breaks of its text (a BOQ item's name, then its description). */
+.ag-tooltip { white-space: pre-line; }

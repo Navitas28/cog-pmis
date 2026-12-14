@@ -6,7 +6,7 @@ import { countBoqItems, countBoqItemsByProject } from "./boq-items";
 /** BOQ items with no quantity: nothing can be allocated, measured or billed against them. */
 @Injectable()
 @RegisterGapRule()
-export class BoqItemNoQuantityRule implements GapRule {
+export class BoqItemNoQuantityRule implements GapRule<"boq_item_no_quantity"> {
   readonly key = "boq_item_no_quantity" as const;
   constructor(@InjectDb() private readonly db: Db) {}
 

@@ -257,8 +257,14 @@ describe("imports", () => {
         { name: "Floor 1", parent: code("T1") },
       ]);
 
-      // The first batch is used once quantities are assigned to one of its locations.
+      // A location the first batch created, renamed since: deleting it would lose the new name.
       const node = (await db.query(`select id from location_nodes where code = $1`, [code("T1-F1")])).rows[0].id;
+      await pm.patch(`/api/v1/projects/${building}/locations/${node}`).send({ name: "First floor" }).expect(200);
+      const renamed = await pm.post(`/api/v1/imports/batches/${id}/revert`).expect(409);
+      expect(renamed.body.message).toBe(`This import cannot be reverted: ${code("T1-F1")} was changed after it.`);
+      await pm.patch(`/api/v1/projects/${building}/locations/${node}`).send({ name: "Floor 1" }).expect(200);
+
+      // The first batch is used once quantities are assigned to one of its locations.
       const item = (await db.query(`select id, tenant_id from boq_items where project_id = $1 and quantity is not null limit 1`, [building])).rows[0];
       const alloc = (await db.query(`insert into allocations (tenant_id, project_id, boq_item_id, location_node_id, quantity) values ($1, $2, $3, $4, 1) returning id`, [item.tenant_id, building, item.id, node])).rows[0].id;
       const refused = await pm.post(`/api/v1/imports/batches/${id}/revert`).expect(409);

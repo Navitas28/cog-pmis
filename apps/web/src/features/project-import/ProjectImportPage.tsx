@@ -1,7 +1,7 @@
 import type { ImportBatchView, ProjectImportPreview, ProjectImportView, RoleOverridesInput } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, FileText, Loader2, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, FileText, Loader2, RotateCcw, ServerOff, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Page } from "@/components/Page";
 import { useToast, useToastClearance } from "@/components/overlay";
@@ -12,7 +12,7 @@ import { inSentence, LabelScope, useLabels } from "@/lib/labels";
 import { issueGroups, wizardStage } from "./outline";
 import { PreviewStep } from "./PreviewStep";
 import { RolesStep } from "./RolesStep";
-import { stepLabel } from "./words";
+import { convertFailedWords, converterDownTitle, retryLine, stepLabel } from "./words";
 
 type Tab = "roles" | "preview";
 
@@ -246,7 +246,7 @@ function Totals({ preview, updating }: { preview: ProjectImportPreview; updating
           value={warnings ? `${warnings.toLocaleString("en-IN")} ${warnings === 1 ? "warning" : "warnings"}` : "No warnings"}
           valueTone={warnings ? "warn" : undefined}
           sub={notes ? `${notes.toLocaleString("en-IN")} ${notes === 1 ? "note" : "notes"} to read` : "No notes"}
-          tone="peach"
+          tone={warnings ? "peach" : "mint"}
         />
       </div>
       {updating && (
@@ -260,6 +260,7 @@ function Totals({ preview, updating }: { preview: ProjectImportPreview; updating
 
 function Converting({ view }: { view: ProjectImportView }) {
   const L = useLabels();
+  if (view.retry) return <ConverterDown view={view} retry={view.retry} />;
   return (
     <Card>
       <CardBody className="flex flex-col items-center py-14 text-center">
@@ -270,26 +271,74 @@ function Converting({ view }: { view: ProjectImportView }) {
           Reading {view.fileName}
         </p>
         <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">{`Large schedules can take a minute. You can leave this page; the import keeps going and waits for you on the New ${inSentence(L("project"))} page.`}</p>
-        {view.error && (
-          <p className="mt-4 max-w-lg rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            {view.error} Trying again shortly.
-          </p>
+      </CardBody>
+    </Card>
+  );
+}
+
+/**
+ * The schedule converter could not be reached and the job tries again on its own: when, and which attempt of how
+ * many, counted down by the second. "Choose another file" discards this import, so an MS Project XML file (which
+ * needs no converter) can be uploaded now.
+ */
+function ConverterDown({ view, retry }: { view: ProjectImportView; retry: NonNullable<ProjectImportView["retry"]> }) {
+  const L = useLabels();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const now = useNow();
+  const discard = useMutation({
+    mutationFn: () => api.del(`/project-imports/${view.id}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["project-imports"] });
+      void navigate({ to: "/projects/new" });
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  return (
+    <Card>
+      <CardBody className="flex flex-col items-center py-14 text-center">
+        <div className="mb-5 grid size-16 place-items-center rounded-full bg-amber-50 text-warn">
+          <ServerOff className="size-7" />
+        </div>
+        <p className="text-xl font-semibold">{converterDownTitle(L)}</p>
+        <p className="tabular mt-2 flex items-center gap-2 text-[0.9375rem] font-medium text-ink" role="status">
+          <Loader2 className="size-4 animate-spin text-brand-600" />
+          {retryLine(retry, now)}
+        </p>
+        <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">MS Project .mpp and .mpx and Primavera files need it. To go on now, upload an MS Project XML file instead.</p>
+        {view.mine && (
+          <Button className="mt-6" loading={discard.isPending} onClick={() => discard.mutate()}>
+            Choose another file
+          </Button>
         )}
       </CardBody>
     </Card>
   );
 }
 
+/** The time now, a new value every second, for a countdown. */
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
 function ConvertFailed({ view }: { view: ProjectImportView }) {
   const navigate = useNavigate();
+  const L = useLabels();
+  const words = convertFailedWords(view.errorKind, view.error, L);
   return (
     <Card>
       <CardBody className="flex flex-col items-center py-14 text-center">
         <div className="mb-5 grid size-16 place-items-center rounded-full bg-red-50 text-bad">
-          <XCircle className="size-7" />
+          {view.errorKind === "converter_unavailable" ? <ServerOff className="size-7" /> : <XCircle className="size-7" />}
         </div>
-        <p className="text-xl font-semibold">The file could not be read</p>
-        <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">{view.error ?? "Check that it is an MS Project or Primavera P6 file."}</p>
+        <p className="text-xl font-semibold">{words.title}</p>
+        <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">{words.body}</p>
         <Button variant="primary" className="mt-6" onClick={() => navigate({ to: "/projects/new" })}>
           Upload another file
         </Button>

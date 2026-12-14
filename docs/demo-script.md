@@ -89,10 +89,13 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
   When the file's schedule starts before today, it also says that activities with no progress are projected from today, so the projected finish can be later than the file's.
 - Create: "Create project" runs in the background and lands on the project home with "Project created from project.mpp".
   Each part (locations, BOQ items, activities) is an ordinary import in the import log, and the whole project import can be reverted while nothing else was added to the project.
-- Project setup widget, on the project home: "1 of 8 done, 4 blocking", grouped by where each is fixed.
+- Project setup widget, on the project home: three counts, "4 to fix before BOQ approval, running bills, progress updates and a new baseline", "3 warnings" and "1 check passed", over a bar reading "1 of 8 checks passed", then the open items grouped by where each is fixed.
   Blocking: 46 BOQ items have no rate, no quantity, no unit (the leaf items: groups and items with sub-items roll up), and 1 contract has no customer; each line says what it blocks, such as "create a running bill".
   Warnings: activities that name work with no allocation yet, the calendar has no holidays, locations with no allocations.
   Each line has its fix button ("Add rates", "Set the customer", "Allocate the work", "Add holidays").
+  The passed check closes the list: "The project has a baseline", saved from the file by the import.
+  Whether the baseline carries the planned value is not counted yet, neither passed nor open, as nothing carries value for it to carry; the bar counts 8 checks, not 9.
+  Once rates are in and work is assigned to locations, a new warning appears on the schedule: "Baseline 1 has no value", with "Save a baseline"; save one and the project status leaves "No value yet".
   The "Projected finish" tile shows the projected finish with the planned finish from the file beneath it; the schedule is forecast from today (the site day), so work not started can run a few days past the file's dates.
 - Banners and the disabled "New bill": open BOQ: the same gaps as a banner on top, the totals marked "partial", and "Submit for approval" disabled.
   Open Running bills: the banner lists the four blocking gaps and "New bill" is disabled; hover it for the reason ("To create a running bill, first fix these: ...").
@@ -115,6 +118,7 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
   A draft BOQ item never submitted can also be deleted; its activities keep its name and wait as pending linked work.
 - Allocation and pending linked work: note the count on Schedule ("... activities name work that has no allocation yet").
   On BOQ, open the "Assigned" cell of 1.1.1.1 (upto 1.5 m depth), choose the project under "Under", "Spread over every" Tower and "Spread": "Spread over 5 towers", "Fully assigned".
+  1.1.1.1 needs its quantity first: when the BOQ file left it unpaired, its "Assigned" cell says "Add a quantity first" and opens the quantity (or pair 1.1.1 with the file's general excavation row by hand in "Review pairs").
   Back on Schedule the count is 5 lower: the five activities that named that item at Tower A to E linked themselves to the new allocations, with the default weight.
   Say: the schedule can come before the BOQ; activities remember what they were meant for and link as soon as the work exists.
   The schedule's "Allocate the work" filter lists the activities still waiting.

@@ -10,7 +10,7 @@ import { type GapRule, type GapRuleScope, RegisterGapRule } from "../gap-rule";
  */
 @Injectable()
 @RegisterGapRule()
-export class ActivityPendingLinkRule implements GapRule {
+export class ActivityPendingLinkRule implements GapRule<"activity_pending_link"> {
   readonly key = "activity_pending_link" as const;
   constructor(@InjectDb() private readonly db: Db) {}
 

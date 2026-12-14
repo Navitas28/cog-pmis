@@ -8,7 +8,7 @@ import { type GapRule, type GapRuleScope, RegisterGapRule } from "../gap-rule";
 /** Leaf locations with no allocation: no work is planned there, so their progress and value stay empty. */
 @Injectable()
 @RegisterGapRule()
-export class LocationNoAllocationsRule implements GapRule {
+export class LocationNoAllocationsRule implements GapRule<"location_no_allocations"> {
   readonly key = "location_no_allocations" as const;
   constructor(@InjectDb() private readonly db: Db) {}
 

@@ -39,7 +39,7 @@ export function ProjectImportList() {
 
   return (
     <Card>
-      <CardHeader title={`${L("project", "many")} from schedule files`} subtitle={`Imports started here. A created ${P} can be reverted while nothing else was added to it.`} />
+      <CardHeader title={`${L("project", "many")} from schedule files`} subtitle={`Imports started here. A created ${P} can be reverted while nothing was added to it or changed in it since.`} />
       <CardBody>
         <div className="overflow-x-auto rounded-xl border border-line">
           <table className="w-full text-sm" aria-label={`${L("project")} imports`}>
@@ -119,7 +119,7 @@ export function ProjectImportList() {
         >
           <p className="text-[0.9375rem]">
             The {P} {reverting.project.code} is archived, and the {inSentence(L("location", "many"))}, {inSentence(L("boq_item", "many"))}, {inSentence(L("activity", "many"))} and {inSentence(L("baseline"))} 1 it
-            created are removed. This is refused when anything else was added to the {P} since.
+            created are removed. This is refused when anything else was added to the {P} since, or a record it created was changed.
           </p>
           {revert.error && (
             <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

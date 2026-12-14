@@ -6,7 +6,7 @@ import { countBoqItems, countBoqItemsByProject } from "./boq-items";
 /** BOQ items with no rate: their value counts as zero in every money figure. */
 @Injectable()
 @RegisterGapRule()
-export class BoqItemNoRateRule implements GapRule {
+export class BoqItemNoRateRule implements GapRule<"boq_item_no_rate"> {
   readonly key = "boq_item_no_rate" as const;
   constructor(@InjectDb() private readonly db: Db) {}
 

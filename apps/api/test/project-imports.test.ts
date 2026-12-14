@@ -200,6 +200,95 @@ describe("project import", () => {
     await pm.delete(`/api/v1/projects/${projectId}/locations/${added.id}`).expect(204);
   });
 
+  it("refuses to revert once a BOQ item it created was edited, names the item, and changes nothing", async () => {
+    const projectId = sample.projectId!;
+    const item = (await db.query(`select id, code from boq_items where project_id = $1 and code = '1.1.1.1'`, [projectId])).rows[0];
+    await pm.patch(`/api/v1/projects/${projectId}/boq/items/${item.id}`).send({ unit: "cum", quantity: 100, rate: 500000 }).expect(200);
+    const res = await pm.post(`/api/v1/project-imports/${sample.id}/revert`).expect(409);
+    expect(res.body.message).toBe(`This import cannot be reverted: ${item.code} was changed after it.`);
+    expect((await get(pm, sample.id)).status).toBe("committed");
+    expect(await count("boq_items", projectId)).toBe(59);
+    expect(await count("activities", projectId)).toBe(166);
+    expect(await count("baselines", projectId)).toBe(1);
+    expect((await db.query(`select status from import_batches where parent_import_id = $1 order by created_at`, [sample.id])).rows.map((r) => r.status)).toEqual(["committed", "committed", "committed"]);
+    // Back as the import left it: the revert below goes through.
+    await pm.patch(`/api/v1/projects/${projectId}/boq/items/${item.id}`).send({ unit: null, quantity: null, rate: null }).expect(200);
+  });
+
+  it("checks what was added inside the revert's own transaction: a record being saved holds the revert back, then stops it, and nothing changes", async () => {
+    const projectId = sample.projectId!;
+    const writer = new Client({ connectionString: process.env.DATABASE_URL });
+    await writer.connect();
+    try {
+      // Someone saves a task on the project while the revert runs: their transaction is still open.
+      await writer.query("begin");
+      await writer.query(`insert into tasks (tenant_id, project_id, title) select tenant_id, id, 'Saved meanwhile' from projects where id = $1`, [projectId]);
+      let settled = false;
+      const revert = pm
+        .post(`/api/v1/project-imports/${sample.id}/revert`)
+        .then((r) => r)
+        .finally(() => (settled = true));
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      // The revert waits for the writer instead of checking past a record it cannot see yet.
+      expect(settled).toBe(false);
+      await writer.query("commit");
+      const res = await revert;
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      expect(res.body.message).toBe("This import cannot be reverted: Tasks were added to the project after the import.");
+      expect((await get(pm, sample.id)).status).toBe("committed");
+      expect((await db.query(`select status from projects where id = $1`, [projectId])).rows[0].status).not.toBe("archived");
+      expect(await count("activities", projectId)).toBe(166);
+      expect(await count("baselines", projectId)).toBe(1);
+      expect((await db.query(`select status from import_batches where parent_import_id = $1 order by created_at`, [sample.id])).rows.map((r) => r.status)).toEqual(["committed", "committed", "committed"]);
+    } finally {
+      await writer.query("rollback").catch(() => undefined);
+      await db.query(`delete from tasks where project_id = $1 and title = 'Saved meanwhile'`, [projectId]);
+      await writer.end();
+    }
+  });
+
+  it("waits for an edit in flight to a record it made, then sees the change and refuses, changing nothing", async () => {
+    const projectId = sample.projectId!;
+    const item = (await db.query(`select id, code from boq_items where project_id = $1 and code = '1.1.1.1'`, [projectId])).rows[0];
+    const writer = new Client({ connectionString: process.env.DATABASE_URL });
+    await writer.connect();
+    try {
+      await writer.query("begin");
+      await writer.query(`update boq_items set rate = 500000 where id = $1`, [item.id]);
+      let settled = false;
+      const revert = pm
+        .post(`/api/v1/project-imports/${sample.id}/revert`)
+        .then((r) => r)
+        .finally(() => (settled = true));
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(settled).toBe(false);
+      await writer.query("commit");
+      const res = await revert;
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      expect(res.body.message).toBe(`This import cannot be reverted: ${item.code} was changed after it.`);
+      expect((await get(pm, sample.id)).status).toBe("committed");
+      expect(await count("boq_items", projectId)).toBe(59);
+    } finally {
+      await writer.query("rollback").catch(() => undefined);
+      await db.query(`update boq_items set rate = null where id = $1`, [item.id]);
+      await writer.end();
+    }
+  });
+
+  it("can still be reverted after the project's customer was set", async () => {
+    // A project imported without a customer: setting it (the fix of contract_no_customer) changes the contract the
+    // project was created with, not something added beside the import.
+    const xml = await committed(pm, (await converted(pm, roadXml, "road.xml")).id);
+    expect(xml.status).toBe("committed");
+    const projectId = xml.projectId!;
+    await pm.put(`/api/v1/projects/${projectId}/customer`).send({ newCustomerName: `Customer ${unique}` }).expect(200);
+    expect((await db.query(`select customer_party_id from projects where id = $1`, [projectId])).rows[0].customer_party_id).not.toBeNull();
+    const res = await pm.post(`/api/v1/project-imports/${xml.id}/revert`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.status).toBe("reverted");
+    expect((await db.query(`select status from projects where id = $1`, [projectId])).rows[0].status).toBe("archived");
+  });
+
   it("reverts the commit: the steps are undone in reverse order and the project is archived with nothing left in it", async () => {
     const projectId = sample.projectId!;
     const res = await pm.post(`/api/v1/project-imports/${sample.id}/revert`);
@@ -320,13 +409,89 @@ describe("project import", () => {
     expect(xml.preview!.outline.map((n) => n.name)).not.toContain("SH-17 Widening programme");
     expect(new Set(xml.preview!.outline.map((n) => n.outlineNumber)).size).toBe(xml.preview!.outline.length);
 
+    const before = Date.now();
     const waiting = await converted(pm, mpp(), "project.mpp");
-    expect(waiting).toMatchObject({ status: "uploaded", converted: false, error: "Schedule conversion is unavailable; upload MS Project XML." });
+    // The wizard says which attempt comes next, of how many, and when (one retry a second later in this test).
+    expect(waiting).toMatchObject({ status: "uploaded", converted: false, error: "Schedule conversion is unavailable; upload MS Project XML.", errorKind: "converter_unavailable", retry: { attempt: 2, attempts: 2 } });
+    const at = Date.parse(waiting.retry!.at!);
+    expect(at).toBeGreaterThan(before);
+    expect(at).toBeLessThan(Date.now() + 5000);
     await new Promise((r) => setTimeout(r, 1500));
     await drainJobs(app);
-    expect(await get(pm, waiting.id)).toMatchObject({ status: "failed", error: "Schedule conversion is unavailable; upload MS Project XML." });
+    expect(await get(pm, waiting.id)).toMatchObject({ status: "failed", error: "Schedule conversion is unavailable; upload MS Project XML.", errorKind: "converter_unavailable", retry: null });
 
     answer = { status: 422, body: { error: "unreadable", message: "The file could not be read: not an MPP file." } };
-    expect(await converted(pm, mpp(), "bad.mpp")).toMatchObject({ status: "failed", error: "The file could not be read: not an MPP file." });
+    expect(await converted(pm, mpp(), "bad.mpp")).toMatchObject({ status: "failed", error: "The file could not be read: not an MPP file.", errorKind: "unreadable", retry: null });
+  });
+
+  it("discards an import still waiting for the converter, so another file can be uploaded now", async () => {
+    answer = { status: 503, body: { error: "down" } };
+    const waiting = await converted(pm, mpp(), "waiting.mpp");
+    expect(waiting.retry).not.toBeNull();
+    // Only the person who started it discards it.
+    const admin = await loginAs(app, "admin@navkar.demo");
+    await admin.delete(`/api/v1/project-imports/${waiting.id}`).expect(403);
+    await pm.delete(`/api/v1/project-imports/${waiting.id}`).expect(204);
+    await pm.get(`/api/v1/project-imports/${waiting.id}`).expect(404);
+    expect((await pm.get("/api/v1/project-imports").expect(200)).body.map((i: { id: string }) => i.id)).not.toContain(waiting.id);
+    // The retry is cancelled: nothing runs once it is due.
+    await new Promise((r) => setTimeout(r, 1500));
+    expect((await drainJobs(app)).processed).toBe(0);
+    // A converted file is past waiting: it is reviewed, committed or left, not discarded.
+    answer = { status: 200, body: mppDoc };
+    const ready = await converted(pm, mpp(), "ready.mpp");
+    expect((await pm.delete(`/api/v1/project-imports/${ready.id}`).expect(409)).body.message).toBe("Only an import whose file is not read yet can be discarded.");
+  });
+});
+
+/**
+ * The schedule converter stopped: nothing listens at its URL. The import waits with the attempt and its time, then
+ * fails saying the converter is not running, as a refused connection is a passing failure, not an unreadable file.
+ */
+describe("project import with the schedule converter stopped", () => {
+  let app: INestApplication;
+  let pm: Agent;
+  const previous = process.env.SCHEDULE_CONVERTER_URL;
+
+  beforeAll(async () => {
+    // A port that was free a moment ago and has nothing listening now.
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+    const port = (probe.address() as AddressInfo).port;
+    await new Promise((resolve) => probe.close(resolve));
+    process.env.SCHEDULE_CONVERTER_URL = `http://127.0.0.1:${port}`;
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PROJECT_IMPORT_QUEUE_OPTIONS)
+      .useValue({ retryLimit: 1, retryDelay: 1, retryBackoff: false })
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await configureApp(app);
+    await app.init();
+    pm = await loginAs(app, "pm@navkar.demo");
+  });
+
+  afterAll(async () => {
+    if (previous === undefined) delete process.env.SCHEDULE_CONVERTER_URL;
+    else process.env.SCHEDULE_CONVERTER_URL = previous;
+    await app?.close();
+  });
+
+  it("retries, then fails with the converter's unavailability, not as an unreadable file", async () => {
+    const res = await pm
+      .post("/api/v1/project-imports")
+      .field({ code: `PI-${unique}-STOP`, name: "Flora residency", vertical: "building" })
+      .attach("file", mpp(), "project.mpp")
+      .expect(201);
+    await drainJobs(app);
+    const waiting = (await pm.get(`/api/v1/project-imports/${res.body.id}`).expect(200)).body as ProjectImportView;
+    expect(waiting).toMatchObject({ status: "uploaded", errorKind: "converter_unavailable", retry: { attempt: 2, attempts: 2 } });
+    await new Promise((r) => setTimeout(r, 1500));
+    await drainJobs(app);
+    expect((await pm.get(`/api/v1/project-imports/${res.body.id}`).expect(200)).body).toMatchObject({
+      status: "failed",
+      error: "Schedule conversion is unavailable; upload MS Project XML.",
+      errorKind: "converter_unavailable",
+      retry: null,
+    });
   });
 });

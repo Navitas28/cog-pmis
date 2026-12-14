@@ -26,12 +26,17 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   The derived tables are stored as JSON in object storage and read by a table reader that is not offered in the upload picker.
 - **Steps.** Upload (converted in a job), pick a project when the file holds several, preview, adjust outline roles, preview again, commit in a job.
   Commit creates the project with the same internals as creating one by hand, sets the calendar, then runs the child batches in order: locations, BOQ items (draft), activities.
+- **Discard before the file is read.** `DELETE /project-imports/:id` removes an import whose file is not read yet (no converted schedule document): one waiting for the schedule converter, or one that failed before it was read.
+  Only its uploader may; the import, its pending conversion job and its stored file go, and the deletion is audited, so the person can upload another file (such as MS Project XML) at once.
+  An import whose file was read is never discarded: it is previewed, committed or reverted instead.
 - **Baseline 1.** When the file has a baseline, its dates become baseline 1; otherwise the imported planned dates do, and the preview says so.
   At that point no allocations exist, so baseline 1 freezes dates and no cost loading (ADR 0005).
   Once quantities and rates are in, the project manager saves a new baseline, which carries the cost loading and becomes the active one.
   This is the import's own step, not the guarded "save baseline" action below.
 - **Revert.** Reverting a project import reverts its child batches in reverse order, under the normal revert rules, then archives the project when nothing else was added to it.
   When something else was added, the revert stops with the reason, as a batch revert does.
+  The same holds when a record a step created was changed since (a draft BOQ item given a rate, an activity's dates moved): each batch compares its created records with what its commit left in them, and one refusal leaves every step and baseline 1 in place, as the revert runs in one transaction.
+  Changes to the project row itself (customer, calendar, settings) do not block: the project is archived, not deleted, so nothing on it is lost.
 - **Re-import into the project.** Importing the same file into the schedule later matches activities by their business key and shows unchanged rows as "No change".
   Activities from P6 are matched by Activity ID, never by WBS code, because many P6 activities share their WBS node's code.
 - **Multi-project files.** An XER or PMXML may hold several projects; the user picks one, both for a project import and for a schedule import into an existing project.
@@ -79,6 +84,7 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   Each rule has a key, a severity, the areas it affects, a count query, the actions it blocks (if any) and a fix link to the screen and filter where it is fixed.
   Every count filters by `tenant_id` and project.
   Messages use label keys, never hardcoded domain words.
+  A project-wide rule about one named record (the active baseline) also gives that record's name for its message ("Baseline 1 has no value"); labels are filled around the name, never inside it.
 - **Severities.**
   - Blocking: wrong data would cause harm if a guarded action went ahead; the rule names the actions it blocks.
   - Warning: a figure is incomplete or an assumption was made; nothing is blocked.
@@ -94,6 +100,7 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   | No baseline | Warning | - |
   | Calendar with no holidays | Warning | - |
   | Leaf locations with no allocations | Warning | - |
+  | Active baseline with no value while allocations carry value (added later) | Warning | - |
 
 - **Hard stops.** Only four actions are guarded: BOQ submit for approval, bill create and submit, progress record, and baseline save.
   Everything else stays allowed with a banner, so an incomplete project is still usable.
@@ -166,6 +173,6 @@ The customer walkthrough is `docs/demo-script.md`, sections 2a and 3a.
   Proven by `e2e/schedule-import.spec.ts` ("imports an MS Project .mpp schedule, and importing it again changes nothing") imports it into an existing project twice, all 166 "No change" the second time.
   Into the project its own project import created, checked by hand in plan item F1: 166 "No change", 0 new, 0 updates (`docs/plans/project-mpp-import-report.md`).
 - [x] Reverting the project import archives the project and leaves nothing behind.
-  Proven by `apps/api/test/project-imports.test.ts` ("reverts the commit ..." and "refuses to revert once something else was added ...") and on screen by `e2e/project-import-wizard.spec.ts` ("creates a project from a schedule file, then reverts it").
+  Proven by `apps/api/test/project-imports.test.ts` ("reverts the commit ...", "refuses to revert once something else was added ..." and "refuses to revert once a BOQ item it created was edited ...") and on screen by `e2e/project-import-wizard.spec.ts` ("creates a project from a schedule file, then reverts it", which first sees the revert refused while a draft item holds a rate set in the grid).
 - [x] By hand in the browser: create a project from `project.mpp`, check every page banner and the setup widget for pixel issues, fill the gaps and watch them clear.
   Done in plan item F1 on the merged branch; the report is `docs/plans/project-mpp-import-report.md` (not in `docs/samples/`, which is gitignored), and its fixes are follow-up item P4.

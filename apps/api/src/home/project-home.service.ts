@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { can, type DataGap, type GapArea, HINDRANCE_REASON, homeWidgets, type ModuleKey } from "@pmis/shared";
+import { can, type DataGap, type GapArea, gapPassedMessage, type GapRuleKey, HINDRANCE_REASON, homeWidgets, type ModuleKey } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { GapsService } from "../gaps/gaps.service";
 import { liveFigures, periodTotals, snapshotFigures } from "../periods/periods";
@@ -66,15 +67,17 @@ export interface Hindrance {
 
 /**
  * The "Project setup" widget (ADR 0023, 0026): the project's open data gaps, grouped by the area where each is fixed
- * (the first area of its rule), and how many of the rules the role can see have nothing open.
+ * (the first area of its rule), and the rules the role can see that have nothing open, so the counts add up.
  */
 export interface ProjectSetup {
-  /** Gap rules the role can see. */
+  /** Gap rules the role can see that apply to the project now (open or passed). */
   total: number;
   /** Of those, the rules with no open gap. */
   done: number;
   /** Groups ordered by their most serious gap (blocking first), gaps within a group as GapsService.check orders them. */
   groups: { area: GapArea; gaps: DataGap[] }[];
+  /** The rules with no open gap (as many as done), in the catalogue's order, with their passed text in the project's words. */
+  passed: { rule: GapRuleKey; message: string }[];
 }
 
 /**
@@ -107,17 +110,24 @@ export class ProjectHomeService {
     return { projectId, today, widgets, setup, targets, milestones, hindrances };
   }
 
-  /** The project's open gaps by area, from GapsService.check. Null when the role can see no gap rule at all. */
+  /**
+   * The project's open gaps by area and the passed rules, from GapsService.review. Rules that do not apply to the
+   * project yet are in neither, nor in the total. Null when the role can see no gap rule at all.
+   */
   private async setup(ctx: RequestContext, projectId: string): Promise<ProjectSetup | null> {
-    const total = this.gaps.visible(ctx).length;
-    if (!total) return null;
-    const open = await this.gaps.check(ctx, projectId);
+    if (!this.gaps.visible(ctx).length) return null;
+    const [{ open, passed }, { label }] = await Promise.all([this.gaps.review(ctx, projectId), projectLabels(this.db, ctx.tenantId, projectId)]);
     const groups = new Map<GapArea, DataGap[]>();
     for (const g of open) {
       const area = g.areas[0]!;
       groups.set(area, [...(groups.get(area) ?? []), g]);
     }
-    return { total, done: total - open.length, groups: [...groups].map(([area, gaps]) => ({ area, gaps })) };
+    return {
+      total: open.length + passed.length,
+      done: passed.length,
+      groups: [...groups].map(([area, gaps]) => ({ area, gaps })),
+      passed: passed.map((d) => ({ rule: d.key, message: gapPassedMessage(d.key, label) })),
+    };
   }
 
   /** Per period, oldest first: achieved before it started plus its target, the period report's figures. */

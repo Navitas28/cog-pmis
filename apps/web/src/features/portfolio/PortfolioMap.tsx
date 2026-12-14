@@ -7,8 +7,10 @@ import { esc } from "@/components/map/geo";
 import MapView, { type Bounds } from "@/components/map/MapView";
 import { useLabels } from "@/lib/labels";
 import type { HomeProject } from "@/lib/types";
+import { healthStep } from "./project-health";
 
-export const HEALTH_COLOR: Record<ProjectHealth, string> = { on_track: "#15803d", delayed: "#d97706", critical: "#c0362c", no_plan: "#94a3b8" };
+// Legend order. The two states without a status are both neutral greys, the darker for a plan that has no value yet.
+export const HEALTH_COLOR: Record<ProjectHealth, string> = { on_track: "#15803d", delayed: "#d97706", critical: "#c0362c", no_value: "#64748b", no_plan: "#a7b1c2" };
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 /**
@@ -40,7 +42,7 @@ export default function PortfolioMap({ projects }: { projects: HomeProject[] }) 
       // A cluster takes the worst status inside it.
       clusterProperties: { rank: ["max", ["get", "rank"]] },
     });
-    const byRank = ["match", ["get", "rank"], 3, HEALTH_COLOR.critical, 2, HEALTH_COLOR.delayed, 1, HEALTH_COLOR.on_track, HEALTH_COLOR.no_plan];
+    const byRank = ["match", ["get", "rank"], 4, HEALTH_COLOR.critical, 3, HEALTH_COLOR.delayed, 2, HEALTH_COLOR.on_track, 1, HEALTH_COLOR.no_value, HEALTH_COLOR.no_plan];
     m.addLayer({
       id: "pmis-project-halo",
       type: "circle",
@@ -83,7 +85,7 @@ export default function PortfolioMap({ projects }: { projects: HomeProject[] }) 
 
   useEffect(() => {
     if (!map) return;
-    const rank: Record<ProjectHealth, number> = { no_plan: 0, on_track: 1, delayed: 2, critical: 3 };
+    const rank: Record<ProjectHealth, number> = { no_plan: 0, no_value: 1, on_track: 2, delayed: 3, critical: 4 };
     const data: FeatureCollection<Point> = {
       type: "FeatureCollection",
       features: placed.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: p.position! }, properties: { id: p.id, name: p.name, rank: rank[p.health] } })),
@@ -97,11 +99,12 @@ export default function PortfolioMap({ projects }: { projects: HomeProject[] }) 
     const onPin = (e: MapLayerMouseEvent) => {
       const p = byId.get(String(e.features?.[0]?.properties?.id));
       if (!p) return;
-      const planned = p.plannedPercent === null ? "no plan yet" : `planned ${p.plannedPercent.toFixed(1)}%`;
+      const planned = p.plannedPercent !== null ? `, planned ${p.plannedPercent.toFixed(1)}%` : p.health === "no_plan" ? ", no plan yet" : "";
+      const step = healthStep(p, L);
       const pop = new Popup({ maxWidth: "260px", offset: 12 })
         .setLngLat(p.position!)
         .setHTML(
-          `<div class="pmis-popup-title">${esc(p.name)}</div><div class="pmis-popup-muted">${esc(p.code)} · ${esc(L(p.vertical))}${p.city ? ` · ${esc(p.city)}` : ""}</div><div style="margin:4px 0"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${HEALTH_COLOR[p.health]};margin-right:6px"></span>${esc(L(p.health))} · <b>${p.progressPercent.toFixed(1)}%</b> done, ${esc(planned)}</div><button class="pmis-popup-link" data-open="1">Open project</button>`,
+          `<div class="pmis-popup-title">${esc(p.name)}</div><div class="pmis-popup-muted">${esc(p.code)} · ${esc(L(p.vertical))}${p.city ? ` · ${esc(p.city)}` : ""}</div><div style="margin:4px 0"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${HEALTH_COLOR[p.health]};margin-right:6px"></span>${esc(L(p.health))} · <b>${p.progressPercent.toFixed(1)}%</b> done${esc(planned)}</div>${step ? `<div class="pmis-popup-muted" style="margin-bottom:4px">${esc(step)}</div>` : ""}<button class="pmis-popup-link" data-open="1">Open project</button>`,
         )
         .addTo(map);
       pop

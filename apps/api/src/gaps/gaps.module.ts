@@ -3,6 +3,7 @@ import { DiscoveryModule } from "@nestjs/core";
 import { GapsController } from "./gaps.controller";
 import { GapsService } from "./gaps.service";
 import { ActivityPendingLinkRule } from "./rules/activity-pending-link.rule";
+import { BaselineNoValueRule } from "./rules/baseline-no-value.rule";
 import { BoqItemNoQuantityRule } from "./rules/boq-item-no-quantity.rule";
 import { BoqItemNoRateRule } from "./rules/boq-item-no-rate.rule";
 import { BoqItemNoUnitRule } from "./rules/boq-item-no-unit.rule";
@@ -26,6 +27,7 @@ import { NoBaselineRule } from "./rules/no-baseline.rule";
     ContractNoCustomerRule,
     ActivityPendingLinkRule,
     NoBaselineRule,
+    BaselineNoValueRule,
     CalendarNoHolidaysRule,
     LocationNoAllocationsRule,
   ],

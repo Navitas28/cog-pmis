@@ -32,6 +32,7 @@ describe("gap rule catalogue", () => {
       contract_no_customer: ["bill_create", "bill_submit"],
       activity_pending_link: [],
       no_baseline: [],
+      baseline_no_value: [],
       calendar_no_holidays: [],
       location_no_allocations: [],
     });
@@ -43,9 +44,19 @@ describe("gap rule catalogue", () => {
     expect(gapMessage("boq_item_no_rate", 3, label)).toBe("3 BOQ items have no rate");
     expect(gapMessage("boq_item_no_rate", 3, roadLabel)).toBe("3 schedule items have no rate");
     expect(gapMessage("location_no_allocations", 2, label)).toBe("2 locations have no allocations");
+    expect(gapMessage("baseline_no_value", 1, label, "Baseline 1")).toBe("Baseline 1 has no value");
+    // A record's name is its own text: braces in it are not label keys.
+    expect(gapMessage("baseline_no_value", 1, label, "Plan {project}")).toBe("Plan {project} has no value");
     expect(gapConflictMessage("bill_create", [{ message: "1 BOQ item has no rate" }, { message: "1 contract has no customer" }], label)).toBe(
       "To create a running bill, first fix these: 1 BOQ item has no rate; 1 contract has no customer.",
     );
+  });
+
+  it("names a record in a message exactly when the rule is named, so its rule answers the name with its count", () => {
+    for (const k of GAP_RULE_KEYS) {
+      const m = GAP_RULES[k].message;
+      expect(m.one.includes("{name}") || m.many.includes("{name}"), k).toBe(GAP_RULES[k].named);
+    }
   });
 
   it("never hardcodes a domain word: messages and fix links name them through label keys", () => {
@@ -61,7 +72,11 @@ describe("GapsService start", () => {
   const start = (keys: GapRuleKey[], unbatched: GapRuleKey[] = []) => {
     const providers = keys.map((key) => ({
       name: key,
-      instance: (unbatched.includes(key) ? { key, count: async () => 0 } : { key, count: async () => 0, countByProject: async () => new Map() }) satisfies GapRule,
+      instance: {
+        key,
+        count: async () => 0,
+        ...(unbatched.includes(key) ? {} : { countByProject: async () => new Map() }),
+      } satisfies GapRule<GapRuleKey>,
     }));
     const discovery = { getProviders: () => providers } as unknown as DiscoveryService;
     new GapsService({} as Db, discovery, {} as ProjectAccessService).onModuleInit();

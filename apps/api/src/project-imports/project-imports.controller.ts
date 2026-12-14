@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { IMPORT_MAX_BYTES, projectImportPickInput, roleOverridesInput } from "@pmis/shared";
 import { parseInput } from "../common/errors";
@@ -54,6 +54,14 @@ export class ProjectImportsController {
   @HttpCode(200)
   commit(@Ctx() ctx: RequestContext, @Param("id") id: string) {
     return this.imports.commit(ctx, id);
+  }
+
+  /** Discards an import whose file is not read yet (waiting for the schedule converter, say). */
+  @Delete(":id")
+  @Permission("projects", "create")
+  @HttpCode(204)
+  async discard(@Ctx() ctx: RequestContext, @Param("id") id: string) {
+    await this.imports.discard(ctx, id);
   }
 
   @Post(":id/revert")

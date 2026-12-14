@@ -6,7 +6,7 @@ import { type GapRule, type GapRuleScope, RegisterGapRule } from "../gap-rule";
 /** The project's schedule calendar has no holidays, so dates assume work on every working weekday. Counts 1 or 0. */
 @Injectable()
 @RegisterGapRule()
-export class CalendarNoHolidaysRule implements GapRule {
+export class CalendarNoHolidaysRule implements GapRule<"calendar_no_holidays"> {
   readonly key = "calendar_no_holidays" as const;
   constructor(private readonly settings: SettingsService) {}
 

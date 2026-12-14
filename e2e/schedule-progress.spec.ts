@@ -3,6 +3,9 @@ import path from "node:path";
 import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
+  // A whole journey (project, BOQ import, spreading, schedule import, baseline, progress with photos and their
+  // processing): on a busy machine running the suite in parallel it takes about a minute without any step stalling.
+  test.setTimeout(150_000);
   const noErrors = watchConsole(page);
   const code = uniqueCode("BLD");
   await login(page);

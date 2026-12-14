@@ -3,6 +3,7 @@ import { aiVarianceLevel, type AttentionKind, can, type CostCurve, decimal, home
 import { type SQL, sql } from "drizzle-orm";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { moneyPosition } from "../billing/money";
+import { pricedItem } from "../boq/item-gaps";
 import { CashFlowService } from "../cashflow/cash-flow.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
@@ -13,6 +14,7 @@ import { liveFigures, periodTotals, snapshotFigures } from "../periods/periods";
 import { ProjectsService } from "../projects/projects.service";
 import { SettingsService } from "../settings/settings.service";
 import { plannedFractionAt } from "../schedule/cost-loading";
+import { planFacts } from "../schedule/plan-facts";
 import { projectHealth } from "./health";
 import { portfolioCashFlow } from "./portfolio-cash";
 
@@ -47,7 +49,7 @@ export class HomeService {
       // Cost to date comes from cash records, so it needs cash view like the cash flow report.
       widgets.includes("cost_risk") && can(ctx.access, "cash", "view") ? this.costRisk(ctx, idSql, list) : null,
     ]);
-    const [settingsBy, plan, cash, pending, overdue, tz, periodRows, blockingGaps] = await Promise.all([
+    const [settingsBy, plan, facts, priced, cash, pending, overdue, tz, periodRows, blockingGaps, spans] = await Promise.all([
       this.settings.forProjects(ctx, ids),
       this.db.execute(sql`
         select b.project_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
@@ -56,6 +58,13 @@ export class HomeService {
         join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
         where b.tenant_id = ${ctx.tenantId} and b.project_id in (${idSql})
           and ba.planned_start is not null and ba.planned_finish is not null
+      `),
+      // The active baseline of each project and the value its plan has, as the baseline_no_value gap rule reads them.
+      planFacts(this.db, ctx.tenantId, ids),
+      // Projects with at least one BOQ item carrying value (a quantity and a rate).
+      this.db.execute(sql`
+        select distinct boq_items.project_id from boq_items
+        where boq_items.tenant_id = ${ctx.tenantId} and boq_items.project_id in (${idSql}) and ${pricedItem("boq_items")}
       `),
       moneyPosition(this.db, ctx.tenantId, idSql),
       this.db.execute(sql`
@@ -75,17 +84,25 @@ export class HomeService {
         order by project_id, start_date desc
       `),
       this.gaps.blockingCounts(ctx, ids),
+      // The schedule's span, shown on a project's card in place of start and finish dates the project does not have.
+      this.db.execute(sql`
+        select project_id, min(planned_start)::text as start, max(planned_finish)::text as finish from activities
+        where tenant_id = ${ctx.tenantId} and project_id in (${idSql}) group by project_id
+      `),
     ]);
 
     const timezone = new Map((tz.rows as Record<string, unknown>[]).map((r) => [String(r.id), String(r.timezone)]));
     // Headline date: the first project's site day. Each project's own checks use its own timezone.
     const today = todayIn([...timezone.values()][0] ?? "UTC");
+    // Planned value to date of each active baseline's dated activities.
     const plannedValue = new Map<string, number>();
     for (const r of plan.rows as Record<string, unknown>[]) {
       const k = String(r.project_id);
       const on = todayIn(timezone.get(k) ?? "UTC");
       plannedValue.set(k, (plannedValue.get(k) ?? 0) + Number(r.planned_value) * plannedFractionAt(String(r.planned_start), String(r.planned_finish), on, r.cost_curve as CostCurve));
     }
+    const span = new Map((spans.rows as Record<string, unknown>[]).map((r) => [String(r.project_id), { start: (r.start as string) ?? null, finish: (r.finish as string) ?? null }]));
+    const hasPricedItems = new Set((priced.rows as Record<string, unknown>[]).map((r) => String(r.project_id)));
     const pendingBy = new Map((pending.rows as Record<string, unknown>[]).map((r) => [String(r.project_id), Number(r.n)]));
     const overdueBy = new Map<string, number>();
     for (const r of overdue.rows as Record<string, unknown>[]) {
@@ -98,11 +115,18 @@ export class HomeService {
         const allocated = Number(p.allocatedValue);
         const plannedPercent = plannedValue.has(p.id) && allocated > 0 ? r1((plannedValue.get(p.id)! / allocated) * 100) : null;
         const settings = settingsBy.get(p.id)!;
+        const planOf = facts.get(p.id) ?? { baseline: null, hasAllocatedValue: false };
+        const status = projectHealth({ plannedPercent, achievedPercent: p.progressPercent, hasPricedItems: hasPricedItems.has(p.id), plan: planOf }, settings);
         const [aiFlags, period] = await Promise.all([this.aiFlags(ctx, p.id, settings), this.periodSummary(ctx, p.id, latestPeriod.get(p.id), settings)]);
         return {
           ...p,
-          plannedPercent,
-          health: projectHealth({ plannedPercent, achievedPercent: p.progressPercent }, settings),
+          // A planned percent off a baseline without value would read 0%: it is left out like the status.
+          plannedPercent: status.health === "no_value" ? null : plannedPercent,
+          health: status.health,
+          healthReason: status.reason,
+          baselineName: planOf.baseline?.name ?? null,
+          scheduleStart: span.get(p.id)?.start ?? null,
+          scheduleFinish: span.get(p.id)?.finish ?? null,
           aiFlags,
           pendingReview: pendingBy.get(p.id) ?? 0,
           overdueActions: overdueBy.get(p.id) ?? 0,

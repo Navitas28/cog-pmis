@@ -25,3 +25,9 @@ export const BOQ_ITEM_GAPS: Record<BoqItemGapRule, (item: string) => SQL> = {
   boq_item_no_quantity: (item) => sql`(${countedItem(item)} and ${sql.raw(item)}.quantity is null)`,
   boq_item_no_unit: (item) => sql`(${countedItem(item)} and coalesce(trim(${sql.raw(item)}.unit), '') = '')`,
 };
+
+/**
+ * A BOQ item that carries value: one the item rules look at, with both a quantity and a rate above 0. A project with
+ * none has no value to weigh planned progress by (project status no_value, reason no_priced_items).
+ */
+export const pricedItem = (item: string): SQL => sql`(${countedItem(item)} and ${sql.raw(item)}.quantity > 0 and ${sql.raw(item)}.rate > 0)`;

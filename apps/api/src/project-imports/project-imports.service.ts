@@ -10,6 +10,7 @@ import {
   type ProjectImportCreateInput,
   projectImportCreateInput,
   type ProjectImportListItem,
+  type ProjectImportConversion,
   type ProjectImportResult,
   type ProjectImportSummary,
   projectImportSummarySchema,
@@ -21,7 +22,7 @@ import {
   scheduleDocumentSchema,
   type VerticalKey,
 } from "@pmis/shared";
-import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { QueueOptions } from "pg-boss";
 import { AuditService } from "../common/audit.service";
 import { DEFAULT_TIMEZONE, todayIn } from "../common/dates";
@@ -30,6 +31,7 @@ import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
 import { newId } from "../common/tree";
 import { activities, baselines, identities, importBatches, projectImports, projects, tenants } from "../db/schema";
+import type { Tx } from "../imports/adapter";
 import { ImportsService } from "../imports/imports.service";
 import { scheduleFormatOf } from "../imports/readers/converted-schedule.reader";
 import { parseMsProjectXml } from "../imports/readers/msproject.reader";
@@ -73,6 +75,9 @@ const ADDED_LATER: { table: string; label: string }[] = [
   { table: "media", label: "observation" },
   { table: "approval_requests", label: "approval" },
 ];
+
+/** The states of an import that may be discarded while its file is not read yet: waiting for the converter, or failed. */
+const DISCARDABLE: readonly Row["status"][] = ["uploaded", "failed"];
 
 /** A reason the commit stopped, with the step and the rows that stopped it. */
 class CommitFailure extends Error {
@@ -184,8 +189,13 @@ export class ProjectImportsService implements OnModuleInit {
   }
 
   /**
-   * Undoes a commit: removes baseline 1, reverts the child batches in reverse order and archives the project. Refuses
-   * with the reason, changing nothing, when anything else was added to the project since the import.
+   * Undoes a commit: removes baseline 1, reverts the child batches in reverse order and archives the project, in one
+   * transaction. Refuses with the reason, changing nothing, when anything else was added to the project since the
+   * import or a step refuses its revert (a record it created was changed since).
+   *
+   * The check runs inside that transaction, after locking the project row and the records the steps made: a record
+   * being added to the project holds a key lock on the project row (its foreign key), and an edit holds its own row,
+   * so the revert waits for either and then sees it, and neither can happen until the revert is done.
    */
   async revert(ctx: RequestContext, id: string): Promise<ProjectImportView> {
     const row = await this.row(ctx, id);
@@ -194,15 +204,22 @@ export class ProjectImportsService implements OnModuleInit {
     await this.access.get(ctx, projectId);
     const label = await this.labels(ctx.tenantId, (await this.projectRow(ctx.tenantId, projectId)).vertical as VerticalKey);
     const result = this.summary(row).result;
-    const reason = await this.addedSince(ctx.tenantId, row, result, label);
-    if (reason) throw new ConflictException(`This import cannot be reverted: ${reason}`);
-
-    if (result?.baseline) await this.db.delete(baselines).where(and(eq(baselines.id, result.baseline.id), eq(baselines.tenantId, ctx.tenantId), eq(baselines.projectId, projectId)));
     const children = await this.children(ctx.tenantId, row.id);
-    for (const child of [...children].reverse()) {
-      if (child.status === "committed") await this.imports.revert(ctx, child.id);
-    }
+    // All or nothing: a step refused (a record it created was changed since) leaves every step and baseline 1 in place.
     await this.db.transaction(async (tx) => {
+      await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId))).for("update");
+      // The records the steps compare before deleting them: an edit in flight is waited for and then seen as a change.
+      for (const table of ["location_nodes", "boq_items", "activities"] as const) {
+        await tx.execute(sql`select id from ${sql.identifier(table)} where project_id = ${projectId} and tenant_id = ${ctx.tenantId} for update`);
+      }
+      const [locked] = await tx.select({ status: projectImports.status }).from(projectImports).where(and(eq(projectImports.id, row.id), eq(projectImports.tenantId, ctx.tenantId))).for("update");
+      if (locked?.status !== "committed") throw new ConflictException(locked?.status === "reverted" ? "This import was already reverted." : "Only a saved import can be reverted.");
+      const reason = await this.addedSince(tx, ctx.tenantId, row, result, label);
+      if (reason) throw new ConflictException(`This import cannot be reverted: ${reason}`);
+      if (result?.baseline) await tx.delete(baselines).where(and(eq(baselines.id, result.baseline.id), eq(baselines.tenantId, ctx.tenantId), eq(baselines.projectId, projectId)));
+      for (const child of [...children].reverse()) {
+        if (child.status === "committed") await this.imports.revert(ctx, child.id, { tx });
+      }
       await tx.update(projects).set({ status: ARCHIVED_PROJECT_STATUS }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
       await tx
         .update(projectImports)
@@ -211,6 +228,25 @@ export class ProjectImportsService implements OnModuleInit {
       await this.audit.record(ctx, { action: "revert_project_import", entityType: "project_import", entityId: row.id, after: { projectId, archived: true } }, tx);
     });
     return this.get(ctx, id);
+  }
+
+  /**
+   * Discards an import whose file is not read yet, typically one waiting for the schedule converter, so the person can
+   * upload another file now: the import, its pending retry and its stored file go. Only its uploader may.
+   */
+  async discard(ctx: RequestContext, id: string): Promise<void> {
+    const row = await this.owned(ctx, id);
+    const notRead = "Only an import whose file is not read yet can be discarded.";
+    if (row.convertedFileKey || !DISCARDABLE.includes(row.status)) throw new ConflictException(notRead);
+    const [gone] = await this.db
+      .delete(projectImports)
+      .where(and(eq(projectImports.id, row.id), eq(projectImports.tenantId, ctx.tenantId), isNull(projectImports.convertedFileKey), inArray(projectImports.status, [...DISCARDABLE])))
+      .returning({ id: projectImports.id });
+    if (!gone) throw new ConflictException(notRead);
+    const jobId = this.summary(row).conversion?.jobId;
+    if (jobId) await this.jobs.cancel(PROJECT_IMPORT_QUEUE, jobId);
+    await this.storage.delete([row.sourceFileKey]);
+    await this.audit.record(ctx, { action: "delete_project_import", entityType: "project_import", entityId: row.id, before: { fileName: row.sourceFileName, status: row.status } });
   }
 
   // ---------- Reading ----------
@@ -226,13 +262,23 @@ export class ProjectImportsService implements OnModuleInit {
         if (!(e instanceof ForbiddenException) && !(e instanceof NotFoundException)) throw e;
       }
     }
-    return { ...(await this.views(ctx, [row]))[0]!, batches };
+    return { ...(await this.views(ctx, [row]))[0]!, retry: await this.retryOf(row), batches };
+  }
+
+  /** The next attempt at a conversion the converter could not take, from the job that retries it. */
+  private async retryOf(row: Row): Promise<ProjectImportView["retry"]> {
+    const conversion = this.summary(row).conversion;
+    if (row.status !== "uploaded" || row.convertedFileKey || conversion?.failure !== "converter_unavailable") return null;
+    const job = await this.jobs.find(PROJECT_IMPORT_QUEUE, conversion.jobId);
+    if (!job || !["created", "retry", "active"].includes(job.state)) return null;
+    // Waiting out its delay, the job says when it starts; otherwise the attempt is running now.
+    return { attempt: conversion.failedAttempts + 1, attempts: conversion.attempts, at: job.state === "retry" ? new Date(job.startAfter).toISOString() : null };
   }
 
   /** The tenant's project imports, newest first. */
   async list(ctx: RequestContext): Promise<ProjectImportListItem[]> {
     const rows = await this.db.select().from(projectImports).where(eq(projectImports.tenantId, ctx.tenantId)).orderBy(desc(projectImports.createdAt)).limit(200);
-    return (await this.views(ctx, rows)).map(({ id, status, error, fileName, project, projectId, createdBy, createdAt, committedAt, revertedAt, mine }) => ({ id, status, error, fileName, project, projectId, createdBy, createdAt, committedAt, revertedAt, mine }));
+    return (await this.views(ctx, rows)).map(({ id, status, error, errorKind, fileName, project, projectId, createdBy, createdAt, committedAt, revertedAt, mine }) => ({ id, status, error, errorKind, fileName, project, projectId, createdBy, createdAt, committedAt, revertedAt, mine }));
   }
 
   // ---------- Jobs ----------
@@ -258,18 +304,22 @@ export class ProjectImportsService implements OnModuleInit {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const retryLimit = this.queueOptions.retryLimit ?? DEFAULT_QUEUE_OPTIONS.retryLimit ?? 0;
-      if (isRetryableConversionError(e) && info.retryCount < retryLimit) {
-        await this.setRow(row, { error: message });
+      const retryable = isRetryableConversionError(e);
+      // Kept so the wizard can say why, which attempt comes next and when, and so a discard cancels the retry.
+      const conversion: ProjectImportConversion = { failure: retryable ? "converter_unavailable" : "unreadable", jobId: info.id, failedAttempts: info.retryCount + 1, attempts: retryLimit + 1 };
+      const summary = { ...this.summary(row), conversion };
+      if (retryable && info.retryCount < retryLimit) {
+        await this.setRow(row, { error: message, summary });
         throw e;
       }
       if (!(e instanceof ScheduleConversionError)) this.log.warn(`Project import ${row.id} could not read its file: ${message}`);
-      await this.setRow(row, { status: "failed", error: message });
+      await this.setRow(row, { status: "failed", error: message, summary });
       return;
     }
     const key = projectImportFileKey(row.tenantId, row.id, "schedule.json");
     await this.storage.put(key, Buffer.from(JSON.stringify(doc), "utf8"), "application/json", "private, no-store");
     const projectKey = doc.projects.length === 1 ? doc.projects[0]!.id : null;
-    const summary: ProjectImportSummary = { projects: fileProjects(doc), preview: null, result: null };
+    const summary: ProjectImportSummary = { projects: fileProjects(doc), preview: null, result: null, conversion: null };
     await this.setRow(row, { convertedFileKey: key, scheduleProjectKey: projectKey, summary, error: null });
     if (projectKey) {
       try {
@@ -292,7 +342,7 @@ export class ProjectImportsService implements OnModuleInit {
       if (!access) throw new CommitFailure({ entity: "project", message: "The person who started this import is no longer an active member.", rows: [] });
       ctx = { tenantId: row.tenantId, identityId: row.createdBy, membershipId: row.membershipId, role: access.role.key, source: "ui", access };
       // A commit cut off before (the process stopped) left its project behind: start again from nothing.
-      if (row.projectId) await this.discard(ctx, row, row.projectId);
+      if (row.projectId) await this.discardProject(ctx, row, row.projectId);
 
       const input = projectImportCreateInput.parse(row.projectInput);
       const plan = await this.plan(row, await this.document(row));
@@ -357,13 +407,13 @@ export class ProjectImportsService implements OnModuleInit {
       const failure =
         e instanceof CommitFailure ? e.failure : { entity: "project" as const, message: e instanceof HttpException || e instanceof Error ? e.message : String(e), rows: [] };
       if (!(e instanceof CommitFailure) && !(e instanceof HttpException)) this.log.error(`Project import ${row.id} commit failed: ${failure.message}`);
-      if (ctx && row.projectId) await this.discard(ctx, row, row.projectId);
+      if (ctx && row.projectId) await this.discardProject(ctx, row, row.projectId);
       await this.setRow(row, { status: "failed", error: failure.message, projectId: null, summary: { ...this.summary(row), result: { ...result, steps: [], baseline: null, failure } } });
     }
   }
 
   /** Deletes a project a failed commit created, with everything in it and its files. */
-  private async discard(ctx: RequestContext, row: Row, projectId: string) {
+  private async discardProject(ctx: RequestContext, row: Row, projectId: string) {
     await this.db.transaction(async (tx) => {
       // The import outlives the project: unlink it first, as deleting the project would delete the import too.
       await tx.update(projectImports).set({ projectId: null }).where(and(eq(projectImports.id, row.id), eq(projectImports.tenantId, row.tenantId)));
@@ -432,23 +482,23 @@ export class ProjectImportsService implements OnModuleInit {
    * Why the project cannot go back to nothing: work recorded on it, files imported into it, records added beside the
    * import's own, or another baseline. Null when only the import's own records are there.
    */
-  private async addedSince(tenantId: string, row: Row, result: ProjectImportResult | null, label: (k: string, f?: "one" | "many") => string): Promise<string | null> {
+  private async addedSince(tx: Tx, tenantId: string, row: Row, result: ProjectImportResult | null, label: (k: string, f?: "one" | "many") => string): Promise<string | null> {
     const projectId = row.projectId!;
     const P = label("project", "one").toLowerCase();
     for (const t of ADDED_LATER) {
       // A BOQ import records a revision; the import's own BOQ step made one.
       const own = t.table === "boq_revisions" ? sql`and (import_batch_id is null or import_batch_id not in (select id from import_batches where parent_import_id = ${row.id} and tenant_id = ${tenantId}))` : sql``;
-      const res = await this.db.execute(sql`select exists (select 1 from ${sql.identifier(t.table)} where project_id = ${projectId} and tenant_id = ${tenantId} ${own}) as found`);
+      const res = await tx.execute(sql`select exists (select 1 from ${sql.identifier(t.table)} where project_id = ${projectId} and tenant_id = ${tenantId} ${own}) as found`);
       if ((res.rows[0] as { found: boolean }).found) return `${label(t.label, "many")} were added to the ${P} after the import.`;
     }
-    const contracts = await this.db.execute(sql`select count(*)::int as n from contracts where project_id = ${projectId} and tenant_id = ${tenantId}`);
+    const contracts = await tx.execute(sql`select count(*)::int as n from contracts where project_id = ${projectId} and tenant_id = ${tenantId}`);
     if (Number((contracts.rows[0] as { n: number }).n) > 1) return `${label("contract", "many")} were added to the ${P} after the import.`;
-    const other = await this.db
+    const other = await tx
       .select({ id: baselines.id })
       .from(baselines)
       .where(and(eq(baselines.projectId, projectId), eq(baselines.tenantId, tenantId), result?.baseline ? ne(baselines.id, result.baseline.id) : undefined));
     if (other.length) return `a ${label("baseline", "one").toLowerCase()} was saved after the import.`;
-    const files = await this.db
+    const files = await tx
       .select({ id: importBatches.id })
       .from(importBatches)
       .where(
@@ -466,7 +516,7 @@ export class ProjectImportsService implements OnModuleInit {
       ["boq_items", "boq_item"],
       ["activities", "activity"],
     ] as const) {
-      const res = await this.db.execute(sql`
+      const res = await tx.execute(sql`
         select exists (
           select 1 from ${sql.identifier(table)} x
           where x.project_id = ${projectId} and x.tenant_id = ${tenantId}
@@ -536,6 +586,8 @@ export class ProjectImportsService implements OnModuleInit {
         fileSize: r.sourceFileSize,
         reader: r.sourceReader,
         converted: !!r.convertedFileKey,
+        errorKind: r.convertedFileKey ? null : (summary.conversion?.failure ?? null),
+        retry: null,
         project: projectImportCreateInput.parse(r.projectInput),
         fileProjects: summary.projects,
         projectKey,

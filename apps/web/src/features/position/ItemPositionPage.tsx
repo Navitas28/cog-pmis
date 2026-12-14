@@ -5,6 +5,7 @@ import { AgGridReact } from "ag-grid-react";
 import { ChevronDown, ChevronRight, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { gridTheme } from "@/components/grid";
+import { TruncatedCellText } from "@/components/grid-tooltip";
 import { Page } from "@/components/Page";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
@@ -150,14 +151,14 @@ export function ItemPositionPage() {
         cellRenderer: (p: ICellRendererParams<Row>) => {
           // In the item view the unit is on the item row; allocation rows below it share it.
           const unit = p.data?.kind === "item" ? p.data.unit : view === "location" ? p.data?.item.unit : null;
+          // The full text as a tooltip only when the cell cuts it off.
           return (
-            <span>
+            <TruncatedCellText params={p} tooltip={p.value ? String(p.value) : ""}>
               {p.value}
               {unit && <span className="ml-1.5 text-xs font-normal text-muted">{unit}</span>}
-            </span>
+            </TruncatedCellText>
           );
         },
-        tooltipValueGetter: (p) => (p.value ? String(p.value) : ""),
         cellClass: (p) => (p.data?.kind === "item" && !p.data.isLeaf ? "font-semibold" : p.data?.kind === "allocation" && view === "item" ? "text-muted" : ""),
       },
       {
@@ -324,6 +325,7 @@ export function ItemPositionPage() {
                 defaultColDef={{ resizable: true, sortable: view === "location", suppressMovable: true }}
                 suppressColumnVirtualisation
                 tooltipShowDelay={300}
+                tooltipPosition="bottom-start"
               />
             </div>
           )}

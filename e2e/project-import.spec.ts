@@ -281,6 +281,29 @@ test("customer journey without the converter: a project from MS Project XML, the
   await createFromSchedule(page, TOWER_BLOCK_XML, name, code, "xml");
   const setup = page.getByRole("region", { name: /^Project setup: / });
   await expect(setup.getByRole("listitem", { name: NO_RATE })).toBeVisible();
+  // The widget counts what is left by colour, says what the red items stop, and lists the passed checks so the total adds up.
+  const checks = page.getByRole("list", { name: "Setup checks" });
+  await expect(checks.getByRole("listitem")).toHaveText(["4 to fix before BOQ approval, running bills, progress updates and a new baseline", "2 warnings", "2 checks passed"]);
+  // Whether the baseline carries the planned value does not apply while nothing carries value: neither passed nor counted.
+  await expect(page.getByText("2 of 8 checks passed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Project setup: passed" }).getByRole("listitem")).toHaveText([
+    "The project has a baseline",
+    "The working calendar has holidays",
+  ]);
+  // The header pill counts the blocking gaps as the portfolio does, and takes you to the setup widget.
+  const pill = page.getByRole("button", { name: "Setup incomplete" });
+  await expect(pill).toHaveAttribute("title", "4 to fix: see project setup");
+  await pill.click();
+  await expect(page.getByRole("heading", { name: "Project setup" })).toBeInViewport();
+
+  // On the portfolio the baseline plans dates only, so the status names the first step to a value rather than saying there is no plan.
+  await page.getByRole("link", { name: "Portfolio", exact: true }).click();
+  const card = page.getByRole("link", { name, exact: true });
+  await expect(card.getByText("No value yet", { exact: true })).toHaveAttribute("title", "Add rates and quantities to the BOQ items. See project setup.");
+  await expect(card.getByText("Setup incomplete", { exact: true })).toHaveAttribute("title", "4 to fix: see project setup");
+  await shot(page, "xml-portfolio-no-value");
+  await card.click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 
   // The bills page refuses a new bill while rates and the customer are missing.
   await page.getByRole("link", { name: "Running bills", exact: true }).click();
@@ -294,6 +317,13 @@ test("customer journey without the converter: a project from MS Project XML, the
   await gapBanner(page).getByRole("link", { name: "Add rates" }).click();
   await expect(page.getByRole("status").filter({ hasText: NO_RATE })).toHaveText(`${leaves} BOQ items have no rate`);
   await expect(boqRow(page, "1.1")).toContainText("Columns");
+  // A draft with no quantity cannot be placed at locations yet: its "Assigned" cell says so and opens the quantity to fill.
+  const assignFirst = boqRow(page, "1.1").locator('[col-id="assigned"]').getByRole("button", { name: "Add a quantity first" });
+  await expect(assignFirst).toHaveAttribute("title", "Assigning to locations places part of the quantity. Add the quantity first.");
+  await shot(page, "xml-assign-needs-quantity");
+  await assignFirst.click();
+  await expect(boqRow(page, "1.1").locator('[col-id="quantity"] input')).toBeFocused();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Remove filter" }).click();
 
   await page.getByRole("link", { name: "Running bills", exact: true }).click();
@@ -338,6 +368,16 @@ test("customer journey without the converter: a project from MS Project XML, the
   await expect(page.getByRole("button", { name: "New bill" })).toBeEnabled();
   await expect(gapBanner(page)).toHaveCount(0);
   await shot(page, "xml-bills-allowed");
+
+  // Value is allocated now, but the baseline frozen at import has none: the schedule warns, and the status asks for a new baseline.
+  await page.getByRole("link", { name: "Schedule", exact: true }).click();
+  await expect(gapBanner(page).getByRole("listitem").filter({ hasText: "Baseline 1 has no value" }).getByRole("link", { name: "Save a baseline" })).toBeVisible();
+  await page.getByRole("link", { name: "Portfolio", exact: true }).click();
+  await expect(page.getByRole("link", { name, exact: true }).getByText("No value yet", { exact: true })).toHaveAttribute(
+    "title",
+    "Save a new baseline: Baseline 1 has no value. See project setup.",
+  );
+  await page.getByRole("link", { name, exact: true }).click();
 
   // Draft items, never submitted, can be deleted; one with quantity placed at a location cannot.
   await page.getByRole("link", { name: "BOQ", exact: true }).click();

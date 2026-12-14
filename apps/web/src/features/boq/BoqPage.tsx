@@ -16,6 +16,7 @@ import { DataGapBanner, GapBlockedHint, PartialMarker, useGapBlocked } from "@/f
 import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, ApiError, downloadFile } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
@@ -26,8 +27,10 @@ import { draftDeletion } from "./boq-delete";
 import { CategoryChangeModal, type CategoryChange, STAGED_CATEGORY_CHANGE } from "./CategoryChangeModal";
 import { DeleteDraftItemsModal } from "./DeleteDraftItemsModal";
 import { AllocationDrawer } from "./AllocationDrawer";
+import { assignedState } from "./boq-assigned";
+import { emptyCellHint, type FillField } from "./boq-cells";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
-import { BoqTreeGrid, SearchHighlight, TreeToolbar } from "./tree/BoqTreeGrid";
+import { BoqTreeGrid, DescriptionCell, TreeToolbar } from "./tree/BoqTreeGrid";
 import { LEAF_MONEY_FIELDS, type LeafEdit, type LeafMoneyField, withLeafEdit } from "./tree/rollup";
 import { type TreeFilter, useTreeRows } from "./tree/useTreeRows";
 
@@ -52,6 +55,10 @@ const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? n
 /** A number typed in the grid as an exact decimal string (at most 6 decimals, the precision of the money math). */
 const decimalText = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? decimal.norm(v.toFixed(6)) : null);
 const isMoneyField = (field: string): field is LeafMoneyField => (LEAF_MONEY_FIELDS as readonly string[]).includes(field);
+/** An empty cell's placeholder: muted, so it never reads as a value. */
+const PLACEHOLDER_TEXT = "text-[0.8125rem] text-slate-400";
+/** A cell a fix link asks for (`/boq?missing=rate`): a light violet wash, like the fix filter chip. */
+const FIX_CELL = "boq-fix-cell";
 /** What a BOQ row is found by in the search. */
 const searchText = (r: BoqRow) => `${r.code} ${r.name} ${r.description ?? ""}`;
 
@@ -143,6 +150,7 @@ export function BoqPage() {
     return rule ? { key: rule, match: (r) => r.gaps.includes(rule) } : null;
   }, [fix.rule]);
   const tree = useTreeRows(rows, search, searchText, filter);
+  const fixRule = fix.rule;
 
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
@@ -151,6 +159,19 @@ export function BoqPage() {
     const viaVariation = (p: { data?: BoqRow }) => canRaise && !!p.data?.isLeaf && p.data.status === "confirmed";
     const budgetEditable = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf;
     const leafEditable = (p: { data?: BoqRow }) => budgetEditable(p) && !locked(p);
+    const quantityEditable = (p: { data?: BoqRow }) => leafEditable(p) || viaVariation(p);
+    const rateEditable = (p: { data?: BoqRow }) => leafEditable(p) || viaVariation(p);
+    // Empty unit, quantity and rate cells say what to type, and a fix link marks the cells it asks for (boq-cells.ts).
+    const fillable = (field: FillField, editable: (p: { data?: BoqRow }) => boolean): Pick<ColDef<BoqRow>, "cellRenderer" | "cellClassRules"> => {
+      const hint = (p: { data?: BoqRow }) => (p.data ? emptyCellHint(field, p.data, { editable: editable(p), fixRule, L }) : null);
+      return {
+        cellRenderer: (p: ICellRendererParams<BoqRow>) => {
+          const placeholder = hint(p)?.placeholder;
+          return placeholder ? <span className={PLACEHOLDER_TEXT}>{placeholder}</span> : (p.valueFormatted ?? p.value ?? "");
+        },
+        cellClassRules: { [FIX_CELL]: (p) => !!hint(p)?.highlight },
+      };
+    };
     const cols: ColDef<BoqRow>[] = [
       {
         headerName: "Description",
@@ -158,8 +179,7 @@ export function BoqPage() {
         flex: 1,
         minWidth: 220,
         editable: (p) => canEdit && !locked(p),
-        cellRenderer: SearchHighlight,
-        tooltipValueGetter: (p) => [p.data?.name, p.data?.description].filter(Boolean).join(" "),
+        cellRenderer: DescriptionCell,
         cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold"),
       },
       ...(categories.length
@@ -179,24 +199,38 @@ export function BoqPage() {
             } satisfies ColDef<BoqRow>,
           ]
         : []),
-      { headerName: "Unit", field: "unit", width: 72, editable: leafEditable },
+      { headerName: L("measure_unit"), field: "unit", width: 96, editable: leafEditable, ...fillable("unit", leafEditable) },
       {
         headerName: "Quantity",
         field: "quantity",
         width: 110,
         type: "rightAligned",
-        editable: (p) => leafEditable(p) || viaVariation(p),
+        editable: quantityEditable,
+        ...fillable("quantity", quantityEditable),
         valueFormatter: (p) => (p.data?.isLeaf ? formatQty(p.value) : ""),
         valueParser: (p) => numOrNull(p.newValue),
         tooltipValueGetter: (p) =>
           p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) ? `Original ${formatQty(p.data.originalQuantity)}; changed by approved ${inSentence(L("variation", "many"))}` : "",
-        cellClassRules: { "text-brand-700 font-medium": (p) => !!p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) },
+        cellClassRules: {
+          ...fillable("quantity", quantityEditable).cellClassRules,
+          "text-brand-700 font-medium": (p) => !!p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity),
+        },
       },
     ];
     if (seesContract) {
       cols.push(
-        { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: (p) => leafEditable(p) || viaVariation(p), valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
-        { headerName: "Amount", field: "amount", width: 140, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold") },
+        {
+          headerName: "Rate",
+          field: "rate",
+          width: 120,
+          type: "rightAligned",
+          editable: rateEditable,
+          ...fillable("rate", rateEditable),
+          valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""),
+          valueParser: (p) => numOrNull(p.newValue),
+        },
+        // A cellClass replaces the class the rightAligned type gives, so it is named again here.
+        { headerName: "Amount", field: "amount", width: 140, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "ag-right-aligned-cell" : "ag-right-aligned-cell font-semibold") },
       );
     }
     if (seesCost) {
@@ -218,10 +252,32 @@ export function BoqPage() {
         headerName: `Assigned to ${inSentence(L("location", "many"))}`,
         colId: "assigned",
         width: 160,
-        valueGetter: (p) => (p.data?.isLeaf && Number(p.data.quantity) > 0 ? (Number(p.data.allocatedQuantity) / Number(p.data.quantity)) * 100 : null),
+        valueGetter: (p) => {
+          const state = p.data ? assignedState(p.data) : null;
+          return state?.kind === "share" ? state.percent : null;
+        },
         cellRenderer: (p: ICellRendererParams<BoqRow>) => {
-          if (p.value === null || p.value === undefined) return null;
-          const v = Math.min(100, Number(p.value));
+          const state = p.data ? assignedState(p.data) : null;
+          if (!state) return null;
+          if (state.kind === "needs_quantity") {
+            // An allocation places part of the quantity (ADR 0026): say what comes first, and open the quantity to fill it.
+            const why = `Assigning to ${inSentence(L("location", "many"))} places part of the quantity. Add the quantity first.`;
+            if (!quantityEditable(p)) return <span className={PLACEHOLDER_TEXT} title={why}>No quantity yet</span>;
+            return (
+              <button
+                className={cn(PLACEHOLDER_TEXT, "text-left underline-offset-2 transition-colors hover:text-brand-600 hover:underline")}
+                title={why}
+                onClick={() => {
+                  if (p.node.rowIndex === null) return;
+                  p.api.setFocusedCell(p.node.rowIndex, "quantity");
+                  p.api.startEditingCell({ rowIndex: p.node.rowIndex, colKey: "quantity" });
+                }}
+              >
+                Add a quantity first
+              </button>
+            );
+          }
+          const v = state.percent;
           return (
             <button className="flex w-full items-center gap-2 text-left" onClick={() => setAllocItem(p.data!)} title="Assign to locations">
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-100">
@@ -269,7 +325,7 @@ export function BoqPage() {
       },
     );
     return cols;
-  }, [canEdit, canRaise, seesContract, seesCost, categories, defaultStages, L]);
+  }, [canEdit, canRaise, seesContract, seesCost, categories, defaultStages, L, fixRule]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;

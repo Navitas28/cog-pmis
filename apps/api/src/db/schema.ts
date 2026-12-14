@@ -1113,6 +1113,12 @@ export const importBatchRows = pgTable(
     values: jsonb("values").$type<Record<string, unknown>>().notNull().default({}),
     /** Updates: the record's values of the same fields before the import. */
     before: jsonb("before").$type<Record<string, unknown>>(),
+    /**
+     * Creates: the record's input fields as the commit left it, read back once the whole batch was written (with the
+     * values the system derived: durations, parents, budget quantities). A revert refuses when the record differs.
+     * Null on rows of batches committed before it was kept.
+     */
+    committedValues: jsonb("committed_values").$type<Record<string, unknown>>(),
     /** Errors: field key (or "" for the row) with column index and message. */
     issues: jsonb("issues").$type<{ field: string; column: number | null; message: string }[]>().notNull().default([]),
   },

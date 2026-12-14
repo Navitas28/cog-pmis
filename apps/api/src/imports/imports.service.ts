@@ -307,15 +307,18 @@ export class ImportsService implements OnModuleInit {
 
   /**
    * Undoes a committed batch: deletes the records it created and restores the ones it updated. Refuses with the
-   * reason when a record it updated was changed or deleted since, or when its records are used downstream.
+   * reason when a record it created or updated was changed since (an input field of a created record differs from
+   * what the commit left in it, or a field an update wrote holds another value), a record it updated was deleted
+   * since, or its records are used downstream. `tx` runs it in the caller's transaction.
    */
-  async revert(ctx: RequestContext, batchId: string): Promise<ImportBatchView> {
+  async revert(ctx: RequestContext, batchId: string, opts: { tx?: Tx } = {}): Promise<ImportBatchView> {
     const batch = await this.batch(ctx, batchId);
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
     if (batch.updateCount > 0) this.require(ctx, scope.definition, "edit");
     const adapter = this.adapter(batch.entity);
-    await this.db.transaction(async (tx) => {
+    // Inside a caller's transaction (a project import reverting its steps, all or none), as a savepoint of it.
+    await (opts.tx ?? this.db).transaction(async (tx) => {
       const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId))).for("update");
       if (locked?.status !== "committed") throw new ConflictException(locked?.status === "reverted" ? "This import was already reverted." : "Only a saved import can be reverted.");
       await this.lockEntity(tx, ctx.tenantId, batch);
@@ -329,16 +332,19 @@ export class ImportsService implements OnModuleInit {
       const changed: string[] = [];
       for (const r of rows) {
         if (!r.recordId) continue;
+        const now = current.get(r.recordId);
+        const key = r.businessKey || `row ${r.rowNumber}`;
         if (r.action === "create") {
-          if (current.has(r.recordId)) records.created.push(r.recordId);
+          // A created record deleted since needs no undoing; one changed since holds someone's work, which deleting it would lose.
+          if (!now) continue;
+          if (asLeft(scope.definition, now, r.committedValues ?? r.values)) records.created.push(r.recordId);
+          else changed.push(`${key} was changed`);
           continue;
         }
-        const now = current.get(r.recordId);
         const before = r.before ?? {};
         const after = Object.fromEntries(Object.keys(before).map((k) => [k, r.values[k] ?? null]));
-        const fields = scope.definition.fields.filter((f) => f.key in before);
-        if (!now) changed.push(`${r.businessKey || `row ${r.rowNumber}`} was deleted`);
-        else if (fields.some((f) => !sameValue(f, now[f.key], after[f.key]))) changed.push(`${r.businessKey || `row ${r.rowNumber}`} was changed`);
+        if (!now) changed.push(`${key} was deleted`);
+        else if (!asLeft(scope.definition, now, after)) changed.push(`${key} was changed`);
         else records.updated.push({ id: r.recordId, before, after });
       }
       if (changed.length) {
@@ -492,7 +498,7 @@ export class ImportsService implements OnModuleInit {
       // A created row names its record, unless the adapter wrote it elsewhere (and said where in a warning).
       const missing = write.find((r) => !r.recordId && !(r.action === "create" && r.writtenElsewhere && r.issues.some((i) => i.level === "warning")));
       if (missing) throw new Error(`The ${batch.entity} import adapter did not report the record of row ${missing.rowNumber}`);
-      await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows);
+      await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows, await committedValues(adapter, scope, tx, write));
       if (calendar) {
         // The settings service audits the project's new calendar (and the company calendar it adds, if any).
         const holidays = calendar.holidays.map((h) => ({ date: h.date, name: h.name, everyYear: false }));
@@ -561,7 +567,7 @@ export class ImportsService implements OnModuleInit {
     }
   }
 
-  private async saveRows(tx: Tx, tenantId: string, batchId: string, rows: PlannedRow[]) {
+  private async saveRows(tx: Tx, tenantId: string, batchId: string, rows: PlannedRow[], committed?: Map<string, Record<string, unknown>>) {
     await tx.delete(importBatchRows).where(and(eq(importBatchRows.batchId, batchId), eq(importBatchRows.tenantId, tenantId)));
     for (let i = 0; i < rows.length; i += CHUNK) {
       await tx.insert(importBatchRows).values(
@@ -575,6 +581,7 @@ export class ImportsService implements OnModuleInit {
           // Updates keep the whole row for the log; `before` names the fields the update changed.
           values: r.action === "update" ? r.row : r.values,
           before: r.action === "update" ? r.before : null,
+          committedValues: r.action === "create" && r.recordId ? (committed?.get(r.recordId) ?? null) : null,
           issues: r.issues,
         })),
       );
@@ -817,6 +824,25 @@ export class ImportsService implements OnModuleInit {
       parentImportId: b.parentImportId,
     }));
   }
+}
+
+/**
+ * The input fields of the records a commit created, read back once the batch was written: what a revert compares
+ * them against. Input fields only: system and computed ones (links resolved, totals rolled up, quantity done) are
+ * the system's to change and never block a revert.
+ */
+async function committedValues(adapter: ImportAdapter, scope: ImportScope, tx: Tx, written: PlannedRow[]): Promise<Map<string, Record<string, unknown>>> {
+  const ids = new Set(written.filter((r) => r.action === "create" && r.recordId).map((r) => r.recordId!));
+  if (!ids.size) return new Map();
+  const inputs = scope.definition.fields.filter((f) => f.source === "input");
+  return new Map(
+    (await adapter.load(scope, tx)).filter((r) => ids.has(r.id)).map((r) => [r.id, Object.fromEntries(inputs.map((f) => [f.key, r.values[f.key] ?? null]))]),
+  );
+}
+
+/** Whether a record still holds the values a batch left in it: every field of `left` the same (sameValue). */
+function asLeft(definition: EntityDefinition, now: Record<string, unknown>, left: Record<string, unknown>): boolean {
+  return definition.fields.every((f) => !(f.key in left) || sameValue(f, now[f.key], left[f.key]));
 }
 
 function readTable(book: ImportWorkbook, sheet: string): ImportTable {

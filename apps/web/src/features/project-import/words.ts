@@ -1,4 +1,4 @@
-import { type ClassifyIssueKind, inSentence, type OutlineRole, type ProjectImportResult, type ProjectImportStatus } from "@pmis/shared";
+import { type ClassifyIssueKind, inSentence, type OutlineRole, type ProjectImportConversionFailure, type ProjectImportResult, type ProjectImportStatus, type ProjectImportView, withLabels } from "@pmis/shared";
 
 type L = (key: string, form?: "one" | "many" | "short") => string;
 
@@ -92,3 +92,24 @@ export const STATUS_WORDS: Record<ProjectImportStatus, { label: string; tone: "n
 };
 
 export const WEEKDAY_SHORT: Record<string, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+
+/**
+ * When the next attempt at reaching the schedule converter starts, and which of how many it is: "Trying again in 27
+ * seconds (attempt 2 of 4)." Seconds up to two minutes, then minutes, rounded up; "now" once due or running.
+ */
+export function retryLine(retry: NonNullable<ProjectImportView["retry"]>, now: number): string {
+  const left = retry.at ? Math.ceil((Date.parse(retry.at) - now) / 1000) : 0;
+  const when = left <= 0 ? "now" : left < 120 ? `in ${left} ${left === 1 ? "second" : "seconds"}` : `in ${Math.ceil(left / 60)} minutes`;
+  return `Trying again ${when} (attempt ${retry.attempt} of ${retry.attempts}).`;
+}
+
+/** "The schedule converter is not running", with the company's word for a schedule. */
+export function converterDownTitle(L: L): string {
+  return withLabels("The {schedule} converter is not running", (k, f) => L(k, f));
+}
+
+/** The title and text of a file that was not read: the converter not running is not a problem of the file. */
+export function convertFailedWords(kind: ProjectImportConversionFailure | null, error: string | null, L: L): { title: string; body: string } {
+  if (kind === "converter_unavailable") return { title: converterDownTitle(L), body: "MS Project .mpp and .mpx and Primavera files need it. Upload MS Project XML, or try again later." };
+  return { title: "The file could not be read", body: error ?? "Check that it is an MS Project or Primavera P6 file." };
+}

@@ -162,6 +162,10 @@ test("project manager sets month-first text dates; the schedule import reads the
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await dates.getByLabel(/Use the company setting/).check();
   await save(page, "Project settings saved");
+
+  // The Imports card leads to the project's import log.
+  await page.getByRole("button", { name: "Import log" }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/imports$/);
   noErrors();
 });
 
