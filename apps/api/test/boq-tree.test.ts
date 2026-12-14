@@ -1,5 +1,5 @@
 import { type INestApplication } from "@nestjs/common";
-import { decimal } from "@pmis/shared";
+import { ARCHIVED_PROJECT_STATUS, decimal } from "@pmis/shared";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildLargeBoq } from "../src/boq/large-boq";
@@ -51,6 +51,14 @@ describe("BOQ tree: 10,000 rows in tree order with roll-ups (backlog F2)", () =>
     expect(batch.counts.create).toBe(10_000);
   }, 120_000);
   afterAll(async () => {
+    // Archived once measured, so the demo company's portfolio, project list and cost risk in later test files do not
+    // carry 10,000 items and 48,000 allocations of a performance fixture.
+    if (projectId) {
+      const db = new Client({ connectionString: process.env.DATABASE_URL });
+      await db.connect();
+      await db.query(`update projects set status = $1 where id = $2`, [ARCHIVED_PROJECT_STATUS, projectId]);
+      await db.end();
+    }
     await app.close();
   });
 

@@ -15,7 +15,7 @@ Each one reads `CLAUDE.md`, `docs/plans/3d-space-phase-a.md` (all "Decisions tak
 
 Owns all of `apps/web/**`, `packages/shared/**`, `e2e/**` except screenshot baselines, plus root config files for prettier.
 
-1. Run prettier on the repo and add `prettier --check` to `npm run check`, so formatting never drifts again.
+1. Formatting: the repo has no Prettier config and does not use Prettier (ESLint is the standard), so do not introduce it; skip this item.
 2. Register label keys used through the fallback or hardcoded: carriageway, median, shoulder, footprint, alignment, not started, done, on plan, behind plan, section at; use them in `progress-colors.ts`, `RoadCorridor.tsx`, `SectionSlicer.tsx`, setup and ui files. Add them to the glossary in `docs/domain-model.md` if they are domain words.
 3. Move the level height defaults (3.6 / 3.0 / 3.3) into `packages/shared` and use them in `apps/api/src/db/seed/building.ts` and `apps/web/src/features/space/setup/answers.ts`.
 4. Ground-level default: exact match of the pack word first, then a contains match.
@@ -41,3 +41,11 @@ Owns any file needed to make the gates green, with the smallest fix and a note p
 2. Verify the acceptance checks in `docs/plans/3d-space-phase-a.md` "Verification" one by one and report each as pass or fail with evidence.
 3. Check docs match the code: `docs/domain-model.md` 18.2 and glossary, ADR 0027, shortcuts 103-111 and backlog phase H, `docs/demo-script.md` (Q2's 3D walkthrough).
 4. Report a release note for the product owner: what Phase A delivers, known shortcuts, how to demo it.
+
+## Added during the build
+
+- C2 also: accessible names on `NodePanel` figure tiles (dl/dt/dd or aria-label); `data-node-id` on each scene label wrapper; `data-testid="fly-chainage"` on the fly-along readout. Q1 then switches its selectors to them.
+- F3 also: the shared Postgres went into recovery under memory pressure while 4 agents ran e2e and API suites; run the final gates with no other agents running.
+- V1 also: the section cut opens at the middle of the road; open it at the selected segment, or else at the first stretch behind plan, so the demo does not need a long ruler drag. Then update `docs/demo-script.md` 6a.
+- F3 also: re-check every control name and shortcut in `docs/demo-script.md` 6a against the final UI (Q2 wrote it against W6's work in progress), and the seeded correction chainage.
+- C1 merged (API cleanup; 819 tests green). Follow-ups for F3 or a later pass: the portfolio builds one cash-flow report per project (batch it, or have test files archive the projects they create); tune the docker-compose Postgres for tests (shared buffers, checkpoints) since it went into recovery twice under parallel load; Mailpit refused SMTP once during a run.

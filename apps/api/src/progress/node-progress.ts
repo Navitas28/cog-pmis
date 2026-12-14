@@ -1,8 +1,8 @@
 /**
  * Value-weighted progress of every location node as of a date (domain model 8.4): the figures of progress/locations,
- * shared by it and the model timeline (one call per frame); the node summary can switch to it.
+ * shared by it, the model timeline (one call per frame) and the node summary (one node, its subtree's allocations).
  *
- *   const plan = await loadActiveBaselinePlan(db, tenantId, projectId);
+ *   const plan = await loadActiveBaselinePlan(db, tenantId, projectId);           // or { subtreeOf: path } for one subtree
  *   const totals = rollUpProgress(nodes, allocations, plannedValueByAllocation(plan, asOf), ai);
  *
  * `allocations` carry their value (quantity x rate) and the value achieved by the date; the plan is spread over each
@@ -24,14 +24,23 @@ export interface PlanSlice {
   curve: CostCurve;
 }
 
-/** Planned value per allocation and activity in the project's active baseline (empty without one). */
-export async function loadActiveBaselinePlan(db: Db, tenantId: string, projectId: string): Promise<PlanSlice[]> {
+/**
+ * Planned value per allocation and activity in the project's active baseline (empty without one). With `subtreeOf`
+ * (a location path), only allocations on that node or below it.
+ */
+export async function loadActiveBaselinePlan(db: Db, tenantId: string, projectId: string, options: { subtreeOf?: string } = {}): Promise<PlanSlice[]> {
+  const inSubtree = options.subtreeOf
+    ? sql`and exists (
+        select 1 from allocations a join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
+        where a.id = bal.allocation_id and a.tenant_id = bal.tenant_id and n.path <@ ${options.subtreeOf}::ltree
+      )`
+    : sql``;
   const res = await db.execute(sql`
     select bal.allocation_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
     from baseline_allocations bal
     join baselines b on b.id = bal.baseline_id and b.tenant_id = bal.tenant_id
     join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id and ba.tenant_id = bal.tenant_id
-    where b.project_id = ${projectId} and b.tenant_id = ${tenantId} and b.active
+    where b.project_id = ${projectId} and b.tenant_id = ${tenantId} and b.active ${inSubtree}
   `);
   return (res.rows as Record<string, unknown>[]).map((r) => ({
     allocationId: String(r.allocation_id),
