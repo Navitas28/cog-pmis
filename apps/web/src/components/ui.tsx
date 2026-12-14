@@ -2,7 +2,7 @@
  * UI kit. Visual language follows the product owner's chosen reference (clean white dashboard, violet accent,
  * pastel stat tiles, outlined pill actions). Keep new screens on these components.
  */
-import { ChevronRight, EyeOff, FileText, Loader2, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ChevronRight, EyeOff, FileText, Loader2, Lock, type LucideIcon } from "lucide-react";
 import { type ButtonHTMLAttributes, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, cloneElement, isValidElement, useId, useState } from "react";
 import { cn } from "@/lib/cn";
 
@@ -114,10 +114,30 @@ export function TreeSelect({
   );
 }
 
-/** `htmlFor`: the field holds more than one control, so the label names the one with this id instead of wrapping them. */
-export function Field({ label, hint, error, htmlFor, children }: { label: string; hint?: string; error?: string; htmlFor?: string; children: ReactNode }) {
+/**
+ * `htmlFor`: the field holds more than one control, so the label names the one with this id instead of wrapping them.
+ * `noteId`: the id of the hint or error, for a control that sets its own `aria-describedby` (with `htmlFor`).
+ */
+export function Field({
+  label,
+  hint,
+  error,
+  htmlFor,
+  noteId: givenNoteId,
+  className,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+  htmlFor?: string;
+  noteId?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   // The hint or error describes the control (aria-describedby); it is not part of its name.
-  const noteId = useId();
+  const autoNoteId = useId();
+  const noteId = givenNoteId ?? autoNoteId;
   const text = error ?? hint;
   const note = text ? (
     <span id={noteId} className={cn("mt-1 block text-[0.8125rem]", error ? "text-bad" : "text-muted")}>
@@ -127,7 +147,7 @@ export function Field({ label, hint, error, htmlFor, children }: { label: string
   const described = text && isValidElement<{ "aria-describedby"?: string }>(children) ? cloneElement(children, { "aria-describedby": [children.props["aria-describedby"], noteId].filter(Boolean).join(" ") }) : children;
   if (htmlFor) {
     return (
-      <div>
+      <div className={className}>
         <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-ink">
           {label}
         </label>
@@ -137,7 +157,7 @@ export function Field({ label, hint, error, htmlFor, children }: { label: string
     );
   }
   return (
-    <div>
+    <div className={className}>
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
         {described}
@@ -217,14 +237,29 @@ const tileBg: Record<TileTone, string> = {
   peach: "bg-tile-peach",
 };
 
-/** Pastel stat tile: grey label, bold value. */
-export function StatTile({ label, value, sub, tone = "lavender", valueTone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: TileTone; valueTone?: "ok" | "warn" | "bad" | "ai" }) {
+/** Pastel stat tile: grey label, bold value. `small` for a strip of figures in a narrow panel, one line each, truncated. */
+export function StatTile({
+  label,
+  value,
+  sub,
+  tone = "lavender",
+  valueTone,
+  small,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: TileTone;
+  valueTone?: "ok" | "warn" | "bad" | "ai";
+  small?: boolean;
+}) {
   return (
-    <div className={cn("rounded-xl px-6 py-5", tileBg[tone])}>
-      <p className="text-[0.9375rem] text-muted">{label}</p>
+    <div className={cn("rounded-xl", small ? "min-w-0 px-3 py-2.5" : "px-6 py-5", tileBg[tone])}>
+      <p className={small ? "truncate text-[0.75rem] font-medium text-muted" : "text-[0.9375rem] text-muted"}>{label}</p>
       <p
         className={cn(
-          "tabular mt-1.5 text-[1.375rem] font-semibold text-ink",
+          "tabular font-semibold text-ink",
+          small ? "mt-0.5 truncate text-lg" : "mt-1.5 text-[1.375rem]",
           valueTone === "ok" && "text-ok",
           valueTone === "warn" && "text-warn",
           valueTone === "bad" && "text-bad",
@@ -233,7 +268,7 @@ export function StatTile({ label, value, sub, tone = "lavender", valueTone }: { 
       >
         {value}
       </p>
-      {sub && <p className="mt-1 text-[0.8125rem] text-muted">{sub}</p>}
+      {sub && <p className={small ? "truncate text-[0.75rem] text-muted" : "mt-1 text-[0.8125rem] text-muted"}>{sub}</p>}
     </div>
   );
 }
@@ -274,9 +309,30 @@ export function PageLoading() {
   );
 }
 
-export function ErrorNote({ error }: { error: unknown }) {
-  const msg = error instanceof Error ? error.message : "Something went wrong";
-  return <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{msg}</div>;
+/**
+ * An error in a red note. `compact` is the inline form beside a form that was refused: smaller, with an icon (a lock for
+ * a 409, something not ours to change), announced as an alert, and `children` for what to do next.
+ */
+export function ErrorNote({ error, compact, status, children }: { error: unknown; compact?: boolean; status?: number | null; children?: ReactNode }) {
+  const msg = typeof error === "string" ? error : error instanceof Error ? error.message : "Something went wrong";
+  if (!compact) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+        {msg}
+        {children && <div className="mt-1 text-red-700">{children}</div>}
+      </div>
+    );
+  }
+  const Icon = status === 409 ? Lock : AlertTriangle;
+  return (
+    <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[0.8125rem] text-red-800">
+      <Icon className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0">
+        <p className="font-medium">{msg}</p>
+        {children && <div className="mt-1 text-red-700">{children}</div>}
+      </div>
+    </div>
+  );
 }
 
 /** Dashed box with a lavender circular icon. */

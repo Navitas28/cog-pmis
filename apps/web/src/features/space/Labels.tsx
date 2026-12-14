@@ -2,11 +2,14 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { type Camera, Vector3 } from "three";
 import { cn } from "@/lib/cn";
+import { useLabels } from "@/lib/labels";
 import type { Vec3 } from "./geometry/frame";
 import { type LabelBox, layoutLabels } from "./labels/layout";
 
 export interface SpaceLabel {
   id: string;
+  /** The location node the label names, as `data-node-id` on its wrapper; none for a chainage marker. */
+  nodeId?: string;
   text: string;
   /** A second line, such as the figure of the colour mode. */
   detail?: string | null;
@@ -69,6 +72,7 @@ const DIMMED = 0.45;
  * render: they never overlap (labels/layout.ts, higher priority wins) and fade with distance.
  */
 export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
+  const L = useLabels();
   // Sizes change only with the content: measure after each render, never in the frame loop.
   useLayoutEffect(() => {
     for (const [id, el] of layer.current.elements) layer.current.sizes.set(id, { w: el.offsetWidth, h: el.offsetHeight });
@@ -78,6 +82,7 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
       {items.map((l) => (
         <div
           key={l.id}
+          data-node-id={l.nodeId}
           className="group absolute left-0 top-0 opacity-0 transition-opacity duration-200 will-change-transform"
           ref={(el) => {
             if (el) layer.current.elements.set(l.id, el);
@@ -114,7 +119,7 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
             )}
             <span className="font-medium">{l.text}</span>
             {l.detail && <span className={cn("tabular font-semibold", l.selected ? "text-white/85" : "text-muted")}>{l.detail}</span>}
-            {l.behind && <span title="Behind plan" className={cn("size-2 rounded-full bg-behind", l.selected && "ring-2 ring-white/70")} />}
+            {l.behind && <span title={L("behind_plan")} className={cn("size-2 rounded-full bg-behind", l.selected && "ring-2 ring-white/70")} />}
             {l.aiFlag && <span className={cn("rounded px-1 text-[0.625rem] font-bold leading-4", l.selected ? "bg-white text-ai" : "bg-ai-soft text-ai")}>AI</span>}
           </button>
           {l.hint && (l.hovered || l.selected) && (

@@ -1,4 +1,4 @@
-import { decimal, type NodeSummary, type NodeSummaryActivity } from "@pmis/shared";
+import { decimal, type NodeSummary, type NodeSummaryActivity, resolveLabel } from "@pmis/shared";
 import { aiVarianceText, aiVarianceTone } from "@/lib/ai-variance";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import type { SpaceColorSettings } from "../view-model/types";
@@ -23,6 +23,8 @@ export interface PanelOptions {
   settings: SpaceColorSettings;
   /** The label of the site team ("Site"), for "Site 6.0 pts below AI". */
   siteLabel: string;
+  /** Names a label key ("on_plan"): `useLabels()` in the panel, so a company's own words show. */
+  label?: (key: string) => string;
 }
 
 export interface PanelFigure {
@@ -115,7 +117,7 @@ export interface PanelView {
  * hidden states, and money only when the role sees it. The same colour rules as the stack view and the schedule screen:
  * behind plan by more than the company's delayed threshold is amber, late work is amber, early work green.
  */
-export function panelRows(summary: NodeSummary, { access, settings, siteLabel }: PanelOptions): PanelView {
+export function panelRows(summary: NodeSummary, { access, settings, siteLabel, label = (key) => resolveLabel(key) }: PanelOptions): PanelView {
   const p = summary.progress;
   const o = summary.observations;
   const points = varianceOf(p.percent, p.plannedPercent);
@@ -126,7 +128,7 @@ export function panelRows(summary: NodeSummary, { access, settings, siteLabel }:
       variance:
         points === null
           ? null
-          : { points, text: points === 0 ? "On plan" : `${signedPoints(points)} pts`, tone: varianceTone(points, settings.statusDelayedPts) },
+          : { points, text: points === 0 ? label("on_plan") : `${signedPoints(points)} pts`, tone: varianceTone(points, settings.statusDelayedPts) },
       ai: p.ai && {
         percent: p.ai.percent,
         text: formatPercent(p.ai.percent),

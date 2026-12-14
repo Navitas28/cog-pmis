@@ -125,6 +125,7 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
     },
     settings,
     siteLabel: L("site_team", "short"),
+    label: L,
   });
   const node = summary.node;
   const counts: Record<Tab, number | null> = {
@@ -203,11 +204,8 @@ function Header({ onClose, children }: { onClose: () => void; children?: ReactNo
   );
 }
 
-const STATUS = {
-  not_started: { text: "Not started", tone: "neutral" },
-  in_progress: { text: "In progress", tone: "brand" },
-  done: { text: "Done", tone: "ok" },
-} as const;
+/** The badge tone of an activity status; its words are the status's label key. */
+const STATUS_TONE = { not_started: "neutral", in_progress: "brand", done: "ok" } as const;
 
 const TONE_TEXT: Record<PanelTone, string> = { ok: "text-ok", warn: "text-warn", neutral: "text-ink" };
 
@@ -217,7 +215,7 @@ function Figures({ view }: { view: PanelView }) {
   const { reported, planned, variance, ai } = view.figures;
   return (
     <section aria-label="Figures" className="px-5 pt-4">
-      <div className="grid grid-cols-2 gap-2.5">
+      <dl className="grid grid-cols-2 gap-2.5">
         <Tile
           label="Reported"
           value={reported.text}
@@ -230,7 +228,7 @@ function Figures({ view }: { view: PanelView }) {
           value={variance?.text ?? "-"}
           valueClass={variance ? TONE_TEXT[variance.tone] : undefined}
           className="bg-tile-peach"
-          sub={variance ? (variance.points < 0 ? "behind plan" : variance.points > 0 ? "ahead of plan" : "on plan") : "needs a plan"}
+          sub={variance ? (variance.points < 0 ? inSentence(L("behind_plan")) : variance.points > 0 ? "ahead of plan" : inSentence(L("on_plan"))) : "needs a plan"}
         />
         <Tile
           label={L("ai_estimate")}
@@ -240,7 +238,7 @@ function Figures({ view }: { view: PanelView }) {
           sub={ai?.note ?? "No estimate yet"}
           subClass={ai?.tone === "warn" ? "font-medium text-warn" : undefined}
         />
-      </div>
+      </dl>
       <div className="mt-4" aria-hidden>
         <div className="relative h-2 rounded-full bg-brand-100">
           <div
@@ -289,12 +287,12 @@ function Tile({
 }) {
   return (
     <div className={cn("min-w-0 rounded-xl px-3.5 py-3", className)}>
-      <p className="text-xs text-muted">{label}</p>
-      <p className={cn("tabular mt-0.5 text-[1.375rem] font-semibold leading-tight text-ink", valueClass)}>{value}</p>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={cn("tabular mt-0.5 text-[1.375rem] font-semibold leading-tight text-ink", valueClass)}>{value}</dd>
       {sub && (
-        <p className={cn("mt-0.5 truncate text-[0.6875rem] text-muted", subClass)} title={sub}>
+        <dd className={cn("mt-0.5 truncate text-[0.6875rem] text-muted", subClass)} title={sub}>
           {sub}
-        </p>
+        </dd>
       )}
     </div>
   );
@@ -510,7 +508,7 @@ function ScheduleTab({ view, projectId }: { view: PanelView; projectId: string }
               </p>
               <div className="flex shrink-0 items-center gap-1.5">
                 {r.critical && <Badge tone="bad">{L("critical")}</Badge>}
-                <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].text}</Badge>
+                <Badge tone={STATUS_TONE[r.status]}>{L(r.status)}</Badge>
               </div>
             </div>
             <dl className="mt-2.5 grid grid-cols-3 gap-3 text-xs">

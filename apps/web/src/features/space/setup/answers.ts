@@ -3,11 +3,13 @@ import {
   buildingInputSchema,
   type CrossSectionInput,
   crossSectionInputSchema,
+  LEVEL_HEIGHT_DEFAULTS,
   type SpaceModel,
   type SpaceNode,
   type SpacePolygon,
   type VerticalPack,
   inSentence,
+  INVALID_FOOTPRINT,
 } from "@pmis/shared";
 import type { z } from "zod";
 
@@ -63,8 +65,7 @@ function checkNumber(text: string, limits: Limits, opts: { unit: string; scale?:
 
 const heightLimits = limitsOf(buildingInputSchema.shape.groundLevelHeightM);
 
-/** Sensible level heights for a new column, in metres: a taller ground level, typical levels, levels below ground. */
-export const LEVEL_HEIGHT_DEFAULTS = { groundLevelHeightM: 3.6, typicalLevelHeightM: 3.0, belowGroundLevelHeightM: 3.3 } as const;
+export { LEVEL_HEIGHT_DEFAULTS };
 export type LevelHeights = { -readonly [K in keyof typeof LEVEL_HEIGHT_DEFAULTS]: number };
 export type HeightField = keyof LevelHeights;
 export const HEIGHT_LIMITS = { min: heightLimits.min, max: heightLimits.max };
@@ -93,10 +94,17 @@ export function levelsOf(model: SpaceModel, columnId: string): SpaceNode[] {
   return model.nodes.filter((n) => n.parentId === columnId && n.nodeType === space.level).sort(bySort);
 }
 
-/** The level the questions suggest as ground: the first whose name holds the pack's ground word (any case), else the first. */
+/**
+ * The level the questions suggest as ground, by the pack's ground word in any case: a level named exactly that, else
+ * the first that holds it as a whole word ("Ground floor", not "Underground parking"), else the first that holds it at
+ * all, else the first level.
+ */
 export function defaultGroundLevel(levels: SpaceNode[], groundWord: string): string | null {
   const word = groundWord.trim().toLowerCase();
-  return (levels.find((l) => word && l.name.toLowerCase().includes(word)) ?? levels[0])?.id ?? null;
+  const name = (l: SpaceNode) => l.name.trim().toLowerCase();
+  const wholeWord = new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u");
+  const pick = word ? (levels.find((l) => name(l) === word) ?? levels.find((l) => wholeWord.test(name(l))) ?? levels.find((l) => name(l).includes(word))) : undefined;
+  return (pick ?? levels[0])?.id ?? null;
 }
 
 const generatedHeight = (l: SpaceNode) => (l.shape?.source === "generated" ? l.shape.heightM : null);
@@ -167,6 +175,17 @@ export function toBuildingInput(a: BuildingAnswers, levelLabel: string): Checked
   const parsed = buildingInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errors: { footprint: parsed.error.issues[0]?.message ?? "The footprint is not valid" } };
   return { ok: true, input };
+}
+
+/**
+ * Whether the API refused a building save for its footprint (so the setup offers the outline again): a 400 with the
+ * INVALID_FOOTPRINT code, or a schema issue under `footprint`.
+ */
+export function footprintRefused(status: number, body: unknown): boolean {
+  if (status !== 400 || !body || typeof body !== "object") return false;
+  const b = body as { code?: unknown; issues?: unknown };
+  if (b.code === INVALID_FOOTPRINT) return true;
+  return Array.isArray(b.issues) && b.issues.some((i: { path?: unknown }) => typeof i?.path === "string" && (i.path === "footprint" || i.path.startsWith("footprint.")));
 }
 
 /** A level as the answers would stack it, for the elevation diagram and preview. */
