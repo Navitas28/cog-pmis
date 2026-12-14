@@ -49,7 +49,7 @@ async function forceReminders() {
   try {
     await boss.send("tasks.reminders", {});
   } finally {
-    await boss.stop({ graceful: false, wait: true });
+    await boss.stop({ graceful: false });
   }
 }
 

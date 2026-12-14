@@ -205,7 +205,7 @@ test("customer journey on project.mpp: a project from the schedule, its data gap
   await expect(panel.getByRole("button", { name: "Import without pairing" })).toBeEnabled();
   // The schedule names two items "Columns & around columns - M40" and two "Beams - M20", and has a "Slabs" item beside
   // a "Slabs" group: the person knows which is which.
-  for (const [draft, row] of [["1.2.4", "CON-4"], ["1.2.11", "CON-11"], ["1.2.12", "CON-12"], ["1.2.14", "CON-14"]]) {
+  for (const [draft, row] of [["1.2.4", "CON-4"], ["1.2.11", "CON-11"], ["1.2.12", "CON-12"], ["1.2.14", "CON-14"]] as const) {
     await pairs.getByLabel(`Row for ${draft}`, { exact: true }).selectOption(row);
   }
   await panel.getByRole("button", { name: /^Confirm \d+ pairs$/ }).click();

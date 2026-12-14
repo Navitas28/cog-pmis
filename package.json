@@ -17,7 +17,7 @@
     "pretest": "npm run build -w @pmis/shared",
     "test": "npm test -w @pmis/shared && npm test -w @pmis/web && npm test -w @pmis/api",
     "e2e": "playwright test",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm test"
   },
