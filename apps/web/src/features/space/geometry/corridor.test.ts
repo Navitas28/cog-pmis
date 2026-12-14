@@ -27,6 +27,21 @@ function volume({ positions: p, indices }: Ribbon): number {
 const vertices = ({ positions: p, uvs }: Ribbon) =>
   Array.from({ length: p.length / 3 }, (_, i) => ({ x: p[i * 3]!, y: p[i * 3 + 1]!, z: p[i * 3 + 2]!, u: uvs[i * 2]!, v: uvs[i * 2 + 1]! }));
 
+/** Triangles of the top face (all corners at the ribbon's top) that face down: the top folded over itself there. */
+function flippedTopTriangles({ positions: p, indices }: Ribbon): number {
+  let top = -Infinity;
+  for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]!);
+  let flipped = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t]! * 3, indices[t + 1]! * 3, indices[t + 2]! * 3];
+    if (![a, b, c].every((i) => Math.abs(p[i + 1]! - top) < 1e-6)) continue;
+    // y of (b - a) x (c - a): negative faces down.
+    const ny = (p[b + 2]! - p[a + 2]!) * (p[c]! - p[a]!) - (p[b]! - p[a]!) * (p[c + 2]! - p[a + 2]!);
+    if (ny < -1e-6) flipped++;
+  }
+  return flipped;
+}
+
 const range = (xs: number[]) => [Math.min(...xs), Math.max(...xs)];
 
 describe("sweepCorridor", () => {
@@ -129,10 +144,47 @@ describe("sweepCorridor", () => {
         expect(off).toBeLessThanOrEqual(2 * 9.25 + 1e-3);
       }
     }
-    // Volume of the subgrade on one side: about length x width x thickness (bends add and take a little).
+    // Volume of the subgrade on both sides: about length x width x thickness (bends add and take a little), less the
+    // 100 m spike the line doubles back along near 1+700 (left out, 2 x 100 m of line).
     const lhs = volume(ribbons[0]!);
     const rhs = volume(ribbons[1]!);
-    expect(Math.abs(lhs + rhs - 2 * 5000 * 8.5 * 0.5) / (2 * 5000 * 8.5 * 0.5)).toBeLessThan(0.02);
+    const swept = 5000 - 200;
+    expect(Math.abs(lhs + rhs - 2 * swept * 8.5 * 0.5) / (2 * swept * 8.5 * 0.5)).toBeLessThan(0.02);
+  });
+
+  it("gives each vertex the centreline point it is offset from, so a view can widen the road about its line", () => {
+    const [lhs] = sweepCorridor(straight, 0, 1000, section);
+    const { positions: p, centres: c } = lhs!;
+    for (let i = 0; i < p.length / 3; i++) {
+      expect(c[i * 2]).toBeCloseTo(p[i * 3]!);
+      expect(c[i * 2 + 1]).toBeCloseTo(0);
+    }
+  });
+
+  it("never folds the top over itself on a hairpin tighter than the road is wide", () => {
+    // North 100 m, a U-turn of 4 m radius, back south: far tighter than the 9.25 m each lane side spans.
+    const turn: LocalPoint[] = Array.from({ length: 13 }, (_, k) => [4 - 4 * Math.cos((Math.PI * k) / 12), 100 + 4 * Math.sin((Math.PI * k) / 12)]);
+    const hairpin: LocalPoint[] = [[0, 0], ...turn, [8, 0]];
+    for (const ribbon of sweepCorridor(hairpin, 0, 220, section)) expect(flippedTopTriangles(ribbon)).toBe(0);
+  });
+
+  it("does not fold the 5 km fixture's kink at 2+000 either", () => {
+    for (const ribbon of sweepCorridor(fixtureLine, alignment.startChainage, alignment.endChainage, section)) expect(flippedTopTriangles(ribbon)).toBe(0);
+  });
+
+  it("leaves out a point where the line doubles back on itself, keeping the chainage of the points either side", () => {
+    // East 100 m, 50 m back west, then on east 150 m: the tip at 100 m (chainage 100) is left out, the point after it
+    // keeps chainage 150.
+    const spike: LocalPoint[] = [
+      [0, 0],
+      [100, 0],
+      [50, 1],
+      [200, 0],
+    ];
+    const [lhs] = sweepCorridor(spike, 0, 300, section);
+    const vs = vertices(lhs!);
+    expect(vs.some((p) => p.u === 100)).toBe(false);
+    expect([...new Set(vs.map((p) => Math.round(p.u)))].sort((a, b) => a - b)).toEqual([0, 150, 300]);
   });
 
   it("skips repeated points and gives nothing for a line without length", () => {

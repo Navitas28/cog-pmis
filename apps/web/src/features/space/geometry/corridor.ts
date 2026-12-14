@@ -12,6 +12,8 @@ import type { LocalPoint } from "./frame";
 export interface Ribbon {
   positions: Float32Array;
   uvs: Float32Array;
+  /** Scene x and z of the centreline point each vertex is offset from, so a view can widen the road about its line. */
+  centres: Float32Array;
   indices: Uint32Array;
 }
 
@@ -33,6 +35,8 @@ export interface CorridorOptions {
   exaggeration?: number;
 }
 
+/** A turn sharper than this (cosine of 120 degrees) at one point is the line doubling back, not a bend. */
+const DOUBLE_BACK_COS = -0.5;
 /** The longest a miter may grow, as a multiple of the offset: sharper bends are cut short instead of spiking out. */
 const MITER_LIMIT = 2;
 
@@ -53,29 +57,46 @@ function railOf(line: LocalPoint[], startChainage: number, endChainage: number):
     const last = pts[pts.length - 1];
     if (!last || last[0] !== p[0] || last[1] !== p[1]) pts.push(p);
   }
-  const count = pts.length;
-  if (count < 2) return null;
+  if (pts.length < 2) return null;
 
+  // Chainage in proportion along the line as drawn, start at the first point and end at the last, as the API measures it.
+  const along = [0];
+  for (let i = 1; i < pts.length; i++) along.push(along[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+  const length = along[pts.length - 1]!;
+  if (!(length > 0)) return null;
+  const chainageOf = (i: number) => (i === pts.length - 1 ? endChainage : startChainage + ((endChainage - startChainage) * along[i]!) / length);
+
+  // A point where the line doubles back (a spike, or a way joined the wrong way round in the source data) cannot be
+  // swept: it is left out, the points either side keeping their chainage, until no such point remains.
+  const kept = pts.map((_, i) => i);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let k = 1; k < kept.length - 1; k++) {
+      const [p, q, r] = [pts[kept[k - 1]!]!, pts[kept[k]!]!, pts[kept[k + 1]!]!];
+      const [ix, iy, ox, oy] = [q[0] - p[0], q[1] - p[1], r[0] - q[0], r[1] - q[1]];
+      if (ix * ox + iy * oy < DOUBLE_BACK_COS * Math.hypot(ix, iy) * Math.hypot(ox, oy)) {
+        kept.splice(k, 1);
+        changed = true;
+        k--;
+      }
+    }
+  }
+
+  const count = kept.length;
   const x = new Float64Array(count);
   const y = new Float64Array(count);
-  const along = new Float64Array(count);
-  for (let i = 0; i < count; i++) {
-    x[i] = pts[i]![0];
-    y[i] = pts[i]![1];
-    if (i > 0) along[i] = along[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!);
-  }
-  const length = along[count - 1]!;
-  if (!(length > 0)) return null;
-
-  // Chainage in proportion along the line, start at the first point and end at the last, as the API measures it.
   const chainage = new Float64Array(count);
-  for (let i = 0; i < count; i++) chainage[i] = i === count - 1 ? endChainage : startChainage + ((endChainage - startChainage) * along[i]!) / length;
+  for (let k = 0; k < count; k++) {
+    x[k] = pts[kept[k]!]![0];
+    y[k] = pts[kept[k]!]![1];
+    chainage[k] = chainageOf(kept[k]!);
+  }
 
   // Left normal of each segment.
   const nx = new Float64Array(count - 1);
   const ny = new Float64Array(count - 1);
   for (let i = 0; i < count - 1; i++) {
-    const len = along[i + 1]! - along[i]!;
+    const len = Math.hypot(x[i + 1]! - x[i]!, y[i + 1]! - y[i]!);
     nx[i] = -(y[i + 1]! - y[i]!) / len;
     ny[i] = (x[i + 1]! - x[i]!) / len;
   }
@@ -103,6 +124,44 @@ function railOf(line: LocalPoint[], startChainage: number, endChainage: number):
   return { count, x, y, chainage, mx, my };
 }
 
+/**
+ * The two edges of a face, `a` and `b` left of the centreline (mitered). On a bend tighter than an offset the face
+ * would fold over itself: a step whose quad would turn upside down holds the inner edge still at its last point (the
+ * inner edge is clipped), or both edges when that is not enough, so faces there collapse to nothing rather than flip,
+ * and the edges pick up again once the road has come round.
+ */
+function edgeRails(rail: Rail, a: number, b: number): { ax: Float64Array; ay: Float64Array; bx: Float64Array; by: Float64Array } {
+  const n = rail.count;
+  const ax = new Float64Array(n);
+  const ay = new Float64Array(n);
+  const bx = new Float64Array(n);
+  const by = new Float64Array(n);
+  // Seen from above, both triangles of a step's quad (a0, b0, a1) and (b0, b1, a1) turn clockwise when b is left of a,
+  // and anticlockwise when it is right.
+  const side = b > a ? 1 : -1;
+  const turn = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const flipped = (i: number) =>
+    turn(ax[i - 1]!, ay[i - 1]!, bx[i - 1]!, by[i - 1]!, ax[i]!, ay[i]!) * side > 1e-9 || turn(bx[i - 1]!, by[i - 1]!, bx[i]!, by[i]!, ax[i]!, ay[i]!) * side > 1e-9;
+  for (let i = 0; i < n; i++) {
+    ax[i] = rail.x[i]! + rail.mx[i]! * a;
+    ay[i] = rail.y[i]! + rail.my[i]! * a;
+    bx[i] = rail.x[i]! + rail.mx[i]! * b;
+    by[i] = rail.y[i]! + rail.my[i]! * b;
+    if (i === 0 || !flipped(i)) continue;
+    const [rax, ray] = [ax[i]!, ay[i]!];
+    ax[i] = ax[i - 1]!;
+    ay[i] = ay[i - 1]!;
+    if (!flipped(i)) continue;
+    [ax[i], ay[i]] = [rax, ray];
+    bx[i] = bx[i - 1]!;
+    by[i] = by[i - 1]!;
+    if (!flipped(i)) continue;
+    ax[i] = ax[i - 1]!;
+    ay[i] = ay[i - 1]!;
+  }
+  return { ax, ay, bx, by };
+}
+
 /** One rail of a face along the line: its offset left of the centreline, its height and its `v`. */
 type Edge = [offset: number, height: number, v: number];
 
@@ -115,17 +174,22 @@ function solid(rail: Rail, a: number, b: number, bottom: number, top: number): R
   const vertexCount = 8 * n + 8;
   const positions = new Float32Array(vertexCount * 3);
   const uvs = new Float32Array(vertexCount * 2);
+  const centres = new Float32Array(vertexCount * 2);
   const indices = new Uint32Array(24 * (n - 1) + 12);
   const s = b > a ? 1 : -1;
   let vi = 0;
   let ii = 0;
+  const { ax, ay, bx, by } = edgeRails(rail, a, b);
 
   const put = (i: number, [offset, height, v]: Edge) => {
-    positions[vi * 3] = rail.x[i]! + rail.mx[i]! * offset;
+    const atA = offset === a;
+    positions[vi * 3] = atA ? ax[i]! : bx[i]!;
     positions[vi * 3 + 1] = height;
-    positions[vi * 3 + 2] = -(rail.y[i]! + rail.my[i]! * offset);
+    positions[vi * 3 + 2] = -(atA ? ay[i]! : by[i]!);
     uvs[vi * 2] = rail.chainage[i]!;
     uvs[vi * 2 + 1] = v;
+    centres[vi * 2] = rail.x[i]!;
+    centres[vi * 2 + 1] = -rail.y[i]!;
     vi++;
   };
 
@@ -171,7 +235,7 @@ function solid(rail: Rail, a: number, b: number, bottom: number, top: number): R
     else indices.set([base, base + 1, base + 2, base, base + 2, base + 3], ii);
     ii += 6;
   }
-  return { positions, uvs, indices };
+  return { positions, uvs, centres, indices };
 }
 
 /**

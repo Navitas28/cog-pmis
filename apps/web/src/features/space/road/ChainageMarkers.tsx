@@ -1,15 +1,8 @@
-import { type ReactNode, useEffect, useMemo } from "react";
-import { BufferAttribute, BufferGeometry } from "three";
+import { useFrame } from "@react-three/fiber";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { BufferAttribute, BufferGeometry, Vector3 } from "three";
 import type { AlignmentLine } from "./alignment";
-
-/** Chainages of the markers: every km, or every 5 or 10 km on a long road, so they never crowd. */
-export function markerChainages(start: number, end: number): number[] {
-  const length = end - start;
-  const step = length <= 15_000 ? 1000 : length <= 80_000 ? 5000 : 10_000;
-  const out: number[] = [];
-  for (let c = Math.ceil(start / step) * step; c <= end + 1e-6; c += step) out.push(c);
-  return out;
-}
+import { markerChainages, markerStep } from "./markers";
 
 export interface ChainageMarkersProps {
   line: AlignmentLine;
@@ -39,4 +32,46 @@ export function ChainageMarkers({ line, chainages, topAt, heightM }: ChainageMar
       <lineBasicMaterial color="#6a60ee" transparent opacity={0.55} depthWrite={false} />
     </lineSegments>
   );
+}
+
+const projected = new Vector3();
+
+/** Which on-screen gap between neighbouring km markers sets the step: a low share, so the far, crowded end counts. */
+const GAP_PERCENTILE = 0.3;
+
+/**
+ * Inside the canvas: measures how far apart neighbouring km markers stand on screen (a low percentile of the gaps
+ * between those in view, so the far end of a road seen along its length counts) and reports the marker step that keeps
+ * them a clear gap apart (markers.ts) whenever it changes, so markers thin out as the road shrinks on screen.
+ */
+export function MarkerSpacing({ line, topAt, onStep }: { line: AlignmentLine; topAt: (chainage: number) => number; onStep: (stepM: number) => void }): null {
+  const last = useRef(0);
+  const kms = useMemo(
+    () =>
+      markerChainages(line.startChainage, line.endChainage, 1000).map((c) => {
+        const [x, y] = line.pointAt(c);
+        return new Vector3(x, topAt(c), -y);
+      }),
+    [line, topAt],
+  );
+  useFrame(({ camera, size }) => {
+    const screen: ([number, number] | null)[] = kms.map((p) => {
+      projected.copy(p).project(camera);
+      return projected.z > 1 || Math.abs(projected.x) > 1.2 || Math.abs(projected.y) > 1.2 ? null : [((projected.x + 1) / 2) * size.width, ((1 - projected.y) / 2) * size.height];
+    });
+    const gaps: number[] = [];
+    for (let i = 1; i < screen.length; i++) {
+      const a = screen[i - 1];
+      const b = screen[i];
+      if (a && b) gaps.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    }
+    if (!gaps.length) return;
+    gaps.sort((x, y) => x - y);
+    const gapPx = gaps[Math.floor((gaps.length - 1) * GAP_PERCENTILE)]!;
+    const step = markerStep(gapPx / 1000);
+    if (step === last.current) return;
+    last.current = step;
+    onStep(step);
+  });
+  return null;
 }
