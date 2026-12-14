@@ -12,6 +12,10 @@ export default async function setup() {
   await admin.connect();
   await admin.query(`drop database if exists "${name}" with (force)`);
   await admin.query(`create database "${name}"`);
+  // A commit does not wait for its WAL to reach the disk. Postgres is shared by every checkout's test run, so under
+  // load each of the thousands of small commits a run makes would otherwise queue behind other runs' disk writes.
+  // A crash may lose the last commits of a throwaway database, never its consistency.
+  await admin.query(`alter database "${name}" set synchronous_commit = off`);
   await admin.end();
   const env = { ...process.env, DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${name}` };
   execSync("npx tsx src/db/migrate.ts && npx tsx src/db/seed/index.ts", { cwd: `${__dirname}/..`, env, stdio: "pipe" });
