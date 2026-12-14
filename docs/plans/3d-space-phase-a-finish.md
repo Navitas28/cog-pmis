@@ -41,3 +41,8 @@ Owns any file needed to make the gates green, with the smallest fix and a note p
 2. Verify the acceptance checks in `docs/plans/3d-space-phase-a.md` "Verification" one by one and report each as pass or fail with evidence.
 3. Check docs match the code: `docs/domain-model.md` 18.2 and glossary, ADR 0027, shortcuts 103-111 and backlog phase H, `docs/demo-script.md` (Q2's 3D walkthrough).
 4. Report a release note for the product owner: what Phase A delivers, known shortcuts, how to demo it.
+
+## Added during the build
+
+- C2 also: accessible names on `NodePanel` figure tiles (dl/dt/dd or aria-label); `data-node-id` on each scene label wrapper; `data-testid="fly-chainage"` on the fly-along readout. Q1 then switches its selectors to them.
+- F3 also: the shared Postgres went into recovery under memory pressure while 4 agents ran e2e and API suites; run the final gates with no other agents running.
