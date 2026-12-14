@@ -1,5 +1,5 @@
 import type { ModuleKey, SensitivityTag } from "@pmis/shared";
-import { CalendarCheck, Settings2, ChartSpline, CalendarRange, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2 } from "lucide-react";
+import { Box, CalendarCheck, Settings2, ChartSpline, CalendarRange, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2 } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -20,6 +20,7 @@ export interface ProjectNavItem {
 export const PROJECT_NAV: ProjectNavItem[] = [
   { to: "/projects/$projectId", label: "Overview", icon: Gauge },
   { to: "/projects/$projectId/locations", labelKey: "location", icon: MapPinned, module: "locations" },
+  { to: "/projects/$projectId/space", label: "3D view", icon: Box, module: "locations" },
   { to: "/projects/$projectId/boq", labelKey: "boq", labelForm: "one", icon: FileSpreadsheet, module: "boq" },
   { to: "/projects/$projectId/variations", labelKey: "variation", icon: FilePen, fuzzy: true, module: "variations" },
   { to: "/projects/$projectId/schedule", labelKey: "schedule", labelForm: "one", icon: CalendarRange, module: "schedule" },

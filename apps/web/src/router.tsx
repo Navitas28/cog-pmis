@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useToastsFollowNavigation } from "@/components/overlay";
@@ -39,6 +39,7 @@ import { MeasurementsPage } from "@/features/billing/MeasurementsPage";
 import { ProjectImportLogPage, TenantImportLogPage } from "@/features/imports/ImportLog";
 import { NotificationPreferencesPage, NotificationsPage, OpenNotificationPage } from "@/features/collaboration/NotificationsPage";
 import { TasksPage, validateTasksSearch } from "@/features/collaboration/TasksPage";
+import { parseSpaceSearch } from "@/features/space/view-model/url-state";
 
 function RequireAuth() {
   const { data: me, isLoading } = useMe();
@@ -104,9 +105,16 @@ const usersRoute = createRoute({ getParentRoute: () => appRoute, path: "/setting
 const rolesRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/roles", component: RolesPage });
 const roleRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/roles/$roleKey", component: RoleEditPage });
 const tenantImportsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/parties/imports", component: TenantImportLogPage });
+// The 3D space loads lazily, so three.js and its add-ons stay out of the main bundle (ADR 0027).
+const spaceRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: "/space",
+  component: lazyRouteComponent(() => import("@/features/space/SpacePage"), "SpacePage"),
+  validateSearch: parseSpaceSearch,
+});
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute, spaceRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

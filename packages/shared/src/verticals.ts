@@ -3,6 +3,7 @@
  * Core code must read node types, stages, layers and labels from here, never hardcode them.
  * See docs/domain-model.md section 9.
  */
+import type { SpacePackConfig } from "./space.js";
 
 export const VERTICAL_KEYS = ["building", "road"] as const;
 export type VerticalKey = (typeof VERTICAL_KEYS)[number];
@@ -89,6 +90,8 @@ export interface VerticalPack {
    * map: linear work drawn along the alignment, coloured per layer.
    */
   overview: { kind: "stack"; column: string; level: string } | { kind: "map" };
+  /** How the 3D space draws this vertical (plan 3d-space-phase-a): a stack of levels in columns, or a road corridor. */
+  space: SpacePackConfig;
 }
 
 export interface LabelForms {
@@ -147,6 +150,7 @@ export const BUILDING_PACK: VerticalPack = {
   layers: [],
   labels: {},
   overview: { kind: "stack", column: "tower", level: "floor" },
+  space: { kind: "stack", column: "tower", level: "floor", groundLevel: "Ground" },
 };
 
 export const ROAD_PACK: VerticalPack = {
@@ -177,6 +181,7 @@ export const ROAD_PACK: VerticalPack = {
     customer: { one: "Employer", many: "Employers" },
   },
   overview: { kind: "map" },
+  space: { kind: "corridor" },
 };
 
 export const VERTICAL_PACKS: Record<VerticalKey, VerticalPack> = {

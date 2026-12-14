@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, DEFAULT_PAYMENT_TERMS, SPACE_SHAPE_SOURCES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { DEFAULT_TIMEZONE } from "../common/dates";
 import {
@@ -34,6 +34,10 @@ export const ltree = customType<{ data: string }>({ dataType: () => "ltree" });
 export const geometry = customType<{ data: string; driverData: string }>({
   dataType: () => "geometry(Geometry, 4326)",
 });
+/** A PostGIS polygon in WGS84. Written as GeoJSON via ST_GeomFromGeoJSON; read with ST_AsGeoJSON in queries. */
+export const polygon = customType<{ data: string; driverData: string }>({
+  dataType: () => "geometry(Polygon, 4326)",
+});
 /** A PostGIS point in WGS84, written with ST_MakePoint and read with ST_X and ST_Y. */
 export const point = customType<{ data: string; driverData: string }>({
   dataType: () => "geometry(Point, 4326)",
@@ -43,6 +47,10 @@ const qty = (name: string) => numeric(name, { precision: 20, scale: 4 });
 const money = (name: string) => numeric(name, { precision: 20, scale: 2 });
 /** The cost loading curve keys as an SQL list, for check constraints. */
 const curveList = sql.raw(`(${COST_CURVES.map((c) => `'${c}'`).join(", ")})`);
+/** The node shape sources as an SQL list, for check constraints. */
+const shapeSourceList = sql.raw(`(${SPACE_SHAPE_SOURCES.map((c) => `'${c}'`).join(", ")})`);
+/** A length in metres: a shape's elevation or height, a cross-section width. */
+const metres = (name: string) => numeric(name, { precision: 12, scale: 3 });
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const tenantId = () =>
@@ -248,6 +256,65 @@ export const locationNodes = pgTable(
     index("location_nodes_project").on(t.projectId),
     index("location_nodes_path").using("gist", t.path),
     uniqueIndex("location_nodes_project_code").on(t.projectId, t.code),
+  ],
+);
+
+// ---------- 3D space (ADR 0027) ----------
+
+/**
+ * The shape of a location node in the 3D space (domain model 18.2). A column node (tower) holds the footprint; a level
+ * node (floor) holds its base elevation (metres from ground level, negative below) and height, with a null footprint
+ * that inherits the nearest ancestor's. Regenerating from the building questions rewrites `generated` rows only, never
+ * `dxf` or `ifc` ones.
+ */
+export const nodeShapes = pgTable(
+  "node_shapes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    footprint: polygon("footprint"),
+    baseElevationM: metres("base_elevation_m"),
+    heightM: metres("height_m"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("node_shapes_node").on(t.nodeId),
+    index("node_shapes_project").on(t.tenantId, t.projectId),
+    check("node_shapes_source", sql`${t.source} in ${shapeSourceList}`),
+    check("node_shapes_height", sql`${t.heightM} is null or ${t.heightM} > 0`),
+  ],
+);
+
+/**
+ * The cross-section template of a road, one per alignment and the same along all of it (shortcut 103): carriageway,
+ * median and shoulder widths in metres, and the pavement layers bottom up with their thicknesses.
+ */
+export const crossSections = pgTable(
+  "cross_sections",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    alignmentId: uuid("alignment_id")
+      .notNull()
+      .references(() => alignments.id, { onDelete: "cascade" }),
+    carriagewayWidthM: metres("carriageway_width_m").notNull(),
+    medianWidthM: metres("median_width_m").notNull(),
+    shoulderWidthM: metres("shoulder_width_m").notNull(),
+    layers: jsonb("layers").$type<CrossSectionInput["layers"]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("cross_sections_alignment").on(t.alignmentId),
+    index("cross_sections_project").on(t.tenantId, t.projectId),
+    check("cross_sections_widths", sql`${t.carriagewayWidthM} > 0 and ${t.medianWidthM} >= 0 and ${t.shoulderWidthM} >= 0`),
   ],
 );
 
