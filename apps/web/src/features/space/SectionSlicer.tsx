@@ -3,8 +3,8 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useId, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
-import { FLOATING_SHADOW } from "./CameraRig";
-import { markerChainages } from "./road/ChainageMarkers";
+import { FLOATING_SHADOW } from "./scene-utils";
+import { markerChainages, markerStep } from "./road/markers";
 import { layerTint, paleTint } from "./road/ribbon-material";
 import { type SectionLayer, sectionStack } from "./view-model/section";
 
@@ -30,6 +30,8 @@ const DRAW_PAD_X = 14;
 const STACK_H = 96;
 const GROUND_H = 16;
 const TOP_PAD = 26;
+/** The ruler's width in pixels, near enough, for spacing its ticks. */
+const RULER_PX = 540;
 /** Metres the slicer steps with the arrow buttons. */
 const STEP_M = 10;
 
@@ -190,7 +192,7 @@ function SectionDrawing({ crossSection, stack, hex, paleHex, label }: { crossSec
 
 /** A slider along the whole road with a tick and its chainage at each marker. */
 function ChainageRuler({ start, end, value, onChange, label }: { start: number; end: number; value: number; onChange: (c: number) => void; label: string }) {
-  const ticks = markerChainages(start, end);
+  const ticks = markerChainages(start, end, markerStep(RULER_PX / Math.max(1, end - start)));
   const at = (c: number) => `${((c - start) / (end - start || 1)) * 100}%`;
   return (
     <div className="px-4 pb-3 pt-1">

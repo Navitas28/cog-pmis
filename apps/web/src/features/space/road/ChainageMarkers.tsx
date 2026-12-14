@@ -1,15 +1,8 @@
-import { type ReactNode, useEffect, useMemo } from "react";
-import { BufferAttribute, BufferGeometry } from "three";
+import { useFrame } from "@react-three/fiber";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { BufferAttribute, BufferGeometry, Vector3 } from "three";
 import type { AlignmentLine } from "./alignment";
-
-/** Chainages of the markers: every km, or every 5 or 10 km on a long road, so they never crowd. */
-export function markerChainages(start: number, end: number): number[] {
-  const length = end - start;
-  const step = length <= 15_000 ? 1000 : length <= 80_000 ? 5000 : 10_000;
-  const out: number[] = [];
-  for (let c = Math.ceil(start / step) * step; c <= end + 1e-6; c += step) out.push(c);
-  return out;
-}
+import { markerChainages, markerStep } from "./markers";
 
 export interface ChainageMarkersProps {
   line: AlignmentLine;
@@ -39,4 +32,50 @@ export function ChainageMarkers({ line, chainages, topAt, heightM }: ChainageMar
       <lineBasicMaterial color="#6a60ee" transparent opacity={0.55} depthWrite={false} />
     </lineSegments>
   );
+}
+
+const projected = new Vector3();
+
+/** Which on-screen gap between neighbouring km markers sets the step: a low share, so the far, crowded end counts. */
+const GAP_PERCENTILE = 0.3;
+
+/**
+ * Inside the canvas: measures how far apart neighbouring km markers stand on screen (a low percentile of the gaps
+ * between those in view, so the far end of a road seen along its length counts) and reports the marker step that keeps
+ * them a clear gap apart (markers.ts) whenever it changes, so markers thin out as the road shrinks on screen.
+ */
+export function MarkerSpacing({ line, topAt, onStep }: { line: AlignmentLine; topAt: (chainage: number) => number; onStep: (stepM: number) => void }): null {
+  const last = useRef(0);
+  const kms = useMemo(
+    () =>
+      markerChainages(line.startChainage, line.endChainage, 1000).map((c) => {
+        const [x, y] = line.pointAt(c);
+        return new Vector3(x, topAt(c), -y);
+      }),
+    [line, topAt],
+  );
+  // Buffers reused every frame: screen x, y and whether in view per km marker, and the gaps between neighbours.
+  const buffers = useRef<{ x: Float64Array; y: Float64Array; shown: Uint8Array; gaps: Float64Array } | null>(null);
+  useFrame(({ camera, size }) => {
+    if (buffers.current?.x.length !== kms.length) buffers.current = { x: new Float64Array(kms.length), y: new Float64Array(kms.length), shown: new Uint8Array(kms.length), gaps: new Float64Array(kms.length) };
+    const { x, y, shown, gaps } = buffers.current;
+    let count = 0;
+    for (let i = 0; i < kms.length; i++) {
+      projected.copy(kms[i]!).project(camera);
+      shown[i] = projected.z <= 1 && Math.abs(projected.x) <= 1.2 && Math.abs(projected.y) <= 1.2 ? 1 : 0;
+      x[i] = ((projected.x + 1) / 2) * size.width;
+      y[i] = ((1 - projected.y) / 2) * size.height;
+      if (i > 0 && shown[i] && shown[i - 1]) gaps[count++] = Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!);
+    }
+    // Fewer than two km markers in view: the camera is close in, every km has room.
+    let step = 1000;
+    if (count) {
+      const used = gaps.subarray(0, count).sort();
+      step = markerStep(used[Math.floor((count - 1) * GAP_PERCENTILE)]! / 1000);
+    }
+    if (step === last.current) return;
+    last.current = step;
+    onStep(step);
+  });
+  return null;
 }
