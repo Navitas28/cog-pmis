@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Feature, FeatureCollection, Geometry, Point, Polygon } from "geojson";
+import type { FeatureCollection, Geometry, Point, Polygon } from "geojson";
 import { MapPin, MapPinned, Pentagon, Trash2 } from "lucide-react";
 import type { GeoJSONSource, Map as MapLibre, MapMouseEvent } from "maplibre-gl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { cornersOf, drawIssue, drawKeyEvent, drawnPolygon, drawReducer, EMPTY_DRAWING, PolygonDrawTool, ringOf } from "@/components/map/draw-polygon";
 import { formatArea, type Pos, ringArea } from "@/components/map/geo";
 import MapView, { type Bounds } from "@/components/map/MapView";
 import { ObservationLegend } from "@/components/map/ObservationLegend";
@@ -42,8 +43,9 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
   const [map, setMap] = useState<MapLibre | null>(null);
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<Mode>("boundary");
-  const [corners, setCorners] = useState<Pos[]>([]);
-  const [closed, setClosed] = useState(false);
+  const [pin, setPin] = useState<Pos | null>(null);
+  const [drawing, dispatch] = useReducer(drawReducer, EMPTY_DRAWING);
+  const [tool, setTool] = useState<PolygonDrawTool | null>(null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ list: ViewerPhoto[]; index: number } | null>(null);
@@ -57,8 +59,9 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
   const placed = useMemo(() => observationFeatures(observations.data ?? []), [observations.data]);
 
   const site = spatial.data?.site ?? null;
-  const draft: Point | Polygon | null =
-    mode === "pin" ? (corners[0] ? { type: "Point", coordinates: corners[0] } : null) : closed && corners.length >= 3 ? { type: "Polygon", coordinates: [[...corners, corners[0]!]] } : null;
+  const { corners, closed } = drawing;
+  const issue = drawIssue(drawing);
+  const draft: Point | Polygon | null = mode === "pin" ? (pin ? { type: "Point", coordinates: pin } : null) : drawnPolygon(drawing);
 
   const onReady = useCallback((m: MapLibre) => {
     m.addSource("pmis-site", { type: "geojson", data: EMPTY });
@@ -72,14 +75,6 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
       filter: ["==", ["geometry-type"], "Point"],
       paint: { "circle-radius": 9, "circle-color": SITE, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
     });
-    m.addLayer({ id: "pmis-draft-fill", type: "fill", source: "pmis-draft", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#f59e0b", "fill-opacity": 0.18 } });
-    m.addLayer({
-      id: "pmis-draft-line",
-      type: "line",
-      source: "pmis-draft",
-      filter: ["in", ["geometry-type"], ["literal", ["LineString", "Polygon"]]],
-      paint: { "line-color": "#d97706", "line-width": 2.5, "line-dasharray": [2, 1.2] },
-    });
     m.addLayer({
       id: "pmis-draft-point",
       type: "circle",
@@ -89,6 +84,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
     });
     addPhotoLayers(m);
     addObservationLayers(m);
+    setTool(new PolygonDrawTool(m, { id: "pmis-boundary", color: "#d97706", fill: "#f59e0b", onEvent: dispatch }));
     setMap(m);
   }, []);
 
@@ -120,79 +116,64 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
     };
   }, [map, projectId, L]);
 
-  // The drawing while editing.
+  // The pin while editing.
   useEffect(() => {
     if (!map) return;
-    const f: Feature[] = [];
-    if (editing) {
-      for (const c of mode === "pin" ? corners.slice(0, 1) : corners) f.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: c } });
-      if (mode === "boundary" && corners.length >= 2) {
-        f.unshift(
-          closed && corners.length >= 3
-            ? { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...corners, corners[0]!]] } }
-            : { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: corners } },
-        );
-      }
-    }
-    (map.getSource("pmis-draft") as GeoJSONSource).setData({ type: "FeatureCollection", features: f });
-  }, [map, editing, mode, corners, closed]);
+    const shown = editing && mode === "pin" && pin;
+    (map.getSource("pmis-draft") as GeoJSONSource).setData(shown ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: pin } } : EMPTY);
+  }, [map, editing, mode, pin]);
 
-  // Clicks place the pin or add corners; a double-click closes the boundary.
+  // The boundary while editing, drawn and edited by the shared polygon drawing.
   useEffect(() => {
-    if (!map || !editing) return;
-    const onClick = (e: MapMouseEvent) => {
-      const p: Pos = [round(e.lngLat.lng), round(e.lngLat.lat)];
-      if (mode === "pin") setCorners([p]);
-      else if (!closed) {
-        // A double-click to close also clicks twice; a corner within a few pixels of the last one is the same corner.
-        setCorners((c) => {
-          const last = c[c.length - 1];
-          if (last) {
-            const a = map.project(last);
-            if (Math.hypot(a.x - e.point.x, a.y - e.point.y) < 6) return c;
-          }
-          return [...c, p];
-        });
-      }
-    };
-    const onDbl = (e: MapMouseEvent) => {
+    tool?.render(editing && mode === "boundary" ? drawing : EMPTY_DRAWING);
+  }, [tool, editing, mode, drawing]);
+  useEffect(() => {
+    tool?.setEditing(editing && mode === "boundary");
+  }, [tool, editing, mode]);
+  useEffect(() => {
+    if (!editing || mode !== "boundary") return;
+    const onKey = (e: KeyboardEvent) => {
+      const ev = drawKeyEvent(e);
+      if (!ev) return;
       e.preventDefault();
-      if (mode === "boundary") setClosed(true);
+      dispatch(ev);
     };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editing, mode]);
+
+  // A click places the pin.
+  useEffect(() => {
+    if (!map || !editing || mode !== "pin") return;
+    const onClick = (e: MapMouseEvent) => setPin([round(e.lngLat.lng), round(e.lngLat.lat)]);
     map.doubleClickZoom.disable();
     map.getCanvas().style.cursor = "crosshair";
     map.on("click", onClick);
-    map.on("dblclick", onDbl);
     return () => {
       map.off("click", onClick);
-      map.off("dblclick", onDbl);
       map.getCanvas().style.cursor = "";
       setTimeout(() => map.doubleClickZoom.enable(), 0);
     };
-  }, [map, editing, mode, closed]);
+  }, [map, editing, mode]);
 
   const startEditing = () => {
     setError(null);
     setTyped("");
-    if (site?.type === "Point") {
-      setMode("pin");
-      setCorners([site.coordinates as Pos]);
-      setClosed(false);
-    } else if (site?.type === "Polygon") {
+    if (site?.type === "Polygon") {
       setMode("boundary");
-      setCorners((site.coordinates[0] as Pos[]).slice(0, -1));
-      setClosed(true);
+      setPin(null);
+      dispatch({ type: "reset", corners: cornersOf(site) });
     } else {
       setMode("pin");
-      setCorners([]);
-      setClosed(false);
+      setPin(site?.type === "Point" ? (site.coordinates as Pos) : null);
+      dispatch({ type: "reset" });
     }
     setEditing(true);
   };
   const switchMode = (m: Mode) => {
     setMode(m);
-    setCorners([]);
-    setClosed(false);
+    setPin(null);
+    dispatch({ type: "reset" });
   };
   const goTo = () => {
     const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(typed);
@@ -201,7 +182,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
     if (!m || Math.abs(lat) > 90 || Math.abs(lon) > 180) return setError("Type latitude and longitude, for example 12.9716, 77.5946");
     setError(null);
     map?.flyTo({ center: [lon, lat], zoom: 17, maxDuration: 1800 });
-    if (mode === "pin") setCorners([[round(lon), round(lat)]]);
+    if (mode === "pin") setPin([round(lon), round(lat)]);
   };
 
   const save = useMutation({
@@ -221,7 +202,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
   });
 
   if (spatial.isLoading) return <PageLoading />;
-  const area = mode === "boundary" && closed && corners.length >= 3 ? ringArea([...corners, corners[0]!]) : null;
+  const area = mode === "boundary" && closed && corners.length >= 3 ? ringArea(ringOf(corners)) : null;
 
   return (
     <>
@@ -295,13 +276,15 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
             </div>
             <p className="mt-2 text-[0.8125rem] text-muted">
               {mode === "pin"
-                ? corners.length
-                  ? `Pin at ${corners[0]![1].toFixed(6)}, ${corners[0]![0].toFixed(6)}. Click elsewhere to move it.`
+                ? pin
+                  ? `Pin at ${pin[1].toFixed(6)}, ${pin[0].toFixed(6)}. Click elsewhere to move it.`
                   : "Click the map where the site is, usually the main gate."
                 : closed
-                  ? `Boundary of ${corners.length} corners, ${formatArea(area ?? 0)}.`
+                  ? issue === "crosses_itself"
+                    ? "The boundary crosses itself. Drag a corner to untangle it."
+                    : `Boundary of ${corners.length} corners, ${formatArea(area ?? 0)}. Drag a corner to adjust it.`
                   : corners.length
-                    ? `${corners.length} corner${corners.length > 1 ? "s" : ""}. Keep clicking; double-click to close the boundary.`
+                    ? `${corners.length} corner${corners.length > 1 ? "s" : ""}. Keep clicking; double-click or click the first corner to close the boundary.`
                     : "Click each corner of the site in turn; double-click to close."}
             </p>
             {error && <p className="mt-1 text-[0.8125rem] text-bad">{error}</p>}
@@ -311,7 +294,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
                   <Trash2 className="size-4" /> Remove location
                 </Button>
               )}
-              {corners.length > 0 && (
+              {(mode === "pin" ? pin !== null : corners.length > 0) && (
                 <Button size="sm" variant="ghost" onClick={() => switchMode(mode)}>
                   Start again
                 </Button>
