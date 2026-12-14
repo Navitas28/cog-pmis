@@ -310,10 +310,10 @@ export function PageLoading() {
 }
 
 /**
- * An error in a red note. `compact` is the inline form beside a form that was refused: smaller, with an icon (a lock for
- * a 409, something not ours to change), announced as an alert, and `children` for what to do next.
+ * An error in a red note. `compact` is the inline form beside a form that was refused: smaller, with a warning icon (a
+ * lock when `locked`: something not ours to change), announced as an alert, and `children` for what to do next.
  */
-export function ErrorNote({ error, compact, status, children }: { error: unknown; compact?: boolean; status?: number | null; children?: ReactNode }) {
+export function ErrorNote({ error, compact, locked, children }: { error: unknown; compact?: boolean; locked?: boolean; children?: ReactNode }) {
   const msg = typeof error === "string" ? error : error instanceof Error ? error.message : "Something went wrong";
   if (!compact) {
     return (
@@ -323,7 +323,7 @@ export function ErrorNote({ error, compact, status, children }: { error: unknown
       </div>
     );
   }
-  const Icon = status === 409 ? Lock : AlertTriangle;
+  const Icon = locked ? Lock : AlertTriangle;
   return (
     <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[0.8125rem] text-red-800">
       <Icon className="mt-0.5 size-4 shrink-0" />

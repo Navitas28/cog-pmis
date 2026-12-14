@@ -1,4 +1,5 @@
 import { decimal, type NodeSummary, type NodeSummaryActivity, resolveLabel } from "@pmis/shared";
+import type { Labeler } from "@/features/project/progress-colors";
 import { aiVarianceText, aiVarianceTone } from "@/lib/ai-variance";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import type { SpaceColorSettings } from "../view-model/types";
@@ -24,7 +25,7 @@ export interface PanelOptions {
   /** The label of the site team ("Site"), for "Site 6.0 pts below AI". */
   siteLabel: string;
   /** Names a label key ("on_plan"): `useLabels()` in the panel, so a company's own words show. */
-  label?: (key: string) => string;
+  label?: Labeler;
 }
 
 export interface PanelFigure {

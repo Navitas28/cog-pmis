@@ -139,10 +139,14 @@ export function AppShell() {
                 type="button"
                 onClick={logout}
                 aria-label="Log out"
-                title="Log out"
-                className={cn("grid shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink", collapsed ? "h-10 w-full" : "size-10")}
+                title={collapsed ? "Log out" : undefined}
+                className={cn(
+                  "flex shrink-0 items-center gap-1.5 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink",
+                  collapsed ? "h-10 w-full justify-center" : "h-9 px-2.5 text-[0.8125rem] font-medium",
+                )}
               >
-                <LogOut className="size-5" strokeWidth={1.75} />
+                <LogOut className={collapsed ? "size-5" : "size-4"} strokeWidth={1.75} />
+                {!collapsed && "Log out"}
               </button>
             </div>
           </div>

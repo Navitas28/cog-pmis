@@ -1,4 +1,4 @@
-import { aiVarianceLevel, resolveLabel, type Settings, type SpaceMode, type TimelineAi } from "@pmis/shared";
+import { aiVarianceLevel, inSentence, resolveLabel, type Settings, type SpaceMode, type TimelineAi } from "@pmis/shared";
 
 /**
  * Progress colour scale shared by the stack view, the map and the 3D space: lavender (just started) to violet (done).
@@ -67,10 +67,10 @@ function bands(s: ColorSettings, label: Labeler) {
   const aiHalf = round1(s.aiVarianceThresholdPts / 2);
   return {
     variance: {
-      ahead: { key: "ahead", color: "#86d7a8", label: `Ahead of plan by ${half}+ pts` },
+      ahead: { key: "ahead", color: "#86d7a8", label: `${label("ahead_of_plan")} by ${half}+ pts` },
       on_plan: { key: "on_plan", color: "#cdc9fb", label: label("on_plan") },
-      slightly_behind: { key: "slightly_behind", color: "#fde4a8", label: `${half}-${s.statusDelayedPts} pts behind plan` },
-      behind: { key: "behind", color: BEHIND_COLOR, label: `More than ${s.statusDelayedPts} pts behind plan` },
+      slightly_behind: { key: "slightly_behind", color: "#fde4a8", label: `${half}-${s.statusDelayedPts} pts ${inSentence(label("behind_plan"))}` },
+      behind: { key: "behind", color: BEHIND_COLOR, label: `More than ${s.statusDelayedPts} pts ${inSentence(label("behind_plan"))}` },
     },
     schedule: {
       not_started: { key: "not_started", color: "#eef0f4", label: label("not_started") },

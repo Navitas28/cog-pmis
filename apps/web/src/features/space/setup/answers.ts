@@ -65,7 +65,6 @@ function checkNumber(text: string, limits: Limits, opts: { unit: string; scale?:
 
 const heightLimits = limitsOf(buildingInputSchema.shape.groundLevelHeightM);
 
-export { LEVEL_HEIGHT_DEFAULTS };
 export type LevelHeights = { -readonly [K in keyof typeof LEVEL_HEIGHT_DEFAULTS]: number };
 export type HeightField = keyof LevelHeights;
 export const HEIGHT_LIMITS = { min: heightLimits.min, max: heightLimits.max };

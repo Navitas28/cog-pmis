@@ -104,6 +104,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   done: { one: "Done", many: "Done" },
   on_plan: { one: "On plan", many: "On plan" },
   behind_plan: { one: "Behind plan", many: "Behind plan" },
+  ahead_of_plan: { one: "Ahead of plan", many: "Ahead of plan" },
 
   // Road cross-section and shapes (3D space)
   alignment: { one: "Alignment", many: "Alignments" },

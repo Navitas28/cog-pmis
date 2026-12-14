@@ -1,4 +1,4 @@
-import type { BuildingInput, SpaceModel, SpaceNode, SpacePolygon } from "@pmis/shared";
+import { type BuildingInput, LEVEL_HEIGHT_DEFAULTS, type SpaceModel, type SpaceNode, type SpacePolygon } from "@pmis/shared";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Building2, Lock, MousePointerClick, Move, Pentagon, RotateCcw, Undo2, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useReducer, useState } from "react";
@@ -18,7 +18,6 @@ import {
   HEIGHT_LIMITS,
   type HeightField,
   heightsOf,
-  LEVEL_HEIGHT_DEFAULTS,
   levelsOf,
   levelStack,
   type StackedLevel,
@@ -194,7 +193,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
         >
           <div className="space-y-5">
             {!checked?.ok && (checked?.errors.footprint || checked?.errors.groundLevelNodeId) && (
-              <ErrorNote compact status={null} error={checked.errors.footprint ?? checked.errors.groundLevelNodeId!}>
+              <ErrorNote compact error={checked.errors.footprint ?? checked.errors.groundLevelNodeId!}>
                 {checked.errors.footprint && (
                   <button type="button" className="font-medium underline underline-offset-2" onClick={() => setStep("footprint")}>
                     Back to the outline
@@ -299,7 +298,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
       {step !== "column" && (
         <footer className="space-y-3 border-t border-line bg-canvas/60 px-5 py-3">
           {error && step === "levels" && (
-            <ErrorNote compact status={error.status} error={error.message}>
+            <ErrorNote compact locked={error.status === 409} error={error.message}>
               {error.status === 409 && (
                 <button type="button" className="font-medium underline underline-offset-2" onClick={() => setStep("column")}>
                   Pick another {inSentence(column)}

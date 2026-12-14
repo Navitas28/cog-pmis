@@ -275,7 +275,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
           (error.status === 404 ? (
             <NoAlignment projectId={projectId} message={error.message} />
           ) : (
-            <ErrorNote compact status={error.status} error={error.message} />
+            <ErrorNote compact locked={error.status === 409} error={error.message} />
           ))}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" onClick={() => setAnswers(initial)} disabled={!changed}>
@@ -309,7 +309,7 @@ function NoAlignment({ projectId, message, soft }: { projectId: string; message?
     );
   }
   return (
-    <ErrorNote compact status={404} error={message ?? `This ${inSentence(L("project"))} has no ${alignment}`}>
+    <ErrorNote compact error={message ?? `This ${inSentence(L("project"))} has no ${alignment}`}>
       {link} first, then save the {inSentence(L("cross_section"))}.
     </ErrorNote>
   );
