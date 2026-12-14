@@ -3,8 +3,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { type PerspectiveCamera, Vector3 } from "three";
 import { cn } from "@/lib/cn";
+import { FLOATING_SHADOW } from "./scene-utils";
 import type { Vec3 } from "./geometry/frame";
-import { type CameraPose, cameraPreset, frameBounds, type SceneBounds } from "./view-model/camera-presets";
+import { type CameraPose, cameraPreset, frameBounds, type Lens, type SceneBounds } from "./view-model/camera-presets";
 import type { FlyPath } from "./view-model/fly-path";
 import { CAMERA_PRESETS, type CameraPresetName } from "./view-model/types";
 
@@ -25,6 +26,8 @@ export interface CameraRigProps {
    * (default FOCUS_MIN_SHARE); a road, long and thin, frames a short stretch close up with 0.
    */
   focusMinShare?: number;
+  /** A pose of its own for a view (a road's opening view along it); null or absent uses the preset over the bounds. */
+  viewPose?: (view: CameraPresetName, lens: Lens) => CameraPose | null;
 }
 
 /** The fly-along: the path, whether it plays, and where it has got to. */
@@ -52,7 +55,7 @@ const FOCUS_MIN_SHARE = 0.55;
  * changes, and to the selection's bounds, from the current direction, when the focus changes. The first pose is set
  * without a flight so the first frame is already framed.
  */
-export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDistance, focusMinShare = FOCUS_MIN_SHARE }: CameraRigProps): ReactNode {
+export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDistance, focusMinShare = FOCUS_MIN_SHARE, viewPose }: CameraRigProps): ReactNode {
   const controls = useRef<CameraControls>(null);
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
@@ -70,7 +73,7 @@ export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDis
   useLayoutEffect(() => {
     const c = controls.current;
     if (!c) return;
-    const pose = cameraPreset(view, bounds, lens);
+    const pose = viewPose?.(view, lens) ?? cameraPreset(view, bounds, lens);
     void goTo(c, pose, !first.current);
     first.current = false;
     // Only a new view (or a reframe request) moves the camera; bounds and lens changes do not.
@@ -85,7 +88,7 @@ export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDis
     if (!c || lastBounds.current === boundsKey) return;
     lastBounds.current = boundsKey;
     if (focus) return;
-    void goTo(c, frameBounds(directionOf(c), bounds, lens), true);
+    void goTo(c, viewPose?.(view, lens) ?? frameBounds(directionOf(c), bounds, lens), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsKey]);
 
@@ -185,8 +188,8 @@ function goTo(c: CameraControls, pose: CameraPose, animate: boolean) {
 
 const distance = (p: CameraPose) => Math.hypot(p.position[0] - p.target[0], p.position[1] - p.target[1], p.position[2] - p.target[2]);
 
-/** The soft drop shadow of controls floating over the canvas. */
-export const FLOATING_SHADOW = "shadow-[0_1px_2px_rgba(31,36,48,0.06),0_6px_20px_-6px_rgba(31,36,48,0.18)]";
+// Moved to scene-utils.ts; kept here until SpacePage imports it from there.
+export { FLOATING_SHADOW } from "./scene-utils";
 
 const VIEW_NAMES: Record<CameraPresetName, string> = { "3d": "3D Iso", top: "Top Plan", south: "South", east: "East" };
 

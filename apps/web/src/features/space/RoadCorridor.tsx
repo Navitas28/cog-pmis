@@ -1,13 +1,13 @@
 import type { CrossSection, SpaceLane, SpaceNode, TimelineFrame } from "@pmis/shared";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, type Group, Mesh, type MeshStandardMaterial } from "three";
-import { smoothDamp } from "./Building";
+import { BufferAttribute, BufferGeometry, type Group, Mesh, MeshStandardMaterial, type PerspectiveCamera } from "three";
+import { smoothDamp } from "./scene-utils";
 import { sweepCorridor, sweepMedian, type Ribbon } from "./geometry/corridor";
 import { coverageTexture } from "./geometry/coverage-texture";
 import type { LocalPoint } from "./geometry/frame";
 import { isStretch, nodeAtChainage, onLane } from "./road/nodes";
-import { COVERAGE_TEXELS, coverageDataTexture, layerTint, MEDIAN_COLOR, ribbonMaterial, setRibbonMarks, setRibbonOpacity, writeCoverage } from "./road/ribbon-material";
+import { COVERAGE_TEXELS, coverageDataTexture, layerTint, MEDIAN_COLOR, ribbonMaterial, setRibbonMarks, setRibbonOpacity, setWidthBoostLens, widenWithDistance, widthBoost, writeCoverage } from "./road/ribbon-material";
 import { peelOffsets } from "./view-model/peel";
 
 /** What is under the pointer on the road. */
@@ -60,6 +60,11 @@ const PEEL_GAP_SHARE = 0.32;
 const NO_RANGE: [number, number] = [-1, -1];
 const noRaycast = () => undefined;
 
+/** The road's full width: both carriageways and shoulders and the median. */
+export function roadWidthM(crossSection: CrossSection): number {
+  return 2 * (crossSection.carriagewayWidthM + crossSection.shoulderWidthM) + crossSection.medianWidthM;
+}
+
 /** The scene height of the exaggerated stack. */
 export function stackHeight(crossSection: CrossSection, exaggeration: number): number {
   return crossSection.layers.reduce((s, l) => s + l.thicknessM, 0) * exaggeration;
@@ -80,6 +85,10 @@ export function peelGap(crossSection: CrossSection, exaggeration: number): numbe
 export function RoadCorridor(props: RoadCorridorProps): ReactNode {
   const { alignmentLocal, startChainage, endChainage, crossSection, nodes, frame, visibleLayers, peel, exaggeration, groundAt, showPlanned, cut, selectedId, hoveredId, onSelect, onHover, liftRef, liftIds } = props;
   const invalidate = useThree((s) => s.invalidate);
+  const roadWidth = roadWidthM(crossSection);
+  const boost = useMemo(() => widthBoost(roadWidth), [roadWidth]);
+  // The road keeps a readable width on screen from afar: the boost follows the canvas and lens before each render.
+  useFrame(({ size, camera }) => setWidthBoostLens(boost, size.height, (camera as PerspectiveCamera).fov ?? 35));
   const layers = crossSection.layers.map((l) => l.layer);
   const layerKey = layers.join(",");
 
@@ -88,11 +97,11 @@ export function RoadCorridor(props: RoadCorridorProps): ReactNode {
     return swept.map((r) => {
       const geometry = toGeometry(r, groundAt);
       const texture = coverageDataTexture();
-      const { material, uniforms } = ribbonMaterial(texture, layerTint(crossSection.layers.findIndex((l) => l.layer === r.layer), crossSection.layers.length), r.carriagewayV);
+      const { material, uniforms } = ribbonMaterial(texture, layerTint(crossSection.layers.findIndex((l) => l.layer === r.layer), crossSection.layers.length), r.carriagewayV, boost);
       uniforms.uSpan.value.set(startChainage, endChainage - startChainage);
       return { layer: r.layer, lane: r.lane, geometry, texture, material, uniforms };
     });
-  }, [alignmentLocal, startChainage, endChainage, crossSection, exaggeration, groundAt]);
+  }, [alignmentLocal, startChainage, endChainage, crossSection, exaggeration, groundAt, boost]);
   useEffect(
     () => () => {
       for (const r of ribbons) {
@@ -109,6 +118,13 @@ export function RoadCorridor(props: RoadCorridorProps): ReactNode {
     return m ? toGeometry(m, groundAt) : null;
   }, [alignmentLocal, startChainage, endChainage, crossSection, exaggeration, groundAt]);
   useEffect(() => () => median?.dispose(), [median]);
+  const medianMaterial = useMemo(() => {
+    const m = new MeshStandardMaterial({ color: MEDIAN_COLOR, roughness: 0.9, metalness: 0, envMapIntensity: 0.8 });
+    m.customProgramCacheKey = () => "pmis-road-median";
+    m.onBeforeCompile = (shader) => widenWithDistance(shader, boost);
+    return m;
+  }, [boost]);
+  useEffect(() => () => medianMaterial.dispose(), [medianMaterial]);
 
   // A new frame: rewrite the coverage textures in place.
   useEffect(() => {
@@ -215,9 +231,7 @@ export function RoadCorridor(props: RoadCorridorProps): ReactNode {
         </group>
       ))}
       {median && (
-        <mesh geometry={median} receiveShadow raycast={() => undefined}>
-          <meshStandardMaterial color={MEDIAN_COLOR} roughness={0.9} metalness={0} envMapIntensity={0.8} />
-        </mesh>
+        <mesh geometry={median} material={medianMaterial} receiveShadow raycast={() => undefined} />
       )}
     </group>
   );
@@ -243,6 +257,7 @@ function toGeometry(r: Ribbon, groundAt: ((chainage: number) => number) | null |
   const g = new BufferGeometry();
   g.setAttribute("position", new BufferAttribute(positions, 3));
   g.setAttribute("uv", new BufferAttribute(r.uvs, 2));
+  g.setAttribute("centre", new BufferAttribute(r.centres, 2));
   g.setIndex(new BufferAttribute(r.indices, 1));
   g.computeVertexNormals();
   g.computeBoundingBox();
