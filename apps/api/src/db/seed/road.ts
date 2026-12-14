@@ -4,7 +4,7 @@ import { childPath, newId } from "../../common/tree";
 import * as s from "../schema";
 import sh17 from "./sh17-alignment.json";
 import { seedBoq } from "./boq";
-import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
+import { addDays, iso, q, type SeedCtx, todayUtc, type Tx } from "./helpers";
 import { type ActivitySeed, type AllocSeed, seedObservations, seedProgress, seedRangeObservations, seedSchedule } from "./history";
 
 const LENGTH_M = 24_000;
@@ -44,6 +44,17 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
     startChainage: "0",
     endChainage: String(LENGTH_M),
     geom: sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(alignmentGeoJson())}), 4326)` as unknown as string,
+  });
+  // The 3D space out of the box (plan 3d-space-phase-a, seed): a four-lane divided road, 7 m of carriageway per side, a
+  // 1.5 m median and 1.5 m paved shoulders, with the pack's pavement layers bottom up at their usual thicknesses.
+  await tx.insert(s.crossSections).values({
+    tenantId: ctx.tenantId,
+    projectId,
+    alignmentId,
+    carriagewayWidthM: "7",
+    medianWidthM: "1.5",
+    shoulderWidthM: "1.5",
+    layers: ROAD_PACK.layers.map((l) => ({ layer: l.key, thicknessM: l.thicknessM! })),
   });
 
   // Locations: Package 1 (km 0-12) and Package 2 (km 12-24), 3 stretches of 4 km each, culverts as point structures.
@@ -219,6 +230,55 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
   await seedObservations(tx, ctx, projectId, "road", 13);
   await seedRangeObservations(tx, ctx, projectId);
   return projectId;
+}
+
+/** Length of the reworked stretch in the range correction, and how far behind the layer's front it lies. */
+const REWORK_M = 300;
+const REWORK_BEHIND_FRONT_M = 100;
+
+/**
+ * One range correction (domain model 8.2), so the time slider shows coverage taken back: late last month a compaction
+ * test failed over 300 m of a layer that was being laid, the stretch was taken out of the covered work, and it was
+ * relaid today. Current progress is unchanged (the removal and the relay are the same quantity); only last month's
+ * coverage shows the gap. The stretch ends 100 m behind the layer's front as it stood then, on the lowest layer (then
+ * the first in chainage order) that is still being laid and has nothing laid on it yet. Seeded after the measurement
+ * book and the period history, which stay as the reported work left them: last month was measured before the rework.
+ */
+export async function seedRangeCorrection(tx: Tx, ctx: SeedCtx, projectId: string) {
+  const today = todayUtc();
+  const removedOn = addDays(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)), -5);
+  const order = ROAD_PACK.layers.map((l) => l.key);
+  const rows = (
+    await tx.execute(sql`
+      select a.id, a.layer, a.boq_item_id, a.quantity::float8 as quantity, a.from_chainage::float8 as "from", a.to_chainage::float8 as "to",
+             coalesce(sum(pe.quantity), 0)::float8 as done,
+             max(pe.to_chainage) filter (where pe.work_date <= ${iso(removedOn)})::float8 as "reachThen",
+             max(pe.to_chainage)::float8 as "reachNow"
+      from allocations a
+      left join progress_entries pe on pe.allocation_id = a.id and pe.tenant_id = a.tenant_id
+      where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and a.layer is not null and a.side = 'both'
+      group by a.id
+    `)
+  ).rows as { id: string; layer: string; quantity: number; from: number; to: number; done: number; reachThen: number | null; reachNow: number | null }[];
+  type Laid = (typeof rows)[number];
+  const layerAbove = (alloc: Laid) => rows.find((x) => x.from === alloc.from && order.indexOf(x.layer) === order.indexOf(alloc.layer) + 1);
+  const rework = rows
+    .filter((alloc) => alloc.done > 0 && alloc.done < alloc.quantity && alloc.reachThen !== null)
+    .map((alloc) => {
+      const to = Math.floor((alloc.reachThen! - REWORK_BEHIND_FRONT_M) / 10) * 10;
+      return { alloc, from: to - REWORK_M, to };
+    })
+    .filter(({ alloc, from }) => from >= alloc.from && (layerAbove(alloc)?.reachNow ?? alloc.from) <= from)
+    .sort((x, y) => order.indexOf(x.alloc.layer) - order.indexOf(y.alloc.layer) || x.alloc.from - y.alloc.from)[0];
+  if (!rework) {
+    console.warn("Seed: no road layer was far enough along for the range correction; the timeline shows none.");
+    return;
+  }
+  const quantity = q((REWORK_M / (rework.alloc.to - rework.alloc.from)) * rework.alloc.quantity);
+  const entry = { tenantId: ctx.tenantId, projectId, allocationId: rework.alloc.id, fromChainage: String(rework.from), toChainage: String(rework.to), side: "both", source: "manual", createdBy: ctx.actorId };
+  // Two inserts, so the relay is recorded after the removal (coverage applies range entries in seq order, ADR 0018).
+  await tx.insert(s.progressEntries).values({ ...entry, quantity: `-${quantity}`, removesRange: true, workDate: iso(removedOn), note: "Compaction test failed over this stretch: taken out for rework" });
+  await tx.insert(s.progressEntries).values({ ...entry, quantity, workDate: iso(today), note: "Relaid after the failed compaction test" });
 }
 
 /** Period history (seedPeriods), seeded after the measurement book so the closed period freezes measured quantities. */

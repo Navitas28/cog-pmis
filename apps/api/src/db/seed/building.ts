@@ -1,6 +1,7 @@
 import { BUILDING_PACK, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { childPath, newId } from "../../common/tree";
+import { stackLevels } from "../../space/model-stack";
 import * as s from "../schema";
 import { seedBoq } from "./boq";
 import { addDays, iso, type SeedCtx, todayUtc, type Tx } from "./helpers";
@@ -51,14 +52,15 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
   };
   const site = add(null, "site", "S1", "Whitefield Site", 0);
   const bldg = add(site, "building", "B1", "Building 1", 0);
-  const towers: { id: string; path: string; floors: { id: string; path: string }[] }[] = [];
+  const towers: { id: string; path: string; floors: { id: string; path: string; name: string }[] }[] = [];
   for (let t = 1; t <= TOWERS; t++) {
     const tower = add(bldg, "tower", `B1-T${t}`, `Tower ${t}`, t);
     const floors = [];
-    for (let f = 1; f <= FLOORS; f++) floors.push(add(tower, "floor", `B1-T${t}-F${String(f).padStart(2, "0")}`, `Floor ${f}`, f));
+    for (let f = 1; f <= FLOORS; f++) floors.push({ ...add(tower, "floor", `B1-T${t}-F${String(f).padStart(2, "0")}`, `Floor ${f}`, f), name: `Floor ${f}` });
     towers.push({ ...tower, floors });
   }
   await tx.insert(s.locationNodes).values(loc);
+  await seedBuildingShapes(tx, ctx, projectId, towers);
 
   // Contract and BOQ
   const contractId = newId();
@@ -195,6 +197,72 @@ export async function seedBuilding(tx: Tx, ctx: SeedCtx) {
   await seedProgress(tx, ctx, projectId, acts, 42);
   await seedObservations(tx, ctx, projectId, "building", 11);
   return projectId;
+}
+
+/** Tower footprint in metres: long side along the site's long side. */
+const TOWER_LENGTH_M = 40;
+const TOWER_WIDTH_M = 22;
+/** Distance between tower centres along the site's long side, so towers stand 36 m apart. */
+const TOWER_PITCH_M = 76;
+/** Towers sit north of the site's centre line, leaving the south side for the entrance, drive and parking. */
+const TOWER_OFFSET_NORTH_M = 12;
+/** The building questions' heights (plan 3d-space-phase-a), as the setup wizard suggests them. */
+const LEVEL_HEIGHTS = { groundLevelHeightM: 3.6, typicalLevelHeightM: 3, belowGroundLevelHeightM: 3.3 };
+
+/**
+ * A local metre frame on the site, aligned with it: `u` along the site's long side (its first edge, west to east), `v`
+ * at right angles towards the north, from the site's centre. Flat (equirectangular) at the site's latitude, which is
+ * well inside a centimetre over 200 m.
+ */
+function siteFrame() {
+  const ring = SITE_BOUNDARY.coordinates[0]!.slice(0, -1);
+  const lon0 = ring.reduce((sum, c) => sum + c[0]!, 0) / ring.length;
+  const lat0 = ring.reduce((sum, c) => sum + c[1]!, 0) / ring.length;
+  const mPerLon = 111_320 * Math.cos((lat0 * Math.PI) / 180);
+  const mPerLat = 110_574;
+  const [a, b] = ring as [number[], number[]];
+  const ex = (b[0]! - a[0]!) * mPerLon;
+  const ey = (b[1]! - a[1]!) * mPerLat;
+  const len = Math.hypot(ex, ey);
+  const u = [ex / len, ey / len] as const;
+  const v = [-u[1], u[0]] as const;
+  const round = (n: number) => Math.round(n * 1e7) / 1e7;
+  return (du: number, dv: number): [number, number] => [round(lon0 + (du * u[0] + dv * v[0]) / mPerLon), round(lat0 + (du * u[1] + dv * v[1]) / mPerLat)];
+}
+
+/**
+ * The 3D space out of the box (plan 3d-space-phase-a, seed): each tower gets a generated footprint inside the site, in a
+ * row along the site's long side, and its floors generated shapes from the same stacking rule the building questions
+ * use (stackLevels). The ground level is the floor named by the pack's ground level word, else the first floor.
+ */
+async function seedBuildingShapes(tx: Tx, ctx: SeedCtx, projectId: string, towers: { id: string; floors: { id: string; name: string }[] }[]) {
+  const space = BUILDING_PACK.space;
+  if (space.kind !== "stack") return;
+  const at = siteFrame();
+  const rows: (typeof s.nodeShapes.$inferInsert)[] = [];
+  towers.forEach((t, ti) => {
+    const cu = (ti - (towers.length - 1) / 2) * TOWER_PITCH_M;
+    const [hl, hw] = [TOWER_LENGTH_M / 2, TOWER_WIDTH_M / 2];
+    const corners = [at(cu - hl, TOWER_OFFSET_NORTH_M - hw), at(cu + hl, TOWER_OFFSET_NORTH_M - hw), at(cu + hl, TOWER_OFFSET_NORTH_M + hw), at(cu - hl, TOWER_OFFSET_NORTH_M + hw)];
+    const footprint = { type: "Polygon", coordinates: [[...corners, corners[0]!]] };
+    rows.push({
+      tenantId: ctx.tenantId,
+      projectId,
+      nodeId: t.id,
+      source: "generated",
+      footprint: sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(footprint)}), 4326)` as unknown as string,
+    });
+    const ground = t.floors.findIndex((f) => f.name === space.groundLevel);
+    const stack = stackLevels(
+      t.floors.map((f) => ({ id: f.id, kept: null })),
+      Math.max(0, ground),
+      LEVEL_HEIGHTS,
+    );
+    for (const [nodeId, l] of stack) {
+      rows.push({ tenantId: ctx.tenantId, projectId, nodeId, source: "generated", baseElevationM: String(l.baseElevationM), heightM: String(l.heightM) });
+    }
+  });
+  await tx.insert(s.nodeShapes).values(rows);
 }
 
 /** Period history (seedPeriods), seeded after the measurement book so the closed period freezes measured quantities. */

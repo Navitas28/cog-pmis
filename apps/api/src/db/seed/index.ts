@@ -12,7 +12,7 @@ import { BUILDING_REVIEWS, seedBuilding } from "./building";
 import { seedPeriods } from "./history";
 import { seedBilling } from "./billing";
 import { seedCollaboration } from "./collaboration";
-import { ROAD_REVIEWS, seedRoad } from "./road";
+import { ROAD_REVIEWS, seedRangeCorrection, seedRoad } from "./road";
 import { DEMO_PASSWORD, DEMO_USERS } from "./users";
 import { seedDirectorApproval, seedVariations } from "./variations";
 
@@ -114,6 +114,7 @@ async function main() {
     await seedPeriods(tx, buildingCtx, buildingId, BUILDING_REVIEWS);
     await seedPeriods(tx, roadCtx, roadId, ROAD_REVIEWS);
     await seedCollaboration(tx, { tenantId, projectCode: "WFR-01", pm: identityIds.project_manager!, site: identityIds.site_engineer! });
+    await seedRangeCorrection(tx, roadCtx, roadId);
 
     // Second tenant, to prove tenant isolation.
     const otherTenant = newId();
