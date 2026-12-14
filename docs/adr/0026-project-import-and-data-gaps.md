@@ -53,6 +53,7 @@ The schedule file itself is read by the converter (ADR 0025) into a schedule doc
   - A BOQ item with no tower in its branch (for example concrete by floor only) is placed at the project's root location.
   - The import keeps the file's dates exactly: on the file's start day the forecast gives every activity its finish in the file.
     A file whose schedule starts before today is still forecast by ADR 0014, so work with no progress recorded runs from today and the projected finish can be later than the file's; the preview says so.
+    The product owner confirmed this on 14 Dec 2026: ADR 0014 stays as it is, and an imported schedule does not follow the file's plan until its first progress is recorded.
 - **BOQ items get codes from outline numbers and names only.** Unit, quantity and rate stay empty, and the item stays draft.
 - **Issues are shown, and fixed only where the fix is certain enough:** duplicate group names, near-duplicate location names ("Ground floor" and "Ground Floor" merged), and tasks that look like BOQ-only lines (a staging line with no work of its own).
   A likely typo such as "Tird floor" is placed at the location it likely means ("Third floor") when that location is created from another line at the same place in the tree, so no misspelt location is created; otherwise it is kept as written.

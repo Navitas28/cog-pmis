@@ -402,7 +402,7 @@ Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from
 
 ## Phase G - Schedule files and incomplete projects
 
-Follows the project import and data gaps work (`docs/plans/project-import-and-data-gaps.md`, ADR 0025 and ADR 0026), which added shortcuts 90-96.
+Follows the project import and data gaps work (`docs/plans/project-import-and-data-gaps.md`, ADR 0025 and ADR 0026), which added shortcuts 90-100.
 Read both ADRs first.
 
 ### G1. Schedule fidelity
@@ -477,6 +477,19 @@ Decision: which customer drives which part, and whether two-way sync is wanted a
 Acceptance:
 - A schedule exported as XER opens in P6 with the same activities, links and dates; importing it back shows every activity as "No change".
 - The native image converts the golden files to the same output as the JVM service.
+
+### G6. Archived projects and building floors
+
+Pays back 99 and 100.
+
+- Reverting a project import clears the archived project's schedule calendar override, and the company settings check skips archived projects.
+- The "Floors by tower" widget also draws floors that sit directly under a building.
+
+Depends on the project import (ADR 0026).
+
+Acceptance:
+- After a revert, removing the company calendar the import added names no archived project.
+- A project created from `project.mpp` shows its floors in the widget.
 
 ## Decisions needed from the product owner
 
