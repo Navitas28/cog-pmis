@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { floraBoq, towerBlockBoq } from "./boq-fixtures";
-import { boqExcel, login, needsConverter, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { boqExcel, login, needsConverter, oneAtATime, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * The customer journey of plan E1 (ADR 0026): a new project from the schedule file the customer already has, used
@@ -59,8 +59,11 @@ async function createFromSchedule(page: Page, file: string, name: string, code: 
   await page.getByRole("button", { name: "Preview" }).last().click();
   await expect(page.getByRole("tree", { name: "Locations" })).toBeVisible();
   await shot(page, `${shots}-preview`);
-  await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 90_000 });
+  // Creating may add the file's calendar to the company's list, which other specs change too: one at a time.
+  await oneAtATime("tenant-settings", async () => {
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 90_000 });
+  });
   await expect(page.getByRole("heading", { name: "Project setup" })).toBeVisible();
   return drafts;
 }

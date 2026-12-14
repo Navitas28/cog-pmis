@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { login, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { login, oneAtATime, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * A new project from a schedule file (ADR 0026, domain model 20.5), the way a project manager does it: upload an MS
@@ -62,8 +62,11 @@ test("creates a project from a schedule file, then reverts it", async ({ page })
   await expect(page.getByText("From the planned dates (the file has no baseline)")).toBeVisible();
 
   // Create: the commit runs in the background, then the project's home lists what to fill in.
-  await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByRole("heading", { name: "Tower block from MS Project" })).toBeVisible({ timeout: 30_000 });
+  // Creating may add the file's calendar to the company's list, which other specs change too: one at a time.
+  await oneAtATime("tenant-settings", async () => {
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByRole("heading", { name: "Tower block from MS Project" })).toBeVisible({ timeout: 30_000 });
+  });
   await expect(page.getByText(/Project created from tower-block-schedule\.xml/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Project setup" })).toBeVisible();
   await expect(page.getByText(/BOQ items have no rate/)).toBeVisible();

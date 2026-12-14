@@ -879,10 +879,10 @@ The grid editor (20.4) is not built yet (shortcut 87).
    Files with more than 1,000 data rows are checked and saved as background jobs, and the screen follows their status.
 6. Import log kept per project (and for company records such as parties): each batch records what every row did and, for updates, the values before.
    A whole batch can be reverted: created records are deleted and updated ones get their values back.
-   A revert is refused, with the reason, when a record it would touch was changed or deleted since, or when its records are used downstream (a location with quantities assigned, a party named on a contract).
+   A revert is refused, with the reason, when a record it would touch was changed since, a record it updated was deleted since, or its records are used downstream (a location with quantities assigned, a party named on a contract).
    A created record counts as changed when any of its input fields differs from what the commit left in it (read back once the batch was written, so values the system derived then, such as a duration or a parent, count as the batch's own); it would be deleted with someone's work in it.
    Its system and computed fields (work linked since, quantities done, amounts) never block.
-   For now a created record deleted since is skipped, not refused (shortcut 102).
+   A created record deleted since is skipped, not refused: the revert would delete it anyway, and refusing would leave the batch impossible to revert, since a deleted record cannot come back.
    A later batch that changed the records counts as a change too: batches revert newest first.
 
 A derived batch runs tables the system built (a project import's locations, BOQ items and activities) through the same steps: its tables are kept in object storage as the batch's file, its mapping is preset and never saved as the person's, and its dry run and confirm run straight away, whatever the size, because its caller is a background job already.
