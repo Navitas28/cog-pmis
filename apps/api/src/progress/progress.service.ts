@@ -13,6 +13,7 @@ import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { plannedFractionAt, plannedValueByMonth } from "../schedule/cost-loading";
 import { type ChainageRange, coverageOf, coveredLength, coveredRanges, lanesOf, type RangeEntry } from "./chainage";
+import { toRangeEntry, workDoneBy } from "./as-of";
 import { rollUp } from "./rollup";
 
 const EPS = 1e-6;
@@ -285,7 +286,10 @@ export class ProgressService {
     }));
   }
 
-  /** Every location with value-weighted planned and achieved percent (domain model 8.4). */
+  /**
+   * Every location with value-weighted planned and achieved percent (domain model 8.4). With a date, both are as of
+   * that date (achieved counts entries with a date of work on or before it); AI figures are always the latest.
+   */
   async locations(ctx: RequestContext, projectId: string, asOfDate?: string) {
     const project = await this.access.get(ctx, projectId);
     const asOf = asOfDate ?? todayIn(project.timezone);
@@ -297,7 +301,7 @@ export class ProgressService {
       `),
       this.db.execute(sql`
         select a.id, a.location_node_id, a.quantity * coalesce(b.rate, 0) as value,
-               least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0), a.quantity) * coalesce(b.rate, 0) as achieved
+               least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id ${workDoneBy(asOfDate)}), 0), a.quantity) * coalesce(b.rate, 0) as achieved
         from allocations a join boq_items b on b.id = a.boq_item_id
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
       `),
@@ -373,7 +377,7 @@ export class ProgressService {
       this.db.execute(sql`
         select to_char(pe.work_date, 'YYYY-MM') as month, sum(pe.quantity * coalesce(b.rate, 0)) as value
         from progress_entries pe join allocations a on a.id = pe.allocation_id join boq_items b on b.id = a.boq_item_id
-        where pe.project_id = ${projectId} and pe.tenant_id = ${ctx.tenantId} and pe.work_date <= ${asOf}
+        where pe.project_id = ${projectId} and pe.tenant_id = ${ctx.tenantId} ${workDoneBy(asOf)}
         group by 1
       `),
       this.db.execute(sql`select coalesce(sum(a.quantity * coalesce(b.rate, 0)), 0) as allocated from allocations a join boq_items b on b.id = a.boq_item_id where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}`),
@@ -435,8 +439,10 @@ export class ProgressService {
    * Linear work on the map (domain model 18, roads): the alignment, each allocation's stretch coloured by its
    * progress, and the done stretches per layer and carriageway side (lane), merged so overlaps draw once.
    * Geometry is cut from the alignment by chainage with PostGIS.
+   * With a date, progress and coverage are as of that date: only entries with a date of work on or before it,
+   * range entries still applied in the order they were recorded. AI figures are always the latest.
    */
-  async linear(ctx: RequestContext, projectId: string) {
+  async linear(ctx: RequestContext, projectId: string, asOf?: string) {
     const project = await this.access.get(ctx, projectId);
     const layers = getPack(project.vertical).layers.map((l) => l.key);
     const empty = { type: "FeatureCollection" as const, features: [] as LinearFeature[] };
@@ -453,12 +459,12 @@ export class ProgressService {
     const [allocs, doneByAlloc, ai] = await Promise.all([
       this.db.execute(sql`
         select a.id, a.layer, a.from_chainage, a.to_chainage, a.side, a.quantity, b.code as item_code, b.name as item_name, n.name as location_name,
-               least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0), a.quantity) as done
+               least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id ${workDoneBy(asOf)}), 0), a.quantity) as done
         from allocations a join boq_items b on b.id = a.boq_item_id join location_nodes n on n.id = a.location_node_id
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and a.from_chainage is not null and a.to_chainage is not null
         order by a.from_chainage
       `),
-      rangeEntriesByAllocation(this.db, ctx.tenantId, sql`project_id = ${projectId}`),
+      rangeEntriesByAllocation(this.db, ctx.tenantId, sql`project_id = ${projectId} ${workDoneBy(asOf, sql`work_date`)}`),
       latestAiEstimates(this.db, ctx.tenantId, projectId),
     ]);
     const cuts: { k: string; f: number; t: number }[] = [];
@@ -562,7 +568,8 @@ async function rangeEntriesByAllocation(db: Db | Tx, tenantId: string, where: Re
   const out = new Map<string, RangeEntry[]>();
   for (const r of res.rows as Record<string, unknown>[]) {
     const k = String(r.allocation_id);
-    out.set(k, [...(out.get(k) ?? []), { from: Number(r.from_chainage), to: Number(r.to_chainage), side: (r.side as ChainageRange["side"]) ?? "both", removes: Boolean(r.removes_range) }]);
+    // Never null: the query keeps only entries with a range.
+    out.set(k, [...(out.get(k) ?? []), toRangeEntry(r)!]);
   }
   return out;
 }
