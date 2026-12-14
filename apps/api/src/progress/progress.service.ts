@@ -12,9 +12,9 @@ import { MediaService } from "../media/media.service";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { plannedFractionAt, plannedValueByMonth } from "../schedule/cost-loading";
-import { type ChainageRange, coverageOf, coveredLength, coveredRanges, lanesOf, type RangeEntry } from "./chainage";
+import { allocationCoverage, type ChainageRange, coverageOf, coveredLength, type RangeEntry } from "./chainage";
 import { toRangeEntry, workDoneBy } from "./as-of";
-import { rollUp } from "./rollup";
+import { loadActiveBaselinePlan, plannedValueByAllocation, rollUpProgress } from "./node-progress";
 
 const EPS = 1e-6;
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
@@ -302,27 +302,18 @@ export class ProgressService {
       this.db.execute(sql`
         select a.id, a.location_node_id, a.quantity * coalesce(b.rate, 0) as value,
                least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id ${workDoneBy(asOfDate)}), 0), a.quantity) * coalesce(b.rate, 0) as achieved
-        from allocations a join boq_items b on b.id = a.boq_item_id
+        from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
       `),
-      this.activeBaselinePlan(ctx, projectId),
+      loadActiveBaselinePlan(this.db, ctx.tenantId, projectId),
       latestAiEstimates(this.db, ctx.tenantId, projectId),
     ]);
-    const plannedByAlloc = new Map<string, number>();
-    for (const p of plan) plannedByAlloc.set(p.allocationId, (plannedByAlloc.get(p.allocationId) ?? 0) + p.value * plannedFractionAt(p.start, p.finish, asOf, p.curve));
     const nodeRows = nodes.rows as Record<string, unknown>[];
-    const totals = rollUp(
+    const totals = rollUpProgress(
       nodeRows.map((n) => ({ id: String(n.id), parentId: (n.parent_id as string) ?? null })),
-      (allocs.rows as Record<string, unknown>[]).map((a) => {
-        const estimate = ai.get(String(a.id));
-        return {
-          locationNodeId: String(a.location_node_id),
-          value: Number(a.value),
-          achieved: Number(a.achieved),
-          planned: plannedByAlloc.get(String(a.id)) ?? 0,
-          ai: estimate ? { estimated: (estimate.percent / 100) * Number(a.value) } : undefined,
-        };
-      }),
+      (allocs.rows as Record<string, unknown>[]).map((a) => ({ id: String(a.id), locationNodeId: String(a.location_node_id), value: Number(a.value), achieved: Number(a.achieved) })),
+      plannedValueByAllocation(plan, asOf),
+      ai,
     );
     return {
       asOf,
@@ -489,17 +480,11 @@ export class ProgressService {
         percent: quantity > 0 ? Math.round((Number(a.done) / quantity) * 1000) / 10 : 0,
         aiPercent: ai.get(id)?.percent ?? null,
       });
-      if (!(to > from)) continue;
-      for (const lane of lanesOf(a.side as ChainageRange["side"])) {
-        coveredRanges(coverageOf(doneByAlloc.get(id) ?? []), lane).forEach((r, i) => {
-          const f = Math.max(from, r.from);
-          const t = Math.min(to, r.to);
-          if (!(t > f)) return;
-          const k = `d:${id}:${lane}:${i}`;
-          cuts.push({ k, f, t });
-          props.set(k, { kind: "done", allocationId: id, layer, lane, from: f, to: t });
-        });
-      }
+      allocationCoverage(doneByAlloc.get(id) ?? [], a.side as ChainageRange["side"], from, to).forEach((r, i) => {
+        const k = `d:${id}:${i}`;
+        cuts.push({ k, f: r.from, t: r.to });
+        props.set(k, { kind: "done", allocationId: id, layer, lane: r.lane, from: r.from, to: r.to });
+      });
     }
     if (!cuts.length) return { alignment, layers, features: empty };
     const geo = await this.db.execute(sql`
@@ -516,24 +501,6 @@ export class ProgressService {
     // Work first, then done stretches, so done draws on top.
     features.sort((x, y) => (x.properties.kind === y.properties.kind ? 0 : x.properties.kind === "work" ? -1 : 1));
     return { alignment, layers, features: { type: "FeatureCollection" as const, features } };
-  }
-
-  /** Planned value per allocation and activity in the active baseline, with the activity's baseline dates. */
-  private async activeBaselinePlan(ctx: RequestContext, projectId: string) {
-    const res = await this.db.execute(sql`
-      select bal.allocation_id, bal.planned_value, bal.cost_curve, ba.planned_start, ba.planned_finish
-      from baseline_allocations bal
-      join baselines b on b.id = bal.baseline_id
-      join baseline_activities ba on ba.baseline_id = bal.baseline_id and ba.activity_id = bal.activity_id
-      where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId} and b.active
-    `);
-    return (res.rows as Record<string, unknown>[]).map((r) => ({
-      allocationId: String(r.allocation_id),
-      value: Number(r.planned_value),
-      start: String(r.planned_start),
-      finish: String(r.planned_finish),
-      curve: r.cost_curve as CostCurve,
-    }));
   }
 }
 

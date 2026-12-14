@@ -15,7 +15,7 @@ export type Lane = "lhs" | "rhs";
 export const lanesOf = (side: Side | null | undefined): Lane[] => (side === "lhs" ? ["lhs"] : side === "rhs" ? ["rhs"] : ["lhs", "rhs"]);
 
 /** Union of [from, to) intervals as sorted, non-overlapping intervals. Touching intervals merge. */
-function union(intervals: [number, number][]): [number, number][] {
+export function union(intervals: [number, number][]): [number, number][] {
   const sorted = intervals.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   const out: [number, number][] = [];
   for (const [a, b] of sorted) {
@@ -54,6 +54,20 @@ const onLane = (ranges: ChainageRange[], lane: Lane) => ranges.filter((r) => lan
 /** Done stretches of one lane (carriageway side), merged, for drawing coverage on a map. */
 export function coveredRanges(ranges: ChainageRange[], lane: Lane): { from: number; to: number }[] {
   return union(onLane(ranges, lane)).map(([from, to]) => ({ from, to }));
+}
+
+/**
+ * Done stretches of one allocation per lane of its side, after its range entries in recorded order, clipped to its
+ * own from..to: what the map draws for it (progress/linear) and the model timeline replays.
+ */
+export function allocationCoverage(entries: RangeEntry[], side: Side | null | undefined, from: number, to: number): { lane: Lane; from: number; to: number }[] {
+  if (!(to > from)) return [];
+  const covered = coverageOf(entries);
+  return lanesOf(side).flatMap((lane) =>
+    coveredRanges(covered, lane)
+      .map((r) => ({ lane, from: Math.max(from, r.from), to: Math.min(to, r.to) }))
+      .filter((r) => r.to > r.from),
+  );
 }
 
 /**
