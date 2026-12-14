@@ -26,7 +26,10 @@ export interface LayerRibbon extends Ribbon {
 }
 
 export interface CorridorOptions {
-  /** Vertical exaggeration: every layer is drawn this many times its thickness (1 = true thickness). */
+  /**
+   * Vertical exaggeration: every layer is drawn this many times its thickness (1, the default, is true thickness). A
+   * view that animates the exaggeration can instead sweep at 1 and scale the meshes on y: the formation is at y = 0.
+   */
   exaggeration?: number;
 }
 
@@ -100,7 +103,7 @@ function railOf(line: LocalPoint[], startChainage: number, endChainage: number):
   return { count, x, y, chainage, mx, my };
 }
 
-/** The four faces along the line as (offset, height, v) of their two rails, and whether its triangles flip. */
+/** One rail of a face along the line: its offset left of the centreline, its height and its `v`. */
 type Edge = [offset: number, height: number, v: number];
 
 /**
@@ -145,9 +148,12 @@ function solid(rail: Rail, a: number, b: number, bottom: number, top: number): R
       const b0 = a0 + 1;
       const a1 = a0 + 2;
       const b1 = a0 + 3;
-      if (flip) indices.set([a0, a1, b0, b0, a1, b1], ii);
-      else indices.set([a0, b0, a1, b0, b1, a1], ii);
-      ii += 6;
+      indices[ii++] = a0;
+      indices[ii++] = flip ? a1 : b0;
+      indices[ii++] = flip ? b0 : a1;
+      indices[ii++] = b0;
+      indices[ii++] = flip ? a1 : b1;
+      indices[ii++] = flip ? b1 : a1;
     }
   }
 

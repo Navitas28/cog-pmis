@@ -16,12 +16,7 @@ export interface PlacedLabel {
   visible: boolean;
 }
 
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+type Box = Pick<LabelBox, "x" | "y" | "w" | "h">;
 
 /** Boxes that only touch do not overlap. */
 const overlaps = (a: Box, b: Box) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;

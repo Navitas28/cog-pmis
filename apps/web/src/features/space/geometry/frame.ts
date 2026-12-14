@@ -25,6 +25,10 @@ const A = 6_378_137;
 const F = 1 / 298.257223563;
 const E2 = F * (2 - F);
 const RAD = Math.PI / 180;
+/** Newton steps of toLonLat: two reach a millimetre within 20 km, the rest cover high latitudes and longer reaches. */
+const INVERSE_STEPS = 6;
+/** Metres: toLonLat stops once toLocal of its answer is this close to the point asked for. */
+const INVERSE_TOLERANCE_M = 1e-5;
 
 /** Earth-centred, Earth-fixed position of a point on the ellipsoid. */
 function ecef(lonDeg: number, latDeg: number): [number, number, number] {
@@ -60,13 +64,13 @@ export function toLonLat(origin: Origin, local: LocalPoint): LonLat {
   const metresPerDegLon = (A / w) * Math.cos(origin.lat * RAD) * RAD;
   let lon = origin.lon + local[0] / metresPerDegLon;
   let lat = origin.lat + local[1] / metresPerDegLat;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < INVERSE_STEPS; i++) {
     const [e, n] = toLocal(origin, [lon, lat]);
     const de = local[0] - e;
     const dn = local[1] - n;
     lon += de / metresPerDegLon;
     lat += dn / metresPerDegLat;
-    if (Math.abs(de) < 1e-5 && Math.abs(dn) < 1e-5) break;
+    if (Math.abs(de) < INVERSE_TOLERANCE_M && Math.abs(dn) < INVERSE_TOLERANCE_M) break;
   }
   return [lon, lat];
 }
