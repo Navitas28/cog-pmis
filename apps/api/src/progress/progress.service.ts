@@ -18,6 +18,7 @@ import { toRangeEntry, workDoneBy } from "./as-of";
 import { loadActiveBaselinePlan, plannedValueByAllocation, rollUpProgress } from "./node-progress";
 
 const EPS = 1e-6;
+const FUTURE_WORK_DATE = "Work date cannot be in the future";
 const q4 = (n: number) => (Math.round(n * 10_000) / 10_000).toFixed(4);
 const pct = percentOf;
 
@@ -70,7 +71,7 @@ export class ProgressService {
    */
   async record(ctx: RequestContext, projectId: string, input: ProgressInput) {
     const project = await this.access.get(ctx, projectId);
-    if (input.workDate > todayIn(project.timezone)) throw new BadRequestException("Work date cannot be in the future");
+    if (input.workDate > todayIn(project.timezone)) throw new BadRequestException(FUTURE_WORK_DATE);
     await this.gaps.require(ctx, projectId, "progress_record", { boqItemIds: await this.itemsTouched(ctx, projectId, input) });
     const source: ProgressSource = ctx.source === "adapter" ? "import" : "manual";
     const base = { tenantId: ctx.tenantId, projectId, workDate: input.workDate, source, note: input.note || null, createdBy: ctx.identityId };
@@ -151,6 +152,7 @@ export class ProgressService {
   async applyRangeChange(tx: Tx, ctx: RequestContext, projectId: string, change: RangeChange): Promise<EntryRow[]> {
     if (!(change.toChainage > change.fromChainage)) throw new BadRequestException("End chainage must be greater than start chainage");
     if (change.action === "remove" && !change.note) throw new BadRequestException("A range correction needs a note with the reason");
+    await this.refuseFutureWorkDate(tx, ctx, projectId, change.workDate);
     const allocs = await this.lockAllocations(
       tx,
       ctx,
@@ -190,6 +192,7 @@ export class ProgressService {
    * a correction. Returns null when progress already matches the estimate.
    */
   async recordAiAccepted(tx: Tx, ctx: RequestContext, projectId: string, input: { allocationId: string; percent: number; workDate: string; observationId: string; note: string }) {
+    await this.refuseFutureWorkDate(tx, ctx, projectId, input.workDate);
     const [a] = await this.lockAllocations(tx, ctx, projectId, sql`a.id = ${input.allocationId}`);
     if (!a) throw new NotFoundException("The observed work is no longer in this project");
     const delta = (Math.min(100, Math.max(0, input.percent)) / 100) * a.quantity - a.done;
@@ -209,6 +212,17 @@ export class ProgressService {
       })
       .returning();
     return entry!;
+  }
+
+  /**
+   * Work is recorded on a day that has started at the site: every path that writes progress entries refuses a date of
+   * work after today in the project's timezone, so progress as of today always equals progress without a date.
+   */
+  private async refuseFutureWorkDate(tx: Tx, ctx: RequestContext, projectId: string, workDate: string) {
+    const res = await tx.execute(sql`select timezone from projects where id = ${projectId} and tenant_id = ${ctx.tenantId}`);
+    const project = res.rows[0] as { timezone: string } | undefined;
+    if (!project) throw new NotFoundException("Project not found");
+    if (workDate > todayIn(project.timezone)) throw new BadRequestException(FUTURE_WORK_DATE);
   }
 
   /** Coverage per allocation (domain model 8.2): its range entries applied in the order they were recorded. */
