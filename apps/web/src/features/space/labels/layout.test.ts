@@ -83,6 +83,12 @@ describe("layoutLabels", () => {
     for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) expect(overlaps(shown[i]!, shown[j]!), `${shown[i]!.id} and ${shown[j]!.id}`).toBe(false);
   });
 
+  it("slides past labels of other heights on its way until it is clear of them all", () => {
+    const placed = layoutLabels([box("left", 0, 0, 9, 80, 20), box("right", 150, 8, 9, 80, 30), box("wide", 75, 5, 0, 200, 20)]);
+    expect(placed.map((p) => p.visible)).toEqual([true, true, true]);
+    expect(placed[2]!.y).toBe(33);
+  });
+
   it("places nothing for no labels", () => {
     expect(layoutLabels([])).toEqual([]);
   });
