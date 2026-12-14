@@ -276,13 +276,14 @@ describe("3D space model", () => {
       .send({ ...CROSS_SECTION, carriagewayWidthM: 3 })
       .expect(404);
 
-    // The other company's own project cannot reach this company's nodes either.
-    const theirs = (await other.post("/api/v1/projects").send({ code: `T-SPC-X${seq}`, name: "Their building", vertical: "building" }).expect(201)).body.id as string;
+    // The other company's own project cannot reach this company's nodes either (its seeded project, so no new project
+    // shows in that company's lists).
+    const theirs = ((await other.get("/api/v1/projects").expect(200)).body as { id: string }[])[0]!.id;
     await other
       .put(`/api/v1/projects/${theirs}/space/buildings/${b.tower}`)
       .send(answers(b.levelIds["Ground floor"]!))
       .expect(404);
-    expect((await model(other, theirs)).nodes).toEqual([]);
+    expect((await model(other, theirs)).nodes.map((n) => n.id)).not.toContain(b.tower);
 
     expect([await model(pm, b.id), await model(pm, road)]).toEqual(before);
   });

@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type BuildingInput, type CrossSectionInput, getPack, type SpaceModel, type SpaceNode, type SpacePolygon } from "@pmis/shared";
+import { type BuildingInput, type CrossSectionInput, getPack, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { inTreeOrder } from "../locations/tree-order";
@@ -13,8 +14,6 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const json = (v: unknown) => (v === null || v === undefined ? null : JSON.parse(String(v)));
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-/** A route id that is not a uuid matches nothing (instead of failing the uuid cast). */
-const uuidOrNull = (id: string) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null);
 
 /**
  * The 3D model (domain model 18.2): the location tree with node shapes, the site and alignment, the cross-section.
@@ -53,12 +52,14 @@ export class SpaceModelService {
   /**
    * PUT /projects/:id/space/buildings/:nodeId. Stores the footprint on the column node and regenerates the `generated`
    * shapes of its level children in sort order (stackLevels): levels before the ground level go below ground. Shapes
-   * from a CAD or IFC import are never touched; generated levels stack against them. Returns the model.
+   * from a CAD or IFC import are never touched; generated levels stack against them. A column whose own shape was
+   * imported is refused (409): its footprint answer would be ignored. Returns the model.
    */
   async setBuilding(ctx: RequestContext, projectId: string, nodeId: string, input: BuildingInput): Promise<SpaceModel> {
     const project = await this.access.get(ctx, projectId);
     const space = getPack(project.vertical).space;
     if (space.kind !== "stack") throw new BadRequestException("This project is not drawn as stacked levels, so it takes no shape questions");
+    if (!isUuid(nodeId)) throw new NotFoundException("Location not found");
     const footprint = JSON.stringify(input.footprint);
     await this.db.transaction(async (tx) => {
       const { label } = await projectLabels(tx, ctx.tenantId, projectId);
@@ -67,7 +68,7 @@ export class SpaceModelService {
           select n.node_type, n.name, s.source, ST_AsGeoJSON(s.footprint, 7) as footprint
           from location_nodes n
           left join node_shapes s on s.node_id = n.id and s.tenant_id = n.tenant_id and s.project_id = n.project_id
-          where n.id = ${uuidOrNull(nodeId)} and n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
+          where n.id = ${nodeId} and n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
           for update of n
         `)
       ).rows[0] as Record<string, unknown> | undefined;
@@ -81,7 +82,7 @@ export class SpaceModelService {
           select n.id, s.source, s.base_elevation_m::float8 as base, s.height_m::float8 as height
           from location_nodes n
           left join node_shapes s on s.node_id = n.id and s.tenant_id = n.tenant_id and s.project_id = n.project_id
-          where n.parent_id = ${uuidOrNull(nodeId)} and n.node_type = ${space.level} and n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
+          where n.parent_id = ${nodeId} and n.node_type = ${space.level} and n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
           order by n.sort, n.code
         `)
       ).rows as Record<string, unknown>[];
@@ -152,15 +153,17 @@ export class SpaceModelService {
       ).rows[0] as { id: string } | undefined;
       if (!alignment) throw new NotFoundException("This project has no alignment");
       const order = getPack(project.vertical).layers.map((l) => l.key);
-      const at = input.layers.map((l) => order.indexOf(l.layer));
-      const unknown = input.layers.find((_, i) => at[i]! < 0);
+      const packIndex = input.layers.map((l) => order.indexOf(l.layer));
+      const unknown = input.layers.find((_, i) => packIndex[i]! < 0);
       if (unknown) {
         throw new BadRequestException(
           order.length ? `"${unknown.layer}" is not a layer of this project. Use one of: ${order.join(", ")}` : "This project has no layers to build a cross-section from",
         );
       }
-      const late = at.findIndex((p, i) => i > 0 && p < at[i - 1]!);
-      if (late > 0) throw new BadRequestException(`Layers go bottom up in construction order: ${input.layers[late]!.layer} comes before ${input.layers[late - 1]!.layer}`);
+      const outOfOrder = packIndex.findIndex((p, i) => i > 0 && p < packIndex[i - 1]!);
+      if (outOfOrder > 0) {
+        throw new BadRequestException(`Layers go bottom up in construction order: ${input.layers[outOfOrder]!.layer} comes before ${input.layers[outOfOrder - 1]!.layer}`);
+      }
       const before = (
         await tx.execute(sql`
           select carriageway_width_m::float8 as carriageway, median_width_m::float8 as median, shoulder_width_m::float8 as shoulder, layers
@@ -214,7 +217,7 @@ export class SpaceModelService {
         toChainage: num(r.to_chainage),
         side: (r.side as SpaceNode["side"]) ?? null,
         shape: r.source
-          ? { source: r.source as "generated", footprint: json(r.footprint) as SpacePolygon | null, baseElevationM: num(r.base), heightM: num(r.height) }
+          ? { source: r.source as SpaceShapeSource, footprint: json(r.footprint) as SpacePolygon | null, baseElevationM: num(r.base), heightM: num(r.height) }
           : null,
       })),
     );

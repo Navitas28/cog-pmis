@@ -11,7 +11,7 @@ export interface StackHeights {
 }
 
 /** Metres to the stored precision (numeric scale 3), so repeated sums do not drift. */
-const mm = (m: number) => Math.round(m * 1000) / 1000;
+const roundToMm = (m: number) => Math.round(m * 1000) / 1000;
 
 /**
  * Elevations and heights of the generated levels of one column, from the building questions. The ground level starts
@@ -35,12 +35,12 @@ export function stackLevels(levels: readonly StackLevel[], groundIndex: number, 
     const l = levels[i]!;
     const fixed = placed(l);
     if (fixed) {
-      top = mm(fixed.base + fixed.height);
+      top = roundToMm(fixed.base + fixed.height);
       continue;
     }
     const height = i === groundIndex ? heights.groundLevelHeightM : heights.typicalLevelHeightM;
-    if (!l.kept) out.set(l.id, { baseElevationM: mm(top), heightM: height });
-    top = mm(top + height);
+    if (!l.kept) out.set(l.id, { baseElevationM: roundToMm(top), heightM: height });
+    top = roundToMm(top + height);
   }
 
   let bottom = groundBase;
@@ -48,11 +48,11 @@ export function stackLevels(levels: readonly StackLevel[], groundIndex: number, 
     const l = levels[i]!;
     const fixed = placed(l);
     if (fixed) {
-      bottom = fixed.base;
+      bottom = roundToMm(fixed.base);
       continue;
     }
     const height = heights.belowGroundLevelHeightM;
-    bottom = mm(bottom - height);
+    bottom = roundToMm(bottom - height);
     if (!l.kept) out.set(l.id, { baseElevationM: bottom, heightM: height });
   }
   return out;
