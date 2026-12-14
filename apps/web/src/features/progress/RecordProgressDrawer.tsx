@@ -274,7 +274,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                       </div>
                       <ProgressBar value={pct} className="mt-2" />
                       <p className="mt-1.5 text-[0.8125rem] text-muted">
-                        {L("stage")}: {st.reached ? L(st.reached.key) : "Not started"}
+                        {L("stage")}: {st.reached ? L(st.reached.key) : L("not_started")}
                         {!a.category && categoriesOf(pack).length > 0 && (
                           <span title={`Set a ${inSentence(L("category"))} on the ${L("boq")} screen to record the ${inSentence(L("stage", "many"))} of its work`}>
                             {" "}

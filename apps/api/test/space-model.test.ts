@@ -1,5 +1,5 @@
 import { type INestApplication } from "@nestjs/common";
-import { BUILDING_PACK, ROAD_PACK, spaceModelSchema, type SpaceModel } from "@pmis/shared";
+import { BUILDING_PACK, INVALID_FOOTPRINT, ROAD_PACK, spaceModelSchema, type SpaceModel } from "@pmis/shared";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, loginAs } from "./helpers";
@@ -192,7 +192,9 @@ describe("3D space model", () => {
         ],
       ],
     };
-    expect((await put(b.tower, { ...answers(b.levelIds["Ground floor"]!), footprint: bowtie }).expect(400)).body.message).toMatch(/^The footprint is not valid: Self-intersection/);
+    const refused = (await put(b.tower, { ...answers(b.levelIds["Ground floor"]!), footprint: bowtie }).expect(400)).body;
+    expect(refused.message).toMatch(/^The footprint is not valid: Self-intersection/);
+    expect(refused.code).toBe(INVALID_FOOTPRINT);
     expect((await model(pm, b.id)).nodes.every((n) => n.shape === null)).toBe(true);
 
     await pm.put(`/api/v1/projects/${b.id}/space/buildings/${b.tower}`).send(answers(b.levelIds["Ground floor"]!)).expect(200);

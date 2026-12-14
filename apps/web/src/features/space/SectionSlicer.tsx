@@ -2,7 +2,7 @@ import { type CrossSection, formatChainage, type SpaceLane, type TimelineFrame }
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useId, useMemo } from "react";
 import { cn } from "@/lib/cn";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import { FLOATING_SHADOW } from "./scene-utils";
 import { markerChainages, markerStep } from "./road/markers";
 import { layerTint, paleTint } from "./road/ribbon-material";
@@ -19,10 +19,9 @@ export interface SectionSlicerProps {
   className?: string;
 }
 
-/** A layer's status on a lane at the frame date: laid, planned laid by then but not, or not started. */
-export type LaneStatus = "done" | "behind" | "not_started";
-export const statusOf = (l: { done: boolean; planned: boolean }): LaneStatus => (l.done ? "done" : l.planned ? "behind" : "not_started");
-export const STATUS_TEXT: Record<LaneStatus, string> = { done: "Done", behind: "Behind plan", not_started: "Not started" };
+/** A layer's status on a lane at the frame date, as its label key: laid, planned laid by then but not, or not started. */
+export type LaneStatus = "done" | "behind_plan" | "not_started";
+export const statusOf = (l: { done: boolean; planned: boolean }): LaneStatus => (l.done ? "done" : l.planned ? "behind_plan" : "not_started");
 
 /** Drawing size in SVG units: the section is drawn to scale across, and to a larger scale up (noted on the drawing). */
 const DRAW_W = 520;
@@ -50,11 +49,11 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
   const clamp = (c: number) => Math.min(endChainage, Math.max(startChainage, c));
 
   return (
-    <section aria-label={`Section at ${formatChainage(chainage)}`} data-testid="section-slicer" className={cn("pointer-events-auto w-[36rem] max-w-full rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
+    <section aria-label={`${L("section_cut")} at ${formatChainage(chainage)}`} data-testid="section-slicer" className={cn("pointer-events-auto w-[36rem] max-w-full rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       <header className="flex items-center gap-2 px-4 pb-1 pt-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-[0.9375rem] font-semibold leading-tight text-ink">
-            Section at <span className="tabular text-brand-700">{formatChainage(chainage)}</span>
+            {L("section_cut")} at <span className="tabular text-brand-700">{formatChainage(chainage)}</span>
           </h2>
           <p className="mt-0.5 text-xs text-muted">{frame ? `As of ${frame.date}` : "No progress loaded"}</p>
         </div>
@@ -66,7 +65,7 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
             <ChevronRight className="size-4" />
           </button>
         </div>
-        <button type="button" aria-label="Close section" onClick={onClose} className="grid size-8 place-items-center rounded-full text-muted hover:bg-brand-50 hover:text-brand-700">
+        <button type="button" aria-label={`Close ${inSentence(L("section_cut"))}`} onClick={onClose} className="grid size-8 place-items-center rounded-full text-muted hover:bg-brand-50 hover:text-brand-700">
           <X className="size-4" />
         </button>
       </header>
@@ -111,17 +110,18 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
 }
 
 function StatusChip({ status }: { status: LaneStatus }) {
+  const L = useLabels();
   return (
     <span
       className={cn(
         "inline-flex h-5 items-center gap-1 rounded-full px-2 text-[0.6875rem] font-medium",
         status === "done" && "bg-brand-50 text-brand-700",
-        status === "behind" && "bg-amber-50 text-warn",
+        status === "behind_plan" && "bg-amber-50 text-warn",
         status === "not_started" && "bg-slate-100 text-muted",
       )}
     >
-      <span className={cn("size-1.5 rounded-full", status === "done" && "bg-brand-600", status === "behind" && "bg-behind", status === "not_started" && "bg-slate-300")} />
-      {STATUS_TEXT[status]}
+      <span className={cn("size-1.5 rounded-full", status === "done" && "bg-brand-600", status === "behind_plan" && "bg-behind", status === "not_started" && "bg-slate-300")} />
+      {L(status)}
     </span>
   );
 }
@@ -164,11 +164,11 @@ function SectionDrawing({ crossSection, stack, hex, paleHex, label }: { crossSec
             const [a, b] = laneSpan(lane.lane);
             const top = y(l.baseM + l.thicknessM);
             const h = Math.max(1, l.thicknessM * sy);
-            const fill = status === "done" ? hex(i) : status === "behind" ? `url(#${hatchId})` : paleHex(i);
+            const fill = status === "done" ? hex(i) : status === "behind_plan" ? `url(#${hatchId})` : paleHex(i);
             const shoulderX = lane.lane === "lhs" ? x(a) : x(b - sw);
             return (
               <g key={`${l.layer}-${lane.lane}`}>
-                <title>{`${label(l.layer)} ${label(lane.lane)}: ${STATUS_TEXT[status]}`}</title>
+                <title>{`${label(l.layer)} ${label(lane.lane)}: ${label(status)}`}</title>
                 <rect x={x(a)} y={top} width={(b - a) * sx} height={h} fill={fill} stroke={status === "not_started" ? "#b9b6c9" : "rgba(31,36,48,0.35)"} strokeWidth={0.75} strokeDasharray={status === "not_started" ? "3 2" : undefined} />
                 {/* The shoulder a shade darker, as in the scene. */}
                 <rect x={shoulderX} y={top} width={sw * sx} height={h} fill="rgba(31,36,48,0.08)" />

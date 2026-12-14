@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type BuildingInput, type CrossSectionInput, getPack, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
+import { type BuildingInput, type CrossSectionInput, getPack, INVALID_FOOTPRINT, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -291,7 +291,7 @@ export class SpaceModelService {
   private async assertValid(tx: Tx, geojson: string) {
     const r = await tx.execute(sql`select ST_IsValid(g) as ok, ST_IsValidReason(g) as why from (select ST_SetSRID(ST_GeomFromGeoJSON(${geojson}), 4326) as g) x`);
     const row = r.rows[0] as { ok: boolean; why: string };
-    if (!row.ok) throw new BadRequestException(`The footprint is not valid: ${row.why}`);
+    if (!row.ok) throw new BadRequestException({ message: `The footprint is not valid: ${row.why}`, code: INVALID_FOOTPRINT });
   }
 
   private async centroid(polygon: SpacePolygon) {

@@ -127,6 +127,12 @@ export const buildingInputSchema = z.object({
 });
 export type BuildingInput = z.infer<typeof buildingInputSchema>;
 
+/** Sensible level heights for a new column, in metres: a taller ground level, typical levels, levels below ground. */
+export const LEVEL_HEIGHT_DEFAULTS = { groundLevelHeightM: 3.6, typicalLevelHeightM: 3.0, belowGroundLevelHeightM: 3.3 } as const;
+
+/** The `code` of a building save refused (400) because its footprint is not a valid polygon, so the setup can offer the outline again. */
+export const INVALID_FOOTPRINT = "invalid_footprint";
+
 // ---------- Model: GET /projects/:id/space ----------
 
 /** A location node with its shape. `resolvedFootprint` is its own footprint or the nearest ancestor's. */

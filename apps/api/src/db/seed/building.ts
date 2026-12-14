@@ -1,4 +1,4 @@
-import { BUILDING_PACK, stagesFor } from "@pmis/shared";
+import { BUILDING_PACK, LEVEL_HEIGHT_DEFAULTS, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { childPath, newId } from "../../common/tree";
 import { stackLevels } from "../../space/model-stack";
@@ -206,8 +206,6 @@ const TOWER_WIDTH_M = 22;
 const TOWER_PITCH_M = 76;
 /** Towers sit north of the site's centre line, leaving the south side for the entrance, drive and parking. */
 const TOWER_OFFSET_NORTH_M = 12;
-/** The building questions' heights (plan 3d-space-phase-a), as the setup wizard suggests them. */
-const LEVEL_HEIGHTS = { groundLevelHeightM: 3.6, typicalLevelHeightM: 3, belowGroundLevelHeightM: 3.3 };
 
 /**
  * A local metre frame on the site, aligned with it: `u` along the site's long side (its first edge, west to east), `v`
@@ -256,7 +254,7 @@ async function seedBuildingShapes(tx: Tx, ctx: SeedCtx, projectId: string, tower
     const stack = stackLevels(
       t.floors.map((f) => ({ id: f.id, kept: null })),
       Math.max(0, ground),
-      LEVEL_HEIGHTS,
+      LEVEL_HEIGHT_DEFAULTS,
     );
     for (const [nodeId, l] of stack) {
       rows.push({ tenantId: ctx.tenantId, projectId, nodeId, source: "generated", baseElevationM: String(l.baseElevationM), heightM: String(l.heightM) });

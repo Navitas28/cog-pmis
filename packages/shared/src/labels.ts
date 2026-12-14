@@ -98,6 +98,24 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   started: { one: "Started", many: "Started" },
   completed: { one: "Completed", many: "Completed" },
 
+  // Work status of a location or a road layer (3D space, panels, legends)
+  not_started: { one: "Not started", many: "Not started" },
+  in_progress: { one: "In progress", many: "In progress" },
+  done: { one: "Done", many: "Done" },
+  on_plan: { one: "On plan", many: "On plan" },
+  behind_plan: { one: "Behind plan", many: "Behind plan" },
+  ahead_of_plan: { one: "Ahead of plan", many: "Ahead of plan" },
+
+  // Road cross-section and shapes (3D space)
+  alignment: { one: "Alignment", many: "Alignments" },
+  cross_section: { one: "Cross-section", many: "Cross-sections" },
+  carriageway: { one: "Carriageway", many: "Carriageways" },
+  median: { one: "Median", many: "Medians" },
+  shoulder: { one: "Shoulder", many: "Shoulders" },
+  footprint: { one: "Footprint", many: "Footprints" },
+  // A cut across the road at one chainage, as in "Section at 1+200".
+  section_cut: { one: "Section", many: "Sections" },
+
   // Progress sources
   manual: { one: "Site update", many: "Site updates" },
   import: { one: "Import", many: "Imports" },

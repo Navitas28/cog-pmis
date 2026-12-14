@@ -1,11 +1,12 @@
-import { AlertTriangle, Check, Lock, Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import { type ReactNode, useId } from "react";
+import { Field } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { parseDecimal } from "./answers";
 
 /**
- * Small pieces the setup wizards share: the step header, a number field with its unit and nudge buttons, a summary
- * figure, and the inline error of a save the API refused.
+ * Small pieces the setup wizards share: the step header, a number field with its unit and nudge buttons, and a key
+ * hint. Figures and refused saves use the app's `StatTile` (small) and `ErrorNote` (compact).
  */
 
 export interface StepDef {
@@ -109,88 +110,60 @@ export function NumberField({
     onChange(String(next));
   };
   const note = error ?? hint;
+  const box = (
+    <div
+      className={cn(
+        "flex h-10 items-center rounded-lg border bg-white transition-shadow focus-within:ring-3",
+        error ? "border-bad/60 focus-within:border-bad focus-within:ring-red-100" : "border-line focus-within:border-brand-500 focus-within:ring-brand-100",
+        compact && "h-9",
+      )}
+    >
+      <button type="button" tabIndex={-1} onClick={() => nudge(-step)} className="grid h-full w-8 shrink-0 place-items-center rounded-l-lg text-muted hover:bg-slate-50 hover:text-ink" aria-hidden title={`Less (Arrow Down)`}>
+        <Minus className="size-3.5" />
+      </button>
+      <input
+        id={fieldId}
+        value={value}
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={compact ? label : undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={note ? noteId : undefined}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={(e) => {
+          e.target.select();
+          onFocus?.();
+        }}
+        onBlur={onBlur}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            nudge((e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1));
+          }
+        }}
+        className="h-full min-w-0 flex-1 bg-transparent text-right text-[0.9375rem] font-medium text-ink tabular-nums outline-none"
+      />
+      <span className="pl-1.5 pr-1 text-[0.8125rem] text-muted">{unit}</span>
+      <button type="button" tabIndex={-1} onClick={() => nudge(step)} className="grid h-full w-8 shrink-0 place-items-center rounded-r-lg text-muted hover:bg-slate-50 hover:text-ink" aria-hidden title={`More (Arrow Up)`}>
+        <Plus className="size-3.5" />
+      </button>
+    </div>
+  );
+  if (!compact) {
+    return (
+      <Field label={label} htmlFor={fieldId} noteId={noteId} hint={hint} error={error} className={className}>
+        {box}
+      </Field>
+    );
+  }
   return (
     <div className={className}>
-      {!compact && (
-        <label htmlFor={fieldId} className="mb-1.5 block text-sm font-medium text-ink">
-          {label}
-        </label>
-      )}
-      <div
-        className={cn(
-          "flex h-10 items-center rounded-lg border bg-white transition-shadow focus-within:ring-3",
-          error ? "border-bad/60 focus-within:border-bad focus-within:ring-red-100" : "border-line focus-within:border-brand-500 focus-within:ring-brand-100",
-          compact && "h-9",
-        )}
-      >
-        <button type="button" tabIndex={-1} onClick={() => nudge(-step)} className="grid h-full w-8 shrink-0 place-items-center rounded-l-lg text-muted hover:bg-slate-50 hover:text-ink" aria-hidden title={`Less (Arrow Down)`}>
-          <Minus className="size-3.5" />
-        </button>
-        <input
-          id={fieldId}
-          value={value}
-          inputMode="decimal"
-          autoComplete="off"
-          aria-label={compact ? label : undefined}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={note ? noteId : undefined}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={(e) => {
-            e.target.select();
-            onFocus?.();
-          }}
-          onBlur={onBlur}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-              e.preventDefault();
-              nudge((e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1));
-            }
-          }}
-          className="h-full min-w-0 flex-1 bg-transparent text-right text-[0.9375rem] font-medium text-ink tabular-nums outline-none"
-        />
-        <span className="pl-1.5 pr-1 text-[0.8125rem] text-muted">{unit}</span>
-        <button type="button" tabIndex={-1} onClick={() => nudge(step)} className="grid h-full w-8 shrink-0 place-items-center rounded-r-lg text-muted hover:bg-slate-50 hover:text-ink" aria-hidden title={`More (Arrow Up)`}>
-          <Plus className="size-3.5" />
-        </button>
-      </div>
+      {box}
       {note && (
         <span id={noteId} className={cn("mt-1 block text-[0.8125rem]", error ? "text-bad" : "text-muted")}>
           {note}
         </span>
       )}
-    </div>
-  );
-}
-
-/** A figure in the summary strip. */
-export function Figure({ label, value, sub, tone = "lavender" }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "lavender" | "blue" | "mint" | "peach" }) {
-  return (
-    <div
-      className={cn(
-        "min-w-0 rounded-xl px-3 py-2.5",
-        tone === "lavender" && "bg-tile-lavender",
-        tone === "blue" && "bg-tile-blue",
-        tone === "mint" && "bg-tile-mint",
-        tone === "peach" && "bg-tile-peach",
-      )}
-    >
-      <div className="truncate text-[0.75rem] font-medium text-muted">{label}</div>
-      <div className="mt-0.5 truncate text-lg font-semibold text-ink tabular-nums">{value}</div>
-      {sub && <div className="truncate text-[0.75rem] text-muted">{sub}</div>}
-    </div>
-  );
-}
-
-/** A save the API refused, inline where it happened: a lock for a shape that is not ours to change (409). */
-export function SaveError({ status, message, children }: { status: number | null; message: string; children?: ReactNode }) {
-  const Icon = status === 409 ? Lock : AlertTriangle;
-  return (
-    <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[0.8125rem] text-red-800">
-      <Icon className="mt-0.5 size-4 shrink-0" />
-      <div className="min-w-0">
-        <p className="font-medium">{message}</p>
-        {children && <div className="mt-1 text-red-700">{children}</div>}
-      </div>
     </div>
   );
 }

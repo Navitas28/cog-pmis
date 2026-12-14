@@ -22,7 +22,7 @@ import { roadViewPose, stretchBounds } from "./road/road-view";
 import { CutPlane } from "./road/CutPlane";
 import { groupingStretches, isStretch } from "./road/nodes";
 import { layerTint } from "./road/ribbon-material";
-import { SectionSlicer, STATUS_TEXT, statusOf } from "./SectionSlicer";
+import { SectionSlicer, statusOf } from "./SectionSlicer";
 import { groundProfile, type LocalRect, niceStep, Terrain, useTerrain } from "./Terrain";
 import type { Lens, SceneBounds } from "./view-model/camera-presets";
 import { explodeOffsets } from "./view-model/explode";
@@ -373,6 +373,7 @@ function labelsOf(
     const anchors = p.ring.map(([x, y]): Vec3 => [x, mid, -y]);
     out.push({
       id: p.nodeId,
+      nodeId: p.nodeId,
       text: node.name,
       detail: look.label,
       badge: badgeOf(node.code),
@@ -398,6 +399,7 @@ function labelsOf(
     const look = floorAppearance(node, s.mode, s.frame, s.settings, s.ai, s.label);
     out.push({
       id: columnId,
+      nodeId: columnId,
       text: node.name,
       detail: look.label,
       swatch: look.color,
@@ -638,7 +640,7 @@ function RoadScene(props: SceneProps): ReactNode {
       {flying && (
         <div className={cn("pointer-events-auto absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 text-xs ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="fly-hud">
           <span className="font-medium text-muted">{L("chainage")}</span>
-          <span ref={flyReadout} className="tabular w-12 text-[0.8125rem] font-semibold text-ink">
+          <span ref={flyReadout} data-testid="fly-chainage" className="tabular w-12 text-[0.8125rem] font-semibold text-ink">
             {formatChainage(start)}
           </span>
           <div className="h-1.5 w-40 overflow-hidden rounded-full bg-brand-50">
@@ -704,6 +706,7 @@ function roadLabels(s: {
     const look = floorAppearance(node, s.mode, s.frame, s.settings, s.ai, s.label);
     out.push({
       id: node.id,
+      nodeId: node.id,
       text: node.name,
       detail: look.label,
       swatch: look.color,
@@ -730,7 +733,7 @@ function hoverText(hover: RoadHover, frame: TimelineFrame | null, crossSection: 
   const stack = sectionStack(frame, crossSection, hover.chainage);
   const index = stack.findIndex((l) => l.layer === hover.layer);
   const lane = stack[index]?.lanes.find((x) => x.lane === hover.lane);
-  const status = STATUS_TEXT[statusOf(lane ?? { done: false, planned: false })];
+  const status = L(statusOf(lane ?? { done: false, planned: false }));
   const node = hover.nodeId ? nodeById.get(hover.nodeId) : undefined;
   return {
     title: `${L(hover.layer)} ${L(hover.lane)}`,

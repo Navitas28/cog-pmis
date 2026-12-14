@@ -1,13 +1,16 @@
-import { aiVarianceLevel, resolveLabel, type Settings, type SpaceMode, type TimelineAi } from "@pmis/shared";
+import { aiVarianceLevel, inSentence, resolveLabel, type Settings, type SpaceMode, type TimelineAi } from "@pmis/shared";
 
-/** Progress colour scale shared by the stack view, the map and the 3D space: lavender (just started) to violet (done). */
-const STEPS = [
-  { upTo: 0, color: "#eef0f4", label: "Not started" },
-  { upTo: 25, color: "#dcd9fc", label: "1-25%" },
-  { upTo: 50, color: "#b9b3f6", label: "26-50%" },
-  { upTo: 75, color: "#8f87ee", label: "51-75%" },
-  { upTo: 99.99, color: "#6a60ee", label: "76-99%" },
-  { upTo: 100, color: "#4a3fd6", label: "Done" },
+/**
+ * Progress colour scale shared by the stack view, the map and the 3D space: lavender (just started) to violet (done).
+ * Each step is named by a label key (not started, done) or by its percent range.
+ */
+const STEPS: ({ upTo: number; color: string } & ({ key: string } | { range: string }))[] = [
+  { upTo: 0, color: "#eef0f4", key: "not_started" },
+  { upTo: 25, color: "#dcd9fc", range: "1-25%" },
+  { upTo: 50, color: "#b9b3f6", range: "26-50%" },
+  { upTo: 75, color: "#8f87ee", range: "51-75%" },
+  { upTo: 99.99, color: "#6a60ee", range: "76-99%" },
+  { upTo: 100, color: "#4a3fd6", key: "done" },
 ];
 
 export const NO_WORK_COLOR = "#f8fafc";
@@ -19,8 +22,6 @@ export function progressColor(percent: number | null): string {
   if (percent === null) return NO_WORK_COLOR;
   return (STEPS.find((s) => percent <= s.upTo) ?? STEPS.at(-1)!).color;
 }
-
-export const PROGRESS_LEGEND = STEPS.map((s) => ({ color: s.color, label: s.label }));
 
 /** Thresholds the colour modes read: points behind plan that count as delayed, and the AI variance threshold. */
 export type ColorSettings = Pick<Settings, "statusDelayedPts" | "aiVarianceThresholdPts">;
@@ -38,6 +39,14 @@ export interface ColorFigures {
 /** Names a label key (on_track, delayed): `useLabels()` in components, so a company's own words show. */
 export type Labeler = (key: string) => string;
 const systemLabel: Labeler = (key) => resolveLabel(key);
+
+/** The words of a progress step: its label key where it has one (not started, done), else its percent range. */
+const stepLabel = (s: (typeof STEPS)[number], label: Labeler) => ("key" in s ? label(s.key) : s.range);
+
+/** The legend of the progress scale, lightest first. */
+export function progressLegend(label: Labeler = systemLabel): { color: string; label: string }[] {
+  return STEPS.map((s) => ({ color: s.color, label: stepLabel(s, label) }));
+}
 
 /** A colour band of a mode: a stable key, its colour and the words for the legend and labels. */
 export interface ColorBand {
@@ -58,16 +67,16 @@ function bands(s: ColorSettings, label: Labeler) {
   const aiHalf = round1(s.aiVarianceThresholdPts / 2);
   return {
     variance: {
-      ahead: { key: "ahead", color: "#86d7a8", label: `Ahead of plan by ${half}+ pts` },
-      on_plan: { key: "on_plan", color: "#cdc9fb", label: "On plan" },
-      slightly_behind: { key: "slightly_behind", color: "#fde4a8", label: `${half}-${s.statusDelayedPts} pts behind plan` },
-      behind: { key: "behind", color: BEHIND_COLOR, label: `More than ${s.statusDelayedPts} pts behind plan` },
+      ahead: { key: "ahead", color: "#86d7a8", label: `${label("ahead_of_plan")} by ${half}+ pts` },
+      on_plan: { key: "on_plan", color: "#cdc9fb", label: label("on_plan") },
+      slightly_behind: { key: "slightly_behind", color: "#fde4a8", label: `${half}-${s.statusDelayedPts} pts ${inSentence(label("behind_plan"))}` },
+      behind: { key: "behind", color: BEHIND_COLOR, label: `More than ${s.statusDelayedPts} pts ${inSentence(label("behind_plan"))}` },
     },
     schedule: {
-      not_started: { key: "not_started", color: "#eef0f4", label: "Not started" },
+      not_started: { key: "not_started", color: "#eef0f4", label: label("not_started") },
       on_track: { key: "on_track", color: "#b9b3f6", label: label("on_track") },
       delayed: { key: "delayed", color: BEHIND_COLOR, label: `${label("delayed")} (${s.statusDelayedPts}+ pts behind)` },
-      done: { key: "done", color: "#4a3fd6", label: "Done" },
+      done: { key: "done", color: "#4a3fd6", label: label("done") },
     },
     ai: {
       ai_ok: { key: "ai_ok", color: "#c9ecd6", label: `Reported and AI within ${aiHalf} pts` },
@@ -95,7 +104,7 @@ export function statusFor(mode: SpaceMode, f: ColorFigures, settings: ColorSetti
   switch (mode) {
     case "progress": {
       const step = f.percent === null ? null : (STEPS.find((s) => f.percent! <= s.upTo) ?? STEPS.at(-1)!);
-      return step ? { key: `p${step.upTo}`, color: step.color, label: step.label } : NONE;
+      return step ? { key: `p${step.upTo}`, color: step.color, label: stepLabel(step, label) } : NONE;
     }
     case "variance":
       if (gap === null) return NONE;
@@ -124,7 +133,7 @@ export function colorFor(mode: SpaceMode, figures: ColorFigures, settings: Color
 
 /** The legend of a colour mode: every colour it can give, in reading order, with the thresholds in the words. */
 export function legendFor(mode: SpaceMode, settings: ColorSettings, label: Labeler = systemLabel): { color: string; label: string }[] {
-  if (mode === "progress") return PROGRESS_LEGEND;
+  if (mode === "progress") return progressLegend(label);
   const b = bands(settings, label);
   const list: ColorBand[] =
     mode === "variance"

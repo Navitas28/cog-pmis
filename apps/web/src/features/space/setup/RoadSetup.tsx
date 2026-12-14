@@ -4,7 +4,7 @@ import { MapPinned, RotateCcw, Route, X } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { formatLength } from "@/components/map/geo";
 import { useToast } from "@/components/overlay";
-import { Button, Segmented } from "@/components/ui";
+import { Button, ErrorNote, Segmented, StatTile } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -20,7 +20,7 @@ import {
   WIDTH_LIMITS,
   type WidthField,
 } from "./answers";
-import { Figure, NumberField, SaveError } from "./parts";
+import { NumberField } from "./parts";
 import { layerColor, SectionDrawing } from "./SectionDrawing";
 
 export interface RoadSetupProps {
@@ -82,7 +82,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
     if (!checked.ok) return;
     save.mutate(checked.input, {
       onSuccess: (m) => {
-        toast("ok", "Cross-section saved");
+        toast("ok", `${L("cross_section")} saved`);
         onDone(m);
       },
     });
@@ -105,8 +105,8 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
             <h2 className="truncate text-[0.9375rem] font-semibold text-ink">Build your model in 1 minute</h2>
             <p className="truncate text-[0.8125rem] text-muted">
               {model.alignment
-                ? `Cross-section of ${model.alignment.name}, ${formatLength(model.alignment.lengthM)}, the same all along`
-                : "Cross-section, the same all along"}
+                ? `${L("cross_section")} of ${model.alignment.name}, ${formatLength(model.alignment.lengthM)}, the same all along`
+                : `${L("cross_section")}, the same all along`}
             </p>
           </div>
         </div>
@@ -230,9 +230,9 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
 
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-3 gap-2">
-            <Figure label="Full width" value={`${totals.fullWidthM.toFixed(2)} m`} sub={drawn.medianM > 0 ? `Divided, ${inSentence(L("median"))} ${drawn.medianM} m` : "Undivided"} />
-            <Figure label="Pavement depth" value={`${Math.round(totals.depthM * 1000)} mm`} sub={`${included} ${inSentence(included === 1 ? L("layer") : L("layer", "many"))}`} tone="peach" />
-            <Figure label={`${carriageway} total`} value={`${(2 * drawn.carriagewayM).toFixed(2)} m`} sub={`2 x ${drawn.carriagewayM} m`} tone="blue" />
+            <StatTile small label="Full width" value={`${totals.fullWidthM.toFixed(2)} m`} sub={drawn.medianM > 0 ? `Divided, ${inSentence(L("median"))} ${drawn.medianM} m` : "Undivided"} />
+            <StatTile small label="Pavement depth" value={`${Math.round(totals.depthM * 1000)} mm`} sub={`${included} ${inSentence(included === 1 ? L("layer") : L("layer", "many"))}`} tone="peach" />
+            <StatTile small label={`${carriageway} total`} value={`${(2 * drawn.carriagewayM).toFixed(2)} m`} sub={`2 x ${drawn.carriagewayM} m`} tone="blue" />
           </div>
           <div className="rounded-xl border border-line bg-white">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
@@ -275,7 +275,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
           (error.status === 404 ? (
             <NoAlignment projectId={projectId} message={error.message} />
           ) : (
-            <SaveError status={error.status} message={error.message} />
+            <ErrorNote compact locked={error.status === 409} error={error.message} />
           ))}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" onClick={() => setAnswers(initial)} disabled={!changed}>
@@ -293,22 +293,24 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
 
 /** Where the alignment comes from: the project map on the overview. Soft before saving, firm when the save was refused. */
 function NoAlignment({ projectId, message, soft }: { projectId: string; message?: string; soft?: boolean }) {
+  const L = useLabels();
+  const alignment = inSentence(L("alignment"));
   const link = (
     <Link to="/projects/$projectId" params={{ projectId }} className="inline-flex items-center gap-1 font-medium text-brand-700 underline underline-offset-2">
-      <MapPinned className="size-3.5" /> Import the alignment on the project map
+      <MapPinned className="size-3.5" /> Import the {alignment} on the {inSentence(L("project"))} map
     </Link>
   );
   if (soft) {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-[0.8125rem] text-amber-900" role="note">
-        <span>No alignment line yet: the model is drawn along it once it is imported.</span>
+        <span>No {alignment} line yet: the model is drawn along it once it is imported.</span>
         {link}
       </div>
     );
   }
   return (
-    <SaveError status={404} message={message ?? "This project has no alignment"}>
-      {link} first, then save the cross-section.
-    </SaveError>
+    <ErrorNote compact error={message ?? `This ${inSentence(L("project"))} has no ${alignment}`}>
+      {link} first, then save the {inSentence(L("cross_section"))}.
+    </ErrorNote>
   );
 }

@@ -22,6 +22,7 @@ export function FootprintMap({
   others,
   bounds,
   siteLabel,
+  footprintLabel,
 }: {
   drawing: DrawState;
   dispatch: Dispatch<DrawEvent>;
@@ -30,6 +31,7 @@ export function FootprintMap({
   others: SpacePolygon[];
   bounds: Bounds | null;
   siteLabel: string;
+  footprintLabel: string;
 }) {
   const [map, setMap] = useState<MapLibre | null>(null);
   const [tool, setTool] = useState<PolygonDrawTool | null>(null);
@@ -70,7 +72,7 @@ export function FootprintMap({
   }, [tool, drawing]);
 
   return (
-    <MapView bounds={bounds} onReady={onReady} className="h-full min-h-[22rem] w-full rounded-none border-0" label="Footprint map">
+    <MapView bounds={bounds} onReady={onReady} className="h-full min-h-[22rem] w-full rounded-none border-0" label={`${footprintLabel} map`}>
       <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-white/95 px-3 py-1.5 text-[0.75rem] text-slate-600 shadow-md ring-1 ring-black/5 backdrop-blur">
         {site && (
           <span className="inline-flex items-center gap-1.5">
@@ -78,7 +80,7 @@ export function FootprintMap({
           </span>
         )}
         <span className="inline-flex items-center gap-1.5">
-          <Pentagon className="size-3.5" style={{ color: BRAND }} /> Footprint
+          <Pentagon className="size-3.5" style={{ color: BRAND }} /> {footprintLabel}
         </span>
         <span className="hidden items-center gap-1.5 xl:inline-flex">
           <Satellite className="size-3.5 text-muted" /> Satellite helps trace the roof

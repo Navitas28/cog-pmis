@@ -81,10 +81,11 @@ export function RoadTools({
   onGround: (g: RoadGround) => void;
   canFly: boolean;
 }): ReactNode {
+  const L = useLabels();
   return (
     <PillGroup label="Model tools" className="pointer-events-auto">
       <PillButton icon={Layers2} label="Peel" pressed={peeled} onClick={onPeel} shortcut="E" testId="road-peel" />
-      <PillButton icon={Scissors} label="Section" pressed={section} onClick={onSection} shortcut="S" testId="road-section" />
+      <PillButton icon={Scissors} label={L("section_cut")} pressed={section} onClick={onSection} shortcut="S" testId="road-section" />
       <PillButton icon={Navigation} label={flying ? "Flying" : "Fly along"} pressed={flying} onClick={onFly} shortcut="G" disabled={!canFly} testId="road-fly" />
       <PillDivider />
       <PillButton icon={Mountain} label="Terrain" iconOnly pressed={ground !== "flat"} onClick={() => onGround(ground === "flat" ? "terrain" : "flat")} />

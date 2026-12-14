@@ -15,9 +15,9 @@ export interface NodeAppearance {
   aiFlag: boolean;
 }
 
-/** The schedule statuses in words: label keys where the app has one, else plain words. */
-const scheduleWord = (band: string, label: Labeler): string | null =>
-  band === "on_track" || band === "delayed" ? label(band) : band === "not_started" ? "Not started" : band === "done" ? "Done" : null;
+/** The schedule statuses in words, by their label keys; none for no work. */
+const SCHEDULE_BANDS = new Set(["not_started", "on_track", "delayed", "done"]);
+const scheduleWord = (band: string, label: Labeler): string | null => (SCHEDULE_BANDS.has(band) ? label(band) : null);
 
 /**
  * The look of a node at a frame of the timeline in a colour mode: progress (reported percent), variance (reported
@@ -64,7 +64,7 @@ function labelOf(mode: SpaceMode, band: string, percent: number | null, gap: num
       // Reported minus planned, so ahead reads "+3 pts" and behind "-12 pts".
       if (gap === null) return null;
       const pts = Math.round(-gap);
-      return pts === 0 ? "On plan" : `${pts > 0 ? "+" : "-"}${Math.abs(pts)} pts`;
+      return pts === 0 ? label("on_plan") : `${pts > 0 ? "+" : "-"}${Math.abs(pts)} pts`;
     }
     case "schedule":
       return scheduleWord(band, label);

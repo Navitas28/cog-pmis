@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress } from "@/lib/types";
-import { progressColor, PROGRESS_LEGEND } from "./progress-colors";
+import { progressColor, progressLegend } from "./progress-colors";
 
 /**
  * Stack view (domain model 18, buildings): one column per column node (a tower), its level nodes (floors) stacked
@@ -101,9 +101,10 @@ export function StackView({
 }
 
 export function Legend({ extra = [] }: { extra?: { swatch: ReactNode; label: string }[] }) {
+  const L = useLabels();
   return (
     <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-muted">
-      {PROGRESS_LEGEND.map((l) => (
+      {progressLegend(L).map((l) => (
         <span key={l.label} className="inline-flex items-center gap-1.5">
           <span className="size-3 rounded-sm" style={{ background: l.color }} />
           {l.label}

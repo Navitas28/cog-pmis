@@ -1,4 +1,4 @@
-import { BUILDING_PACK, ROAD_PACK, type SpaceModel, type SpaceNode } from "@pmis/shared";
+import { BUILDING_PACK, INVALID_FOOTPRINT, ROAD_PACK, type SpaceModel, type SpaceNode } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 import { buildingModel, roadModel } from "../fixtures";
 import {
@@ -6,6 +6,7 @@ import {
   columnsOf,
   crossSectionAnswersFor,
   defaultGroundLevel,
+  footprintRefused,
   levelsOf,
   levelStack,
   toBuildingInput,
@@ -45,6 +46,25 @@ describe("building answers", () => {
   it("the ground level is the first level whose name holds the pack's ground word, whatever its case", () => {
     const levels = [level(uuid(1), "Basement 2", 0), level(uuid(2), "Basement 1", 1), level(uuid(3), "UPPER GROUND", 2), level(uuid(4), "Ground floor", 3)];
     expect(defaultGroundLevel(levels, "Ground")).toBe(uuid(3));
+  });
+
+  it("a level named exactly for the ground wins over one that only holds the word", () => {
+    const levels = [level(uuid(1), "Upper ground", 0), level(uuid(2), " ground ", 1), level(uuid(3), "Ground floor", 2)];
+    expect(defaultGroundLevel(levels, "Ground")).toBe(uuid(2));
+  });
+
+  it("the word as a whole word wins over the word inside another one", () => {
+    const levels = [level(uuid(1), "Underground parking", 0), level(uuid(2), "Ground floor", 1), level(uuid(3), "Floor 1", 2)];
+    expect(defaultGroundLevel(levels, "Ground")).toBe(uuid(2));
+    expect(defaultGroundLevel([level(uuid(1), "Underground parking", 0), level(uuid(2), "Floor 1", 1)], "Ground")).toBe(uuid(1));
+  });
+
+  it("a save refused for its footprint is told by the error code or a footprint issue, never by the message", () => {
+    expect(footprintRefused(400, { message: "Anything at all", code: INVALID_FOOTPRINT })).toBe(true);
+    expect(footprintRefused(400, { message: "Invalid input", issues: [{ path: "footprint.coordinates.0", message: "A ring closes" }] })).toBe(true);
+    expect(footprintRefused(400, { message: "The footprint word in a message", issues: [{ path: "groundLevelHeightM", message: "Too tall" }] })).toBe(false);
+    expect(footprintRefused(409, { code: INVALID_FOOTPRINT })).toBe(false);
+    expect(footprintRefused(400, null)).toBe(false);
   });
 
   it("without a level named for the ground, the first level is the ground level", () => {
