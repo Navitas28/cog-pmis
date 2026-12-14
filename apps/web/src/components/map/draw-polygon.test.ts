@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pos } from "./geo";
-import { type DrawEvent, type DrawState, drawIssue, drawnPolygon, drawReducer, EMPTY_DRAWING, MAX_CORNERS } from "./draw-polygon";
+import { cornersOf, type DrawEvent, type DrawState, drawIssue, drawKeyEvent, drawnPolygon, drawReducer, EMPTY_DRAWING, MAX_CORNERS } from "./draw-polygon";
 
 const run = (events: DrawEvent[], from: DrawState = EMPTY_DRAWING) => events.reduce(drawReducer, from);
 const click = (at: Pos, hit?: number): DrawEvent => ({ type: "click", at, hit });
@@ -85,6 +85,20 @@ describe("drawing a polygon", () => {
     const s = run(many.map((p) => click(p)));
     expect(s.corners).toHaveLength(MAX_CORNERS);
     expect(MAX_CORNERS).toBe(500);
+  });
+
+  it("an existing polygon is edited from its corners, without the closing repeat", () => {
+    expect(cornersOf({ coordinates: [[...square, square[0]!]] })).toEqual(square);
+  });
+
+  it("keys drive the drawing, but not while a field or a button has the focus", () => {
+    const key = (key: string, tagName = "CANVAS", ctrlKey = false) => drawKeyEvent({ key, ctrlKey, metaKey: false, target: { tagName } as unknown as EventTarget });
+    expect(key("Backspace")).toEqual({ type: "undo" });
+    expect(key("z", "CANVAS", true)).toEqual({ type: "undo" });
+    expect(key("Enter")).toEqual({ type: "close" });
+    expect(key("Enter", "BUTTON")).toBeNull();
+    expect(key("Backspace", "INPUT")).toBeNull();
+    expect(key("a")).toBeNull();
   });
 
   it("a closed, simple ring has no issue", () => {

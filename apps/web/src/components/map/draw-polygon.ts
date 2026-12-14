@@ -71,6 +71,9 @@ export function drawnPolygon(state: DrawState): Polygon | null {
 /** The corners as a closed ring. */
 export const ringOf = (corners: Pos[]): Pos[] => (corners.length ? [...corners, corners[0]!] : []);
 
+/** The corners of a polygon's outer ring, without the closing repeat: what `reset` takes to edit an existing polygon. */
+export const cornersOf = (polygon: { coordinates: number[][][] }): Pos[] => (polygon.coordinates[0] ?? []).slice(0, -1).map((p) => [p[0]!, p[1]!]);
+
 /** Whether any two edges of the ring through the corners meet, other than neighbours at their shared corner. */
 export function crossesItself(corners: Pos[]): boolean {
   const n = corners.length;
@@ -100,11 +103,11 @@ function segmentsMeet(a: Pos, b: Pos, c: Pos, d: Pos): boolean {
 
 /**
  * The drawing event of a key press, for screens that let the keyboard drive the drawing: Backspace, Delete or Ctrl/Cmd+Z
- * undo, Enter closes. Null for any other key, and for keys typed into a field.
+ * undo, Enter closes. Null for any other key, and for keys meant for a focused control (a field, a button, a link).
  */
 export function drawKeyEvent(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "target">): DrawEvent | null {
   const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;
-  if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName ?? ""))) return null;
+  if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(t.tagName ?? ""))) return null;
   if (e.key === "Backspace" || e.key === "Delete" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z")) return { type: "undo" };
   if (e.key === "Enter") return { type: "close" };
   return null;
@@ -144,8 +147,10 @@ export class PolygonDrawTool {
   private state: DrawState = EMPTY_DRAWING;
   private editing = false;
   private hover: Pos | null = null;
-  private drag: { index: number; moved: boolean; x: number; y: number } | null = null;
+  /** The handle held: a corner by index, or an edge midpoint (`mid`, the corner before it) that becomes a corner once dragged. */
+  private drag: { index: number; mid: boolean; moved: boolean; x: number; y: number } | null = null;
   private suppressClick = false;
+  private removed = false;
   private readonly src: string;
 
   constructor(
@@ -233,7 +238,9 @@ export class PolygonDrawTool {
       m.off("touchmove", this.onMove);
       m.getCanvas().removeEventListener("mouseleave", this.onLeave);
       // Re-enabled on the next frame, so a closing double-click does not zoom.
-      setTimeout(() => m.doubleClickZoom.enable(), 0);
+      setTimeout(() => {
+        if (!this.removed) m.doubleClickZoom.enable();
+      }, 0);
       this.hover = null;
       this.drag = null;
     }
@@ -244,6 +251,7 @@ export class PolygonDrawTool {
   /** Removes the drawing and its handlers from the map. */
   remove() {
     this.setEditing(false);
+    this.removed = true;
     for (const l of ["corner", "mid", "line", "guide", "fill"]) if (this.map.getLayer(`${this.src}-${l}`)) this.map.removeLayer(`${this.src}-${l}`);
     if (this.map.getSource(this.src)) this.map.removeSource(this.src);
   }
@@ -297,17 +305,19 @@ export class PolygonDrawTool {
     if (hit === null) return;
     // Holding a handle drags it instead of panning the map.
     e.preventDefault();
-    if (hit < 0) {
-      const after = -1 - hit;
-      this.opts.onEvent({ type: "insert", after, at: this.pos(e) });
-      this.drag = { index: after + 1, moved: true, x: e.point.x, y: e.point.y };
-    } else this.drag = { index: hit, moved: false, x: e.point.x, y: e.point.y };
+    this.drag = hit < 0 ? { index: -1 - hit, mid: true, moved: false, x: e.point.x, y: e.point.y } : { index: hit, mid: false, moved: false, x: e.point.x, y: e.point.y };
   };
 
   private onMove = (e: MapMouseEvent | MapTouchEvent) => {
     if (this.drag) {
       // A press that wobbles a pixel or two is still a click (on the first corner, it closes the ring).
       if (!this.drag.moved && Math.hypot(e.point.x - this.drag.x, e.point.y - this.drag.y) < 4) return;
+      if (this.drag.mid) {
+        // A midpoint becomes a corner only once it is dragged; a plain click on it changes nothing.
+        this.opts.onEvent({ type: "insert", after: this.drag.index, at: this.pos(e) });
+        this.drag = { ...this.drag, index: this.drag.index + 1, mid: false, moved: true };
+        return;
+      }
       this.drag.moved = true;
       this.opts.onEvent({ type: "move", index: this.drag.index, to: this.pos(e) });
       return;
@@ -318,7 +328,7 @@ export class PolygonDrawTool {
   };
 
   private onUp = () => {
-    if (this.drag?.moved) {
+    if (this.drag?.moved || this.drag?.mid) {
       // The click that ends a drag is not a new corner.
       this.suppressClick = true;
       setTimeout(() => (this.suppressClick = false), 0);

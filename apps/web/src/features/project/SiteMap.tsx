@@ -3,7 +3,7 @@ import type { FeatureCollection, Geometry, Point, Polygon } from "geojson";
 import { MapPin, MapPinned, Pentagon, Trash2 } from "lucide-react";
 import type { GeoJSONSource, Map as MapLibre, MapMouseEvent } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { drawIssue, drawKeyEvent, drawnPolygon, drawReducer, EMPTY_DRAWING, PolygonDrawTool, ringOf } from "@/components/map/draw-polygon";
+import { cornersOf, drawIssue, drawKeyEvent, drawnPolygon, drawReducer, EMPTY_DRAWING, PolygonDrawTool, ringOf } from "@/components/map/draw-polygon";
 import { formatArea, type Pos, ringArea } from "@/components/map/geo";
 import MapView, { type Bounds } from "@/components/map/MapView";
 import { ObservationLegend } from "@/components/map/ObservationLegend";
@@ -146,11 +146,13 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
   useEffect(() => {
     if (!map || !editing || mode !== "pin") return;
     const onClick = (e: MapMouseEvent) => setPin([round(e.lngLat.lng), round(e.lngLat.lat)]);
+    map.doubleClickZoom.disable();
     map.getCanvas().style.cursor = "crosshair";
     map.on("click", onClick);
     return () => {
       map.off("click", onClick);
       map.getCanvas().style.cursor = "";
+      setTimeout(() => map.doubleClickZoom.enable(), 0);
     };
   }, [map, editing, mode]);
 
@@ -160,7 +162,7 @@ export default function SiteMap({ projectId, canEdit }: { projectId: string; can
     if (site?.type === "Polygon") {
       setMode("boundary");
       setPin(null);
-      dispatch({ type: "reset", corners: (site.coordinates[0] as Pos[]).slice(0, -1) });
+      dispatch({ type: "reset", corners: cornersOf(site) });
     } else {
       setMode("pin");
       setPin(site?.type === "Point" ? (site.coordinates as Pos) : null);

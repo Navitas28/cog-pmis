@@ -9,7 +9,17 @@ import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels } from "@/lib/labels";
 import { useSaveCrossSection } from "../hooks/useSpace";
-import { type CrossSectionAnswers, crossSectionAnswersFor, parseDecimal, sectionTotals, toCrossSectionInput, WIDTH_LIMITS, type WidthField } from "./answers";
+import {
+  CROSS_SECTION_DEFAULTS,
+  type CrossSectionAnswers,
+  crossSectionAnswersFor,
+  parseDecimal,
+  sectionTotals,
+  THICKNESS_LIMITS_MM,
+  toCrossSectionInput,
+  WIDTH_LIMITS,
+  type WidthField,
+} from "./answers";
 import { Figure, NumberField, SaveError } from "./parts";
 import { layerColor, SectionDrawing } from "./SectionDrawing";
 
@@ -50,12 +60,12 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
   };
   const colorOf = (layer: string) => layerColor(answers.layers.findIndex((l) => l.layer === layer), answers.layers.length);
   const drawn = {
-    carriagewayM: Math.max(0.1, num(answers.carriagewayWidthM, 3.5, WIDTH_LIMITS.carriagewayWidthM.max)),
+    carriagewayM: Math.max(0.1, num(answers.carriagewayWidthM, CROSS_SECTION_DEFAULTS.carriagewayWidthM, WIDTH_LIMITS.carriagewayWidthM.max)),
     medianM: num(answers.medianWidthM, 0, WIDTH_LIMITS.medianWidthM.max),
     shoulderM: num(answers.shoulderWidthM, 0, WIDTH_LIMITS.shoulderWidthM.max),
     layers: answers.layers
       .filter((l) => l.included)
-      .map((l) => ({ key: l.layer, label: L(l.layer), thicknessM: Math.max(0.005, num(l.thicknessMm, 50, 5000) / 1000), color: colorOf(l.layer) })),
+      .map((l) => ({ key: l.layer, label: L(l.layer), thicknessM: Math.max(0.005, num(l.thicknessMm, 50, THICKNESS_LIMITS_MM.max) / 1000), color: colorOf(l.layer) })),
   };
   const totals = sectionTotals({
     carriagewayWidthM: drawn.carriagewayM,
@@ -85,7 +95,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
   const rows = [...answers.layers].reverse();
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label="Road setup" data-testid="road-setup">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label="Model setup" data-testid="road-setup">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-600">
@@ -96,7 +106,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
             <p className="truncate text-[0.8125rem] text-muted">
               {model.alignment
                 ? `Cross-section of ${model.alignment.name}, ${formatLength(model.alignment.lengthM)}, the same all along`
-                : "Cross-section of the road, the same all along"}
+                : "Cross-section, the same all along"}
             </p>
           </div>
         </div>
@@ -179,7 +189,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
                           checked={l.included}
                           onChange={(e) => setLayer(l.layer, { included: e.target.checked })}
                           className="size-4 rounded accent-brand-600"
-                          aria-label={`${L(l.layer)} in this road`}
+                          aria-label={`Use ${L(l.layer)}`}
                         />
                         <span className="size-3 shrink-0 rounded-[3px]" style={{ background: l.included ? colorOf(l.layer) : "#e6e8ee" }} />
                         <span className={cn("truncate text-[0.875rem] font-medium", l.included ? "text-ink" : "text-muted line-through decoration-slate-300")}>{L(l.layer)}</span>
@@ -195,7 +205,7 @@ export function RoadSetup({ projectId, model, onDone, onCancel, preview }: RoadS
                         step={5}
                         places={1}
                         min={5}
-                        max={5000}
+                        max={THICKNESS_LIMITS_MM.max}
                         className={cn("w-40 shrink-0", !l.included && "pointer-events-none opacity-40")}
                       />
                     </div>
@@ -291,7 +301,7 @@ function NoAlignment({ projectId, message, soft }: { projectId: string; message?
   if (soft) {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-[0.8125rem] text-amber-900" role="note">
-        <span>No alignment line yet: the road is drawn along it once it is imported.</span>
+        <span>No alignment line yet: the model is drawn along it once it is imported.</span>
         {link}
       </div>
     );

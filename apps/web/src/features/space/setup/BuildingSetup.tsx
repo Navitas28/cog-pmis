@@ -2,7 +2,7 @@ import type { BuildingInput, SpaceModel, SpaceNode, SpacePolygon } from "@pmis/s
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Building2, Lock, MousePointerClick, Move, Pentagon, RotateCcw, Undo2, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useReducer, useState } from "react";
-import { drawIssue, drawKeyEvent, drawnPolygon, drawReducer, EMPTY_DRAWING, ringOf } from "@/components/map/draw-polygon";
+import { cornersOf, type DrawEvent, drawIssue, drawKeyEvent, drawnPolygon, drawReducer, type DrawState, EMPTY_DRAWING, ringOf } from "@/components/map/draw-polygon";
 import { formatArea, formatLength, lineLength, type Pos, ringArea } from "@/components/map/geo";
 import { useToast } from "@/components/overlay";
 import { Button, Select } from "@/components/ui";
@@ -134,7 +134,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
   ];
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label="Building setup" data-testid="building-setup">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label="Model setup" data-testid="building-setup">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-600">
@@ -228,7 +228,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
                   <span className="mt-1 block text-[0.8125rem] text-muted">{belowNote(levels, groundId, levelsWord)}</span>
                 </div>
                 <NumberField
-                  label={`Ground ${inSentence(level)} height`}
+                  label={`${space.groundLevel} ${inSentence(level)} height`}
                   value={heights.groundLevelHeightM}
                   onChange={(v) => setHeights((h) => ({ ...h, groundLevelHeightM: v }))}
                   unit="m"
@@ -341,7 +341,6 @@ const heightAnswers = (a: BuildingAnswers): Heights => ({
   typicalLevelHeightM: a.typicalLevelHeightM,
   belowGroundLevelHeightM: a.belowGroundLevelHeightM,
 });
-const cornersOf = (p: SpacePolygon): Pos[] => (p.coordinates[0] as Pos[]).slice(0, -1);
 const isImported = (n: SpaceNode) => !!n.shape && n.shape.source !== "generated";
 
 function belowNote(levels: SpaceNode[], groundId: string | null, levelsWord: string) {
@@ -353,7 +352,7 @@ function belowNote(levels: SpaceNode[], groundId: string | null, levelsWord: str
     .join(", ")}`;
 }
 
-function footerNote(step: Step, drawing: { corners: Pos[]; closed: boolean }, ok: boolean) {
+function footerNote(step: Step, drawing: DrawState, ok: boolean) {
   if (step === "footprint") {
     const issue = drawIssue(drawing);
     if (issue === "crosses_itself") return "The outline crosses itself";
@@ -389,11 +388,11 @@ function FootprintPanel({
   onEvent,
 }: {
   name: string;
-  drawing: { corners: Pos[]; closed: boolean };
+  drawing: DrawState;
   area: number;
   siteRing: Pos[] | null;
   siteLabel: string;
-  onEvent: (e: Parameters<typeof drawReducer>[1]) => void;
+  onEvent: (e: DrawEvent) => void;
 }) {
   const issue = drawIssue(drawing);
   const perimeter = drawing.corners.length >= 2 ? lineLength(drawing.closed ? ringOf(drawing.corners) : drawing.corners) : 0;

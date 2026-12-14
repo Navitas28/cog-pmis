@@ -7,6 +7,7 @@ import {
   type SpaceNode,
   type SpacePolygon,
   type VerticalPack,
+  inSentence,
 } from "@pmis/shared";
 import type { z } from "zod";
 
@@ -153,7 +154,7 @@ export function heightsOf(a: Pick<BuildingAnswers, HeightField>): { [K in Height
 export function toBuildingInput(a: BuildingAnswers, levelLabel: string): Checked<BuildingInput> {
   const errors: Record<string, string> = {};
   if (!a.footprint) errors.footprint = "Draw the footprint on the map";
-  if (!a.groundLevelNodeId) errors.groundLevelNodeId = `Pick the ${levelLabel.toLowerCase()} at ground level`;
+  if (!a.groundLevelNodeId) errors.groundLevelNodeId = `Pick the ${inSentence(levelLabel)} at ground level`;
   const heights: Partial<LevelHeights> = {};
   for (const f of ["groundLevelHeightM", "typicalLevelHeightM", "belowGroundLevelHeightM"] as const) {
     const v = checkNumber(a[f], heightLimits, { unit: "m", places: 3, missing: "Enter a height in metres" });
@@ -237,6 +238,8 @@ const thicknessLimits = limitsOf(sectionShape.layers.element.shape.thicknessM);
 
 export type WidthField = keyof typeof widthLimits;
 export const WIDTH_LIMITS = widthLimits;
+/** Layer thickness limits in millimetres, as typed. */
+export const THICKNESS_LIMITS_MM = { min: thicknessLimits.min * 1000, max: thicknessLimits.max * 1000 };
 
 /** A new road's section, in metres: a two-lane carriageway (3.5 m per side), no median, shoulders of 1.5 m. */
 export const CROSS_SECTION_DEFAULTS = { carriagewayWidthM: 3.5, medianWidthM: 0, shoulderWidthM: 1.5 } as const;
