@@ -47,6 +47,23 @@ const apiEnv = {
 
 const external = process.env.E2E_BASE_URL;
 
+/** The 3D space specs (ADR 0027): their flows and their screenshot tests. */
+const SPACE_SPECS = /space\.spec\.ts$/;
+
+/**
+ * Chrome for the 3D space: WebGL drawn in software by SwiftShader through ANGLE, so a frame is the same pixels on any
+ * machine and under any load (no GPU, no driver), at one device pixel per CSS pixel. A fixed colour profile and no
+ * subpixel text keep the overlays' pixels stable too.
+ */
+const spaceBrowser = {
+  channel: "chrome",
+  deviceScaleFactor: 1,
+  reducedMotion: "reduce",
+  launchOptions: {
+    args: ["--use-angle=swiftshader", "--use-gl=angle", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--force-color-profile=srgb", "--disable-lcd-text", "--font-render-hinting=none"],
+  },
+} as const;
+
 export default defineConfig({
   testDir: "e2e",
   // Checks the schedule converter is up; tests that need it skip with the reason when it is not (e2e/global-setup.ts).
@@ -54,7 +71,8 @@ export default defineConfig({
   timeout: 60_000,
   // Saves that wait on the API (an alignment's PostGIS work, a settings save) can take over the 5 s default when the
   // machine is busy with other work; a wrong result still fails, only a slow one is given more time.
-  expect: { timeout: 15_000 },
+  // Screenshots (the 3D space, e2e/space.spec.ts) allow a little software-rendering noise at edges, no more.
+  expect: { timeout: 15_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01, threshold: 0.2, animations: "disabled", caret: "hide", scale: "css" } },
   fullyParallel: false,
   reporter: [["list"]],
   use: {
@@ -64,6 +82,14 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
+  projects: [
+    // Every other spec, with the settings above.
+    { name: "chromium", testIgnore: SPACE_SPECS },
+    // The 3D space at the desktop size the visual review uses.
+    { name: "space-desktop", testMatch: SPACE_SPECS, use: { ...spaceBrowser, viewport: { width: 1440, height: 900 } } },
+    // And on a landscape tablet: only the tests tagged @tablet (the screenshots and the layout checks).
+    { name: "space-tablet", testMatch: SPACE_SPECS, grep: /@tablet/, use: { ...spaceBrowser, viewport: { width: 1024, height: 768 } } },
+  ],
   webServer: external
     ? undefined
     : [

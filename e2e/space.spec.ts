@@ -1,0 +1,463 @@
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import path from "node:path";
+import { buildingModel, buildingNodeSummary, buildingTimeline, roadModel, roadNodeSummary, roadTimeline } from "../apps/web/src/features/space/fixtures";
+import { buildingTower, importBoq, login, newProject, oneAtATime, pick, spread, uniqueCode, watchConsole } from "./helpers";
+import { lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
+
+/**
+ * The 3D project space (ADR 0027, plan 3d-space-phase-a): flows on the seeded projects and on new ones, then
+ * screenshots at fixed camera presets. The space projects in playwright.config.ts run Chrome with software WebGL
+ * (SwiftShader), so frames are the same pixels on any machine; terrain tiles come from e2e/fixtures/terrain.
+ *
+ * Seeded (apps/api/src/db/seed): WFR-01 Whitefield Residences has 2 towers of Floor 1-12; SH17-W (SH-17 Widening) has
+ * a cross-section and one range correction last month (a stretch of a layer taken out, relaid today).
+ * The seeded projects are only read here; the flow that records progress builds its own project, so other specs that
+ * read the seeded figures are not disturbed.
+ */
+
+const BUILDING = "WFR-01";
+const ROAD = "SH17-W";
+
+const panel = (page: Page) => page.getByRole("complementary", { name: "Selected location" });
+const panelHeading = (page: Page) => panel(page).getByRole("heading", { level: 2 });
+/** A figure tile of the panel (Reported, Planned, Variance, AI estimate): its value line. */
+const panelFigure = (page: Page, label: string) => panel(page).getByRole("region", { name: "Figures" }).locator("p", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::p[1]");
+const slider = (page: Page) => page.getByRole("slider", { name: "Timeline date" });
+/** A figure of the time slider's summary (Achieved, Planned, Gap). */
+const summaryFigure = (page: Page, term: string) => page.locator("dt", { hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::dd[1]");
+const modeRadio = (page: Page, name: string) => page.getByRole("radiogroup", { name: "Colour by" }).getByRole("radio", { name, exact: true });
+const search = (page: Page) => new URL(page.url()).searchParams;
+
+/** Moves the time slider by whole frames with the keyboard, as a person stepping month by month would. */
+async function stepFrames(page: Page, by: number) {
+  await slider(page).focus();
+  for (let i = 0; i < Math.abs(by); i++) await page.keyboard.press(by < 0 ? "ArrowLeft" : "ArrowRight");
+}
+
+/** Steps the time slider to a frame date of the timeline. */
+async function scrubTo(page: Page, frames: string[], date: string) {
+  const now = Number(await slider(page).getAttribute("aria-valuenow"));
+  const to = frames.indexOf(date);
+  expect(to, `frame ${date}`).toBeGreaterThanOrEqual(0);
+  await stepFrames(page, to - now);
+  await expect(slider(page)).toHaveAttribute("aria-valuenow", String(to));
+}
+
+/**
+ * Clicks a level in the canvas where its label points: the label rides beside the level's corner on screen, with a
+ * leader line to it, so a point a little left of the leader is on the level itself. Returns the level the panel opens on.
+ */
+async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string> {
+  const canvas = spaceCanvas(page);
+  const labels = canvas.locator('[data-shown="1"]').filter({ hasText: labelText });
+  await expect(labels.first()).toBeVisible();
+  const count = await labels.count();
+  for (let i = 0; i < count; i++) {
+    const box = (await labels.nth(i).boundingBox())!;
+    await page.mouse.click(box.x - 36, box.y + box.height / 2);
+    const heading = panelHeading(page);
+    if (await heading.isVisible().catch(() => false)) {
+      const name = (await heading.textContent())!.trim();
+      if (labelText.test(name)) return name;
+    }
+  }
+  throw new Error(`No level matching ${labelText} could be clicked in the canvas`);
+}
+
+test.describe("building", () => {
+  test("from the overview to a floor: figures match, tabs, modes, time slider and the table", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    await login(page);
+    await pick(page, "Switch project", /^Whitefield Residences/);
+
+    // The overview's floors widget opens the 3D space.
+    await page.getByRole("link", { name: "Open in 3D" }).click();
+    await expect(page).toHaveURL(/\/space$/);
+    await waitForSpace(page);
+    await expect(panel(page)).toHaveCount(0);
+    await page.goBack();
+
+    // Its tower link opens the space on that tower, with the panel.
+    await page.getByTitle("Open Tower 1 in 3D").click();
+    await expect(page).toHaveURL(/\/space\?node=/);
+    await waitForSpace(page);
+    await expect(panelHeading(page)).toHaveText("Tower 1");
+    await page.getByRole("button", { name: "Close panel" }).click();
+    await expect(panel(page)).toHaveCount(0);
+
+    // A floor clicked in the canvas: the panel names it and gives the overview widget's figure for it.
+    const floor = await clickLevelInCanvas(page, /^Floor \d+$/);
+    const tower = (await panel(page).getByRole("navigation", { name: "Path" }).getByRole("button").last().textContent())!.trim();
+    const reported = (await panelFigure(page, "Reported").textContent())!.trim();
+    expect(search(page).get("node")).toBeTruthy();
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    const overview = await page.getByLabel(`${tower} stack`).getByLabel(new RegExp(`^${floor}: `)).getAttribute("aria-label");
+    expect(overview).toBe(`${floor}: ${reported === "-" ? "no work" : reported}`);
+    await page.goBack();
+    await waitForSpace(page);
+    await expect(panelHeading(page)).toHaveText(floor);
+
+    // The panel's sections.
+    const tabs = panel(page).getByRole("tablist", { name: "Sections" });
+    for (const name of [/^BOQ/, /^Schedule/, /^Photon/, /^Tasks/, /^Progress/]) {
+      await tabs.getByRole("tab", { name }).click();
+      await expect(tabs.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+      await expect(panel(page).getByRole("tabpanel")).toBeVisible();
+    }
+    await tabs.getByRole("tab", { name: /^BOQ/ }).click();
+    await expect(panel(page).getByRole("tabpanel")).not.toContainText("Not available for your role");
+
+    // Colour modes: each one checked, kept in the URL, with its own legend.
+    for (const [name, key] of [["Variance", "variance"], ["Schedule", "schedule"], ["AI vs reported", "ai"], ["Progress", null]] as const) {
+      await modeRadio(page, name).click();
+      await expect(modeRadio(page, name)).toHaveAttribute("aria-checked", "true");
+      expect(search(page).get("mode")).toBe(key);
+      await expect(page.getByRole("list", { name: `${name} legend` })).toBeVisible();
+    }
+
+    // The time slider: a past month moves the summary, and back to today.
+    const close = page.getByRole("button", { name: "Close panel" });
+    await close.click();
+    const achievedToday = (await summaryFigure(page, "Achieved").textContent())!.trim();
+    await stepFrames(page, -3);
+    await expect(page).toHaveURL(/[?&]at=\d{4}-\d{2}-\d{2}/);
+    await expect(summaryFigure(page, "Achieved")).not.toHaveText(achievedToday);
+    await page.keyboard.press("End");
+    await expect(page).not.toHaveURL(/[?&]at=/);
+    await expect(summaryFigure(page, "Achieved")).toHaveText(achievedToday);
+
+    // The table of every node: a row selects its node.
+    await page.getByRole("button", { name: "Table" }).click();
+    const table = page.getByTestId("space-table");
+    await expect(table.getByRole("table")).toBeVisible();
+    const row = table.getByRole("row").filter({ hasText: /Floor 3\b/ }).first();
+    await row.click();
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(panelHeading(page)).toHaveText("Floor 3");
+    noErrors();
+  });
+
+  test("the URL keeps the node, mode, view and time across a reload, and back steps out", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    await login(page);
+    const id = await projectId(page, BUILDING);
+    const timeline = await spaceTimeline(page, id);
+    await page.goto(`/projects/${id}`);
+    await page.getByTitle("Open Tower 2 in 3D").click();
+    await waitForSpace(page);
+    await expect(panelHeading(page)).toHaveText("Tower 2");
+    const node = search(page).get("node");
+
+    await page.getByRole("radiogroup", { name: "Camera view" }).getByRole("radio", { name: "Top Plan" }).click();
+    await modeRadio(page, "Variance").click();
+    const past = lastMonthFrame(timeline).date;
+    await scrubTo(page, timeline.frames.map((f) => f.date), past);
+    await expect(page).toHaveURL(new RegExp(`at=${past}`));
+
+    await page.reload();
+    await waitForSpace(page);
+    const kept = search(page);
+    expect([kept.get("node"), kept.get("mode"), kept.get("view"), kept.get("at")]).toEqual([node, "variance", "top", past]);
+    await expect(panelHeading(page)).toHaveText("Tower 2");
+    await expect(modeRadio(page, "Variance")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radiogroup", { name: "Camera view" }).getByRole("radio", { name: "Top Plan" })).toHaveAttribute("aria-checked", "true");
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", String(timeline.frames.findIndex((f) => f.date === past)));
+
+    // Back undoes the choices one by one (the slider replaces its entry), then leaves for the overview.
+    await page.goBack();
+    await expect(modeRadio(page, "Progress")).toHaveAttribute("aria-checked", "true");
+    await page.goBack();
+    await expect(page.getByRole("radiogroup", { name: "Camera view" }).getByRole("radio", { name: "3D Iso" })).toHaveAttribute("aria-checked", "true");
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\/space/);
+    await expect(page.getByLabel("Tower 2 stack")).toBeVisible();
+    noErrors();
+  });
+
+  test("a new building: the setup wizard draws the footprint, builds the model, and progress recorded from the panel colours the floor", async ({ page }) => {
+    test.setTimeout(180_000);
+    const noErrors = watchConsole(page);
+    const code = uniqueCode("B3D");
+    await login(page);
+    await newProject(page, "Building", code, `E2E 3D Building ${code}`);
+    await buildingTower(page);
+    await importBoq(page, "sample-building-boq.xlsx");
+    await spread(page, "2.2", "      Tower 1", "Floor");
+    const id = page.url().match(/\/projects\/([^/]+)/)![1]!;
+    // A site boundary (about 120 m square), so the footprint map opens at building scale over it.
+    const [lon, lat, d] = [77.5946, 12.9716, 0.00055];
+    const ring = [[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]];
+    const r = await page.request.put(`/api/v1/projects/${id}/spatial/site`, { data: { geometry: { type: "Polygon", coordinates: [ring] } } });
+    expect(r.ok(), await r.text()).toBe(true);
+
+    await page.goto(`/projects/${id}/space`);
+    const setup = page.getByTestId("building-setup");
+    await expect(setup.getByRole("heading", { name: "Build your model in 1 minute" })).toBeVisible();
+    const map = setup.locator(".pmis-map");
+    await expect(map).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+    const box = (await map.boundingBox())!;
+    for (const [x, y] of [
+      [0.4, 0.35],
+      [0.6, 0.35],
+      [0.6, 0.6],
+      [0.4, 0.6],
+    ] as const) {
+      await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+    }
+    await page.keyboard.press("Enter");
+    await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Closed outline");
+    await setup.getByRole("button", { name: "Continue" }).click();
+    await expect(setup.getByLabel("Typical floor height")).toBeVisible();
+    await setup.getByLabel("Typical floor height").fill("3.2");
+    await expect(page.getByTestId("space-preview")).toBeVisible();
+    await setup.getByRole("button", { name: "Save and build" }).click();
+    await expect(page.getByText("Tower 1 is in the model")).toBeVisible();
+    await waitForSpace(page);
+
+    // Floor 1 from the table, then progress recorded from its panel.
+    await page.getByRole("button", { name: "Table" }).click();
+    const row = page.getByTestId("space-table").getByRole("row").filter({ hasText: /Floor 1\b/ }).first();
+    await expect(row).toContainText("-");
+    await row.click();
+    await expect(panelHeading(page)).toHaveText("Floor 1");
+    await expect(panelFigure(page, "Reported")).toHaveText("-");
+    await panel(page).getByRole("button", { name: "Record progress" }).click();
+    await page.getByRole("listitem", { name: /^2\.2 / }).getByLabel("Stage reached").selectOption({ label: "Completed (100%)" });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/Progress update saved/)).toBeVisible();
+    await expect(panelFigure(page, "Reported")).toHaveText(/^\d+\.\d%$/);
+    const reported = (await panelFigure(page, "Reported").textContent())!.trim();
+    expect(reported).not.toBe("0.0%");
+    await expect(row).toContainText(reported);
+    // The floor's label in the scene shows the new figure.
+    await expect(spaceCanvas(page).locator('[data-shown="1"]').filter({ hasText: /^Floor 1\b/ }).first()).toContainText(reported.replace(/\.0%$/, "%"));
+    noErrors();
+  });
+});
+
+test.describe("road", () => {
+  test("layers, peel, the section cut over the seeded correction in last month's frame and today's, and fly-along", async ({ page }) => {
+    test.setTimeout(120_000);
+    const noErrors = watchConsole(page);
+    const tiles = await serveTerrainFixtures(page);
+    await login(page);
+    const id = await projectId(page, ROAD);
+    const timeline = await spaceTimeline(page, id);
+    const gap = await seededGap(page, id, timeline);
+    await page.goto(`/projects/${id}/space`);
+    await waitForSpace(page, { terrain: true });
+    expect(tiles.terrain).toBeGreaterThan(0);
+
+    // A layer chip hides its layer and shows it again; the URL keeps the choice.
+    const chips = page.getByRole("group", { name: "Layers shown" });
+    const bc = chips.getByRole("button", { name: "BC", exact: true });
+    await bc.click();
+    await expect(bc).toHaveAttribute("aria-pressed", "false");
+    expect(search(page).getAll("layers").join(",")).not.toContain("bc");
+    await bc.click();
+    await expect(bc).toHaveAttribute("aria-pressed", "true");
+    expect(search(page).has("layers")).toBe(false);
+
+    // Peel the layers apart and back.
+    const peel = page.getByTestId("road-peel");
+    await peel.click();
+    await expect(peel).toHaveAttribute("aria-pressed", "true");
+    expect(search(page).get("explode")).toBe("1");
+    await peel.click();
+    await expect(peel).toHaveAttribute("aria-pressed", "false");
+
+    // The section cut at the correction: last month the layer was taken out there, today it is laid again.
+    await page.getByTestId("road-section").click();
+    const slicer = page.getByTestId("section-slicer");
+    await expect(slicer).toBeVisible();
+    await slicer.getByRole("slider", { name: "Chainage" }).fill(String(gap.chainage));
+    const layerRow = slicer.getByRole("row").filter({ has: page.getByRole("cell", { name: layerName(gap.layer), exact: true }) });
+    const frames = timeline.frames.map((f) => f.date);
+    await scrubTo(page, frames, lastMonthFrame(timeline).date);
+    await expect(slicer).toContainText(`As of ${lastMonthFrame(timeline).date}`);
+    await expect(layerRow.getByText("Behind plan")).toHaveCount(2);
+    await expect(layerRow).not.toContainText("Done");
+    await scrubTo(page, frames, timeline.today);
+    await expect(slicer).toContainText(`As of ${timeline.today}`);
+    await expect(layerRow.getByText("Done")).toHaveCount(2);
+    await slicer.getByRole("button", { name: "Close section" }).click();
+    await expect(slicer).toHaveCount(0);
+
+    // Fly along the road, then stop.
+    await page.getByTestId("road-fly").click();
+    const hud = page.getByTestId("fly-hud");
+    await expect(hud).toBeVisible();
+    const startedAt = (await hud.locator(".tabular").textContent())!.trim();
+    await expect(hud.locator(".tabular")).not.toHaveText(startedAt, { timeout: 20_000 });
+    await hud.getByRole("button", { name: "Stop" }).click();
+    await expect(hud).toHaveCount(0);
+    await expect(page.getByTestId("road-fly")).toHaveAttribute("aria-pressed", "false");
+    noErrors();
+  });
+
+  test("a new road with an imported alignment: the cross-section is set and the corridor is built", async ({ page }) => {
+    test.setTimeout(120_000);
+    const noErrors = watchConsole(page);
+    const tiles = await serveTerrainFixtures(page);
+    const code = uniqueCode("R3D");
+    await login(page);
+    await newProject(page, "Road", code, `E2E 3D Road ${code}`);
+    await page.getByRole("link", { name: "Overview" }).click();
+    await page.getByRole("button", { name: "Import alignment" }).click();
+    const dialog = page.getByRole("dialog");
+    await page.getByLabel("Alignment file").setInputFiles(path.join(__dirname, "fixtures", "road-centreline.kml"));
+    await expect(dialog.getByLabel("Line")).toHaveValue("1");
+    await expect(dialog.locator(".pmis-map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+    await dialog.getByRole("button", { name: "Save alignment" }).click();
+    await expect(page.getByText(/^Alignment saved: 10\.\d+ km$/)).toBeVisible();
+
+    await page.getByRole("link", { name: "3D view" }).click();
+    const setup = page.getByTestId("road-setup");
+    await expect(setup.getByRole("heading", { name: "Build your model in 1 minute" })).toBeVisible();
+    await setup.getByLabel("Median", { exact: true }).fill("2");
+    await setup.getByLabel("Shoulder per side").fill("1.25");
+    await expect(setup).toContainText("Ready to build");
+    await setup.getByRole("button", { name: "Save and build" }).click();
+    await waitForSpace(page, { terrain: true });
+    expect(tiles.terrain).toBeGreaterThan(0);
+    await expect(page.getByRole("group", { name: "Layers shown" }).getByRole("button")).toHaveCount(5);
+    noErrors();
+  });
+});
+
+test("a role without BOQ view sees the BOQ tab say so, not zero work", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const noErrors = watchConsole(page);
+  await login(page, "admin@navkar.demo");
+  const id = await projectId(page, BUILDING);
+  const name = `Site viewer ${uniqueCode("R")}`;
+  const role = await page.request.post("/api/v1/roles", {
+    data: { name, description: "Sees progress, no BOQ", allProjects: false, permissions: { projects: ["view"], locations: ["view"], progress: ["view", "create"], schedule: ["view"] }, fields: [] },
+  });
+  expect(role.ok(), await role.text()).toBe(true);
+  const roleKey = ((await role.json()) as { key: string }).key;
+  const phone = `98${String(Date.now()).slice(-8)}`;
+  const member = await page.request.post("/api/v1/members", { data: { name: "Space Viewer", phone, email: `space-viewer-${phone}@navkar.demo`, role: roleKey, projectIds: [id] } });
+  expect(member.ok(), await member.text()).toBe(true);
+  const membershipId = ((await member.json()) as { id: string }).id;
+
+  const viewer = await signInByPhone(browser, phone);
+  try {
+    const viewerErrors = watchConsole(viewer);
+    await viewer.goto(`/projects/${id}/space`);
+    await waitForSpace(viewer);
+    await viewer.getByRole("button", { name: "Table" }).click();
+    await viewer.getByTestId("space-table").getByRole("row").filter({ hasText: /Floor 2\b/ }).first().click();
+    await expect(panelHeading(viewer)).toHaveText("Floor 2");
+    await panel(viewer).getByRole("tab", { name: /^BOQ/ }).click();
+    await expect(panel(viewer).getByRole("tabpanel")).toContainText("Not available for your role");
+    // Progress is still there for the role.
+    await panel(viewer).getByRole("tab", { name: /^Progress/ }).click();
+    await expect(panel(viewer).getByRole("tabpanel")).not.toContainText("Not available for your role");
+    viewerErrors();
+  } finally {
+    await viewer.close();
+    await page.request.put(`/api/v1/members/${membershipId}/active`, { data: { active: false } });
+  }
+  noErrors();
+});
+
+/** A new person signs in with the code the demo tenant shows on screen (ADR 0016), in a browser of their own. */
+async function signInByPhone(browser: Browser, phone: string): Promise<Page> {
+  const page = await browser.newPage();
+  await page.goto("/login");
+  await oneAtATime(`login-+91${phone}`, async () => {
+    await page.getByLabel("Mobile number").fill(phone);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByRole("button", { name: "Use code" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).not.toHaveURL(/\/login$/);
+  });
+  return page;
+}
+
+/** The road pack's layer words (labels config); the section card names each layer by it. */
+function layerName(layer: string) {
+  return ({ subgrade: "Subgrade", gsb: "GSB", wmm: "WMM", dbm: "DBM", bc: "BC" } as Record<string, string>)[layer] ?? layer;
+}
+
+/**
+ * Screenshots at fixed camera presets. The space endpoints answer with the web fixtures (apps/web/src/features/space/
+ * fixtures, fixed dates and figures), so a picture changes only when the drawing does, not with the day the suite runs
+ * or with progress other specs record. Tagged @tablet: they run at the desktop and the tablet size.
+ */
+test.describe("screenshots @tablet", () => {
+  test.beforeEach(async ({ page }) => {
+    await serveTerrainFixtures(page);
+    await login(page);
+  });
+
+  /**
+   * Opens the space of a seeded project with its endpoints answering from the building or road fixtures, with search
+   * params; waits for the first frame and moves the mouse off the canvas (no hover).
+   */
+  async function open(page: Page, code: typeof BUILDING | typeof ROAD, params: Record<string, string> = {}): Promise<Locator> {
+    const road = code === ROAD;
+    const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(/\/api\/v1\/projects\/[^/]+\/space(\?.*)?$/, (route) => route.fulfill(json(road ? roadModel : buildingModel)));
+    await page.route(/\/api\/v1\/projects\/[^/]+\/space\/timeline(\?.*)?$/, (route) => route.fulfill(json(road ? roadTimeline : buildingTimeline)));
+    await page.route(/\/api\/v1\/projects\/[^/]+\/space\/nodes\/[^/?]+(\?.*)?$/, (route) => route.fulfill(json(road ? roadNodeSummary : buildingNodeSummary)));
+    const id = await projectId(page, code);
+    const q = new URLSearchParams(params).toString();
+    await page.goto(`/projects/${id}/space${q ? `?${q}` : ""}`);
+    const canvas = await waitForSpace(page, { terrain: road });
+    await page.mouse.move(0, 0);
+    return canvas;
+  }
+
+  // The camera eases to a preset; toHaveScreenshot waits until two shots in a row agree, so it waits the move out.
+  const shot = { timeout: 30_000 };
+
+  test("building: 3D iso", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    await open(page, BUILDING);
+    await expect(page).toHaveScreenshot("building-iso.png", shot);
+    noErrors();
+  });
+
+  test("building: exploded with a floor selected and the panel open", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    const floor = buildingModel.nodes.find((n) => n.name === "Floor 5")!;
+    await open(page, BUILDING, { node: floor.id, explode: "1" });
+    await expect(panelHeading(page)).toHaveText("Floor 5");
+    // On a tablet the slider and the mode switch sit left of the panel, never under it.
+    const panelBox = (await panel(page).boundingBox())!;
+    for (const control of [slider(page), page.getByRole("radiogroup", { name: "Colour by" })]) {
+      const b = (await control.boundingBox())!;
+      expect(b.x + b.width, "a control runs under the panel").toBeLessThanOrEqual(panelBox.x);
+    }
+    await expect(page).toHaveScreenshot("building-exploded-panel.png", shot);
+    noErrors();
+  });
+
+  test("road: overview", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    await open(page, ROAD);
+    await expect(page).toHaveScreenshot("road-overview.png", shot);
+    noErrors();
+  });
+
+  test("road: peeled close-up on a stretch", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    const stretch = roadModel.nodes.find((n) => n.fromChainage !== null && n.toChainage !== null && n.parentId !== null && roadModel.nodes.every((c) => c.parentId !== n.id))!;
+    await open(page, ROAD, { node: stretch.id, explode: "1" });
+    await expect(page).toHaveScreenshot("road-peeled.png", shot);
+    noErrors();
+  });
+
+  test("road: section card", async ({ page }) => {
+    const noErrors = watchConsole(page);
+    await open(page, ROAD);
+    await page.getByTestId("road-section").click();
+    const slicer = page.getByTestId("section-slicer");
+    await expect(slicer).toBeVisible();
+    await expect(slicer).toHaveScreenshot("road-section-card.png", shot);
+    await expect(page).toHaveScreenshot("road-section.png", shot);
+    noErrors();
+  });
+});
