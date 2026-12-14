@@ -41,7 +41,7 @@ export class ProgressController {
 
   @Get("progress/linear")
   @Permission("progress", "view")
-  linear(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
-    return this.progress.linear(ctx, projectId);
+  linear(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("asOf") asOf?: string) {
+    return this.progress.linear(ctx, projectId, asOf ? parseInput(isoDate, asOf) : undefined);
   }
 }
