@@ -9,6 +9,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { GapsService } from "../gaps/gaps.service";
 import type { RequestContext } from "../common/request-context";
+import { uuidArray } from "../imports/sql";
 import { latestAiEstimates, outdatedByNewer, outdatedByProgress } from "../observations/ai-estimate";
 import { liveFigures, periodTotals, snapshotFigures } from "../periods/periods";
 import { ProjectsService } from "../projects/projects.service";
@@ -178,13 +179,22 @@ export class HomeService {
     if (!list.length) return [];
     const [budget, cost] = await Promise.all([
       this.db.execute(sql`
-        with leaf as (
+        with allocated as (
+          select a.boq_item_id, sum(a.quantity) as quantity from allocations a
+          where a.tenant_id = ${ctx.tenantId} and a.project_id in (${idSql}) group by a.boq_item_id
+        ),
+        done as (
+          select a.boq_item_id, sum(pe.quantity) as quantity
+          from progress_entries pe join allocations a on a.id = pe.allocation_id and a.tenant_id = pe.tenant_id
+          where pe.tenant_id = ${ctx.tenantId} and a.project_id in (${idSql}) group by a.boq_item_id
+        ),
+        leaf as (
           select l.project_id, coalesce(l.budget_quantity, l.quantity) * coalesce(l.budget_rate, 0) as budget,
-                 least(
-                   coalesce((select sum(pe.quantity) from progress_entries pe join allocations a on a.id = pe.allocation_id where a.boq_item_id = l.id and pe.tenant_id = l.tenant_id and a.tenant_id = l.tenant_id), 0),
-                   coalesce((select sum(a.quantity) from allocations a where a.boq_item_id = l.id and a.tenant_id = l.tenant_id), 0)
-                 ) * coalesce(l.budget_rate, 0) as earned
-          from boq_items l where l.tenant_id = ${ctx.tenantId} and l.project_id in (${idSql}) and l.is_leaf
+                 least(coalesce(d.quantity, 0), coalesce(al.quantity, 0)) * coalesce(l.budget_rate, 0) as earned
+          from boq_items l
+          left join done d on d.boq_item_id = l.id
+          left join allocated al on al.boq_item_id = l.id
+          where l.tenant_id = ${ctx.tenantId} and l.project_id in (${idSql}) and l.is_leaf
         )
         select project_id, sum(budget)::text as budget, sum(earned)::text as earned from leaf group by project_id
       `),
@@ -215,13 +225,14 @@ export class HomeService {
 
   /** Allocations where reported and AI estimate differ by the project's variance threshold or more, either way (the same rule as the screens). */
   private async aiFlags(ctx: RequestContext, projectId: string, settings: Settings) {
-    const [ai, allocs] = await Promise.all([
-      latestAiEstimates(this.db, ctx.tenantId, projectId),
-      this.db.execute(sql`
-        select a.id, a.quantity, coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
-        from allocations a where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
-      `),
-    ]);
+    const ai = await latestAiEstimates(this.db, ctx.tenantId, projectId);
+    // Only work the AI has an estimate for can be flagged.
+    if (!ai.size) return 0;
+    const allocs = await this.db.execute(sql`
+      select a.id, a.quantity, coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
+      from allocations a where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
+        and a.id = any(${uuidArray([...ai.keys()])})
+    `);
     let n = 0;
     for (const a of allocs.rows as Record<string, unknown>[]) {
       const est = ai.get(String(a.id));

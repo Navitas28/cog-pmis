@@ -9,19 +9,22 @@ import type { Labeler } from "@/features/project/progress-colors";
 import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
 import { Building, subtreeLevels } from "./Building";
-import { CameraRig, FLOATING_SHADOW } from "./CameraRig";
+import { CameraRig } from "./CameraRig";
+import { FLOATING_SHADOW } from "./scene-utils";
 import { type LocalPoint, toLocal, type Vec3 } from "./geometry/frame";
 import { buildMassing, type LevelPrism } from "./geometry/massing";
 import { LabelTracker, Labels, type SpaceLabel, useLabelLayer } from "./Labels";
-import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, stackHeight } from "./RoadCorridor";
+import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, roadWidthM, stackHeight } from "./RoadCorridor";
 import { type AlignmentLine, alignmentLine } from "./road/alignment";
-import { ChainageMarkers, markerChainages } from "./road/ChainageMarkers";
+import { ChainageMarkers, MarkerSpacing } from "./road/ChainageMarkers";
+import { markerChainages } from "./road/markers";
+import { roadViewPose, stretchBounds } from "./road/road-view";
 import { CutPlane } from "./road/CutPlane";
 import { groupingStretches, isStretch } from "./road/nodes";
 import { layerTint } from "./road/ribbon-material";
 import { SectionSlicer, STATUS_TEXT, statusOf } from "./SectionSlicer";
 import { groundProfile, type LocalRect, niceStep, Terrain, useTerrain } from "./Terrain";
-import type { SceneBounds } from "./view-model/camera-presets";
+import type { Lens, SceneBounds } from "./view-model/camera-presets";
 import { explodeOffsets } from "./view-model/explode";
 import { floorAppearance } from "./view-model/floor-appearance";
 import { flyPath } from "./view-model/fly-path";
@@ -259,7 +262,7 @@ function StudioLights({ bounds }: { bounds: SceneBounds }) {
  * with 25 m sections that fades with distance. Footprints with levels below ground are cut out of it, so an exploded
  * or isolated basement shows in its pit.
  */
-function Ground({ radius, pits, cellSize = 5, sectionSize = 25 }: { radius: number; pits: LocalPoint[][]; cellSize?: number; sectionSize?: number }) {
+function Ground({ radius, pits, cellSize = 5, sectionSize = 25, fadeDistance = Math.max(240, radius * 10) }: { radius: number; pits: LocalPoint[][]; cellSize?: number; sectionSize?: number; fadeDistance?: number }) {
   const extent = Math.max(600, radius * 40);
   const geometry = useMemo(() => {
     const shape = new Shape();
@@ -288,7 +291,7 @@ function Ground({ radius, pits, cellSize = 5, sectionSize = 25 }: { radius: numb
         sectionSize={sectionSize}
         sectionThickness={1}
         sectionColor="#d9d8ea"
-        fadeDistance={Math.max(240, radius * 10)}
+        fadeDistance={fadeDistance}
         fadeStrength={1.5}
         followCamera={false}
       />
@@ -418,8 +421,8 @@ function centroid(points: Vec3[]): Vec3 {
 // ---------- Roads ----------
 
 /** Room around the road the terrain covers: a share of the road's extent, at least this many metres. */
-const TERRAIN_PAD_M = 400;
-const TERRAIN_PAD_SHARE = 0.18;
+const TERRAIN_PAD_M = 150;
+const TERRAIN_PAD_SHARE = 0.06;
 /** Closest the camera may come to what it looks at on a road, so a single lane can fill the view. */
 const ROAD_MIN_DISTANCE_M = 6;
 /** Metres of road either side of the cut framed when it opens. */
@@ -450,10 +453,11 @@ function RoadScene(props: SceneProps): ReactNode {
 
   const { origin, alignment, crossSection } = model;
   const alignmentLocal = useMemo<LocalPoint[]>(() => (origin && alignment ? alignment.geometry.coordinates.map((p) => toLocal(origin, p as [number, number])) : []), [origin, alignment]);
+  const hasLine = alignmentLocal.length >= 2;
   const start = alignment?.startChainage ?? 0;
   const end = alignment?.endChainage ?? 0;
   const line = useMemo(() => alignmentLine(alignmentLocal, start, end), [alignmentLocal, start, end]);
-  const halfWidth = crossSection ? crossSection.medianWidthM / 2 + crossSection.carriagewayWidthM + crossSection.shoulderWidthM : 0;
+  const halfWidth = crossSection ? roadWidthM(crossSection) / 2 : 0;
   const rect = useMemo<LocalRect | null>(() => {
     if (alignmentLocal.length < 2) return null;
     const [w, s, e, n] = extentOf(alignmentLocal);
@@ -489,18 +493,25 @@ function RoadScene(props: SceneProps): ReactNode {
   const focus = useMemo<SceneBounds | null>(() => {
     const n = selectedId ? nodeById.get(selectedId) : undefined;
     if (!n || !isStretch(n)) return null;
-    return stretchBounds(line, n.fromChainage, n.toChainage, halfWidth, ground, stackH + peelMax);
+    return stretchBounds(line, n.fromChainage, n.toChainage, { halfWidthM: halfWidth, heightM: stackH + peelMax, groundAt: ground });
   }, [selectedId, nodeById, line, halfWidth, ground, stackH, peelMax]);
 
   // Opening the cut flies to it, close enough to read the stack; sliding it then leaves the camera be.
   const [cutOpenedAt, setCutOpenedAt] = useState<number | null>(section);
   if ((section === null) !== (cutOpenedAt === null)) setCutOpenedAt(section);
   const cutFocus = useMemo<SceneBounds | null>(
-    () => (cutOpenedAt === null ? null : stretchBounds(line, cutOpenedAt - CUT_FRAME_M, cutOpenedAt + CUT_FRAME_M, halfWidth, ground, stackH + peelMax)),
+    () => (cutOpenedAt === null ? null : stretchBounds(line, cutOpenedAt - CUT_FRAME_M, cutOpenedAt + CUT_FRAME_M, { halfWidthM: halfWidth, heightM: stackH + peelMax, groundAt: ground })),
     [cutOpenedAt, line, halfWidth, ground, stackH, peelMax],
   );
 
-  const markers = useMemo(() => (alignment ? markerChainages(start, end) : []), [alignment, start, end]);
+  // Markers thin out as the road shrinks on screen (MarkerSpacing reports the step).
+  const [markerStepM, setMarkerStepM] = useState(1000);
+  const markers = useMemo(() => (alignment ? markerChainages(start, end, markerStepM) : []), [alignment, start, end, markerStepM]);
+  // The opening 3D view looks along the road's first third; the other presets frame the whole road.
+  const viewPose = useCallback(
+    (v: CameraPresetName, lens: Lens) => (v === "3d" && hasLine ? roadViewPose(line, { halfWidthM: halfWidth, heightM: stackH, groundAt: ground }, lens) : null),
+    [hasLine, line, halfWidth, stackH, ground],
+  );
   const markerHeight = Math.max(12, stackH * 1.6);
   const labels = useMemo(
     () => roadLabels({ nodes: model.nodes, line, topAt, markers, markerHeight, frame, ai, mode, settings, selectedId, hoveredId: hover?.nodeId ?? null, label: L }),
@@ -510,9 +521,8 @@ function RoadScene(props: SceneProps): ReactNode {
 
   const path = useMemo(() => {
     if (alignmentLocal.length < 2) return null;
-    const length = line.lengthM || 1;
-    return flyPath(alignmentLocal, flySpeed, { groundAt: (d) => topAt(start + (d / length) * (end - start)) });
-  }, [alignmentLocal, line, flySpeed, topAt, start, end]);
+    return flyPath(line.points, flySpeed, { groundAt: (d) => topAt(line.chainageAlong(d)) });
+  }, [alignmentLocal, line, flySpeed, topAt]);
   const flyAlong = useMemo(
     () =>
       path
@@ -521,13 +531,13 @@ function RoadScene(props: SceneProps): ReactNode {
             playing: flying,
             onTick: (d: number) => {
               const length = line.lengthM || 1;
-              if (flyReadout.current) flyReadout.current.textContent = formatChainage(start + (d / length) * (end - start));
+              if (flyReadout.current) flyReadout.current.textContent = formatChainage(line.chainageAlong(d));
               if (flyBar.current) flyBar.current.style.width = `${(d / length) * 100}%`;
             },
             onEnd: () => onFlyingChange?.(false),
           }
         : null,
-    [path, flying, line, start, end, onFlyingChange],
+    [path, flying, line, onFlyingChange],
   );
 
   const tooltip = hover && crossSection ? hoverText(hover, frame, crossSection, nodeById, L) : null;
@@ -562,7 +572,7 @@ function RoadScene(props: SceneProps): ReactNode {
         {terrainState.field && origin && rect && profile ? (
           <Terrain origin={origin} rect={rect} field={terrainState.field} baseM={profile.baseM} imagery={terrainState.imagery} />
         ) : (
-          <Ground radius={radius} pits={[]} cellSize={gridCell} sectionSize={gridCell * 5} />
+          <Ground radius={radius} pits={[]} cellSize={gridCell} sectionSize={gridCell * 5} fadeDistance={radius * 2.2} />
         )}
         {hasRoad && crossSection && (
           <>
@@ -594,7 +604,8 @@ function RoadScene(props: SceneProps): ReactNode {
             )}
           </>
         )}
-        <CameraRig bounds={bounds} view={view} focus={focus ?? cutFocus} reframe={reframe} fly={flyAlong} minDistance={ROAD_MIN_DISTANCE_M} focusMinShare={0} />
+        <CameraRig bounds={bounds} view={view} focus={focus ?? cutFocus} reframe={reframe} fly={flyAlong} minDistance={ROAD_MIN_DISTANCE_M} focusMinShare={0} viewPose={viewPose} />
+        <MarkerSpacing line={line} topAt={topAt} onStep={setMarkerStepM} />
         <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />
         <Effects meshes={NO_MESHES} outlined={NO_IDS} hoveredId={null} />
         <ReadySignal
@@ -662,24 +673,6 @@ function extentOf(points: LocalPoint[]): [number, number, number, number] {
     n = Math.max(n, y);
   }
   return [w, s, e, n];
-}
-
-/** The box around a stretch of road, from samples along it. */
-function stretchBounds(line: AlignmentLine, from: number, to: number, halfWidth: number, ground: (c: number) => number, height: number): SceneBounds {
-  const min: Vec3 = [Infinity, Infinity, Infinity];
-  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i <= 32; i++) {
-    const c = from + ((to - from) * i) / 32;
-    const [x, y] = line.pointAt(c);
-    const g = ground(c);
-    min[0] = Math.min(min[0], x - halfWidth);
-    max[0] = Math.max(max[0], x + halfWidth);
-    min[2] = Math.min(min[2], -y - halfWidth);
-    max[2] = Math.max(max[2], -y + halfWidth);
-    min[1] = Math.min(min[1], g);
-    max[1] = Math.max(max[1], g + height);
-  }
-  return { min, max };
 }
 
 /**

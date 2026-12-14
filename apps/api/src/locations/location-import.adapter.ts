@@ -5,6 +5,7 @@ import { childPath, newId } from "../common/tree";
 import { alignments, locationNodes } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 import { uuidArray } from "../imports/sql";
+import { projectAlignment } from "../spatial/project-alignment";
 
 /** A node as the rules see it: the record, or the record with the row's changes. */
 interface NodeState {
@@ -128,7 +129,7 @@ export class LocationImportAdapter implements ImportAdapter {
     const projectId = scope.project!.id;
     const tenantId = scope.ctx.tenantId;
     const types = new Map(scope.pack!.nodeTypes.map((t) => [t.key, t]));
-    const alignment = await tx.execute(sql`select id from alignments where project_id = ${projectId} and tenant_id = ${tenantId} order by name limit 1`);
+    const alignment = await tx.execute(sql`select a.id from ${projectAlignment(projectId, tenantId)} a`);
     const alignmentId = (alignment.rows[0] as { id: string } | undefined)?.id ?? null;
     let nodes = await this.paths(tx, scope);
     const sorts = new Map<string, number>();

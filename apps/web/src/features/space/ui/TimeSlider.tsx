@@ -56,9 +56,22 @@ export function TimeSlider({ frames, at, today, onChange, playing, onPlayToggle,
   const ticks = useMemo(() => {
     const ends = frames.filter((f) => f !== today || isMonthEnd(f));
     const step = labelStep(ends.length, width);
-    return ends.map((f) => {
+    const all = ends.map((f) => {
       const { year, month } = parts(f);
       return { date: f, label: month % step === 0 ? MONTHS[month]! : null, year: (month === 0 || f === ends[0]) && month % step === 0 ? String(year) : null };
+    });
+    // A label with its year is wider: drop the next label when it would run into it ("Apr '26" then "May").
+    const start = toMs(frames[0] ?? today);
+    const range = Math.max(DAY_MS, toMs(frames.at(-1) ?? today) - start);
+    let end = -Infinity;
+    return all.map((t) => {
+      if (!t.label) return t;
+      // Where the label sits: its mid-month on the track, kept within the track as posOf keeps it.
+      const centre = Math.min(1, Math.max(0, (toMs(`${t.date.slice(0, 8)}15`) - start) / range)) * width;
+      const half = (t.year ? LABEL_PX : LABEL_PX - 18) / 2;
+      if (centre - half < end + 4) return { ...t, label: null, year: null };
+      end = centre + half;
+      return t;
     });
   }, [frames, today, width]);
 

@@ -74,7 +74,7 @@ const NONE = () => new Vector2(-1, -1);
  * is not, a slightly darker shoulder beyond the carriageway (`v` above carriagewayV), and violet bands over the
  * selected and hovered nodes' stretches. Lighting, environment and ambient occlusion work as on any standard material.
  */
-export function ribbonMaterial(texture: DataTexture, tint: Color, carriagewayV: number): { material: MeshStandardMaterial; uniforms: RibbonUniforms } {
+export function ribbonMaterial(texture: DataTexture, tint: Color, carriagewayV: number, boost: WidthBoost): { material: MeshStandardMaterial; uniforms: RibbonUniforms } {
   const uniforms: RibbonUniforms = {
     uCoverage: { value: texture },
     uSpan: { value: new Vector2(0, 1) },
@@ -93,6 +93,7 @@ export function ribbonMaterial(texture: DataTexture, tint: Color, carriagewayV: 
   material.customProgramCacheKey = () => "pmis-road-ribbon";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    widenWithDistance(shader, boost);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
@@ -137,6 +138,58 @@ export function ribbonMaterial(texture: DataTexture, tint: Color, carriagewayV: 
       );
   };
   return { material, uniforms };
+}
+
+/**
+ * Keeps the road readable from afar: uniforms shared by every ribbon and the median. Each vertex moves out from its
+ * centreline point (the `centre` attribute) so the road's full width spans at least uMinWidthPx on screen, easing back
+ * to true width as the camera comes close. Only the drawing widens; picking and shadows use the true geometry. The road's
+ * group moves only up and down, so local x and z are world x and z here. Far from the camera a widened road can fold on a
+ * bend tighter than its widened width; at that size it is a few pixels.
+ */
+export interface WidthBoost {
+  /** The road's full width in metres. */
+  uWidthM: { value: number };
+  /** Pixels a metre spans one metre from the camera: viewport height / (2 tan(fov / 2)). */
+  uPixelsAtOneMetre: { value: number };
+  uMinWidthPx: { value: number };
+}
+
+/** The least on-screen width of the whole road, in pixels. */
+const MIN_ROAD_WIDTH_PX = 16;
+
+export function widthBoost(widthM: number): WidthBoost {
+  // The lens is set before the first render (setWidthBoostLens); 800 px a metre at one metre is a 900 px canvas at 35 degrees.
+  return { uWidthM: { value: widthM }, uPixelsAtOneMetre: { value: 800 }, uMinWidthPx: { value: MIN_ROAD_WIDTH_PX } };
+}
+
+/** Follows the canvas size and lens, each frame (cheap: a number). */
+export function setWidthBoostLens(boost: WidthBoost, viewportHeightPx: number, fovDeg: number): void {
+  boost.uPixelsAtOneMetre.value = viewportHeightPx / (2 * Math.tan((fovDeg * Math.PI) / 360));
+}
+
+/** Patches a standard material's vertex shader to widen the road with distance (WidthBoost). */
+export function widenWithDistance(shader: Parameters<MeshStandardMaterial["onBeforeCompile"]>[0], boost: WidthBoost): void {
+  Object.assign(shader.uniforms, boost);
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+      attribute vec2 centre;
+      uniform float uWidthM;
+      uniform float uPixelsAtOneMetre;
+      uniform float uMinWidthPx;`,
+    )
+    .replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      {
+        vec3 centreWorld = (modelMatrix * vec4(centre.x, transformed.y, centre.y, 1.0)).xyz;
+        float widthPx = uWidthM * uPixelsAtOneMetre / max(distance(cameraPosition, centreWorld), 1e-3);
+        float widen = max(1.0, uMinWidthPx / widthPx);
+        transformed.xz = centre + (transformed.xz - centre) * widen;
+      }`,
+    );
 }
 
 const glsl = (c: Color) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;

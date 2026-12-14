@@ -10,6 +10,7 @@ import { formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, LocationRow } from "@/lib/types";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, photoProblem, uploadPhotos } from "@/lib/uploads";
+import { spaceKeys } from "@/features/space/hooks/useSpace";
 
 const SIDE_LABEL: Record<Side, string> = { both: "Both sides", lhs: "Left (LHS)", rhs: "Right (RHS)" };
 const isLinear = (a: AllocationRow) => a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage);
@@ -129,6 +130,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       toast("ok", `${L("progress_entry")} saved: ${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}${photoNote}`);
       if (r.photoErrors.length) toast("error", `Some photos were not saved. ${r.photoErrors.join(". ")}`);
       await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq", "linear-map", "item-position"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
+      // The 3D space replays the same entries (model, timeline and node summaries).
+      await Promise.all([spaceKeys.model(projectId), spaceKeys.timeline(projectId), spaceKeys.nodes(projectId)].map((queryKey) => qc.invalidateQueries({ queryKey })));
       await qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
     },

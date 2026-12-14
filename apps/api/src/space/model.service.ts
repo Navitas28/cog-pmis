@@ -6,14 +6,13 @@ import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
+import { jsonOrNull, numOrNull } from "../common/row-values";
 import { inTreeOrder } from "../locations/tree-order";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { projectAlignment } from "../spatial/project-alignment";
 import { stackLevels } from "./model-stack";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-const json = (v: unknown) => (v === null || v === undefined ? null : JSON.parse(String(v)));
-const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /**
  * The 3D model (domain model 18.2): the location tree with node shapes, the site and alignment, the cross-section.
@@ -94,7 +93,7 @@ export class SpaceModelService {
       const stack = stackLevels(
         levels.map((l) => ({
           id: String(l.id),
-          kept: l.source && l.source !== "generated" ? { baseElevationM: num(l.base), heightM: num(l.height) } : null,
+          kept: l.source && l.source !== "generated" ? { baseElevationM: numOrNull(l.base), heightM: numOrNull(l.height) } : null,
         })),
         groundIndex,
         input,
@@ -123,8 +122,8 @@ export class SpaceModelService {
           entityType: "location_node",
           entityId: nodeId,
           before: {
-            footprint: json(column.footprint),
-            levels: levels.filter((l) => l.source === "generated").map((l) => ({ nodeId: String(l.id), baseElevationM: num(l.base), heightM: num(l.height) })),
+            footprint: jsonOrNull(column.footprint),
+            levels: levels.filter((l) => l.source === "generated").map((l) => ({ nodeId: String(l.id), baseElevationM: numOrNull(l.base), heightM: numOrNull(l.height) })),
           },
           after: {
             footprint: input.footprint,
@@ -149,7 +148,7 @@ export class SpaceModelService {
     const project = await this.access.get(ctx, projectId);
     await this.db.transaction(async (tx) => {
       const alignment = (
-        await tx.execute(sql`select id from alignments where project_id = ${projectId} and tenant_id = ${ctx.tenantId} order by name limit 1 for update`)
+        await tx.execute(sql`select a.id from ${projectAlignment(projectId, ctx.tenantId)} a for update`)
       ).rows[0] as { id: string } | undefined;
       if (!alignment) throw new NotFoundException("This project has no alignment");
       const order = getPack(project.vertical).layers.map((l) => l.key);
@@ -183,7 +182,7 @@ export class SpaceModelService {
           entityType: "alignment",
           entityId: alignment.id,
           before: before
-            ? { carriagewayWidthM: num(before.carriageway), medianWidthM: num(before.median), shoulderWidthM: num(before.shoulder), layers: before.layers }
+            ? { carriagewayWidthM: numOrNull(before.carriageway), medianWidthM: numOrNull(before.median), shoulderWidthM: numOrNull(before.shoulder), layers: before.layers }
             : null,
           after: input,
         },
@@ -213,11 +212,11 @@ export class SpaceModelService {
         name: String(r.name),
         depth: Number(r.depth),
         sort: Number(r.sort),
-        fromChainage: num(r.from_chainage),
-        toChainage: num(r.to_chainage),
+        fromChainage: numOrNull(r.from_chainage),
+        toChainage: numOrNull(r.to_chainage),
         side: (r.side as SpaceNode["side"]) ?? null,
         shape: r.source
-          ? { source: r.source as SpaceShapeSource, footprint: json(r.footprint) as SpacePolygon | null, baseElevationM: num(r.base), heightM: num(r.height) }
+          ? { source: r.source as SpaceShapeSource, footprint: jsonOrNull(r.footprint) as SpacePolygon | null, baseElevationM: numOrNull(r.base), heightM: numOrNull(r.height) }
           : null,
       })),
     );
@@ -242,9 +241,7 @@ export class SpaceModelService {
              c.carriageway_width_m::float8 as carriageway, c.median_width_m::float8 as median, c.shoulder_width_m::float8 as shoulder, c.layers,
              b.w, b.s as south, b.e as east, b.n
       from projects p
-      left join lateral (
-        select * from alignments where project_id = p.id and tenant_id = p.tenant_id order by name limit 1
-      ) a on true
+      left join lateral ${projectAlignment(sql`p.id`, sql`p.tenant_id`)} a on true
       left join cross_sections c on c.alignment_id = a.id and c.tenant_id = p.tenant_id and c.project_id = p.id
       cross join lateral (
         select ST_XMin(x) as w, ST_YMin(x) as s, ST_XMax(x) as e, ST_YMax(x) as n
@@ -260,11 +257,11 @@ export class SpaceModelService {
     `);
     const r = res.rows[0] as Record<string, unknown>;
     const point = (v: unknown) => {
-      const g = json(v) as { coordinates: [number, number] } | null;
+      const g = jsonOrNull(v) as { coordinates: [number, number] } | null;
       return g ? { lon: g.coordinates[0], lat: g.coordinates[1] } : null;
     };
     return {
-      site: r.site_type === "POLYGON" ? (json(r.site) as SpacePolygon) : null,
+      site: r.site_type === "POLYGON" ? (jsonOrNull(r.site) as SpacePolygon) : null,
       origin: point(r.site_centre) ?? point(r.line_mid),
       bounds: r.w === null || r.w === undefined ? null : ([Number(r.w), Number(r.south), Number(r.east), Number(r.n)] as [number, number, number, number]),
       // An alignment whose line is not imported yet has nothing to draw; its cross-section still shows.
@@ -276,7 +273,7 @@ export class SpaceModelService {
             startChainage: Number(r.s),
             endChainage: Number(r.e),
             lengthM: Math.round(Number(r.length_m) * 10) / 10,
-            geometry: json(r.line),
+            geometry: jsonOrNull(r.line),
           }
         : null,
       crossSection:
@@ -299,7 +296,7 @@ export class SpaceModelService {
 
   private async centroid(polygon: SpacePolygon) {
     const res = await this.db.execute(sql`select ST_AsGeoJSON(ST_Centroid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(polygon)}), 4326)), 7) as c`);
-    const g = json((res.rows[0] as Record<string, unknown>).c) as { coordinates: [number, number] };
+    const g = jsonOrNull((res.rows[0] as Record<string, unknown>).c) as { coordinates: [number, number] };
     return { lon: g.coordinates[0], lat: g.coordinates[1] };
   }
 }

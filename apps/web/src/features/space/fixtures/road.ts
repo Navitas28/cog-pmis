@@ -123,8 +123,8 @@ export const roadTimeline: SpaceTimeline = {
   frames: monthEnds(FIRST_MONTH, 12, FIXTURE_TODAY).map(roadFrame),
   ai: [
     // Over the DBM the drone passes estimate: Photon reads a little less laid than was reported.
-    { id: STRETCHES[0]!.id, percent: 88, reportedPercent: 94, variance: -6 },
-    { id: SEGMENTS[1]!.id, percent: 82, reportedPercent: 88, variance: -6 },
+    { id: STRETCHES[0]!.id, percent: 88, reportedPercent: 94, variance: 6 },
+    { id: SEGMENTS[1]!.id, percent: 82, reportedPercent: 88, variance: 6 },
   ],
 };
 
@@ -169,7 +169,7 @@ export const roadNodeSummary: NodeSummary = {
   progress: {
     percent: stretchToday.percent,
     plannedPercent: stretchToday.plannedPercent,
-    ai: { value: allocations.find((a) => a.layer === "dbm")!.amount, percent: 88, reportedPercent: 94, variance: -6 },
+    ai: { value: allocations.find((a) => a.layer === "dbm")!.amount, percent: 88, reportedPercent: 94, variance: 6 },
     value: money(stretchValue),
     achievedValue: money(allocations.reduce((s, a) => s + a.doneValue, 0)),
     plannedValue: money(((stretchToday.plannedPercent ?? 0) / 100) * stretchValue),

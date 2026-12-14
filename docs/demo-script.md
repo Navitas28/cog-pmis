@@ -3,6 +3,7 @@
 A 25-minute walkthrough for a contractor audience, on the seeded demo data.
 It follows the customer-facing flow in `flow-demo.html`, from login to period review, on both verticals.
 Sections 2a (a new project from the customer's own schedule file, 8 minutes) and 3a (a schedule from MS Project or Primavera into an existing project, 3 minutes) are optional; show them to a customer who plans in one of those tools.
+Section 6a (the 3D view, 7 minutes) fits after the road, or replaces sections 3 and 6 for a short first meeting.
 
 ## Before the demo
 
@@ -228,6 +229,79 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
   The history keeps both entries, the removal marked "Range correction"; the stretch quantity and the map show only 2+000 to 2+500 done.
 - Overview: the map along the alignment coloured by layer coverage per side.
 - Period reviews: rows show layer and chainage; the closed period shows reasons such as utility shifting.
+
+## 6a. 3D view (7 minutes) - `pm@navkar.demo`
+
+The same records as every other screen, shown in place: each tower, floor and road layer carries its progress, BOQ, schedule and AI figures.
+Nothing is drawn in CAD; the shapes come from the location tree and a few questions (section 18 of `domain-model.md`, ADR 0027).
+Use a laptop with a graphics chip and Chrome; terrain and satellite need internet.
+Open the 3D view of each project once before the demo, so the first load is not on screen.
+Press "?" at any time for the keyboard shortcuts.
+
+Building, Whitefield Residences (4 minutes):
+
+- Open: project overview, the "Floors by tower" card, "Open in 3D" at its top right (clicking a tower in the card opens it focused on that tower; "3D view" in the project menu does the same).
+  Say: one click from the dashboard, no plug-in, no model file to maintain.
+- The scene: two towers of Floor 1 to Floor 12, each floor coloured by progress weighted by value, with a pill label per tower and floor.
+  The legend under the colour switch says what each colour means; a floor more than the delayed threshold behind plan carries an amber dot.
+  Point at Tower 2: it is visibly lower in colour than Tower 1, and its floors carry the amber dots.
+  Say: where the job stands, at a glance, without reading a single table.
+- Camera: "3D Iso", "Top Plan", "South" and "East" at the top right (keys 1 to 4); drag to orbit, scroll to zoom.
+- Explode: "Explode" (key E) pulls the floors apart, so every floor and its label can be seen.
+  Double-click a tower to show it alone; Esc steps back.
+- Select a floor behind plan on Tower 2: the panel slides in from the right.
+  Four tiles: "Reported" (with the value done of the value of the work), "Planned" by today, "Variance" in points ("behind plan" in amber) and "AI estimate"; the bar under them shows reported, the plan marker and the AI dot.
+  Tabs: "BOQ" (the items allocated to this floor: allocated, done, left, value), "Schedule" (its activities with dates, delay and critical marks), "Photon" (open AI observations), "Tasks" (tasks, recovery actions, comments).
+  Say: these are the same numbers as the progress, BOQ and schedule screens, filtered to this floor; a role that may not see money or the schedule does not see it here either.
+- Colour modes: switch "Progress" to "Variance" (ahead green, on plan lavender, behind amber), then "Schedule" (not started, on track, delayed, done), then "AI vs reported".
+  In "AI vs reported", the strongest violet and the AI mark on the label show where Photon and the site differ by the AI threshold or more; the seeded observations sit on Floors 1, 3, 5, 6, 9 and 12, and floors without one show as "No AI estimate" in the legend.
+  Say: four questions about the same building, answered by colour; the table view gives the same answers in words.
+- 4D replay: press play on the time slider at the bottom (Space).
+  The building fills month by month from the start of the job to today, and "Achieved", "Planned" and "Gap" beside the slider follow it; Tower 2 falls behind as the months pass.
+  Past today the slider is hatched and says "Plan only": the plan moves on, work done stays as of today.
+  The arrow keys step a month; drag the slider back to "Today".
+  Say: the progress meeting, replayed in thirty seconds; where the slip started is visible, not argued.
+- Record progress from the panel: on the selected floor, "Record progress" at the bottom of the panel opens the usual drawer with the floor filled in.
+  Record a stage or a quantity and save: the floor's colour and the panel's figures change in place.
+  Say: the site engineer updates from where the work is; it is the same progress entry as everywhere else, with its source.
+- Full screen: the full screen button (key F) hides the menu for a wall screen or a customer meeting; F again, or "Leave full screen", brings it back.
+- Table view: the table button (key T) lists every location with reported, planned, variance and AI, as of the slider's date.
+  Say: colour is never the only signal; the table is there for anyone who cannot rely on colour, and for screen readers.
+- Shareable link: copy the browser address and open it in another profile, such as the director's.
+  It opens on the same floor, colour mode, date, camera view and explode.
+  Say: "look at this" becomes a link in a message, not a screenshot.
+
+Road, SH-17 Widening (2 minutes):
+
+- Open: project overview, "Open in 3D" on the road map.
+  The view opens along the road, on the terrain, with the pavement drawn as a sandwich of layers (subgrade, GSB, WMM, DBM, BC), each coloured where it is laid, per side.
+  Heights are exaggerated so a 40 mm course can be seen next to a 24 km road.
+- Peel: "Peel" (key E) lifts the layers apart, so what is laid under the top course shows.
+  Say: what is under the surface is the costly part, and normally invisible after it is covered.
+- Layer chips under the road tools, top course first: click "BC" to hide it, click again to show it; Alt-click a chip shows that layer alone.
+- Section cut: "Section" (key S) opens the cut at the middle of the road with the layer stack drawn to scale: each layer and its thickness, LHS and RHS, "Done", "Behind plan" or "Not started".
+  Drag the chainage ruler (or the cut in the scene) to the seeded correction on subgrade, at about 20+310 to 20+610 (the exact stretch follows the seed date; its two entries are in the subgrade progress history).
+- Scrub to last month on the time slider: the 300 m stretch is empty on that layer and the section shows it not done.
+  The entry says why: "Compaction test failed over this stretch: taken out for rework".
+  Drag back to "Today": the stretch is relaid and covered again.
+  Say: a failed test takes work back off the record without deleting anything; the replay shows the rework honestly.
+- Fly along: "Fly along" (key G) flies the camera down the road at a steady speed; Esc or the button again stops it.
+- Ground: the terrain button switches the ground between the real terrain and flat ground; the satellite button lays the satellite image on the terrain.
+  Say: the corridor in its real landscape, for the client and for planning access and drainage.
+
+Setup in a minute (1 minute, optional):
+
+- Building: on a new building project with a tower and its floors under Locations, open "3D view": the setup card "Build your model in 1 minute" opens by itself.
+  Pick the tower ("Which tower?"), trace the footprint on the map ("Click each corner of the outline in turn", or "Start from the site boundary" and drag its corners in), "Continue".
+  On the floors step, choose the floor at ground level and the ground, typical and below-ground floor heights; the 3D preview and the elevation diagram follow each answer.
+  "Save and build": the camera flies in from above to the new tower.
+  Without a new project, "Edit model" (the pencil and ruler button) on Whitefield opens the same steps for the selected tower; close it with the cross at the top right, without saving.
+- Road: on SH-17, "Edit model" opens the cross-section editor: carriageway per side, median and shoulder per side, and each layer's thickness, with the section drawn live ("True scale" or "Exaggerated") and the full width and pavement depth beside it.
+  Change a width to show the drawing follow, then "Undo changes" and close the card.
+  A new road project needs its alignment first; the card says so and links to it.
+  Say: no CAD team needed to get started; the model comes from what the project already holds.
+
+What comes next: 2D DWG/DXF floor plans and road drawings import first, so the shapes come from the customer's own drawings, and IFC models next for customers who have them (backlog H1 and H2).
 
 ## 7. Close (1 minute)
 

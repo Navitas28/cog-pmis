@@ -15,8 +15,9 @@ describe("panelRows", () => {
   });
 
   it("gives the AI figure with where the site stands against it, amber from the company's threshold", () => {
-    const below = panelRows(roadNodeSummary, { access: all, settings: { ...settings, aiVarianceThresholdPts: 5 }, siteLabel: "Site" });
-    expect(below.figures.ai).toEqual({ percent: 88, text: "88.0%", note: "Site 6.0 pts below AI", tone: "warn" });
+    // The road fixture: reported 94, AI 88, so the site reads 6 points above what the AI sees.
+    const above = panelRows(roadNodeSummary, { access: all, settings: { ...settings, aiVarianceThresholdPts: 5 }, siteLabel: "Site" });
+    expect(above.figures.ai).toEqual({ percent: 88, text: "88.0%", note: "Site 6.0 pts above AI", tone: "warn" });
     const within = panelRows(roadNodeSummary, { access: all, settings: { ...settings, aiVarianceThresholdPts: 20 }, siteLabel: "Site" });
     expect(within.figures.ai?.tone).toBe("ok");
     const none = panelRows({ ...roadNodeSummary, progress: { ...roadNodeSummary.progress, ai: null } }, { access: all, settings, siteLabel: "Site" });

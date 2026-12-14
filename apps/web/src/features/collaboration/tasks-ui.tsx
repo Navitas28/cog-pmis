@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { APPROVAL_TASK_ENTITY } from "@pmis/shared";
+import { APPROVAL_TASK_ENTITY, type EntityType } from "@pmis/shared";
 import { ArrowUpRight, Check, MessageSquareText, RotateCcw } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Drawer, Modal, useToast } from "@/components/overlay";
@@ -181,7 +181,22 @@ function AssigneeField({
 }
 
 /** A task made by hand on a project, for yourself or (with edit on tasks) someone else. */
-export function NewTaskModal({ projects, defaultProjectId, onClose, onCreated }: { projects: ProjectSummary[]; defaultProjectId?: string; onClose: () => void; onCreated: (t: Task) => void }) {
+export function NewTaskModal({
+  projects,
+  defaultProjectId,
+  entityType,
+  entityId,
+  onClose,
+  onCreated,
+}: {
+  projects: ProjectSummary[];
+  defaultProjectId?: string;
+  /** The record the task is about (a location from the 3D view), so it shows in that record's task count. */
+  entityType?: EntityType;
+  entityId?: string;
+  onClose: () => void;
+  onCreated: (t: Task) => void;
+}) {
   const L = useLabels();
   const toast = useToast();
   const refresh = useCollaborationRefresh();
@@ -193,7 +208,7 @@ export function NewTaskModal({ projects, defaultProjectId, onClose, onCreated }:
   const [assigneeId, setAssigneeId] = useState(rights.myId ?? "");
   const [dueDate, setDueDate] = useState(isoDay(7));
   const save = useMutation({
-    mutationFn: () => api.post<Task>("/tasks", { projectId, title: title.trim(), description: description.trim() || undefined, assigneeId: assigneeId || undefined, dueDate: dueDate || undefined }),
+    mutationFn: () => api.post<Task>("/tasks", { projectId, ...(entityType && entityId ? { entityType, entityId } : {}), title: title.trim(), description: description.trim() || undefined, assigneeId: assigneeId || undefined, dueDate: dueDate || undefined }),
     onSuccess: async (t) => {
       toast("ok", `${L("task")} created`);
       await refresh();
