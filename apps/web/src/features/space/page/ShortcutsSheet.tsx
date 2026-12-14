@@ -23,7 +23,8 @@ export function ShortcutsSheet({ open, rows, onClose, className }: { open: boole
       if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest("[data-shortcuts-toggle]")) onClose();
     };
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // A dialog over the page owns its Esc.
+      if (e.key !== "Escape" || document.querySelector("[role='dialog'][aria-modal='true']")) return;
       e.preventDefault();
       onClose();
     };

@@ -27,6 +27,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
+import { spaceKeys } from "../hooks/useSpace";
 import { stepIn, usePresence } from "./motion";
 import { type PanelTone, type PanelView, panelRows, type SectionState } from "./panel-rows";
 
@@ -739,7 +740,7 @@ function TaskModal({ projectId, locationId, onClose }: { projectId: string; loca
       onClose={onClose}
       onCreated={() => {
         // The task counts on the location's summary.
-        void qc.invalidateQueries({ queryKey: ["space-node", projectId] });
+        void qc.invalidateQueries({ queryKey: spaceKeys.nodes(projectId) });
         onClose();
       }}
     />

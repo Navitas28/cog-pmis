@@ -59,7 +59,7 @@ export function LayerChips({ crossSection, visible, onChange, className }: { cro
   );
 }
 
-/** The road's tools: peel the layers apart, the section cut, fly along, and what the ground shows. */
+/** The corridor's tools: peel the layers apart, the section cut, fly along, and what the ground shows. */
 export function RoadTools({
   peeled,
   onPeel,
@@ -82,7 +82,7 @@ export function RoadTools({
   canFly: boolean;
 }): ReactNode {
   return (
-    <PillGroup label="Road tools" className="pointer-events-auto">
+    <PillGroup label="Model tools" className="pointer-events-auto">
       <PillButton icon={Layers2} label="Peel" pressed={peeled} onClick={onPeel} shortcut="E" testId="road-peel" />
       <PillButton icon={Scissors} label="Section" pressed={section} onClick={onSection} shortcut="S" testId="road-section" />
       <PillButton icon={Navigation} label={flying ? "Flying" : "Fly along"} pressed={flying} onClick={onFly} shortcut="G" disabled={!canFly} testId="road-fly" />

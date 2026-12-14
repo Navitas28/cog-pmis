@@ -6,8 +6,9 @@ import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { legendFor } from "@/features/project/progress-colors";
 import { useProject, useProjectId } from "@/features/project/useProject";
+import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { Project } from "@/lib/types";
 import { ViewPresets } from "./CameraRig";
 import { buildMassing } from "./geometry/massing";
@@ -19,7 +20,7 @@ import { PillButton, PillGroup } from "./page/chrome";
 import { LayerChips, type RoadGround, RoadTools } from "./page/RoadControls";
 import { type ShortcutRow, ShortcutsSheet } from "./page/ShortcutsSheet";
 import { SpaceSetup } from "./page/SpaceSetup";
-import { SpaceSkeleton } from "./page/SpaceSkeleton";
+import { SCENE_BG, SpaceSkeleton } from "./page/SpaceSkeleton";
 import { useShortcuts } from "./page/useShortcuts";
 import { Scene } from "./Scene";
 import { Breadcrumbs, trailOf } from "./ui/Breadcrumbs";
@@ -47,6 +48,9 @@ export function SpacePage(): ReactNode {
   const { can } = useAccess();
   const [setup, setSetup] = useState<{ columnNodeId: string | null } | null>(null);
   const [intro, setIntro] = useState(false);
+  // The first setup was closed: an empty state offers it again.
+  const [dismissed, setDismissed] = useState(false);
+  const L = useLabels();
 
   const kind = model.data?.space.kind ?? (project.data ? getPack(project.data.vertical).space.kind : null);
   const needsSetup = useMemo(() => (model.data ? !hasShapes(model.data) : false), [model.data]);
@@ -54,7 +58,7 @@ export function SpacePage(): ReactNode {
   if (model.error || project.error) {
     return (
       <Frame>
-        <div className="grid h-full place-items-center bg-[#f5f6fa] p-6">
+        <div className={cn("grid h-full place-items-center p-6", SCENE_BG)}>
           <div className="max-w-sm text-center" role="alert">
             <div className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-red-50 text-bad">
               <AlertTriangle className="size-5" />
@@ -79,33 +83,27 @@ export function SpacePage(): ReactNode {
 
   const settings = project.data.settings;
   const canEdit = can("locations", "edit");
-  if (setup || needsSetup) {
-    if (!canEdit) {
-      return (
-        <Frame>
-          <div className="grid h-full place-items-center bg-[#f5f6fa] p-6">
-            <EmptyState icon={Box} title="The 3D model is not set up yet" body="Someone who can edit locations builds it in a minute from this page." />
-          </div>
-        </Frame>
-      );
-    }
-    if (needsSetup && !setup) {
-      return (
-        <Frame>
-          <SpaceSetup
-            projectId={projectId}
-            model={model.data}
-            columnNodeId={null}
-            settings={settings}
-            onDone={() => {
-              void qc.invalidateQueries({ queryKey: spaceKeys.timeline(projectId) });
-              setIntro(true);
-            }}
-            onCancel={() => setSetup(null)}
+  if (needsSetup && (!canEdit || (dismissed && !setup))) {
+    return (
+      <Frame>
+        <div className={cn("grid h-full place-items-center p-6", SCENE_BG)}>
+          <EmptyState
+            icon={Box}
+            title="The 3D model is not set up yet"
+            body={canEdit ? "Answer a few questions and the model builds itself in a minute." : `Someone who can edit ${inSentence(L("location", "many"))} builds it in a minute from this page.`}
+            action={
+              canEdit ? (
+                <Button variant="primary" onClick={() => setDismissed(false)}>
+                  Build the 3D model
+                </Button>
+              ) : undefined
+            }
           />
-        </Frame>
-      );
-    }
+        </div>
+      </Frame>
+    );
+  }
+  if (setup || needsSetup) {
     return (
       <Frame>
         <SpaceSetup
@@ -118,7 +116,10 @@ export function SpacePage(): ReactNode {
             setSetup(null);
             setIntro(true);
           }}
-          onCancel={() => setSetup(null)}
+          onCancel={() => {
+            setSetup(null);
+            setDismissed(true);
+          }}
         />
       </Frame>
     );
@@ -183,9 +184,12 @@ function SpaceView({
   const qc = useQueryClient();
   const [search, update] = useSpaceSearch();
   const [reframe, setReframe] = useState(0);
+  const introTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(introTimer.current), []);
   const [isolatedRaw, setIsolatedId] = useState<string | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   const [immersive, setImmersive] = useImmersiveMode();
   const road = model.space.kind === "corridor";
   const [section, setSection] = useState<number | null>(null);
@@ -228,10 +232,11 @@ function SpaceView({
   const stepBack = () => {
     if (flying) return setFlying(false);
     if (section !== null) return setSection(null);
+    // Without real full screen (the browser refused it) Esc reaches the page: leave immersive mode first.
+    if (immersive) return setImmersive(false);
     if (isolatedId) return setIsolatedId(null);
     if (selectedId) return select(nodeById.get(selectedId)?.parentId ?? null);
-    if (tableOpen) return setTableOpen(false);
-    if (immersive) setImmersive(false);
+    if (tableOpen) setTableOpen(false);
   };
   const stepFrame = (by: number) => {
     if (!frames.length || at === null) return;
@@ -305,7 +310,7 @@ function SpaceView({
         frame={frame}
         ai={ai}
         mode={mode}
-        view={intro ? "top" : view}
+        view={intro ? (view === "top" ? "south" : "top") : view}
         reframe={reframe}
         explode={explode}
         layers={layers}
@@ -317,7 +322,7 @@ function SpaceView({
         onReady={() => {
           if (!intro) return;
           // The celebratory fly-in after the setup: from straight above down to the chosen view.
-          setTimeout(() => {
+          introTimer.current = setTimeout(() => {
             onIntroDone();
             setReframe((n) => n + 1);
           }, 250);
@@ -335,7 +340,11 @@ function SpaceView({
           data-testid="space-chrome"
         >
           <div className="flex flex-wrap items-start justify-between gap-3 p-3">
-            <div className="flex min-w-0 flex-col items-start gap-2">
+            {/* Flying along the road is cinematic: the path and mode step aside for the scene's chainage read-out. */}
+            <div
+              className={cn("flex min-w-0 flex-col items-start gap-2 transition-[opacity,visibility] duration-300", flying && "invisible opacity-0")}
+              aria-hidden={flying || undefined}
+            >
               <Breadcrumbs trail={trail} rootLabel={project.name} onSelect={select} className="pointer-events-auto" />
               <ModeSwitch value={mode} onChange={(m) => update({ mode: m })} legend={legend} note={note} className="pointer-events-auto" />
             </div>
@@ -384,7 +393,7 @@ function SpaceView({
                   <LayerChips crossSection={model.crossSection} visible={layers} onChange={(next) => update({ layers: next })} className="pointer-events-auto max-w-[34rem] justify-end" />
                 </>
               )}
-              <ShortcutsSheet open={helpOpen} rows={shortcuts} onClose={() => setHelpOpen(false)} />
+              <ShortcutsSheet open={helpOpen} rows={shortcuts} onClose={closeHelp} />
             </div>
           </div>
 

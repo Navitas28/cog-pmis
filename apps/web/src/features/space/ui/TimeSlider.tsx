@@ -66,7 +66,8 @@ export function TimeSlider({ frames, at, today, onChange, playing, onPlayToggle,
     let end = -Infinity;
     return all.map((t) => {
       if (!t.label) return t;
-      const centre = ((toMs(`${t.date.slice(0, 8)}15`) - start) / range) * width;
+      // Where the label sits: its mid-month on the track, kept within the track as posOf keeps it.
+      const centre = Math.min(1, Math.max(0, (toMs(`${t.date.slice(0, 8)}15`) - start) / range)) * width;
       const half = (t.year ? LABEL_PX : LABEL_PX - 18) / 2;
       if (centre - half < end + 4) return { ...t, label: null, year: null };
       end = centre + half;

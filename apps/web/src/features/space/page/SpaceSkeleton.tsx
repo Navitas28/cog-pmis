@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
+/** The scene's background (Scene.tsx), for the states drawn before or instead of it. */
+export const SCENE_BG = "bg-[#f5f6fa]";
+
 const BAR = "animate-pulse rounded-full bg-white/80 ring-1 ring-black/[0.04]";
 
 /**
@@ -9,7 +12,7 @@ const BAR = "animate-pulse rounded-full bg-white/80 ring-1 ring-black/[0.04]";
  */
 export function SpaceSkeleton({ kind }: { kind: "stack" | "corridor" | null }): ReactNode {
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#f5f6fa]" data-testid="space-skeleton" aria-busy="true" aria-label="Loading the 3D model">
+    <div className={cn("relative h-full w-full overflow-hidden", SCENE_BG)} data-testid="space-skeleton" aria-busy="true" aria-label="Loading the 3D model">
       <div
         aria-hidden
         className="absolute inset-0 opacity-70 [background-image:linear-gradient(#e6e7ef_1px,transparent_1px),linear-gradient(90deg,#e6e7ef_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]"

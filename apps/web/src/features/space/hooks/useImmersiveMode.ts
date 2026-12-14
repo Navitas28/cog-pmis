@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { setImmersive, useImmersive } from "@/components/immersive";
 
 /**
@@ -8,6 +8,8 @@ import { setImmersive, useImmersive } from "@/components/immersive";
  */
 export function useImmersiveMode(): [boolean, (on?: boolean) => void] {
   const on = useImmersive();
+  // Full screen this page asked for, so leaving only ends what it started.
+  const entered = useRef(false);
 
   useEffect(() => {
     const onChange = () => {
@@ -17,7 +19,7 @@ export function useImmersiveMode(): [boolean, (on?: boolean) => void] {
     return () => {
       document.removeEventListener("fullscreenchange", onChange);
       setImmersive(false);
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      if (entered.current && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     };
   }, []);
 
@@ -25,8 +27,12 @@ export function useImmersiveMode(): [boolean, (on?: boolean) => void] {
     (next?: boolean) => {
       const want = next ?? !on;
       setImmersive(want);
-      if (want && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined);
-      if (!want && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      if (want && !document.fullscreenElement) {
+        entered.current = true;
+        void document.documentElement.requestFullscreen?.().catch(() => (entered.current = false));
+      }
+      if (!want && entered.current && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      if (!want) entered.current = false;
     },
     [on],
   );
