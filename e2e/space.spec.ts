@@ -1,8 +1,8 @@
-import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { resolveLabel, type SpaceTimeline } from "@pmis/shared";
 import path from "node:path";
 import { buildingModel, buildingNodeSummary, buildingTimeline, roadModel, roadNodeSummary, roadTimeline } from "../apps/web/src/features/space/fixtures";
-import { buildingTower, importBoq, login, newProject, oneAtATime, pick, spread, uniqueCode, watchConsole } from "./helpers";
+import { buildingTower, importBoq, login, newProject, pick, signInByPhone, spread, uniqueCode, watchConsole } from "./helpers";
 import { canvasAtRest, lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
 
 /**
@@ -379,7 +379,8 @@ test("a role without BOQ view sees the BOQ tab say so, not zero work", async ({ 
   expect(member.ok(), await member.text()).toBe(true);
   const membershipId = ((await member.json()) as { id: string }).id;
 
-  const viewer = await signInByPhone(browser, phone);
+  const viewer = await browser.newPage();
+  await signInByPhone(viewer, `+91${phone}`);
   try {
     const viewerErrors = watchConsole(viewer);
     await viewer.goto(`/projects/${id}/space`);
@@ -399,20 +400,6 @@ test("a role without BOQ view sees the BOQ tab say so, not zero work", async ({ 
   }
   noErrors();
 });
-
-/** A new person signs in with the code the demo tenant shows on screen (ADR 0016), in a browser of their own. */
-async function signInByPhone(browser: Browser, phone: string): Promise<Page> {
-  const page = await browser.newPage();
-  await page.goto("/login");
-  await oneAtATime(`login-+91${phone}`, async () => {
-    await page.getByLabel("Mobile number").fill(phone);
-    await page.getByRole("button", { name: "Send code" }).click();
-    await page.getByRole("button", { name: "Use code" }).click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).not.toHaveURL(/\/login$/);
-  });
-  return page;
-}
 
 /**
  * Screenshots at fixed camera presets. The space endpoints answer with the web fixtures (apps/web/src/features/space/

@@ -121,7 +121,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Lane | One side of a road's carriageway (left or right) along which coverage is drawn. Work recorded on both sides counts on both lanes. |
 | 3D space | A project's full-screen 3D view of its location tree: buildings as stacked floors, roads as a layered corridor on terrain, coloured by progress and replayed over time. A view only: clicking a shape selects its location node, and no business rule lives in the viewer (ADR 0027). |
 | Node shape | The shape of one location node in the 3D space: a footprint polygon (none means the parent's), a base elevation and a height, in metres. Its source says where it came from: `generated` from the setup questions, `dxf` from a 2D CAD plan or `ifc` from a BIM model. Regenerating from the questions never touches `dxf` or `ifc` shapes. |
-| Cross-section template | The shape of a road across its alignment, one per alignment: carriageway, median and shoulder widths, and the thickness of each pavement layer (defaults from the vertical pack). The 3D space sweeps it along the alignment to draw the corridor. |
+| Cross-section template | The shape of a road across its alignment, one per alignment: carriageway, median and shoulder widths, and the thickness of each pavement layer (thicknesses default from the vertical pack). The 3D space sweeps it along the alignment to draw the corridor. |
 | Carriageway | The paved part of a road that carries traffic, one per side (LHS and RHS) either side of the median; its width in a cross-section template is per side. |
 | Median | The strip between the two carriageways of a divided road. Drawn as a neutral strip in the 3D space; it carries no coverage. |
 | Shoulder | The strip outside each carriageway, at the edge of the road. |
@@ -837,9 +837,9 @@ Two views over the same location tree: the GIS map (ADR 0009) and the 3D space (
   Terrain comes from the elevation tiles the maps already use.
 - **Colour modes:** progress, variance, schedule status, and AI estimate against reported, with the same scales and legend as the other screens.
   Colour is never the only signal: labels and a table of every node carry the same figures.
-- **Time slider:** replays the model timeline, planned against achieved, month by month from the first planned or recorded date to the planned finish, with today marked.
+- **Time slider:** replays the model timeline, planned against achieved, month by month from the first planned or recorded date to the later of today and the planned finish, with a frame at today.
   The whole timeline comes in one request, so scrubbing is instant.
-- **Node panel:** progress (reported, planned, AI, variance), BOQ allocations, schedule activities, Photon observations, tasks and comments of the node and its subtree.
+- **Node panel:** progress (reported, planned, AI, variance), BOQ allocations, schedule activities, Photon observations and hindrances of the node and its subtree, and the open tasks and comments on the node itself.
   Quick actions: record progress, comment, raise a task.
   Heavy editing (BOQ, schedule) stays in the grids; the 3D space is a navigator and reader.
 

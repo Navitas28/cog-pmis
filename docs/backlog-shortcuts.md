@@ -504,19 +504,20 @@ Acceptance:
 
 ## Phase H - 3D space beyond the questions
 
-Follows 3D space Phase A (`docs/plans/3d-space-phase-a.md`, ADR 0027), which added shortcuts 103-108.
+Follows 3D space Phase A (`docs/plans/3d-space-phase-a.md`, ADR 0027), which added shortcuts 103-111.
 Read ADR 0027 and domain model 18.2 first.
 Order: H1 before H2, because customers hold mostly 2D drawings; H3 to H5 when a customer needs them.
 
 ### H1. 2D CAD plans (DWG and DXF)
 
-Pays back 107 and the DWG and DXF part of 108.
+Pays back 107, 110 and the DWG and DXF part of 108.
 
 - Upload a DWG or DXF as the customer has it; DWG is converted to DXF server-side in a background job (ADR 0020), so nobody exports anything.
 - One plan per floor, or one typical plan applied to a range of floors.
 - The user picks the drawing units and two reference points (for example grids A1 and D4) so every floor lines up on the same origin.
 - Closed polylines and hatches become zones, named from text labels; a mapping screen links layers and zones to location nodes, and unmapped layers stay as reference.
 - Zones write `node_shapes` with source `dxf`; the plan lines are drawn on their floor slab in the 3D space.
+- Footprints with holes (courtyards, light wells) from the plans, and from the setup drawing, are extruded with their holes.
 - The files are stored as documents with a model mapping (CAD layer or zone to node).
 
 Depends on Phase A, background jobs (F0, done) and object storage (ADR 0008).
@@ -543,16 +544,19 @@ Acceptance:
 
 ### H3. Road corridor depth
 
-Pays back 103 and 104.
+Pays back 103, 104, 109 and 111.
 
 - Cross-section templates by chainage range (widenings, tapers, junction flares, pavement design changes), prefilled from typical cross-section drawings or a corridor model (LandXML, Civil 3D).
 - Structures (culverts, bridges, junctions) as location nodes with their own shapes and panels in the corridor.
+- Bevel or round joins with inner-edge clipping in the corridor sweep, so tight bends and hairpins draw clean ribbons.
+- Long alignments (past about 50 km) split into tiles with their own origins, or an Earth-centred frame, so the corridor stays on its map position.
 
 Depends on Phase A, and on H1 for reading cross-section drawings.
 
 Acceptance:
 - A road with a widening from 7 m to 10.5 m between 4+000 and 4+200 draws the taper, and coverage still colours by chainage.
 - A culvert node at 6+350 is drawn across the corridor and opens its panel.
+- The seeded U-turn near 2+000 on SH-17 draws without folded or crossing ribbons, peeled or not.
 
 ### H4. AI estimates in the time slider
 

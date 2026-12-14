@@ -10,7 +10,7 @@
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @pmis/api\" \"npm run dev -w @pmis/web\"",
     "build": "npm run build -w @pmis/shared && npm run build -w @pmis/api && npm run build -w @pmis/web",
     "db:generate": "npm run db:generate -w @pmis/api",
-    "db:migrate": "npm run db:migrate -w @pmis/api",
+    "db:migrate": "npm run build -w @pmis/shared && npm run db:migrate -w @pmis/api",
     "db:seed": "npm run build -w @pmis/shared && npm run db:seed -w @pmis/api",
     "tenant:create": "npm run build -w @pmis/shared && npm run tenant:create -w @pmis/api --",
     "db:reset": "npm run build -w @pmis/shared && npm run db:reset -w @pmis/api",

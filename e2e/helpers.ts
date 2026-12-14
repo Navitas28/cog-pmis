@@ -11,24 +11,34 @@ import { CONVERTER_ABSENT, converterUrl } from "./converter";
  */
 export async function login(page: Page, email = "pm@navkar.demo") {
   const user = demoUser(email);
-  await page.goto("/login");
   if (!user.phone) {
+    await page.goto("/login");
     await page.getByRole("button", { name: "Company admin? Use email and password" }).click();
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(DEMO_PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
   } else {
-    // Test files run in parallel workers that sign the same people in. One sign-in per phone at a time, as a
-    // person would: a second code for the same phone within the resend wait is refused (ADR 0016).
-    await oneAtATime(`login-${user.phone}`, async () => {
-      await page.getByLabel("Mobile number").fill(user.phone!);
-      await page.getByRole("button", { name: "Send code" }).click();
-      await page.getByRole("button", { name: "Use code" }).click();
-      await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      await expect(page).not.toHaveURL(/\/login$/);
-    });
+    await signInByPhone(page, user.phone);
   }
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+}
+
+/**
+ * Signs in on the login screen with the code for `phone` (in +91 form), which a demo company shows on screen (ADR 0016),
+ * and waits to leave the login screen. A page already on the login screen stays there, keeping its `?next=`. Test files
+ * run in parallel workers that sign the same people in: one sign-in per phone at a time, as a person would, since a
+ * second code for the same phone within the resend wait is refused.
+ */
+export async function signInByPhone(page: Page, phone: string) {
+  if (!/^\+91\d{10}$/.test(phone)) throw new Error(`signInByPhone takes a +91 number, not "${phone}"`);
+  if (!page.url().includes("/login")) await page.goto("/login");
+  await oneAtATime(`login-${phone}`, async () => {
+    await page.getByLabel("Mobile number").fill(phone);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByRole("button", { name: "Use code" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).not.toHaveURL(/\/login$/);
+  });
 }
 
 /**

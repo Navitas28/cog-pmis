@@ -4,6 +4,10 @@ name: cog-pmis
 services:
   db:
     image: imresamu/postgis:17-3.5
+    # A small init process runs as PID 1 and reaps orphans. Without it Postgres is PID 1, and a health probe abandoned
+    # under load (pg_isready exiting 2) is reparented to the postmaster, which takes it for a crashed backend and
+    # restarts every connection in crash recovery.
+    init: true
     environment:
       POSTGRES_USER: pmis
       POSTGRES_PASSWORD: pmis

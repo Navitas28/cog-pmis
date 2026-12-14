@@ -10,7 +10,7 @@ Replaying planned against achieved over time (4D) is a must for the first demo.
 The product discussion is in `docs/plans/3d-project-space.md`, and the build plan in `docs/plans/3d-space-phase-a.md`.
 
 Customers hold mostly 2D AutoCAD drawings; few have BIM (IFC) models.
-So Phase A builds shapes from the location tree and a few questions, and CAD import comes later (B1: DWG and DXF, B2: IFC, optional).
+So Phase A builds shapes from the location tree and a few questions, and CAD import comes later (H1: DWG and DXF, H2: IFC, optional).
 The 3D engine, the way geometry is stored and the way the timeline is served are expensive to change once screens and imports are built on them.
 
 ## Decision
@@ -27,7 +27,7 @@ The 3D engine, the way geometry is stored and the way the timeline is served are
 - **Procedural geometry from stored shapes, not stored meshes.**
   - `node_shapes`: one row per location node with a footprint polygon (null means the parent's), a base elevation and a height in metres, and a source (`generated`, `dxf`, `ifc`).
     A tower row holds the footprint; floor rows hold elevation and height.
-  - `cross_sections`: one row per alignment with carriageway, median and shoulder widths and the layers with their thicknesses (defaults from the road pack).
+  - `cross_sections`: one row per alignment with carriageway, median and shoulder widths and the layers with their thicknesses (thicknesses default from the road pack; widths default to a two-lane road).
   - Both carry `tenant_id` and `project_id`, and every query filters by them.
   - The browser builds the meshes: floors are the footprint extruded per floor height; a road is the cross-section swept along the alignment, one ribbon per layer and lane.
   - The building questions regenerate only `generated` rows of the tower and its floors, in tree order, basements below ground; `dxf` and `ifc` rows are never touched.
@@ -49,7 +49,7 @@ The 3D engine, the way geometry is stored and the way the timeline is served are
 - **Terrain from the Terrarium tiles the maps already use** (ADR 0009), decoded into a height mesh around the project.
   A neutral ground is the default; satellite imagery is a toggle.
 - **Node summary in one request.**
-  `GET /projects/:id/space/nodes/:nodeId` gives the panel's progress, BOQ allocations, activities, observations, hindrances and task and comment counts for the node's subtree, with money fields redacted by field visibility (ADR 0019).
+  `GET /projects/:id/space/nodes/:nodeId` gives the panel's progress, BOQ allocations, activities, observations, hindrances for the node's subtree, and the open task and comment counts of the node itself, with money fields redacted by field visibility (ADR 0019).
 
 ## Alternatives rejected
 
@@ -63,7 +63,7 @@ The 3D engine, the way geometry is stored and the way the timeline is served are
 
 - The rest of the app stays light: three.js and its add-ons are in the lazy route's chunk only.
 - The look and behaviour are proven by Playwright screenshot tests in Chrome with software WebGL (SwiftShader) at fixed camera presets, with terrain tiles served from fixtures.
-- CAD import later writes the same records: B1 (DWG and DXF plans per floor) and B2 (IFC) write `node_shapes` with source `dxf` or `ifc` and a model mapping to nodes, so the viewer does not change.
-- Shapes are only as rich as a footprint and a height: no zones under a floor, no structures, and one cross-section per alignment until CAD import (shortcuts 103 to 108).
+- CAD import later writes the same records: H1 (DWG and DXF plans per floor) and H2 (IFC) write `node_shapes` with source `dxf` or `ifc` and a model mapping to nodes, so the viewer does not change.
+- Shapes are only as rich as a footprint and a height: no zones under a floor, no structures, and one cross-section per alignment until CAD import (shortcuts 103 to 111).
 - The timeline payload grows with months times nodes and with the number of ranges; for very long projects it may need paging by year.
 - Every figure in the scene is also in a table view of all nodes, so colour and 3D are never the only way to read it.

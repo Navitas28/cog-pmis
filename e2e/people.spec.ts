@@ -1,5 +1,5 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { login, oneAtATime, watchConsole } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { login, signInByPhone, watchConsole } from "./helpers";
 
 /**
  * People management (shortcut 68): an admin adds a person in the company settings, puts them on a project, and
@@ -9,19 +9,6 @@ import { login, oneAtATime, watchConsole } from "./helpers";
  */
 
 const PHONE = "+919000000077";
-
-async function signInByPhone(browser: Browser): Promise<Page> {
-  const page = await browser.newPage();
-  await page.goto("/login");
-  await oneAtATime(`login-${PHONE}`, async () => {
-    await page.getByLabel("Mobile number").fill("90000 00077");
-    await page.getByRole("button", { name: "Send code" }).click();
-    await page.getByRole("button", { name: "Use code" }).click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).not.toHaveURL(/\/login$/);
-  });
-  return page;
-}
 
 test("admin adds a site engineer on one project, who signs in by phone, then moves and deactivates them", async ({ page, browser }) => {
   const noErrors = watchConsole(page);
@@ -59,7 +46,8 @@ test("admin adds a site engineer on one project, who signs in by phone, then mov
   await page.screenshot({ path: "test-results/people-list.png", fullPage: true });
 
   // The new person signs in with a code to their phone and sees only the road project.
-  const suresh = await signInByPhone(browser);
+  const suresh = await browser.newPage();
+  await signInByPhone(suresh, PHONE);
   await expect(suresh.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
   await expect(suresh.getByText("SH-17 Widening, km 0 to 24").first()).toBeVisible();
   await expect(suresh.getByText("Whitefield Residences")).toHaveCount(0);

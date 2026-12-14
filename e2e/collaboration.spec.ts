@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { Client } from "pg";
 import { PgBoss } from "pg-boss";
-import { login, oneAtATime, pick, watchConsole } from "./helpers";
+import { login, pick, signInByPhone, watchConsole } from "./helpers";
 import { uniqueAddress, waitForEmails } from "./mailbox";
 
 /**
@@ -35,13 +35,7 @@ async function newPerson(label: string) {
 }
 
 async function loginByPhone(page: Page, phone: string) {
-  await page.goto("/login");
-  await oneAtATime(`login-${phone}`, async () => {
-    await page.getByLabel("Mobile number").fill(phone);
-    await page.getByRole("button", { name: "Send code" }).click();
-    await page.getByRole("button", { name: "Use code" }).click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  });
+  await signInByPhone(page, phone);
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
 }
 
@@ -115,12 +109,7 @@ test("a mention on a BOQ item reaches the person in the app and by email; they m
   expect(link, "the email links to the notification").toBeTruthy();
   await page.goto(new URL(link!).pathname);
   await expect(page).toHaveURL(/\/login\?next=/);
-  await oneAtATime(`login-${mia.phone}`, async () => {
-    await page.getByLabel("Mobile number").fill(mia.phone);
-    await page.getByRole("button", { name: "Send code" }).click();
-    await page.getByRole("button", { name: "Use code" }).click();
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  });
+  await signInByPhone(page, mia.phone);
   await expect(page).toHaveURL(/\/boq\?thread=boq_item/);
   // Watched from here: signed out, the browser logs the app's 401 from asking who is signed in.
   const noErrors = watchConsole(page);
