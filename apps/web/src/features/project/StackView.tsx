@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { aiVarianceLevel, type Settings } from "@pmis/shared";
 import { type ReactNode, useMemo } from "react";
 import { aiVarianceText } from "@/lib/ai-variance";
@@ -11,8 +12,21 @@ import { progressColor, PROGRESS_LEGEND } from "./progress-colors";
  * Stack view (domain model 18, buildings): one column per column node (a tower), its level nodes (floors) stacked
  * bottom-up and coloured by value-weighted progress. Node types come from the vertical pack, never hardcoded.
  * A level is marked behind plan past the project's delayed threshold, the same one that sets project status.
+ * A column's name opens the 3D view focused on that column.
  */
-export function StackView({ locations, column, level, settings }: { locations: LocationProgress[]; column: string; level: string; settings: Pick<Settings, "aiVarianceThresholdPts" | "statusDelayedPts"> }) {
+export function StackView({
+  projectId,
+  locations,
+  column,
+  level,
+  settings,
+}: {
+  projectId: string;
+  locations: LocationProgress[];
+  column: string;
+  level: string;
+  settings: Pick<Settings, "aiVarianceThresholdPts" | "statusDelayedPts">;
+}) {
   const behindPts = settings.statusDelayedPts;
   const aiPts = settings.aiVarianceThresholdPts;
   const L = useLabels();
@@ -66,7 +80,17 @@ export function StackView({ locations, column, level, settings }: { locations: L
               })}
             </div>
             <div className="mt-2 h-1.5 rounded-full bg-slate-300" />
-            <p className="mt-2 text-center text-sm font-semibold">{node.name}</p>
+            <p className="mt-2 text-center text-sm font-semibold">
+              <Link
+                to="/projects/$projectId/space"
+                params={{ projectId }}
+                search={{ node: node.id }}
+                title={`Open ${node.name} in 3D`}
+                className="rounded px-1 underline-offset-4 transition-colors hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
+              >
+                {node.name}
+              </Link>
+            </p>
             <p className="text-center text-xs text-muted">{node.percent === null ? "-" : `${formatPercent(node.percent)} done`}</p>
           </div>
         ))}

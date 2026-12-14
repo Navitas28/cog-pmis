@@ -15,14 +15,16 @@ import { ErrorNote, PageLoading, Segmented } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatPercent } from "@/lib/format";
 import { observationTone } from "@/features/observations/observed";
+import { OpenIn3dLink } from "@/features/space/ui/OpenIn3dLink";
 import { useLabels } from "@/lib/labels";
 import type { LinearFeatureProps, LinearMap, ObservationRow } from "@/lib/types";
 import { progressColor } from "./progress-colors";
 import { Legend } from "./StackView";
 
 type F = Feature<Geometry, LinearFeatureProps>;
-const DONE = "#4a3fd6";
-const WORK = "#dcd9fc";
+/** Done stretches and stretches still to do: the ends of the shared progress scale. */
+const DONE = progressColor(100);
+const WORK = progressColor(1);
 const STRUCTURES = "__structures";
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -320,32 +322,35 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
   return (
     <>
       <MapView bounds={bounds} onReady={onReady} className="h-[32rem] w-full" label="Road map">
-        <div className="absolute right-14 top-3 z-10">
-          <button
-            type="button"
-            onClick={() => setPanel(!panel)}
-            aria-expanded={panel}
-            className="flex cursor-pointer items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[0.8125rem] font-medium text-slate-700 shadow-md ring-1 ring-black/5 hover:text-ink"
-          >
-            <Layers className="size-4" /> Layers
-          </button>
-          {panel && (
-            <div className="absolute right-0 mt-2 w-56 space-y-1 rounded-xl bg-white p-2 text-[0.8125rem] shadow-lg ring-1 ring-black/5" role="group" aria-label="Map layers">
-              {(
-                [
-                  ["progress", "Progress"],
-                  ["photos", `Photos (${counts.photos})`],
-                  ["observations", `AI observations (${counts.observations})`],
-                  ["km", "km posts"],
-                ] as [Overlay, string][]
-              ).map(([k, text]) => (
-                <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50">
-                  <input type="checkbox" className="size-4 accent-brand-600" checked={shown[k]} onChange={(e) => setShown((s) => ({ ...s, [k]: e.target.checked }))} />
-                  {text}
-                </label>
-              ))}
-            </div>
-          )}
+        <div className="absolute right-14 top-3 z-10 flex items-start gap-2">
+          <OpenIn3dLink projectId={projectId} floating className="h-[1.875rem]" />
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPanel(!panel)}
+              aria-expanded={panel}
+              className="flex cursor-pointer items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[0.8125rem] font-medium text-slate-700 shadow-md ring-1 ring-black/5 hover:text-ink"
+            >
+              <Layers className="size-4" /> Layers
+            </button>
+            {panel && (
+              <div className="absolute right-0 mt-2 w-56 space-y-1 rounded-xl bg-white p-2 text-[0.8125rem] shadow-lg ring-1 ring-black/5" role="group" aria-label="Map layers">
+                {(
+                  [
+                    ["progress", "Progress"],
+                    ["photos", `Photos (${counts.photos})`],
+                    ["observations", `AI observations (${counts.observations})`],
+                    ["km", "km posts"],
+                  ] as [Overlay, string][]
+                ).map(([k, text]) => (
+                  <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50">
+                    <input type="checkbox" className="size-4 accent-brand-600" checked={shown[k]} onChange={(e) => setShown((s) => ({ ...s, [k]: e.target.checked }))} />
+                    {text}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
         {readout && (
           <div

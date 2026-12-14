@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageL
 import { useAccess } from "@/features/auth/session";
 import { MyTasksCard } from "@/features/home/MyTasksCard";
 import { periodLabel } from "@/features/periods/PeriodsPage";
+import { OpenIn3dLink } from "@/features/space/ui/OpenIn3dLink";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -266,14 +267,19 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <Card>
-        <CardHeader title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`} subtitle="Coloured by progress, weighted by value. Hover for planned and AI figures." />
+        <CardHeader
+          title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`}
+          // Narrower than the card, so the 3D link keeps its place at the right of the title.
+          subtitle={<span className="block max-w-[24rem]">{`Coloured by progress, weighted by value. Hover for planned and AI figures; click a ${inSentence(L(overview.column))} to see it in 3D.`}</span>}
+          actions={<OpenIn3dLink projectId={projectId} />}
+        />
         <CardBody className="overflow-x-auto">
           {locations.isLoading || project.isLoading ? (
             <PageLoading />
           ) : locations.error || project.error ? (
             <ErrorNote error={locations.error ?? project.error} />
           ) : (
-            <StackView locations={locations.data!.locations} column={overview.column} level={overview.level} settings={project.data!.settings} />
+            <StackView projectId={projectId} locations={locations.data!.locations} column={overview.column} level={overview.level} settings={project.data!.settings} />
           )}
         </CardBody>
       </Card>
