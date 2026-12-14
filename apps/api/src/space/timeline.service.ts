@@ -24,7 +24,9 @@ type Row = Record<string, unknown>;
  *   Covered stretches replay range entries by the frame date in recorded order, clipped to each allocation (as
  *   progress/linear?asOf). Planned stretches lay each allocation's planned share by the frame date (planned value over
  *   allocated value, as the roll-up reads it) from its from-chainage on each lane of its side. Allocations without a
- *   layer or chainage range have no lane. Both are merged per layer and lane.
+ *   layer or chainage range have no lane (progress/linear draws a layer-less ranged allocation, such as a structure,
+ *   but the timeline's lanes are per layer). An allocation with no value (zero rate) has no planned stretch, as it
+ *   adds nothing to planned percent either. Both are merged per layer and lane.
  * - AI: the latest figures per node once (not replayed, shortcut 105), as progress/locations gives them.
  *
  * Everything is loaded once (progress history, allocations, plan) and the frames are computed in memory.
@@ -51,6 +53,7 @@ export class SpaceTimelineService {
         from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
       `),
+      // The plan's span over all its activities, whether or not they carry linked value.
       this.db.execute(sql`
         select to_char(min(ba.planned_start), 'YYYY-MM-DD') as first, to_char(max(ba.planned_finish), 'YYYY-MM-DD') as last
         from baseline_activities ba join baselines b on b.id = ba.baseline_id and b.tenant_id = ba.tenant_id
@@ -62,8 +65,18 @@ export class SpaceTimelineService {
     ]);
 
     const nodes = (nodeRes.rows as Row[]).map((n) => ({ id: String(n.id), parentId: (n.parent_id as string) ?? null }));
-    const allocRows = allocRes.rows as Row[];
-    const allocs = allocRows.map((a) => ({ id: String(a.id), locationNodeId: String(a.location_node_id), quantity: Number(a.quantity), rate: Number(a.rate), value: Number(a.value) }));
+    const allocs = (allocRes.rows as Row[]).map((a) => ({
+      id: String(a.id),
+      locationNodeId: String(a.location_node_id),
+      quantity: Number(a.quantity),
+      rate: Number(a.rate),
+      value: Number(a.value),
+      layer: (a.layer as string) ?? null,
+      from: a.from_chainage === null ? null : Number(a.from_chainage),
+      to: a.to_chainage === null ? null : Number(a.to_chainage),
+      side: (a.side as Side | null) ?? null,
+    }));
+    const valueOf = new Map(allocs.map((a) => [a.id, a.value]));
     const hasPlan = plan.length > 0;
 
     const firstWork = history.reduce<string | null>((min, e) => (min === null || e.workDate < min ? e.workDate : min), null);
@@ -71,19 +84,18 @@ export class SpaceTimelineService {
     const first = [firstWork, baseline?.first ?? null].filter((d): d is string => d !== null).sort()[0] ?? null;
     const dates = frameDates(today, first, baseline?.last ?? null);
 
+    // Lanes only for verticals with layers (roads); every other vertical leaves them empty.
     const packLayers = getPack(project.vertical).layers.map((l) => l.key);
     const ranged: LayerAllocation[] = packLayers.length
-      ? allocRows
-          .filter((a) => a.layer !== null && a.from_chainage !== null && a.to_chainage !== null)
-          .map((a) => ({ id: String(a.id), layer: String(a.layer), from: Number(a.from_chainage), to: Number(a.to_chainage), side: (a.side as Side | null) ?? null }))
+      ? allocs.flatMap((a) => (a.layer !== null && a.from !== null && a.to !== null ? [{ id: a.id, layer: a.layer, from: a.from, to: a.to, side: a.side }] : []))
       : [];
-    const layers = [...packLayers, ...new Set(ranged.map((a) => a.layer).filter((l) => !packLayers.includes(l)))];
-    const valueOf = new Map(allocs.map((a) => [a.id, a.value]));
+    const layers = packLayers.length ? [...packLayers, ...new Set(ranged.map((a) => a.layer).filter((l) => !packLayers.includes(l)))] : [];
 
     /** Allocations valued as progress/locations values them: min(done, quantity) x rate. */
     const valued = (done: Map<string, number>): ValuedAllocation[] =>
       allocs.map((a) => ({ id: a.id, locationNodeId: a.locationNodeId, value: a.value, achieved: Math.min(done.get(a.id) ?? 0, a.quantity) * a.rate }));
 
+    // rollUp gives a result for every node it is given, so the lookups below always find one.
     const frames: TimelineFrame[] = dates.map((date) => {
       const { done, ranges } = progressAsOf(history, date);
       const planned = plannedValueByAllocation(plan, date);
@@ -94,12 +106,10 @@ export class SpaceTimelineService {
           const t = totals.get(n.id)!;
           return { id: n.id, percent: t.percent, plannedPercent: hasPlan ? t.plannedPercent : null };
         }),
-        lanes: packLayers.length
-          ? laneCoverage(layers, ranged, ranges, (id) => {
-              const value = valueOf.get(id) ?? 0;
-              return value > 0 ? (planned.get(id) ?? 0) / value : 0;
-            })
-          : [],
+        lanes: laneCoverage(layers, ranged, ranges, (id) => {
+          const value = valueOf.get(id) ?? 0;
+          return value > 0 ? (planned.get(id) ?? 0) / value : 0;
+        }),
       };
     });
 

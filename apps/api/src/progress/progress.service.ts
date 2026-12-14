@@ -302,7 +302,7 @@ export class ProgressService {
       this.db.execute(sql`
         select a.id, a.location_node_id, a.quantity * coalesce(b.rate, 0) as value,
                least(coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id ${workDoneBy(asOfDate)}), 0), a.quantity) * coalesce(b.rate, 0) as achieved
-        from allocations a join boq_items b on b.id = a.boq_item_id
+        from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
         where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
       `),
       loadActiveBaselinePlan(this.db, ctx.tenantId, projectId),

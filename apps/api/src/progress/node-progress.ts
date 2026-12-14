@@ -1,6 +1,6 @@
 /**
  * Value-weighted progress of every location node as of a date (domain model 8.4): the figures of progress/locations,
- * shared by it, the model timeline (one call per frame) and the node summary.
+ * shared by it and the model timeline (one call per frame); the node summary can switch to it.
  *
  *   const plan = await loadActiveBaselinePlan(db, tenantId, projectId);
  *   const totals = rollUpProgress(nodes, allocations, plannedValueByAllocation(plan, asOf), ai);

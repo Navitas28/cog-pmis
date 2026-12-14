@@ -2,11 +2,10 @@
  * Pure parts of the model timeline (ADR 0027): which dates get a frame, and the coverage of road layers per lane at a
  * frame. No database here; the service loads everything once and calls these per frame.
  */
-import { SPACE_LANES, type SpaceRange, type TimelineLane } from "@pmis/shared";
+import { type Side, SPACE_LANES, type SpaceRange, type TimelineLane } from "@pmis/shared";
 import { allocationCoverage, lanesOf, type RangeEntry, union } from "../progress/chainage";
-import type { Side } from "@pmis/shared";
 
-/** The last day of the month of a YYYY-MM-DD date. */
+/** The last day (YYYY-MM-DD) of month `m` (1-12) of year `y`. */
 const monthEnd = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 
 /**
@@ -51,6 +50,7 @@ export function laneCoverage(
 ): TimelineLane[] {
   const covered = new Map<string, [number, number][]>();
   const planned = new Map<string, [number, number][]>();
+  const keyOf = (layer: string, lane: string) => `${layer}|${lane}`;
   const push = (m: Map<string, [number, number][]>, key: string, r: [number, number]) => {
     const list = m.get(key);
     if (list) list.push(r);
@@ -58,11 +58,11 @@ export function laneCoverage(
   };
   for (const a of allocations) {
     const entries = ranges.get(a.id);
-    if (entries) for (const r of allocationCoverage(entries, a.side, a.from, a.to)) push(covered, `${a.layer}|${r.lane}`, [r.from, r.to]);
+    if (entries) for (const r of allocationCoverage(entries, a.side, a.from, a.to)) push(covered, keyOf(a.layer, r.lane), [r.from, r.to]);
     const share = Math.min(1, Math.max(0, plannedShare(a.id)));
     const reach = a.from + share * (a.to - a.from);
-    if (reach > a.from) for (const lane of lanesOf(a.side)) push(planned, `${a.layer}|${lane}`, [a.from, reach]);
+    if (reach > a.from) for (const lane of lanesOf(a.side)) push(planned, keyOf(a.layer, lane), [a.from, reach]);
   }
   const merged = (list: [number, number][] | undefined): SpaceRange[] => (list ? union(list) : []);
-  return layers.flatMap((layer) => SPACE_LANES.map((lane) => ({ layer, lane, covered: merged(covered.get(`${layer}|${lane}`)), planned: merged(planned.get(`${layer}|${lane}`)) })));
+  return layers.flatMap((layer) => SPACE_LANES.map((lane) => ({ layer, lane, covered: merged(covered.get(keyOf(layer, lane))), planned: merged(planned.get(keyOf(layer, lane))) })));
 }
