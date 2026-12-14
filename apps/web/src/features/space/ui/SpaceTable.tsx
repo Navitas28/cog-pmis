@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
+import { signedPoints } from "./panel-rows";
 import type { SpaceTableRow } from "./table-rows";
 
 export type { SpaceTableRow } from "./table-rows";
@@ -118,7 +119,7 @@ export function SpaceTable({ rows, selectedId, onSelect, caption, className }: S
                 key={r.id}
                 data-id={r.id}
                 tabIndex={0}
-                aria-selected={selected}
+                aria-current={selected || undefined}
                 onClick={() => onSelect(r.id)}
                 onKeyDown={(e) => onRowKey(e, r.id)}
                 className={cn(
@@ -131,6 +132,7 @@ export function SpaceTable({ rows, selectedId, onSelect, caption, className }: S
                   style={sort.key === "tree" ? { paddingLeft: `${1 + r.depth * 0.875}rem` } : undefined}
                 >
                   <div className="flex min-w-0 items-center gap-2">
+                    {selected && <span className="sr-only">Selected: </span>}
                     {r.color && <span className="size-3 shrink-0 rounded-[4px] ring-1 ring-inset ring-black/10" style={{ background: r.color }} aria-hidden />}
                     <span className={cn("truncate", selected ? "font-semibold text-brand-700" : "font-medium text-ink")} title={r.name}>
                       {r.name}
@@ -153,7 +155,7 @@ export function SpaceTable({ rows, selectedId, onSelect, caption, className }: S
                     r.behind ? "font-medium text-warn" : r.variance !== null && r.variance >= 0 ? "text-ok" : "text-muted",
                   )}
                 >
-                  {r.variance === null ? "-" : `${r.variance > 0 ? "+" : r.variance < 0 ? "-" : ""}${Math.abs(r.variance).toFixed(1)}`}
+                  {r.variance === null ? "-" : signedPoints(r.variance)}
                   {r.behind && <span className="sr-only"> behind plan</span>}
                 </td>
                 <td className="tabular w-[4.5rem] border-b border-line/70 py-2 pl-3 pr-4 text-right text-ai">

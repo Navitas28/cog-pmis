@@ -2,7 +2,8 @@ import { SPACE_MODES, type SpaceMode } from "@pmis/shared";
 import { CalendarClock, type LucideIcon, Paintbrush, ScanEye, TrendingUp } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { useEntered } from "./motion";
+import { useLabels } from "@/lib/labels";
+import { stepIn, useEntered } from "./motion";
 
 /** One entry of the legend under the switch: a colour swatch (or any swatch) and what it means. */
 export interface ModeLegendItem {
@@ -23,10 +24,11 @@ export interface ModeSwitchProps {
   className?: string;
 }
 
-const MODES: Record<SpaceMode, { label: string; icon: LucideIcon; hint: string }> = {
-  progress: { label: "Progress", icon: Paintbrush, hint: "Coloured by work done" },
+/** Each mode's name: a label key where the domain has a word for it, else plain words. */
+const MODES: Record<SpaceMode, { labelKey?: string; label: string; icon: LucideIcon; hint: string }> = {
+  progress: { labelKey: "progress", label: "Progress", icon: Paintbrush, hint: "Coloured by work done" },
   variance: { label: "Variance", icon: TrendingUp, hint: "Work done against plan" },
-  schedule: { label: "Schedule", icon: CalendarClock, hint: "On track, delayed or critical" },
+  schedule: { labelKey: "schedule", label: "Schedule", icon: CalendarClock, hint: "On track, delayed or critical" },
   ai: { label: "AI vs reported", icon: ScanEye, hint: "AI estimate against reported progress" },
 };
 
@@ -35,6 +37,8 @@ const MODES: Record<SpaceMode, { label: string; icon: LucideIcon; hint: string }
  * marker glides to the chosen mode, with the legend of that mode under it. A radio group: arrow keys move the choice.
  */
 export function ModeSwitch({ value, onChange, legend, note, className }: ModeSwitchProps): ReactNode {
+  const L = useLabels();
+  const nameOf = (m: SpaceMode) => (MODES[m].labelKey ? L(MODES[m].labelKey!) : MODES[m].label);
   const refs = useRef<Partial<Record<SpaceMode, HTMLButtonElement | null>>>({});
   const [marker, setMarker] = useState<{ left: number; width: number } | null>(null);
   useLayoutEffect(() => {
@@ -55,7 +59,7 @@ export function ModeSwitch({ value, onChange, legend, note, className }: ModeSwi
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = SPACE_MODES[(SPACE_MODES.indexOf(value) + step + SPACE_MODES.length) % SPACE_MODES.length]!;
+    const next = stepIn(SPACE_MODES, value, step);
     onChange(next);
     refs.current[next]?.focus();
   };
@@ -71,7 +75,8 @@ export function ModeSwitch({ value, onChange, legend, note, className }: ModeSwi
           />
         )}
         {SPACE_MODES.map((m) => {
-          const { label, icon: Icon, hint } = MODES[m];
+          const { icon: Icon, hint } = MODES[m];
+          const label = nameOf(m);
           const on = m === value;
           return (
             <button
@@ -97,7 +102,7 @@ export function ModeSwitch({ value, onChange, legend, note, className }: ModeSwi
           );
         })}
       </div>
-      {legend && legend.length > 0 && <ModeLegend key={value} label={`${MODES[value].label} legend`} items={legend} note={note} />}
+      {legend && legend.length > 0 && <ModeLegend key={value} label={`${nameOf(value)} legend`} items={legend} note={note} />}
     </div>
   );
 }

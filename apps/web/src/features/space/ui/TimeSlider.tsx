@@ -2,6 +2,7 @@ import { Pause, Play } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatDate, formatPercent } from "@/lib/format";
+import { signedPoints, varianceOf, varianceTone } from "./panel-rows";
 
 export interface TimeSliderProps {
   /** The timeline's frame dates (YYYY-MM-DD) in order: month ends, plus today. */
@@ -49,7 +50,8 @@ export function TimeSlider({ frames, at, today, onChange, playing, onPlayToggle,
   const span = Math.max(DAY_MS, toMs(last) - toMs(first));
   /** Position on the track, 0-1, by date: the today frame sits between its month ends. */
   const posOf = (iso: string) => Math.min(1, Math.max(0, (toMs(iso) - toMs(first)) / span));
-  const index = Math.max(0, frames.indexOf(at));
+  /** The frame shown; a date between frames counts as the nearest one. */
+  const index = frames.includes(at) ? frames.indexOf(at) : Math.max(0, frames.indexOf(nearestTo(frames, at)));
 
   const ticks = useMemo(() => {
     const ends = frames.filter((f) => f !== today || isMonthEnd(f));
@@ -95,6 +97,8 @@ export function TimeSlider({ frames, at, today, onChange, playing, onPlayToggle,
   const onKeyDown = (e: KeyboardEvent) => {
     const go = (i: number) => {
       e.preventDefault();
+      // Stepping by hand takes over from playback, as dragging does.
+      if (playing) onPlayToggle();
       const date = frames[Math.min(frames.length - 1, Math.max(0, i))];
       if (date && date !== at) onChange(date);
     };
@@ -180,16 +184,21 @@ export function TimeSlider({ frames, at, today, onChange, playing, onPlayToggle,
             />
           </div>
 
-          {/* Month ticks and names; the year beside January and the first month. */}
+          {/* A tick at each month end (a frame), the month's name over the middle of its month; the year beside January
+              and the first month. */}
           {ticks.map((t) => (
-            <div key={t.date} className="pointer-events-none absolute top-[1.625rem] -translate-x-1/2" style={{ left: `${posOf(t.date) * 100}%` }}>
-              <div className={cn("mx-auto w-px", t.label ? "h-1.5 bg-slate-300" : "h-1 bg-slate-200")} />
+            <div key={t.date} className="pointer-events-none">
+              <div
+                className={cn("absolute top-[1.625rem] w-px -translate-x-1/2", t.label ? "h-1.5 bg-slate-300" : "h-1 bg-slate-200")}
+                style={{ left: `${posOf(t.date) * 100}%` }}
+              />
               {t.label && (
                 <p
                   className={cn(
-                    "mt-1 whitespace-nowrap text-center text-[0.6875rem] leading-none",
+                    "absolute top-[2.125rem] -translate-x-1/2 whitespace-nowrap text-center text-[0.6875rem] leading-none",
                     t.date === current ? "font-semibold text-ink" : "text-slate-400",
                   )}
+                  style={{ left: `${posOf(`${t.date.slice(0, 8)}15`) * 100}%` }}
                 >
                   {t.label}
                   {t.year && <span className="ml-0.5 font-medium text-slate-400">&rsquo;{t.year.slice(2)}</span>}
@@ -258,7 +267,8 @@ export function TimelineSummary({
   planned: number | null;
   /** Points behind plan that count as delayed (company settings). */ delayedPts: number;
 }): ReactNode {
-  const gap = achieved !== null && planned !== null ? Math.round((achieved - planned) * 10) / 10 : null;
+  const gap = varianceOf(achieved, planned);
+  const tone = gap === null ? null : varianceTone(gap, delayedPts);
   return (
     <dl className="flex items-center gap-5 text-xs">
       <div>
@@ -276,8 +286,8 @@ export function TimelineSummary({
       {gap !== null && (
         <div>
           <dt className="text-muted">Gap</dt>
-          <dd className={cn("tabular mt-0.5 text-[0.9375rem] font-semibold", gap < -delayedPts - 1e-9 ? "text-warn" : gap >= 0 ? "text-ok" : "text-ink")}>
-            {gap === 0 ? "0.0" : `${gap > 0 ? "+" : "-"}${Math.abs(gap).toFixed(1)}`} pts
+          <dd className={cn("tabular mt-0.5 text-[0.9375rem] font-semibold", tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : "text-ink")}>
+            {signedPoints(gap)} pts
           </dd>
         </div>
       )}
@@ -296,4 +306,10 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
     return () => ro.disconnect();
   }, [ref]);
   return width;
+}
+
+/** The frame closest in time to a date. */
+function nearestTo(frames: string[], iso: string): string {
+  const ms = toMs(iso);
+  return frames.reduce((best, f) => (Math.abs(toMs(f) - ms) < Math.abs(toMs(best) - ms) ? f : best), frames[0] ?? iso);
 }

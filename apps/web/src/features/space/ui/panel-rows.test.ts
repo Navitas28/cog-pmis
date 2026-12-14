@@ -87,7 +87,7 @@ describe("panelRows", () => {
       id: buildingNodeSummary.activities[1]!.id,
       code: "4.7",
       name: "Floor 5 masonry",
-      status: "Not started",
+      status: "not_started",
       start: "11 Nov 2026",
       finish: "20 Dec 2026",
       projectedFinish: "28 Jan 2027",
@@ -96,7 +96,7 @@ describe("panelRows", () => {
       critical: true,
     });
     // Done work shows when it actually ran, and has no slack.
-    expect(schedule.rows[0]).toMatchObject({ status: "Done", start: "6 Nov 2026", finish: "10 Dec 2026", slack: null, critical: false });
+    expect(schedule.rows[0]).toMatchObject({ status: "done", start: "6 Nov 2026", finish: "10 Dec 2026", slack: null, critical: false });
     const early = {
       ...buildingNodeSummary,
       activities: [
@@ -113,7 +113,7 @@ describe("panelRows", () => {
 
   it("gives Photon's open count and latest observations, and the open tasks, comments and recovery actions", () => {
     const { photon, tasks } = panelRows(buildingNodeSummary, { access: all, settings, siteLabel: "Site" });
-    expect(photon.open).toBe(2);
+    expect(photon.openCount).toBe(2);
     expect(photon.rows[1]).toEqual({
       id: buildingNodeSummary.observations.latest[1]!.id,
       when: "5 Dec 2026",

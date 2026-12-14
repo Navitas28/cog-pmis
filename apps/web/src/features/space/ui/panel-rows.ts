@@ -1,4 +1,4 @@
-import type { NodeSummary, NodeSummaryActivity } from "@pmis/shared";
+import { decimal, type NodeSummary, type NodeSummaryActivity } from "@pmis/shared";
 import { aiVarianceText, aiVarianceTone } from "@/lib/ai-variance";
 import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/format";
 import type { SpaceColorSettings } from "../view-model/types";
@@ -58,7 +58,8 @@ export interface ActivityRow {
   id: string;
   code: string;
   name: string;
-  status: string;
+  /** The activity's status key; the panel names and colours it. */
+  status: NodeSummaryActivity["status"];
   /** Actual dates once known, else planned. */
   start: string;
   finish: string;
@@ -103,7 +104,8 @@ export interface PanelView {
   boq: { state: SectionState; rows: BoqRow[]; showAmount: boolean; totalAmount: string | null };
   /** `critical`: how many of the activities are on the critical path. */
   schedule: { state: SectionState; rows: ActivityRow[]; critical: number };
-  photon: { state: SectionState; open: number; rows: ObservationRow[] };
+  /** `openCount`: open observations in the subtree; `rows`: the latest few. */
+  photon: { state: SectionState; openCount: number; rows: ObservationRow[] };
   /** `mineOnly`: the open task count is the caller's own. `comments`: null when the role does not see the count. */
   tasks: { openTasks: number; mineOnly: boolean; comments: number | null; actionsState: SectionState; actions: ActionRow[] };
 }
@@ -116,7 +118,7 @@ export interface PanelView {
 export function panelRows(summary: NodeSummary, { access, settings, siteLabel }: PanelOptions): PanelView {
   const p = summary.progress;
   const o = summary.observations;
-  const points = p.percent !== null && p.plannedPercent !== null ? round1(p.percent - p.plannedPercent) : null;
+  const points = varianceOf(p.percent, p.plannedPercent);
   return {
     figures: {
       reported: figure(p.percent),
@@ -124,7 +126,7 @@ export function panelRows(summary: NodeSummary, { access, settings, siteLabel }:
       variance:
         points === null
           ? null
-          : { points, text: signedPoints(points), tone: points < -settings.statusDelayedPts - 1e-9 ? "warn" : points >= 0 ? "ok" : "neutral" },
+          : { points, text: points === 0 ? "On plan" : `${signedPoints(points)} pts`, tone: varianceTone(points, settings.statusDelayedPts) },
       ai: p.ai && {
         percent: p.ai.percent,
         text: formatPercent(p.ai.percent),
@@ -138,7 +140,7 @@ export function panelRows(summary: NodeSummary, { access, settings, siteLabel }:
             value: formatMoneyShort(p.value),
             achieved: formatMoneyShort(p.achievedValue),
             planned: formatMoneyShort(p.plannedValue),
-            left: formatMoneyShort(Math.max(0, paise(p.value) - paise(p.achievedValue)) / 100),
+            left: formatMoneyShort(nonNegative(decimal.sub(p.value, p.achievedValue))),
           }
         : null,
     boq: boqSection(summary, access.boq),
@@ -149,7 +151,7 @@ export function panelRows(summary: NodeSummary, { access, settings, siteLabel }:
     },
     photon: {
       state: stateOf(access.observations, o.open + o.latest.length),
-      open: o.open,
+      openCount: o.open,
       rows: o.latest.map((r) => ({
         id: r.id,
         when: formatDate(r.capturedAt),
@@ -176,15 +178,26 @@ export function panelRows(summary: NodeSummary, { access, settings, siteLabel }:
 }
 
 const figure = (percent: number | null): PanelFigure => ({ percent, text: formatPercent(percent) });
-const round1 = (n: number) => Math.round(n * 10) / 10;
-/** A decimal money string in paise, so sums and differences carry no floating point error. */
-const paise = (money: string | null) => Math.round(Number(money ?? 0) * 100);
+/** A decimal string, or zero when it is below zero. */
+const nonNegative = (v: string) => (decimal.cmp(v, "0") < 0 ? "0" : v);
 const stateOf = (allowed: boolean, count: number): SectionState => (!allowed ? "hidden" : count ? "ready" : "empty");
 
-/** Points with a sign: "+3.0 pts", "-12.4 pts", "On plan" when it rounds to zero. */
-function signedPoints(points: number): string {
-  if (points === 0) return "On plan";
-  return `${points > 0 ? "+" : "-"}${Math.abs(points).toFixed(1)} pts`;
+/** Reported minus planned in points, to one decimal; null without both. Shared by the panel, the table and the slider. */
+export function varianceOf(percent: number | null, plannedPercent: number | null): number | null {
+  return percent !== null && plannedPercent !== null ? Math.round((percent - plannedPercent) * 10) / 10 : null;
+}
+
+/**
+ * Tone of a variance, as on the stack view: amber past the company's delayed threshold behind plan, green on or ahead
+ * of plan, plain in between.
+ */
+export function varianceTone(points: number, delayedPts: number): PanelTone {
+  return points < -delayedPts - 1e-9 ? "warn" : points >= 0 ? "ok" : "neutral";
+}
+
+/** Points with a sign and one decimal: "+3.0", "-12.4", "0.0". */
+export function signedPoints(points: number): string {
+  return `${points > 0 ? "+" : points < 0 ? "-" : ""}${Math.abs(points).toFixed(1)}`;
 }
 
 function boqSection(summary: NodeSummary, allowed: boolean): PanelView["boq"] {
@@ -197,17 +210,16 @@ function boqSection(summary: NodeSummary, allowed: boolean): PanelView["boq"] {
     location: a.locationId === summary.node.id ? null : a.locationName,
     allocated: formatQty(a.allocatedQuantity),
     done: formatQty(a.doneQuantity),
-    left: Number(a.leftQuantity) < 0 ? formatQty(0) : formatQty(a.leftQuantity),
-    overrun: Number(a.leftQuantity) < 0 ? formatQty(-Number(a.leftQuantity)) : null,
+    left: formatQty(nonNegative(a.leftQuantity)),
+    overrun: decimal.cmp(a.leftQuantity, "0") < 0 ? formatQty(decimal.neg(a.leftQuantity)) : null,
     percent: a.percent,
     amount: a.amount === null ? null : formatMoneyShort(a.amount),
   }));
   const showAmount = summary.allocations.some((a) => a.amount !== null);
-  const total = summary.allocations.reduce((s, a) => s + paise(a.amount), 0);
-  return { state: stateOf(allowed, rows.length), rows, showAmount, totalAmount: showAmount ? formatMoneyShort(total / 100) : null };
+  const total = decimal.sum(summary.allocations.flatMap((a) => (a.amount === null ? [] : [a.amount])));
+  return { state: stateOf(allowed, rows.length), rows, showAmount, totalAmount: showAmount ? formatMoneyShort(total) : null };
 }
 
-const STATUS = { not_started: "Not started", in_progress: "In progress", done: "Done" } as const;
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 function activityRow(a: NodeSummaryActivity): ActivityRow {
@@ -216,7 +228,7 @@ function activityRow(a: NodeSummaryActivity): ActivityRow {
     id: a.id,
     code: a.code,
     name: a.name,
-    status: STATUS[a.status],
+    status: a.status,
     start: formatDate(a.actualStart ?? a.plannedStart),
     finish: formatDate(a.actualFinish ?? a.plannedFinish),
     projectedFinish: formatDate(a.projectedFinish),

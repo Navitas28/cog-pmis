@@ -41,3 +41,8 @@ export function usePresence(open: boolean, ms: number): { mounted: boolean; show
   }, [open, ms]);
   return { mounted, shown };
 }
+
+/** The item `step` places along a list from `current`, wrapping round: arrow keys in a tab list or radio group. */
+export function stepIn<T>(list: readonly T[], current: T, step: number): T {
+  return list[(list.indexOf(current) + step + list.length) % list.length]!;
+}

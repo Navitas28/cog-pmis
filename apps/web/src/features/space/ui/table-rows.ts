@@ -1,11 +1,11 @@
 import type { SpaceModel, TimelineAi, TimelineFrame } from "@pmis/shared";
 import type { SpaceColorSettings } from "../view-model/types";
+import { varianceOf, varianceTone } from "./panel-rows";
 
 /** One row of the space table: a node and its figures at the frame shown. */
 export interface SpaceTableRow {
   id: string;
   name: string;
-  code: string;
   nodeType: string;
   /** Depth in the tree, for the indent in tree order. */
   depth: number;
@@ -38,17 +38,16 @@ export function spaceTableRows(
     const f = figures.get(n.id);
     const percent = f?.percent ?? null;
     const plannedPercent = f?.plannedPercent ?? null;
-    const variance = percent !== null && plannedPercent !== null ? Math.round((percent - plannedPercent) * 10) / 10 : null;
+    const variance = varianceOf(percent, plannedPercent);
     return {
       id: n.id,
       name: n.name,
-      code: n.code,
       nodeType: n.nodeType,
       depth: n.depth,
       percent,
       plannedPercent,
       variance,
-      behind: variance !== null && variance < -settings.statusDelayedPts - 1e-9,
+      behind: variance !== null && varianceTone(variance, settings.statusDelayedPts) === "warn",
       ai: estimates.get(n.id) ?? null,
       ...(colorOf ? { color: colorOf(n.id) } : {}),
     };

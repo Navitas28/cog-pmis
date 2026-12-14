@@ -16,7 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
-import { Badge, Button } from "@/components/ui";
+import { Modal } from "@/components/overlay";
+import { Badge, Button, ErrorNote, PageLoading } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { useThread } from "@/features/collaboration/hooks";
 import { NewTaskModal } from "@/features/collaboration/tasks-ui";
@@ -26,7 +27,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
-import { usePresence } from "./motion";
+import { stepIn, usePresence } from "./motion";
 import { type PanelTone, type PanelView, panelRows, type SectionState } from "./panel-rows";
 
 export interface NodePanelProps {
@@ -62,6 +63,9 @@ const SLIDE_MS = 320;
 export function NodePanel(props: NodePanelProps): ReactNode {
   const { open, className } = props;
   const { mounted, shown } = usePresence(open, SLIDE_MS);
+  // The page may clear the selection as it closes the panel: the last summary stays while the panel slides out.
+  const [kept, setKept] = useState(props.summary);
+  if (props.summary && props.summary !== kept) setKept(props.summary);
   if (!mounted) return null;
   return (
     <aside
@@ -74,7 +78,7 @@ export function NodePanel(props: NodePanelProps): ReactNode {
       )}
       style={{ transitionDuration: `${SLIDE_MS}ms` }}
     >
-      <PanelBody {...props} />
+      <PanelBody {...props} summary={props.summary ?? (open ? undefined : kept)} />
     </aside>
   );
 }
@@ -128,11 +132,14 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
     progress: null,
     boq: view.boq.state === "ready" ? view.boq.rows.length : null,
     schedule: view.schedule.state === "ready" ? view.schedule.rows.length : null,
-    photon: view.photon.state === "hidden" || !view.photon.open ? null : view.photon.open,
+    photon: view.photon.state === "hidden" || view.photon.openCount === 0 ? null : view.photon.openCount,
     tasks: view.tasks.openTasks || null,
   };
-  const tabLabel: Record<Tab, string> = { progress: "Progress", boq: L("boq"), schedule: L("schedule"), photon: "Photon", tasks: L("task", "many") };
+  const tabLabel: Record<Tab, string> = { progress: L("progress"), boq: L("boq"), schedule: L("schedule"), photon: "Photon", tasks: L("task", "many") };
   const canRecord = can("progress", "create");
+  // A comment on the location needs to see locations, as its count does.
+  const canComment = can("locations", "view");
+  const comment = canComment ? () => setThread({ type: "location", id: node.id }) : undefined;
 
   return (
     <>
@@ -171,7 +178,7 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
           {tab === "boq" && <BoqTab view={view} projectId={projectId} />}
           {tab === "schedule" && <ScheduleTab view={view} projectId={projectId} />}
           {tab === "photon" && <PhotonTab view={view} projectId={projectId} />}
-          {tab === "tasks" && <TasksTab view={view} projectId={projectId} onComment={() => setThread({ type: "location", id: node.id })} />}
+          {tab === "tasks" && <TasksTab view={view} projectId={projectId} onComment={comment} />}
         </div>
       </div>
 
@@ -181,15 +188,12 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
             <PenLine className="size-3.5" /> Record {inSentence(L("progress"))}
           </Button>
         )}
-        <Button
-          variant="secondary"
-          size="sm"
-          className={cn("rounded-full", !canRecord && "flex-1")}
-          onClick={() => setThread({ type: "location", id: node.id })}
-        >
-          <MessageSquareText className="size-3.5" /> {L("comment")}
-          {!!view.tasks.comments && <span className="tabular text-muted">{view.tasks.comments}</span>}
-        </Button>
+        {comment && (
+          <Button variant="secondary" size="sm" className={cn("rounded-full", !canRecord && "flex-1")} onClick={comment}>
+            <MessageSquareText className="size-3.5" /> {L("comment")}
+            {!!view.tasks.comments && <span className="tabular text-muted">{view.tasks.comments}</span>}
+          </Button>
+        )}
         <Button variant="secondary" size="sm" className={cn("rounded-full", !canRecord && "flex-1")} onClick={() => setTasking(true)}>
           <ClipboardList className="size-3.5" /> {L("task")}
         </Button>
@@ -216,6 +220,12 @@ function Header({ onClose, children }: { onClose: () => void; children?: ReactNo
     </header>
   );
 }
+
+const STATUS = {
+  not_started: { text: "Not started", tone: "neutral" },
+  in_progress: { text: "In progress", tone: "brand" },
+  done: { text: "Done", tone: "ok" },
+} as const;
 
 const TONE_TEXT: Record<PanelTone, string> = { ok: "text-ok", warn: "text-warn", neutral: "text-ink" };
 
@@ -326,7 +336,7 @@ function Tabs({
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!;
+    const next = stepIn(TABS, tab, step);
     onTab(next);
     refs.current[next]?.focus();
   };
@@ -424,7 +434,7 @@ function BoqTab({ view, projectId }: { view: PanelView; projectId: string }) {
         <thead>
           <tr className="text-left text-[0.6875rem] uppercase tracking-wide text-slate-400">
             <th scope="col" className="pb-2 font-medium">
-              Item
+              {L("boq_item")}
             </th>
             <th scope="col" className="pb-2 pl-3 text-right font-medium">
               Allocated
@@ -518,7 +528,7 @@ function ScheduleTab({ view, projectId }: { view: PanelView; projectId: string }
               </p>
               <div className="flex shrink-0 items-center gap-1.5">
                 {r.critical && <Badge tone="bad">{L("critical")}</Badge>}
-                <Badge tone={r.status === "Done" ? "ok" : r.status === "In progress" ? "brand" : "neutral"}>{r.status}</Badge>
+                <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].text}</Badge>
               </div>
             </div>
             <dl className="mt-2.5 grid grid-cols-3 gap-3 text-xs">
@@ -563,7 +573,7 @@ function PhotonTab({ view, projectId }: { view: PanelView; projectId: string }) 
           <ScanEye className="size-4" />
         </div>
         <div>
-          <p className="tabular text-[1.0625rem] font-semibold leading-tight text-ai">{photon.open} open</p>
+          <p className="tabular text-[1.0625rem] font-semibold leading-tight text-ai">{photon.openCount} open</p>
           <p className="text-xs text-muted">{L("observation", "many")} waiting for review</p>
         </div>
       </div>
@@ -592,7 +602,7 @@ function PhotonTab({ view, projectId }: { view: PanelView; projectId: string }) 
   );
 }
 
-function TasksTab({ view, projectId, onComment }: { view: PanelView; projectId: string; onComment: () => void }) {
+function TasksTab({ view, projectId, onComment }: { view: PanelView; projectId: string; /** Absent when the role may not comment. */ onComment?: () => void }) {
   const L = useLabels();
   const { tasks } = view;
   return (
@@ -600,6 +610,7 @@ function TasksTab({ view, projectId, onComment }: { view: PanelView; projectId: 
       <div className="grid grid-cols-2 gap-2.5">
         <Link
           to="/tasks"
+          title={`The ${inSentence(L("project"))}'s ${inSentence(L("task", "many"))}`}
           search={tasks.mineOnly ? { project: projectId } : { scope: "all", project: projectId }}
           className="group rounded-xl border border-line px-4 py-3 transition-colors hover:border-brand-200 hover:bg-brand-50/50"
         >
@@ -612,7 +623,8 @@ function TasksTab({ view, projectId, onComment }: { view: PanelView; projectId: 
         <button
           type="button"
           onClick={onComment}
-          className="group rounded-xl border border-line px-4 py-3 text-left transition-colors hover:border-brand-200 hover:bg-brand-50/50"
+          disabled={!onComment}
+          className="group rounded-xl border border-line px-4 py-3 text-left transition-colors enabled:hover:border-brand-200 enabled:hover:bg-brand-50/50"
         >
           <p className="flex items-center justify-between text-xs text-muted">
             {L("comment", "many")} <ArrowUpRight className="size-3.5 text-slate-300 transition-colors group-hover:text-brand-600" />
@@ -727,7 +739,14 @@ function PanelSkeleton() {
 
 /** The app's task creation, for this project (needs the project list the task modal picks from). */
 function TaskModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const L = useLabels();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
-  if (!projects.data) return null;
+  if (!projects.data) {
+    return (
+      <Modal open onClose={onClose} title={`New ${inSentence(L("task"))}`}>
+        {projects.error ? <ErrorNote error={projects.error} /> : <PageLoading />}
+      </Modal>
+    );
+  }
   return <NewTaskModal projects={projects.data} defaultProjectId={projectId} onClose={onClose} onCreated={onClose} />;
 }
