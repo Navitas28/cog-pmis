@@ -10,7 +10,7 @@ export interface SpaceLabel {
   text: string;
   /** A second line, such as the figure of the colour mode. */
   detail?: string | null;
-  /** A short tag before the text, such as the level's code ("F05"). */
+  /** The node's code ("F05"): its colour swatch before the name carries it as a tooltip (the name already says which). */
   badge?: string | null;
   /** The node's colour in the current mode, as a swatch inside the badge. */
   swatch?: string | null;
@@ -98,17 +98,19 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
             tabIndex={-1}
             onClick={() => onSelect?.(l.id)}
             className={cn(
-              "relative flex h-7 items-center group-data-[shown=1]:pointer-events-auto gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-0.5 pr-2.5 text-xs shadow-[0_1px_2px_rgba(31,36,48,0.08),0_4px_12px_-2px_rgba(31,36,48,0.12)] ring-1 transition-colors",
+              l.badge ? "pl-1" : "pl-2.5",
+              "relative flex h-7 items-center group-data-[shown=1]:pointer-events-auto gap-1.5 whitespace-nowrap rounded-full py-0.5 pr-2.5 text-xs shadow-[0_1px_2px_rgba(31,36,48,0.08),0_4px_12px_-2px_rgba(31,36,48,0.12)] ring-1 transition-colors",
               l.selected ? "bg-brand-600 text-white ring-brand-600" : l.hovered ? "bg-white text-ink ring-2 ring-brand-500" : "bg-white/95 text-ink ring-black/[0.06] backdrop-blur-sm",
             )}
           >
+            {/* The name says which node it is; the code would repeat it, so the badge is the colour swatch alone. */}
             {l.badge && (
               <span
-                className={cn("grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-[0.6875rem] font-semibold tabular", l.selected ? "bg-white/20 text-white" : "text-ink ring-1 ring-inset ring-black/[0.06]")}
-                style={l.selected ? undefined : { background: l.swatch ?? "var(--color-brand-50)" }}
-              >
-                {l.badge}
-              </span>
+                title={l.badge}
+                aria-hidden
+                className={cn("size-[1.125rem] shrink-0 rounded-full", l.selected ? "ring-2 ring-white/80" : "ring-1 ring-inset ring-black/[0.08]")}
+                style={{ background: l.swatch ?? "var(--color-brand-50)" }}
+              />
             )}
             <span className="font-medium">{l.text}</span>
             {l.detail && <span className={cn("tabular font-semibold", l.selected ? "text-white/85" : "text-muted")}>{l.detail}</span>}

@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
 import { Dropdown } from "./dropdown";
+import { useImmersive } from "./immersive";
 import { PROJECT_NAV } from "./project-nav";
 
 export function AppShell() {
@@ -28,13 +29,14 @@ export function AppShell() {
   const matchRoute = useMatchRoute();
 
   const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const immersive = useImmersive();
 
   return (
     <LabelScope tenant={me?.tenant?.labelOverrides}>
       <div className="flex h-full bg-canvas">
         <aside
           aria-label="Main navigation"
-          className={cn("flex shrink-0 flex-col border-r border-line bg-white transition-[width] duration-200", collapsed ? "w-[4.5rem]" : "w-[17.5rem]")}
+          className={cn("flex shrink-0 flex-col border-r border-line bg-white transition-[width] duration-200", collapsed ? "w-[4.5rem]" : "w-[17.5rem]", immersive && "hidden")}
         >
           <div className={cn("flex items-center pb-6 pt-7", collapsed ? "flex-col gap-4 px-3" : "gap-2 pl-7 pr-4")}>
             <Link to="/" title={collapsed ? "Portfolio" : undefined} className={cn("min-w-0", collapsed ? "grid place-items-center" : "flex-1")}>

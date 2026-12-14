@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { NodeSummary, Settings, VerticalKey } from "@pmis/shared";
 import {
@@ -44,8 +44,6 @@ export interface NodePanelProps {
   /** Company settings for the colour rules: delayed threshold and AI variance threshold. */
   settings: Pick<Settings, "statusDelayedPts" | "aiVarianceThresholdPts">;
   onClose: () => void;
-  /** A step of the path in the header selects that node. */
-  onSelectNode: (nodeId: string) => void;
   /** Placement over the 3D view; by default it floats at the right edge, top to bottom. */
   className?: string;
 }
@@ -83,7 +81,7 @@ export function NodePanel(props: NodePanelProps): ReactNode {
   );
 }
 
-function PanelBody({ summary, loading, error, onRetry, projectId, vertical, settings, onClose, onSelectNode }: NodePanelProps) {
+function PanelBody({ summary, loading, error, onRetry, projectId, vertical, settings, onClose }: NodePanelProps) {
   const L = useLabels();
   const { can } = useAccess();
   const [tab, setTab] = useState<Tab>("progress");
@@ -144,23 +142,6 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
   return (
     <>
       <Header onClose={onClose}>
-        {node.path.length > 0 && (
-          <nav aria-label="Path" className="mb-1.5 flex min-w-0 flex-wrap items-center gap-0.5 text-xs text-muted">
-            {node.path.map((a) => (
-              <span key={a.id} className="flex min-w-0 items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => onSelectNode(a.id)}
-                  title={`${L(a.nodeType)}: ${a.name}`}
-                  className="max-w-[9rem] truncate rounded px-0.5 transition-colors hover:text-brand-700 hover:underline"
-                >
-                  {a.name}
-                </button>
-                <ChevronRight className="size-3 shrink-0 text-slate-300" aria-hidden />
-              </span>
-            ))}
-          </nav>
-        )}
         <h2 className="truncate text-lg font-semibold leading-snug text-ink" title={node.name}>
           {node.name}
         </h2>
@@ -200,7 +181,7 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
       </footer>
 
       {recording && <RecordProgressDrawer projectId={projectId} vertical={vertical} initialLocationId={node.id} onClose={() => setRecording(false)} />}
-      {tasking && <TaskModal projectId={projectId} onClose={() => setTasking(false)} />}
+      {tasking && <TaskModal projectId={projectId} locationId={node.id} onClose={() => setTasking(false)} />}
     </>
   );
 }
@@ -738,8 +719,9 @@ function PanelSkeleton() {
 }
 
 /** The app's task creation, for this project (needs the project list the task modal picks from). */
-function TaskModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+function TaskModal({ projectId, locationId, onClose }: { projectId: string; locationId: string; onClose: () => void }) {
   const L = useLabels();
+  const qc = useQueryClient();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
   if (!projects.data) {
     return (
@@ -748,5 +730,18 @@ function TaskModal({ projectId, onClose }: { projectId: string; onClose: () => v
       </Modal>
     );
   }
-  return <NewTaskModal projects={projects.data} defaultProjectId={projectId} onClose={onClose} onCreated={onClose} />;
+  return (
+    <NewTaskModal
+      projects={projects.data}
+      defaultProjectId={projectId}
+      entityType="location"
+      entityId={locationId}
+      onClose={onClose}
+      onCreated={() => {
+        // The task counts on the location's summary.
+        void qc.invalidateQueries({ queryKey: ["space-node", projectId] });
+        onClose();
+      }}
+    />
+  );
 }

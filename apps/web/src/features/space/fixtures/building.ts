@@ -125,10 +125,10 @@ export const buildingTimeline: SpaceTimeline = {
   frames: monthEnds(FIRST_MONTH, 18, FIXTURE_TODAY).map(buildingFrame),
   ai: [
     // Over the work the AI has an estimate for: Floor 3 agrees, Floor 4 reads behind what was reported, Floor 5's
-    // blockwork reads started though nothing is reported yet.
+    // blockwork reads started though nothing is reported yet. Variance is reported minus AI, as the API gives it.
     { id: BUILDING_LEVELS[4]!.id, percent: 100, reportedPercent: 100, variance: 0 },
-    { id: BUILDING_LEVELS[5]!.id, percent: 88, reportedPercent: 100, variance: -12 },
-    { id: BUILDING_LEVELS[6]!.id, percent: 8, reportedPercent: 0, variance: 8 },
+    { id: BUILDING_LEVELS[5]!.id, percent: 88, reportedPercent: 100, variance: 12 },
+    { id: BUILDING_LEVELS[6]!.id, percent: 8, reportedPercent: 0, variance: -8 },
   ],
 };
 
@@ -155,7 +155,7 @@ export const buildingNodeSummary: NodeSummary = {
   progress: {
     percent: floor5Today.percent,
     plannedPercent: floor5Today.plannedPercent,
-    ai: { value: "595200.00", percent: 8, reportedPercent: 0, variance: 8 },
+    ai: { value: "595200.00", percent: 8, reportedPercent: 0, variance: -8 },
     value: FLOOR_5_VALUE.toFixed(2),
     achievedValue: share(floor5Today.percent),
     plannedValue: share(floor5Today.plannedPercent),

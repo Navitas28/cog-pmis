@@ -128,7 +128,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       const photoNote = r.photosSaved ? `, ${r.photosSaved} photo${r.photosSaved > 1 ? "s" : ""}` : "";
       toast("ok", `${L("progress_entry")} saved: ${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}${photoNote}`);
       if (r.photoErrors.length) toast("error", `Some photos were not saved. ${r.photoErrors.join(". ")}`);
-      await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq", "linear-map", "item-position"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
+      await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq", "linear-map", "item-position", "space", "space-timeline", "space-node"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
       await qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
     },
