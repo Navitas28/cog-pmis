@@ -132,11 +132,11 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
             {l.aiFlag && <span className={cn("rounded px-1 text-[0.625rem] font-bold leading-4", l.selected ? "bg-white text-ai" : "bg-ai-soft text-ai")}>AI</span>}
           </button>
           {l.hint && (l.hovered || l.selected) && (
-            // Under the pill, not beside it: beside, it would run under the panel or off the canvas.
+            // Under the pill, ending at its right edge: beside it, or running on to the right, it would go under the panel.
             <span
               className={cn(
                 "absolute top-full mt-1.5 whitespace-nowrap rounded-full bg-ink/90 px-2.5 py-1 text-[0.6875rem] font-medium leading-4 text-white shadow-lg tabular",
-                (l.placement ?? "side") === "side" ? "left-0" : "left-1/2 -translate-x-1/2",
+                (l.placement ?? "side") === "side" ? "right-0" : "left-1/2 -translate-x-1/2",
               )}
             >
               {l.hint}
