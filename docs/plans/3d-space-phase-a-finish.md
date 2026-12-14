@@ -46,3 +46,5 @@ Owns any file needed to make the gates green, with the smallest fix and a note p
 
 - C2 also: accessible names on `NodePanel` figure tiles (dl/dt/dd or aria-label); `data-node-id` on each scene label wrapper; `data-testid="fly-chainage"` on the fly-along readout. Q1 then switches its selectors to them.
 - F3 also: the shared Postgres went into recovery under memory pressure while 4 agents ran e2e and API suites; run the final gates with no other agents running.
+- V1 also: the section cut opens at the middle of the road; open it at the selected segment, or else at the first stretch behind plan, so the demo does not need a long ruler drag. Then update `docs/demo-script.md` 6a.
+- F3 also: re-check every control name and shortcut in `docs/demo-script.md` 6a against the final UI (Q2 wrote it against W6's work in progress), and the seeded correction chainage.
