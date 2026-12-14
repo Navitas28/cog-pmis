@@ -13,14 +13,14 @@ import { CameraRig, FLOATING_SHADOW } from "./CameraRig";
 import { type LocalPoint, toLocal, type Vec3 } from "./geometry/frame";
 import { buildMassing, type LevelPrism } from "./geometry/massing";
 import { LabelTracker, Labels, type SpaceLabel, useLabelLayer } from "./Labels";
-import { peelGap, RoadCorridor, type RoadHover, stackHeight } from "./RoadCorridor";
+import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, stackHeight } from "./RoadCorridor";
 import { type AlignmentLine, alignmentLine } from "./road/alignment";
 import { ChainageMarkers, markerChainages } from "./road/ChainageMarkers";
 import { CutPlane } from "./road/CutPlane";
 import { groupingStretches, isStretch } from "./road/nodes";
 import { layerTint } from "./road/ribbon-material";
-import { SectionSlicer } from "./SectionSlicer";
-import { groundProfile, type LocalRect, Terrain, useTerrain } from "./Terrain";
+import { SectionSlicer, STATUS_TEXT, statusOf } from "./SectionSlicer";
+import { groundProfile, type LocalRect, niceStep, Terrain, useTerrain } from "./Terrain";
 import type { SceneBounds } from "./view-model/camera-presets";
 import { explodeOffsets } from "./view-model/explode";
 import { floorAppearance } from "./view-model/floor-appearance";
@@ -456,9 +456,7 @@ function RoadScene(props: SceneProps): ReactNode {
   const halfWidth = crossSection ? crossSection.medianWidthM / 2 + crossSection.carriagewayWidthM + crossSection.shoulderWidthM : 0;
   const rect = useMemo<LocalRect | null>(() => {
     if (alignmentLocal.length < 2) return null;
-    const xs = alignmentLocal.map((p) => p[0]);
-    const ys = alignmentLocal.map((p) => p[1]);
-    const [w, s, e, n] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const [w, s, e, n] = extentOf(alignmentLocal);
     const pad = Math.max(TERRAIN_PAD_M, TERRAIN_PAD_SHARE * Math.max(e - w, n - s));
     return [w - pad, s - pad, e + pad, n + pad];
   }, [alignmentLocal]);
@@ -478,12 +476,11 @@ function RoadScene(props: SceneProps): ReactNode {
   // The whole road with the stack at full peel, so peeling never reframes the camera.
   const bounds = useMemo<SceneBounds>(() => {
     if (!rect || !crossSection) return { min: [-20, 0, -20], max: [20, 10, 20] };
-    const xs = alignmentLocal.map((p) => p[0]);
-    const ys = alignmentLocal.map((p) => p[1]);
+    const [w, s, e, n] = extentOf(alignmentLocal);
     const samples = Array.from({ length: 64 }, (_, i) => ground(start + ((end - start) * i) / 63));
     return {
-      min: [Math.min(...xs) - halfWidth, Math.min(...samples), -Math.max(...ys) - halfWidth],
-      max: [Math.max(...xs) + halfWidth, Math.max(...samples) + stackH + peelMax, -Math.min(...ys) + halfWidth],
+      min: [w - halfWidth, Math.min(...samples), -n - halfWidth],
+      max: [e + halfWidth, Math.max(...samples) + stackH + peelMax, -s + halfWidth],
     };
   }, [rect, crossSection, alignmentLocal, ground, start, end, halfWidth, stackH, peelMax]);
   const radius = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2;
@@ -555,7 +552,7 @@ function RoadScene(props: SceneProps): ReactNode {
         camera={{ fov: 35, near: 0.5, far: Math.max(2000, radius * 40), position: [radius * 2, radius * 1.5, radius * 2] }}
         onPointerMissed={(e) => {
           const d = down.current;
-          if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+          if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_SLOP_PX) return;
           if (e.type === "click") onSelect(null);
         }}
       >
@@ -601,7 +598,7 @@ function RoadScene(props: SceneProps): ReactNode {
         <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />
         <Effects meshes={NO_MESHES} outlined={NO_IDS} hoveredId={null} />
         <ReadySignal
-          enabled={(hasRoad || model.origin === null) && terrainState.status !== "loading"}
+          enabled={!hasRoad || terrainState.status !== "loading"}
           onReady={() => {
             setReady(true);
             onReady?.();
@@ -655,11 +652,16 @@ const NO_MESHES: ReadonlyMap<string, Mesh> = new Map();
 const NO_IDS = new Set<string>();
 const MARKER_ID = "chainage:";
 
-/** A round grid step near `x`: 1, 2 or 5 times a power of ten. */
-function niceStep(x: number): number {
-  const p = 10 ** Math.floor(Math.log10(Math.max(1, x)));
-  const f = x / p;
-  return (f < 1.5 ? 1 : f < 3.5 ? 2 : 5) * p;
+/** West, south, east and north of a line in local metres (a loop: a 40 km line may hold too many points to spread). */
+function extentOf(points: LocalPoint[]): [number, number, number, number] {
+  let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    w = Math.min(w, x);
+    e = Math.max(e, x);
+    s = Math.min(s, y);
+    n = Math.max(n, y);
+  }
+  return [w, s, e, n];
 }
 
 /** The box around a stretch of road, from samples along it. */
@@ -735,7 +737,7 @@ function hoverText(hover: RoadHover, frame: TimelineFrame | null, crossSection: 
   const stack = sectionStack(frame, crossSection, hover.chainage);
   const index = stack.findIndex((l) => l.layer === hover.layer);
   const lane = stack[index]?.lanes.find((x) => x.lane === hover.lane);
-  const status = lane?.done ? "Done" : lane?.planned ? "Behind plan" : "Not started";
+  const status = STATUS_TEXT[statusOf(lane ?? { done: false, planned: false })];
   const node = hover.nodeId ? nodeById.get(hover.nodeId) : undefined;
   return {
     title: `${L(hover.layer)} ${L(hover.lane)}`,

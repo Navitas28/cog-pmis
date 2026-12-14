@@ -19,9 +19,10 @@ export interface SectionSlicerProps {
   className?: string;
 }
 
-type Status = "done" | "behind" | "not_started";
-const statusOf = (l: { done: boolean; planned: boolean }): Status => (l.done ? "done" : l.planned ? "behind" : "not_started");
-const STATUS_TEXT: Record<Status, string> = { done: "Done", behind: "Behind plan", not_started: "Not started" };
+/** A layer's status on a lane at the frame date: laid, planned laid by then but not, or not started. */
+export type LaneStatus = "done" | "behind" | "not_started";
+export const statusOf = (l: { done: boolean; planned: boolean }): LaneStatus => (l.done ? "done" : l.planned ? "behind" : "not_started");
+export const STATUS_TEXT: Record<LaneStatus, string> = { done: "Done", behind: "Behind plan", not_started: "Not started" };
 
 /** Drawing size in SVG units: the section is drawn to scale across, and to a larger scale up (noted on the drawing). */
 const DRAW_W = 520;
@@ -68,7 +69,7 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
         </button>
       </header>
 
-      <SectionDrawing crossSection={crossSection} stack={stack} hex={hex} paleHex={paleHex} name={L} />
+      <SectionDrawing crossSection={crossSection} stack={stack} hex={hex} paleHex={paleHex} label={L} />
 
       <table className="mx-4 mb-2 w-[calc(100%-2rem)] text-xs">
         <thead>
@@ -107,7 +108,7 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
   );
 }
 
-function StatusChip({ status }: { status: Status }) {
+function StatusChip({ status }: { status: LaneStatus }) {
   return (
     <span
       className={cn(
@@ -123,7 +124,7 @@ function StatusChip({ status }: { status: Status }) {
   );
 }
 
-function SectionDrawing({ crossSection, stack, hex, paleHex, name }: { crossSection: CrossSection; stack: SectionLayer[]; hex: (i: number) => string; paleHex: (i: number) => string; name: (key: string) => string }) {
+function SectionDrawing({ crossSection, stack, hex, paleHex, label }: { crossSection: CrossSection; stack: SectionLayer[]; hex: (i: number) => string; paleHex: (i: number) => string; label: (key: string) => string }) {
   const hatchId = useId();
   const groundId = useId();
   const { carriagewayWidthM: cw, shoulderWidthM: sw, medianWidthM: mw } = crossSection;
@@ -165,7 +166,7 @@ function SectionDrawing({ crossSection, stack, hex, paleHex, name }: { crossSect
             const shoulderX = lane.lane === "lhs" ? x(a) : x(b - sw);
             return (
               <g key={`${l.layer}-${lane.lane}`}>
-                <title>{`${name(l.layer)} ${name(lane.lane)}: ${STATUS_TEXT[status]}`}</title>
+                <title>{`${label(l.layer)} ${label(lane.lane)}: ${STATUS_TEXT[status]}`}</title>
                 <rect x={x(a)} y={top} width={(b - a) * sx} height={h} fill={fill} stroke={status === "not_started" ? "#b9b6c9" : "rgba(31,36,48,0.35)"} strokeWidth={0.75} strokeDasharray={status === "not_started" ? "3 2" : undefined} />
                 {/* The shoulder a shade darker, as in the scene. */}
                 <rect x={shoulderX} y={top} width={sw * sx} height={h} fill="rgba(31,36,48,0.08)" />
@@ -174,10 +175,10 @@ function SectionDrawing({ crossSection, stack, hex, paleHex, name }: { crossSect
           }),
         )}
         <text x={x((cw + sw) / 2)} y={TOP_PAD - 9} textAnchor="middle" className="fill-muted text-[11px] font-semibold">
-          {name("lhs")}
+          {label("lhs")}
         </text>
         <text x={x(totalW - (cw + sw) / 2)} y={TOP_PAD - 9} textAnchor="middle" className="fill-muted text-[11px] font-semibold">
-          {name("rhs")}
+          {label("rhs")}
         </text>
         <text x={DRAW_W - 4} y={height - 5} textAnchor="end" className="fill-muted text-[9.5px]">
           {`${totalW.toFixed(1)} m across, heights x${exaggeration}`}

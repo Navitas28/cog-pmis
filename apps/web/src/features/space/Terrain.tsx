@@ -165,7 +165,7 @@ export function Terrain({ origin, rect, field, baseM, imagery }: TerrainProps): 
   return (
     <mesh geometry={geometry} receiveShadow renderOrder={-1} raycast={() => undefined}>
       <meshStandardMaterial
-        key={imagery ? "imagery" : "neutral"}
+        key={`${imagery ? "imagery" : "neutral"}-${baseM}-${contourM}`}
         color={imagery ? "#ffffff" : GROUND_TINT}
         map={texture}
         roughness={1}
@@ -240,10 +240,11 @@ function terrainGeometry(origin: Origin, [w, s, e, n]: LocalRect, field: HeightF
   g.computeVertexNormals();
   g.computeBoundingSphere();
   // About ten contours over the relief, at a round interval of at least 2 m.
-  return { geometry: g, contourM: Math.max(2, niceInterval((high - low) / 10)) };
+  return { geometry: g, contourM: Math.max(2, niceStep((high - low) / 10)) };
 }
 
-function niceInterval(x: number): number {
+/** A round step near `x`: 1, 2 or 5 times a power of ten (grids, contours). */
+export function niceStep(x: number): number {
   const p = 10 ** Math.floor(Math.log10(Math.max(1e-6, x)));
   const f = x / p;
   return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;

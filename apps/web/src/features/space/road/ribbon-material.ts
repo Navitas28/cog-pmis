@@ -20,8 +20,8 @@ export function paleTint(tint: Color): Color {
   return tint.clone().lerp(new Color("#ffffff"), 0.8);
 }
 
-/** Coverage texels per ribbon: about a metre each on a 5 km road, 10 m on a 40 km one. */
-export const COVERAGE_TEXELS = 4096;
+/** Coverage texels per ribbon: under a metre each on a 5 km road, 5 m on a 40 km one (8192 is every WebGL2 GPU's floor in practice). */
+export const COVERAGE_TEXELS = 8192;
 
 /** A 1D texture of a ribbon's coverage: red is done, green is planned done by the frame date (coverageTexture, 0 or 255). */
 export function coverageDataTexture(): DataTexture {

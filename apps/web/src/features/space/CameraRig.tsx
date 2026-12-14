@@ -111,7 +111,7 @@ export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDis
 
   // Fly-along: a play starts where the last one stopped (from the start once it ended or the path changed), swinging
   // the camera to the path first; then each frame sets the pose with no smoothing, so the glide is exactly the path's.
-  const flight = useRef<{ path: FlyPath; t: number; lead: number } | null>(null);
+  const flight = useRef<{ path: FlyPath; t: number; lead: number; ended: boolean } | null>(null);
   const flyPath = fly?.path ?? null;
   const playing = !!fly?.playing;
   useEffect(() => {
@@ -122,22 +122,23 @@ export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDis
       return;
     }
     const f = flight.current;
-    if (!f || f.path !== flyPath || f.t >= flyPath.durationS) flight.current = { path: flyPath, t: 0, lead: FLY_LEAD_S };
-    else f.lead = FLY_LEAD_S * 0.4;
+    // A new path mid-flight (the terrain arrived) carries on from where the camera is; an ended flight starts over.
+    if (!f || f.ended || f.t >= flyPath.durationS) flight.current = { path: flyPath, t: 0, lead: FLY_LEAD_S, ended: false };
+    else Object.assign(f, { path: flyPath, t: Math.min(f.t, flyPath.durationS), lead: FLY_LEAD_S * 0.4 });
     c.enabled = false;
     void goTo(c, flyPath.at(flight.current!.t), true);
     invalidate();
     return () => void (c.enabled = true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flyPath, playing]);
-  const ticks = useRef(fly);
+  const latestFly = useRef(fly);
   useEffect(() => {
-    ticks.current = fly;
+    latestFly.current = fly;
   });
   useFrame((_, delta) => {
     const c = controls.current;
     const f = flight.current;
-    if (!c || !f || !playing || f.path !== flyPath) return;
+    if (!c || !f || !playing || f.path !== flyPath || f.ended) return;
     invalidate();
     if (f.lead > 0) {
       f.lead -= delta;
@@ -145,8 +146,11 @@ export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDis
     }
     f.t = Math.min(f.path.durationS, f.t + Math.min(delta, 0.1));
     void goTo(c, f.path.at(f.t), false);
-    ticks.current?.onTick?.(f.path.distanceAt(f.t));
-    if (f.t >= f.path.durationS) ticks.current?.onEnd?.();
+    latestFly.current?.onTick?.(f.path.distanceAt(f.t));
+    if (f.t >= f.path.durationS && !f.ended) {
+      f.ended = true;
+      latestFly.current?.onEnd?.();
+    }
   });
 
   return (

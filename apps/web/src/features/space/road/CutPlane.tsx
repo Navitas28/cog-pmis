@@ -24,10 +24,22 @@ const CUT_COLOR = "#5b50e8";
 export function CutPlane({ line, chainage, groundAt, halfWidthM, heightM, onChange }: CutPlaneProps): ReactNode {
   const get = useThree((s) => s.get);
   /** The camera controls hold still while the cut is dragged. */
+  const held = useRef(false);
   const holdCamera = (hold: boolean) => {
     const controls = get().controls as { enabled: boolean } | null;
-    if (controls) controls.enabled = !hold;
+    // Only give back what this drag took, so a fly-along that holds the camera keeps it.
+    if (!controls || held.current === hold || (hold && !controls.enabled)) return;
+    held.current = hold;
+    controls.enabled = !hold;
   };
+  // Closed mid-drag: give the camera back.
+  useEffect(
+    () => () => {
+      const controls = get().controls as { enabled: boolean } | null;
+      if (held.current && controls) controls.enabled = true;
+    },
+    [get],
+  );
   const invalidate = useThree((s) => s.invalidate);
   const [dragging, setDragging] = useState(false);
   const [hovered, setHovered] = useState(false);

@@ -1,7 +1,7 @@
 import type { CrossSection, SpaceLane, SpaceNode, TimelineFrame } from "@pmis/shared";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, type Group, type MeshStandardMaterial } from "three";
+import { BufferAttribute, BufferGeometry, type Group, Mesh, type MeshStandardMaterial } from "three";
 import { smoothDamp } from "./Building";
 import { sweepCorridor, sweepMedian, type Ribbon } from "./geometry/corridor";
 import { coverageTexture } from "./geometry/coverage-texture";
@@ -52,12 +52,13 @@ export interface RoadCorridorProps {
 }
 
 /** A pointer that moved more than this many pixels between down and up was a drag (orbit), not a click. */
-const CLICK_SLOP_PX = 5;
+export const CLICK_SLOP_PX = 5;
 /** Seconds the peel and fade springs take to settle about two thirds of the way. */
 const SMOOTH_S = 0.28;
 /** The gap between peeled layers, as a share of the exaggerated stack's height. */
 const PEEL_GAP_SHARE = 0.32;
 const NO_RANGE: [number, number] = [-1, -1];
+const noRaycast = () => undefined;
 
 /** The scene height of the exaggerated stack. */
 export function stackHeight(crossSection: CrossSection, exaggeration: number): number {
@@ -84,10 +85,10 @@ export function RoadCorridor(props: RoadCorridorProps): ReactNode {
 
   const ribbons = useMemo(() => {
     const swept = sweepCorridor(alignmentLocal, startChainage, endChainage, crossSection, { exaggeration });
-    return swept.map((r, i) => {
+    return swept.map((r) => {
       const geometry = toGeometry(r, groundAt);
       const texture = coverageDataTexture();
-      const { material, uniforms } = ribbonMaterial(texture, layerTint(Math.floor(i / 2), crossSection.layers.length), r.carriagewayV);
+      const { material, uniforms } = ribbonMaterial(texture, layerTint(crossSection.layers.findIndex((l) => l.layer === r.layer), crossSection.layers.length), r.carriagewayV);
       uniforms.uSpan.value.set(startChainage, endChainage - startChainage);
       return { layer: r.layer, lane: r.lane, geometry, texture, material, uniforms };
     });
@@ -209,7 +210,7 @@ export function RoadCorridor(props: RoadCorridorProps): ReactNode {
           {ribbons
             .filter((r) => r.layer === layer)
             .map((r) => (
-              <RibbonMesh key={`${r.layer}-${r.lane}`} ribbon={r} {...handlers(r.layer, r.lane)} />
+              <RibbonMesh key={`${r.layer}-${r.lane}`} ribbon={r} pickable={visibleLayers.includes(r.layer)} {...handlers(r.layer, r.lane)} />
             ))}
         </group>
       ))}
@@ -224,13 +225,15 @@ export function RoadCorridor(props: RoadCorridorProps): ReactNode {
 
 interface RibbonMeshProps {
   ribbon: { geometry: BufferGeometry; material: MeshStandardMaterial };
+  /** A hidden (or hiding) layer is not hovered or clicked: the pointer reaches the layer under it. */
+  pickable: boolean;
   onPointerMove: (e: ThreeEvent<PointerEvent>) => void;
   onPointerOut: () => void;
   onClick: (e: ThreeEvent<MouseEvent>) => void;
 }
 
-function RibbonMesh({ ribbon, onPointerMove, onPointerOut, onClick }: RibbonMeshProps) {
-  return <mesh geometry={ribbon.geometry} material={ribbon.material} receiveShadow onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick} />;
+function RibbonMesh({ ribbon, pickable, onPointerMove, onPointerOut, onClick }: RibbonMeshProps) {
+  return <mesh geometry={ribbon.geometry} material={ribbon.material} receiveShadow raycast={pickable ? Mesh.prototype.raycast : noRaycast} onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick} />;
 }
 
 /** A swept solid as a BufferGeometry, lifted onto the ground by each vertex's chainage (its `u`). */
