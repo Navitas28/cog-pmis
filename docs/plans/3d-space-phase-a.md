@@ -210,3 +210,5 @@ Master runs `npm run check` after each merge; a red check goes back to the agent
 - Every agent first fast-forwards its worktree to `space-phase-a` (worktrees start from `main`) and runs `npm install`.
 - A1 helper names (use these, not `entriesAsOf`): `apps/api/src/progress/as-of.ts` exports `workDoneBy`, `loadProgressHistory`, `progressAsOf`, `toRangeEntry`, `DatedEntry`.
 - Follow-ups for a cleanup agent after Wave 2: `apps/api/src/schedule/forecast.service.ts:104` should use `workDoneBy`; verify `recordAiAccepted` refuses future work dates (a timeline frame at today must equal the no-`asOf` result).
+- A2 accepted choices: a column whose own shape is `dxf` or `ifc` refuses the building questions with 409; cross-section layers must be in pack order bottom up; an alignment without a line is returned as `alignment: null` while `crossSection` may still be set (web must not assume one implies the other); a MultiPolygon site returns `site: null` but still counts for origin and bounds.
+- More cleanup follow-ups: share the "first alignment by name" query (4 places) and the duplicated `json`/`num` helpers.
