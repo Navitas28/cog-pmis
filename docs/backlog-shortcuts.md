@@ -502,6 +502,80 @@ Depends on the revert guard for created records (domain model 20.2).
 Acceptance:
 - A batch committed before migration 0039 whose draft BOQ item was given a rate after the backfill refuses its revert, naming the item.
 
+## Phase H - 3D space beyond the questions
+
+Follows 3D space Phase A (`docs/plans/3d-space-phase-a.md`, ADR 0027), which added shortcuts 103-108.
+Read ADR 0027 and domain model 18.2 first.
+Order: H1 before H2, because customers hold mostly 2D drawings; H3 to H5 when a customer needs them.
+
+### H1. 2D CAD plans (DWG and DXF)
+
+Pays back 107 and the DWG and DXF part of 108.
+
+- Upload a DWG or DXF as the customer has it; DWG is converted to DXF server-side in a background job (ADR 0020), so nobody exports anything.
+- One plan per floor, or one typical plan applied to a range of floors.
+- The user picks the drawing units and two reference points (for example grids A1 and D4) so every floor lines up on the same origin.
+- Closed polylines and hatches become zones, named from text labels; a mapping screen links layers and zones to location nodes, and unmapped layers stay as reference.
+- Zones write `node_shapes` with source `dxf`; the plan lines are drawn on their floor slab in the 3D space.
+- The files are stored as documents with a model mapping (CAD layer or zone to node).
+
+Depends on Phase A, background jobs (F0, done) and object storage (ADR 0008).
+Decision: the DWG converter (ODA File Converter or LibreDWG), after a licence check, recorded in an ADR.
+
+Acceptance:
+- A floor plan DWG uploaded for floors 1 to 9 shows its zones on every one of those floors, lined up with the tower footprint.
+- A zone mapped to a unit node is selectable in 3D and its panel shows that unit's allocations.
+- Answering the building questions again leaves `dxf` shapes unchanged.
+
+### H2. 3D models (IFC), optional
+
+Pays back the IFC part of 108.
+
+- Import an IFC model: storeys map to floor nodes, spaces to zones, by name with a confirm step; elements carry quantities for later BOQ checks.
+- An IFC file can create the location tree for a new project, through the project import (ADR 0026).
+- Shapes are written with source `ifc`; the model is stored as a document with a mapping from IFC GUIDs to nodes.
+
+Depends on H1 (model mapping and the documents it uses).
+Decision: which customer drives it, and whether elements (not only storeys and spaces) are drawn.
+
+Acceptance:
+- A sample IFC with 10 storeys maps to 10 floor nodes, and the 3D space draws the model's storeys in place of the generated floors.
+
+### H3. Road corridor depth
+
+Pays back 103 and 104.
+
+- Cross-section templates by chainage range (widenings, tapers, junction flares, pavement design changes), prefilled from typical cross-section drawings or a corridor model (LandXML, Civil 3D).
+- Structures (culverts, bridges, junctions) as location nodes with their own shapes and panels in the corridor.
+
+Depends on Phase A, and on H1 for reading cross-section drawings.
+
+Acceptance:
+- A road with a widening from 7 m to 10.5 m between 4+000 and 4+200 draws the taper, and coverage still colours by chainage.
+- A culvert node at 6+350 is drawn across the corridor and opens its panel.
+
+### H4. AI estimates in the time slider
+
+Pays back 105.
+
+- Each timeline frame carries the AI estimates known at its date, from the observations received up to then.
+
+Depends on Phase A.
+
+Acceptance:
+- Scrubbing to a month before an observation was received shows no AI estimate for its allocation in the "AI vs reported" mode.
+
+### H5. Documents in the node panel
+
+Pays back 106.
+
+- A documents tab in the node panel listing the drawings and documents linked to the node and its subtree.
+
+Depends on the documents module (domain model 16).
+
+Acceptance:
+- A drawing linked to Floor 3 shows on Floor 3's documents tab and on its tower's.
+
 ## Decisions needed from the product owner
 
 | Item | Decision |
@@ -519,4 +593,6 @@ Acceptance:
 | G2 | Whether role suggestions learn across projects of one company. |
 | G4 | Default days and roles for gap tasks. |
 | G5 | Which customer needs export, P6 depth or a native image, and whether two-way sync is wanted. |
+| H1 | DWG converter (ODA File Converter or LibreDWG), after a licence check. |
+| H2 | Which customer drives IFC import, and whether elements are drawn. |
 | All | Deployment target and region (API, database and S3 in one region). |

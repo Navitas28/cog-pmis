@@ -118,6 +118,11 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Alignment | The reference line of a linear asset (road centreline) along which chainage is measured. |
 | Site boundary | The outline of a project's site on the map, or a single point (usually the main gate) when the outline is not known. |
 | Chainage | Distance along an alignment, written as km+m (12+350 = 12.350 km). |
+| Lane | One side of a road's carriageway (left or right) along which coverage is drawn. Work recorded on both sides counts on both lanes. |
+| 3D space | A project's full-screen 3D view of its location tree: buildings as stacked floors, roads as a layered corridor on terrain, coloured by progress and replayed over time. A view only: clicking a shape selects its location node, and no business rule lives in the viewer (ADR 0027). |
+| Node shape | The shape of one location node in the 3D space: a footprint polygon (none means the parent's), a base elevation and a height, in metres. Its source says where it came from: `generated` from the setup questions, `dxf` from a 2D CAD plan or `ifc` from a BIM model. Regenerating from the questions never touches `dxf` or `ifc` shapes. |
+| Cross-section template | The shape of a road across its alignment, one per alignment: carriageway, median and shoulder widths, and the thickness of each pavement layer (defaults from the vertical pack). The 3D space sweeps it along the alignment to draw the corridor. |
+| Model timeline | The 3D space's replay of progress: one frame at each month end from the first planned or recorded date to the later of today and the planned finish, plus today. Each frame holds achieved and planned progress per location node, and covered and planned chainage ranges per road layer and lane, counting only progress entries with a work date up to the frame. |
 | Vertical pack | A versioned configuration bundle for one vertical: node types, item categories, stage lists, checklists, units, KPIs, templates. |
 | Item category | The kind of work a BOQ item is, from a fixed list of its project's vertical pack (for buildings: structure, masonry, finishes). Picks the stage list its progress is recorded by; an item without one uses the default stage list (9.2). |
 | Stage list | The ordered stages progress on an item is recorded by, each with a weight: the share of the item's work it stands for. The weights of a list add up to 100%. One per item category, plus the default list (9.2). |
@@ -341,6 +346,7 @@ Contents:
 - Item categories and default units.
 - Stage lists per node type or item category (for example Excavation > PCC > Footing > Column > Slab), used by progress entry and by Photon.
 - Layer lists for linear work.
+- What the 3D space draws (`space`): a stack of level node types in column node types (floors in towers), or a corridor along the alignment (18.2).
 - Checklist and inspection templates.
 - Default schedule templates (WBS).
 - KPI definitions and dashboard layouts.
@@ -788,18 +794,48 @@ Quality is continuous, not only a final snag stage.
 
 ## 18. Spatial viewer
 
-One viewer with GIS as the base.
+Two views over the same location tree: the GIS map (ADR 0009) and the 3D space (ADR 0027).
+
+### 18.1 Map
 
 - **Map layer:** project and node geometries, alignments, satellite or drone imagery.
-- **CAD/BIM layer:** DXF, GLB and later IFC files, geo-placed on the map.
-  Users drill down from the site map into the model, then to floors and zones.
-- **Mapping:** each CAD layer or zone is mapped to a location node, not to a package or contract.
-  Unmapped layers stay as reference only.
 - **Progress overlay:** colours nodes or linear ranges by reported, planned, AI estimate or variance.
 - **Observation overlay:** shows Photon observations at their frame position on every map; on a road map, an observation without one is drawn along its chainage range.
 - **Roads:** the GIS alignment is primary; chainage ranges are drawn along it per layer.
-- **Buildings:** the CAD/BIM model is primary; floors and zones are coloured by progress.
+- The map stays the place to find a site, draw a site boundary or a building footprint, and import an alignment.
 - Real-site work will refine formats and coordinate handling.
+
+### 18.2 3D space
+
+- **A view of the location tree, never a second source of truth.**
+  Everything the panel shows already hangs off location nodes: allocations, activities, progress entries, observations, tasks and comments.
+  The 3D space only gives each node a shape; clicking a shape selects its node.
+  No business rule lives in the viewer: figures come from the same services as the progress, BOQ and schedule screens, so they match exactly.
+- **Shapes per node:** a node shape holds a footprint, a base elevation and a height, with its source.
+  - Now (Phase A): `generated` from a few questions.
+    The user draws a tower footprint on the map and gives the typical floor height, the ground floor and basement floor heights and the ground level; the floors are generated in tree order, basements below ground.
+  - Next (CAD phase B1, backlog H1): 2D DWG or DXF plans per floor, lined up by two reference points; closed outlines become zones mapped to nodes, and the plan is drawn on its floor slab.
+  - Optional (CAD phase B2, backlog H2): IFC models, whose storeys map to floor nodes and spaces to zones.
+  - All sources write the same node shapes, so the viewer does not care where a shape came from.
+    Regenerating from the questions never touches `dxf` or `ifc` shapes.
+- **Mapping:** each CAD layer, zone or IFC element is mapped to a location node, not to a package or contract.
+  Unmapped layers stay as reference only.
+- **What to draw comes from the vertical pack** (`space` config), never from core code: a stack (a column node type, such as a tower, of level node types, such as floors) or a corridor.
+- **Buildings:** stacked floors on their tower's footprint, coloured by progress.
+  Users explode the floors apart, isolate one, and drill down: site, tower, floor.
+  A floor is the smallest shape for now (shortcut 107).
+- **Roads:** a layered corridor on terrain.
+  The cross-section template is swept along the alignment, one ribbon per pavement layer and lane, with vertical exaggeration so thin layers read clearly.
+  Each ribbon is coloured by its own coverage, so "WMM done to 12+800, DBM only to 9+400" shows at a glance.
+  Layers can be toggled or peeled apart, and a section cut at a chainage shows the layer stack there with each layer's status.
+  Terrain comes from the elevation tiles the maps already use.
+- **Colour modes:** progress, variance, schedule status, and AI estimate against reported, with the same scales and legend as the other screens.
+  Colour is never the only signal: labels and a table of every node carry the same figures.
+- **Time slider:** replays the model timeline, planned against achieved, month by month from the first planned or recorded date to the planned finish, with today marked.
+  The whole timeline comes in one request, so scrubbing is instant.
+- **Node panel:** progress (reported, planned, AI, variance), BOQ allocations, schedule activities, Photon observations, tasks and comments of the node and its subtree.
+  Quick actions: record progress, comment, raise a task.
+  Heavy editing (BOQ, schedule) stays in the grids; the 3D space is a navigator and reader.
 
 ## 19. Dashboards and home screens
 
