@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { SpaceModel, SpaceTimeline } from "@pmis/shared";
+import type { SpaceTimeline } from "@pmis/shared";
 
 /**
  * Helpers for the 3D space specs (e2e/space.spec.ts, ADR 0027): terrain tiles served from committed fixtures, waiting
@@ -53,26 +53,31 @@ export const spaceCanvas = (page: Page): Locator => page.getByTestId("space-canv
  */
 export async function waitForSpace(page: Page, opts: { terrain?: boolean } = {}) {
   const canvas = spaceCanvas(page);
-  await expect(canvas).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
-  if (opts.terrain) await expect(canvas).toHaveAttribute("data-terrain", "ready", { timeout: 30_000 });
+  await expect(canvas).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  if (opts.terrain) await expect(canvas).toHaveAttribute("data-terrain", "ready", { timeout: 60_000 });
   return canvas;
 }
 
-/** A seeded project's id, found by its code through the projects list the portfolio reads. */
+/** Waits until two shots of the canvas half a second apart are the same: the camera and any animation have settled. */
+export async function canvasAtRest(page: Page) {
+  const canvas = spaceCanvas(page);
+  let last = await canvas.screenshot();
+  await expect(async () => {
+    await page.waitForTimeout(500);
+    const now = await canvas.screenshot();
+    const same = now.equals(last);
+    last = now;
+    expect(same, "the canvas is still moving").toBe(true);
+  }).toPass({ timeout: 30_000 });
+}
+
+/** A seeded project's id, found by its code in the projects list (GET /projects answers an array). */
 export async function projectId(page: Page, code: string): Promise<string> {
   const r = await page.request.get("/api/v1/projects");
   expect(r.ok(), await r.text()).toBe(true);
-  const body = (await r.json()) as { id: string; code: string }[] | { projects: { id: string; code: string }[] };
-  const list = Array.isArray(body) ? body : body.projects;
-  const p = list.find((x) => x.code === code);
+  const p = ((await r.json()) as { id: string; code: string }[]).find((x) => x.code === code);
   if (!p) throw new Error(`No project ${code}`);
   return p.id;
-}
-
-export async function spaceModel(page: Page, id: string): Promise<SpaceModel> {
-  const r = await page.request.get(`/api/v1/projects/${id}/space`);
-  expect(r.ok(), await r.text()).toBe(true);
-  return (await r.json()) as SpaceModel;
 }
 
 export async function spaceTimeline(page: Page, id: string): Promise<SpaceTimeline> {
@@ -116,6 +121,3 @@ export async function seededGap(page: Page, id: string, timeline: SpaceTimeline)
   expect(coveredAt(now), "today's coverage at the correction").not.toContain(false);
   return gap;
 }
-
-/** A chainage as the app writes it: 1+250. */
-export const chainageText = (m: number) => `${Math.floor(m / 1000)}+${String(Math.round(m % 1000)).padStart(3, "0")}`;

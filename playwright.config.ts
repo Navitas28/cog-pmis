@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, type Project } from "@playwright/test";
 import { converterUrl } from "./e2e/converter";
 
 /**
@@ -55,14 +55,16 @@ const SPACE_SPECS = /space\.spec\.ts$/;
  * machine and under any load (no GPU, no driver), at one device pixel per CSS pixel. A fixed colour profile and no
  * subpixel text keep the overlays' pixels stable too.
  */
-const spaceBrowser = {
+const spaceBrowser: Project["use"] = {
   channel: "chrome",
   deviceScaleFactor: 1,
   reducedMotion: "reduce",
   launchOptions: {
     args: ["--use-angle=swiftshader", "--use-gl=angle", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--force-color-profile=srgb", "--disable-lcd-text", "--font-render-hinting=none"],
   },
-} as const;
+};
+/** The space specs' screenshots allow a little software-rendering noise at edges, no more. */
+const spaceExpect: Project["expect"] = { timeout: 15_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01, threshold: 0.2, animations: "disabled", caret: "hide", scale: "css" } };
 
 export default defineConfig({
   testDir: "e2e",
@@ -71,8 +73,7 @@ export default defineConfig({
   timeout: 60_000,
   // Saves that wait on the API (an alignment's PostGIS work, a settings save) can take over the 5 s default when the
   // machine is busy with other work; a wrong result still fails, only a slow one is given more time.
-  // Screenshots (the 3D space, e2e/space.spec.ts) allow a little software-rendering noise at edges, no more.
-  expect: { timeout: 15_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01, threshold: 0.2, animations: "disabled", caret: "hide", scale: "css" } },
+  expect: { timeout: 15_000 },
   fullyParallel: false,
   reporter: [["list"]],
   use: {
@@ -86,9 +87,9 @@ export default defineConfig({
     // Every other spec, with the settings above.
     { name: "chromium", testIgnore: SPACE_SPECS },
     // The 3D space at the desktop size the visual review uses.
-    { name: "space-desktop", testMatch: SPACE_SPECS, use: { ...spaceBrowser, viewport: { width: 1440, height: 900 } } },
+    { name: "space-desktop", testMatch: SPACE_SPECS, expect: spaceExpect, use: { ...spaceBrowser, viewport: { width: 1440, height: 900 } } },
     // And on a landscape tablet: only the tests tagged @tablet (the screenshots and the layout checks).
-    { name: "space-tablet", testMatch: SPACE_SPECS, grep: /@tablet/, use: { ...spaceBrowser, viewport: { width: 1024, height: 768 } } },
+    { name: "space-tablet", testMatch: SPACE_SPECS, grep: /@tablet/, expect: spaceExpect, use: { ...spaceBrowser, viewport: { width: 1024, height: 768 } } },
   ],
   webServer: external
     ? undefined
