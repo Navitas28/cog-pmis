@@ -377,7 +377,7 @@ export class ProgressService {
       this.db.execute(sql`
         select to_char(pe.work_date, 'YYYY-MM') as month, sum(pe.quantity * coalesce(b.rate, 0)) as value
         from progress_entries pe join allocations a on a.id = pe.allocation_id join boq_items b on b.id = a.boq_item_id
-        where pe.project_id = ${projectId} and pe.tenant_id = ${ctx.tenantId} and pe.work_date <= ${asOf}
+        where pe.project_id = ${projectId} and pe.tenant_id = ${ctx.tenantId} ${workDoneBy(asOf)}
         group by 1
       `),
       this.db.execute(sql`select coalesce(sum(a.quantity * coalesce(b.rate, 0)), 0) as allocated from allocations a join boq_items b on b.id = a.boq_item_id where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}`),
@@ -568,6 +568,7 @@ async function rangeEntriesByAllocation(db: Db | Tx, tenantId: string, where: Re
   const out = new Map<string, RangeEntry[]>();
   for (const r of res.rows as Record<string, unknown>[]) {
     const k = String(r.allocation_id);
+    // Never null: the query keeps only entries with a range.
     out.set(k, [...(out.get(k) ?? []), toRangeEntry(r)!]);
   }
   return out;

@@ -10,7 +10,7 @@
  *   dates (timeline frames), filtered in memory:
  *     const history = await loadProgressHistory(db, tenantId, projectId);
  *     for (const frame of frames) { const { done, ranges } = progressAsOf(history, frame); ... }
- *   `done` is the summed quantity per allocation (cap it at the allocated quantity, as the progress screens do);
+ *   `done` is the summed quantity per allocation; cap it as the endpoints do, `Math.min(done, quantity) * rate` for value;
  *   `ranges` are the range entries per allocation in `seq` order, ready for `coverageOf`.
  */
 import { sql, type SQL } from "drizzle-orm";
@@ -30,12 +30,13 @@ export interface DatedEntry {
   range: RangeEntry | null;
 }
 
-/** Every progress entry of a project, in the order recorded (`seq`). */
+/** Every progress entry on the project's allocations (as the endpoints scope them), in the order recorded (`seq`). */
 export async function loadProgressHistory(db: Db, tenantId: string, projectId: string): Promise<DatedEntry[]> {
   const res = await db.execute(sql`
-    select allocation_id, to_char(work_date, 'YYYY-MM-DD') as work_date, quantity, from_chainage, to_chainage, side, removes_range
-    from progress_entries where project_id = ${projectId} and tenant_id = ${tenantId}
-    order by seq
+    select pe.allocation_id, to_char(pe.work_date, 'YYYY-MM-DD') as work_date, pe.quantity, pe.from_chainage, pe.to_chainage, pe.side, pe.removes_range
+    from progress_entries pe join allocations a on a.id = pe.allocation_id and a.tenant_id = pe.tenant_id
+    where a.project_id = ${projectId} and pe.tenant_id = ${tenantId}
+    order by pe.seq
   `);
   return (res.rows as Record<string, unknown>[]).map((r) => ({
     allocationId: String(r.allocation_id),
@@ -45,7 +46,10 @@ export async function loadProgressHistory(db: Db, tenantId: string, projectId: s
   }));
 }
 
-/** Quantity done and range entries per allocation, counting only entries with a date of work on or before `asOf`. */
+/**
+ * Quantity done and range entries per allocation, counting only entries with a date of work on or before `asOf`.
+ * `done` is not capped: the endpoints read min(done, allocated quantity), times the rate for value.
+ */
 export function progressAsOf(history: DatedEntry[], asOf?: string): { done: Map<string, number>; ranges: Map<string, RangeEntry[]> } {
   const done = new Map<string, number>();
   const ranges = new Map<string, RangeEntry[]>();
@@ -57,6 +61,8 @@ export function progressAsOf(history: DatedEntry[], asOf?: string): { done: Map<
     if (list) list.push(e.range);
     else ranges.set(e.allocationId, [e.range]);
   }
+  // Entries hold four decimals, so rounding the float sum gives the exact sum the SQL path reads.
+  for (const [id, q] of done) done.set(id, Math.round(q * 10_000) / 10_000);
   return { done, ranges };
 }
 
