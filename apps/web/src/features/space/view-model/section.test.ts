@@ -1,6 +1,6 @@
 import type { CrossSection, TimelineFrame } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
-import { sectionStack } from "./section";
+import { sectionOpening, sectionStack } from "./section";
 
 const CROSS_SECTION: CrossSection = {
   carriagewayWidthM: 7,
@@ -67,5 +67,40 @@ describe("sectionStack", () => {
         { lane: "rhs", done: false, planned: false },
       ],
     });
+  });
+});
+
+describe("sectionOpening", () => {
+  const road = { startChainage: 0, endChainage: 3000 };
+  const stretch = { fromChainage: 1200, toChainage: 1600 };
+
+  it("opens a little into the first stretch behind plan within the selected stretch, else at its middle", () => {
+    // GSB is behind from 0+000 on the whole road, but within 1+200 to 2+000 it is behind from 1+200: the selection's own.
+    expect(sectionOpening({ ...road, selected: { fromChainage: 1200, toChainage: 2000 }, frame: FRAME })).toBe(1250);
+    // Subgrade left alone is behind from 1+800 to 2+100: inside 1+200 to 2+000 from 1+800 on.
+    expect(sectionOpening({ ...road, selected: { fromChainage: 1200, toChainage: 2000 }, frame: { ...FRAME, lanes: FRAME.lanes.slice(0, 2) } })).toBe(1850);
+    // WMM is behind only to 0+500, before the selection: nothing behind within it, so its middle.
+    expect(sectionOpening({ ...road, selected: stretch, frame: { ...FRAME, lanes: FRAME.lanes.filter((l) => l.layer === "wmm") } })).toBe(1400);
+  });
+
+  it("opens a little into the first stretch behind plan when nothing is selected, so the cut shows the gap", () => {
+    const frame: TimelineFrame = {
+      ...FRAME,
+      lanes: [
+        { layer: "subgrade", lane: "lhs", covered: [[0, 1800], [2100, 3000]], planned: [[0, 3000]] },
+        { layer: "gsb", lane: "rhs", covered: [[0, 1000]], planned: [[0, 1060]] },
+      ],
+    };
+    // GSB right is behind from 1+000 to 1+060, before the subgrade gap at 1+800: its middle, as it is short.
+    expect(sectionOpening({ ...road, selected: null, frame })).toBe(1030);
+    // Only the subgrade gap left: 50 m into it.
+    expect(sectionOpening({ ...road, selected: null, frame: { ...frame, lanes: frame.lanes.slice(0, 1) } })).toBe(1850);
+  });
+
+  it("opens at the middle of the road with nothing behind plan, no frame, or a selection that is not a stretch", () => {
+    const onPlan: TimelineFrame = { ...FRAME, lanes: [{ layer: "subgrade", lane: "lhs", covered: [[0, 3000]], planned: [[0, 2000]] }] };
+    expect(sectionOpening({ ...road, selected: null, frame: onPlan })).toBe(1500);
+    expect(sectionOpening({ ...road, selected: null, frame: null })).toBe(1500);
+    expect(sectionOpening({ ...road, selected: { fromChainage: 900, toChainage: 900 }, frame: null })).toBe(1500);
   });
 });

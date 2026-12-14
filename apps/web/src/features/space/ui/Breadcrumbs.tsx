@@ -1,7 +1,8 @@
 import type { SpaceNode } from "@pmis/shared";
 import { Box, ChevronRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { FLOATING_SHADOW } from "../scene-utils";
 import { useLabels } from "@/lib/labels";
 
 /** One step of the path: a location node. */
@@ -23,7 +24,13 @@ export interface BreadcrumbsProps {
 
 /** Crumbs shown in full before the middle ones fold into "...". */
 const MAX_SHOWN = 4;
-
+/**
+ * How much the path gives up when it does not fit its room, step by step: 0 nothing, 1 the project's name (its icon
+ * stays, the name is its tooltip), 2 the middle crumbs fold into "..." leaving the last two, 3 leaving the last one.
+ */
+const FOLD_STEPS = 3;
+/** The element whose width is the path's room (the bar over the canvas); without one, the path's parent. */
+export const CRUMBS_ROOM = "data-crumbs-room";
 /** The path from the top of the tree to a node, the node last: for the breadcrumbs from the model's nodes. */
 export function trailOf(nodes: readonly SpaceNode[], nodeId: string | null): Crumb[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -41,18 +48,48 @@ export function trailOf(nodes: readonly SpaceNode[], nodeId: string | null): Cru
 export function Breadcrumbs({ trail, rootLabel, onSelect, className }: BreadcrumbsProps): ReactNode {
   const L = useLabels();
   const [unfolded, setUnfolded] = useState(false);
-  const folds = !unfolded && trail.length > MAX_SHOWN;
-  const shown = folds ? [trail[0]!, null, ...trail.slice(-2)] : trail;
+  const nav = useRef<HTMLElement>(null);
+  // Squeezed (a tablet beside the panel), the path folds a step at a time until no name is cut short.
+  const [squeeze, setSqueeze] = useState(0);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const el = nav.current;
+    const box = el?.closest(`[${CRUMBS_ROOM}]`) ?? el?.parentElement;
+    if (!box) return;
+    const watch = new ResizeObserver(() => setRoom(Math.round(box.clientWidth)));
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
+  // A new path or new room: start from the whole path again.
+  const fit = `${trail.map((c) => c.id).join("/")}|${room}|${unfolded}`;
+  const [fitted, setFitted] = useState(fit);
+  if (fitted !== fit) {
+    setFitted(fit);
+    setSqueeze(0);
+  }
+  useLayoutEffect(() => {
+    const el = nav.current;
+    if (!el || squeeze >= FOLD_STEPS) return;
+    const cut = [...el.querySelectorAll<HTMLElement>("[data-crumb-text]")].some((t) => t.scrollWidth > t.clientWidth + 1);
+    if (cut || el.scrollWidth > el.clientWidth + 1) setSqueeze((n) => n + 1);
+  }, [squeeze, fit]);
+
+  const keep = squeeze >= 3 ? 1 : 2;
+  const folds = !unfolded && (squeeze >= 2 ? trail.length > keep : trail.length > MAX_SHOWN);
+  const shown = folds ? (squeeze >= 2 ? [null, ...trail.slice(-keep)] : [trail[0]!, null, ...trail.slice(-2)]) : trail;
+  const rootIconOnly = squeeze >= 1 && trail.length > 0;
   return (
     <nav
+      ref={nav}
+      data-label-obstacle
       aria-label="Location path"
-      className={cn("inline-flex max-w-full items-center rounded-full bg-white/90 py-1 pl-1 pr-1.5 shadow-sm ring-1 ring-black/5 backdrop-blur-md", className)}
+      className={cn("inline-flex max-w-full items-center rounded-full bg-white/95 py-1 pl-1 pr-1.5 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}
     >
       <ol className="flex min-w-0 items-center gap-0.5 text-[0.8125rem]">
         <li className="flex min-w-0 items-center">
-          <CrumbButton current={trail.length === 0} onClick={() => onSelect(null)} title="The whole model">
+          <CrumbButton current={trail.length === 0} onClick={() => onSelect(null)} title={rootIconOnly ? `${rootLabel}: the whole model` : "The whole model"}>
             <Box className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{rootLabel}</span>
+            {rootIconOnly ? <span className="sr-only">{rootLabel}</span> : <span data-crumb-text className="truncate">{rootLabel}</span>}
           </CrumbButton>
         </li>
         {shown.map((c, i) => (
@@ -62,14 +99,16 @@ export function Breadcrumbs({ trail, rootLabel, onSelect, className }: Breadcrum
               <button
                 type="button"
                 onClick={() => setUnfolded(true)}
-                aria-label={`Show ${trail.length - 3} more`}
-                className="rounded-full px-2 py-1 font-medium text-muted transition-colors hover:bg-slate-100 hover:text-ink"
+                aria-label={`Show ${trail.length - (shown.length - 1)} more`}
+                className="shrink-0 rounded-full px-2 py-1 font-medium text-muted transition-colors hover:bg-slate-100 hover:text-ink"
               >
                 ...
               </button>
             ) : (
               <CrumbButton current={i === shown.length - 1} onClick={() => onSelect(c.id)} title={`${L(c.nodeType)}: ${c.name}`}>
-                <span className="truncate">{c.name}</span>
+                <span data-crumb-text className="truncate">
+                  {c.name}
+                </span>
               </CrumbButton>
             )}
           </li>

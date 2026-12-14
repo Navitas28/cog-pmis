@@ -19,15 +19,36 @@ describe("layoutLabels", () => {
     expect(layoutLabels([box("a", 0, 0), box("b", 80, 0)]).map((l) => l.visible)).toEqual([true, true]);
   });
 
-  it("lets the higher priority label win a clash, and nudges the other one just above it when that clears it", () => {
-    const placed = layoutLabels([box("floor", 10, 5, 1), box("tower", 0, 0, 5)]);
+  it("lets the higher priority label win a clash, and nudges the other one to its own side of it", () => {
+    const placed = layoutLabels([box("floor", 10, 5, 1), box("tower", 0, 0, 5), box("roof", 200, -5, 1), box("crane", 200, 0, 5)]);
     expect(placed).toEqual<PlacedLabel[]>([
-      { id: "floor", x: 10, y: -20, visible: true },
+      { id: "floor", x: 10, y: 20, visible: true },
       { id: "tower", x: 0, y: 0, visible: true },
+      { id: "roof", x: 200, y: -20, visible: true },
+      { id: "crane", x: 200, y: 0, visible: true },
     ]);
   });
 
-  it("nudges just below when above is taken, and hides a label neither nudge clears", () => {
+  it("keeps stacked labels in their order on screen, whichever wins a clash", () => {
+    // Levels of a tower, lowest first, the upper ones with the higher priority: names must read top to bottom in order.
+    const items = Array.from({ length: 4 }, (_, i) => box(`level-${i + 1}`, 0, 100 - i * 12, i));
+    const placed = layoutLabels(items).filter((p) => p.visible);
+    const ys = placed.map((p) => p.y);
+    expect(ys).toEqual([...ys].sort((a, b) => b - a));
+  });
+
+  it("hides labels that would sit on an obstacle (the chrome over the canvas), and never nudges one onto it", () => {
+    // "pushed" clashes with "winner" and would slide below it, onto the bar under them.
+    const placed = layoutLabels([box("free", 0, 0), box("under", 300, 0), box("winner", 600, 0, 5), box("pushed", 600, 5)], [{ x: 300, y: 0, w: 200, h: 100 }, { x: 600, y: 30, w: 300, h: 20 }]);
+    expect(placed).toEqual<PlacedLabel[]>([
+      { id: "free", x: 0, y: 0, visible: true },
+      { id: "under", x: 300, y: 0, visible: false },
+      { id: "winner", x: 600, y: 0, visible: true },
+      { id: "pushed", x: 600, y: 5, visible: false },
+    ]);
+  });
+
+  it("slides past every label on its way, and hides a label that would move too far from its anchor", () => {
     const placed = layoutLabels([box("above", 0, -20, 9), box("main", 0, 0, 9), box("low", 0, 0, 1), box("lost", 5, 0, 0), box("below", 0, 40, 9)]);
     expect(placed).toEqual<PlacedLabel[]>([
       { id: "above", x: 0, y: -20, visible: true },

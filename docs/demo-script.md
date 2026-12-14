@@ -279,11 +279,13 @@ Road, SH-17 Widening (2 minutes):
 - Peel: "Peel" (key E) lifts the layers apart, so what is laid under the top course shows.
   Say: what is under the surface is the costly part, and normally invisible after it is covered.
 - Layer chips under the road tools, top course first: click "BC" to hide it, click again to show it; Alt-click a chip shows that layer alone.
-- Section cut: "Section" (key S) opens the cut at the middle of the road with the layer stack drawn to scale: each layer and its thickness, LHS and RHS, "Done", "Behind plan" or "Not started".
-  Drag the chainage ruler (or the cut in the scene) to the seeded correction on subgrade, at about 20+310 to 20+610 (the exact stretch follows the seed date; its two entries are in the subgrade progress history).
-- Scrub to last month on the time slider: the 300 m stretch is empty on that layer and the section shows it not done.
+- Section cut: "Section" (key S) opens the cut where there is something to see: a little into the first stretch behind plan at the slider's date, within the selected stretch when one is selected, else along the whole road.
+  The card above the time slider draws the layer stack to scale: each layer and its thickness, LHS and RHS, "Done", "Behind plan" or "Not started".
+  Close it again (Esc or the cross) for the next step.
+- The seeded correction on subgrade, at about 20+310 to 20+610 (the exact stretch follows the seed date; its two entries are in the subgrade progress history): scrub to last month on the time slider, select "Stretch 20+000 to 24+000" (in the table, key T, or on the road), then "Section" (key S).
+  The cut opens on the correction: the 300 m stretch is empty on subgrade and the section shows it "Behind plan".
   The entry says why: "Compaction test failed over this stretch: taken out for rework".
-  Drag back to "Today": the stretch is relaid and covered again.
+  Drag the time slider back to "Today": the stretch is relaid and the section shows it "Done".
   Say: a failed test takes work back off the record without deleting anything; the replay shows the rework honestly.
 - Fly along: "Fly along" (key G) flies the camera down the road at a steady speed; Esc or the button again stops it.
 - Ground: the terrain button switches the ground between the real terrain and flat ground; the satellite button lays the satellite image on the terrain.

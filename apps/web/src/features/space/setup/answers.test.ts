@@ -42,6 +42,8 @@ const square = {
   ],
 };
 
+const WORDS = { level: "Floor", footprint: "Footprint" };
+
 describe("building answers", () => {
   it("the ground level is the first level whose name holds the pack's ground word, whatever its case", () => {
     const levels = [level(uuid(1), "Basement 2", 0), level(uuid(2), "Basement 1", 1), level(uuid(3), "UPPER GROUND", 2), level(uuid(4), "Ground floor", 3)];
@@ -100,7 +102,7 @@ describe("building answers", () => {
   });
 
   it("answers become the building input: heights to the millimetre, a comma read as a decimal point, positions to 7 decimals", () => {
-    const r = toBuildingInput({ footprint: square, groundLevelNodeId: uuid(3), groundLevelHeightM: "3,6", typicalLevelHeightM: " 3.0004 ", belowGroundLevelHeightM: "3.3" }, "Floor");
+    const r = toBuildingInput({ footprint: square, groundLevelNodeId: uuid(3), groundLevelHeightM: "3,6", typicalLevelHeightM: " 3.0004 ", belowGroundLevelHeightM: "3.3" }, WORDS);
     expect(r).toEqual({
       ok: true,
       input: {
@@ -114,7 +116,7 @@ describe("building answers", () => {
   });
 
   it("each missing or out-of-range answer gets its own message", () => {
-    const r = toBuildingInput({ footprint: null, groundLevelNodeId: null, groundLevelHeightM: "", typicalLevelHeightM: "12", belowGroundLevelHeightM: "abc" }, "Floor");
+    const r = toBuildingInput({ footprint: null, groundLevelNodeId: null, groundLevelHeightM: "", typicalLevelHeightM: "12", belowGroundLevelHeightM: "abc" }, WORDS);
     expect(r).toEqual({
       ok: false,
       errors: {

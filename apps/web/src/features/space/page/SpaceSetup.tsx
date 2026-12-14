@@ -98,6 +98,7 @@ function PreviewScene({ model, settings }: { model: SpaceModel | null; settings:
         isolatedId={null}
         onIsolate={noop}
         terrain={false}
+        labelRoom={0}
       />
     </div>
   );

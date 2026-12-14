@@ -1,6 +1,7 @@
 import { Pause, Play } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { FLOATING_SHADOW } from "../scene-utils";
 import { formatDate, formatPercent } from "@/lib/format";
 import { signedPoints, varianceOf, varianceTone } from "./panel-rows";
 
@@ -135,7 +136,7 @@ export function TimeSlider({ frames, at, today, onChange, playing, onPlayToggle,
   const { year, month } = parts(at);
 
   return (
-    <div className={cn("@container rounded-2xl bg-white/90 shadow-sm ring-1 ring-black/5 backdrop-blur-md", className)}>
+    <div data-label-obstacle className={cn("@container rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       {/* Narrow (beside the panel on a tablet): the summary goes first, then the date label; the track keeps its room. */}
       <div className="flex items-center gap-3 px-3 py-2.5 @lg:gap-5 @lg:pr-5">
         <button

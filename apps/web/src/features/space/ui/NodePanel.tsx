@@ -68,6 +68,7 @@ export function NodePanel(props: NodePanelProps): ReactNode {
   if (!mounted) return null;
   return (
     <aside
+      data-label-obstacle
       aria-label="Selected location"
       className={cn(
         "pointer-events-auto absolute bottom-3 right-3 top-3 z-20 flex w-[min(30rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_18px_48px_-12px_rgb(15_23_42/0.28)] ring-1 ring-black/5",
@@ -228,7 +229,7 @@ function Figures({ view }: { view: PanelView }) {
           value={variance?.text ?? "-"}
           valueClass={variance ? TONE_TEXT[variance.tone] : undefined}
           className="bg-tile-peach"
-          sub={variance ? (variance.points < 0 ? inSentence(L("behind_plan")) : variance.points > 0 ? inSentence(L("ahead_of_plan")) : inSentence(L("on_plan"))) : "needs a plan"}
+          sub={variance ? (variance.points < 0 ? inSentence(L("behind_plan")) : variance.points > 0 ? inSentence(L("ahead_of_plan")) : inSentence(L("on_plan"))) : L("no_plan")}
         />
         <Tile
           label={L("ai_estimate")}

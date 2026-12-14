@@ -22,7 +22,9 @@ import { type ShortcutRow, ShortcutsSheet } from "./page/ShortcutsSheet";
 import { SpaceSetup } from "./page/SpaceSetup";
 import { SCENE_BG, SpaceSkeleton } from "./page/SpaceSkeleton";
 import { useShortcuts } from "./page/useShortcuts";
+import { FLOATING_SHADOW } from "./scene-utils";
 import { Scene } from "./Scene";
+import { SectionSlicer } from "./SectionSlicer";
 import { Breadcrumbs, trailOf } from "./ui/Breadcrumbs";
 import { ModeSwitch } from "./ui/ModeSwitch";
 import { NodePanel } from "./ui/NodePanel";
@@ -31,6 +33,7 @@ import { spaceTableRows } from "./ui/table-rows";
 import { TimelineSummary, TimeSlider } from "./ui/TimeSlider";
 import { floorAppearance } from "./view-model/floor-appearance";
 import { frameAt } from "./view-model/frame-at";
+import { sectionOpening } from "./view-model/section";
 import { CAMERA_PRESETS, type CameraPresetName, type SpaceColorSettings } from "./view-model/types";
 
 /**
@@ -158,6 +161,10 @@ function hasShapes(model: SpaceModel): boolean {
 
 /** The panel's width over the canvas; the chrome on the left keeps clear of it. */
 const PANEL_W = "min(30rem, 46%)";
+/** The same in pixels for a canvas width, with the panel's margin and a gap: what the camera frames clear of. */
+const panelCover = (width: number) => Math.min(480, 0.46 * width) + 24;
+/** Pixels the path and colour switch cover at the top of the canvas, and the time slider at the bottom. */
+const CHROME_Y = [120, 84] as const;
 
 function SpaceView({
   project,
@@ -245,8 +252,11 @@ function SpaceView({
     if (next && next !== at) setAt(next);
   };
   const toggleSection = () => {
-    if (!model.alignment) return;
-    setSection((s) => (s === null ? (model.alignment!.startChainage + model.alignment!.endChainage) / 2 : null));
+    const alignment = model.alignment;
+    if (!alignment) return;
+    // Opens where there is something to see: the selected stretch, else the first stretch behind plan.
+    const selected = selectedId ? (nodeById.get(selectedId) ?? null) : null;
+    setSection((s) => (s === null ? sectionOpening({ startChainage: alignment.startChainage, endChainage: alignment.endChainage, selected, frame }) : null));
   };
 
   useShortcuts({
@@ -279,7 +289,7 @@ function SpaceView({
     // A copy: the progress legend is a shared constant.
     const items: { label: string; color?: string; swatch?: ReactNode }[] = [...legendFor(mode, settings, L)];
     // Variance and schedule colour behind plan amber already; the other modes mark it with a dot.
-    if (mode === "progress" || mode === "ai") items.push({ label: `Over ${settings.statusDelayedPts} pts behind plan`, swatch: <span className="size-2 rounded-full bg-behind" /> });
+    if (mode === "progress" || mode === "ai") items.push({ label: `Over ${settings.statusDelayedPts} pts ${inSentence(L("behind_plan"))}`, swatch: <span className="size-2 rounded-full bg-behind" /> });
     return items;
   }, [mode, settings, L]);
   const note =
@@ -304,7 +314,7 @@ function SpaceView({
   ];
 
   return (
-    <div className="h-full" style={{ "--panel-w": PANEL_W } as CSSProperties}>
+    <div className="h-full" style={{ "--panel-w": PANEL_W, "--chrome-right": panelOpen ? "calc(var(--panel-w) + 0.75rem)" : "0px" } as CSSProperties}>
       <Scene
         model={model}
         frame={frame}
@@ -333,18 +343,16 @@ function SpaceView({
         onSectionChange={setSection}
         flying={flying}
         onFlyingChange={setFlying}
+        rightInset={panelOpen ? panelCover : undefined}
+        insetY={CHROME_Y}
       >
         <div
           className="pointer-events-none absolute inset-0 z-10 transition-[right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-          style={{ right: panelOpen ? "calc(var(--panel-w) + 0.75rem)" : 0 }}
+          style={{ right: "var(--chrome-right)" }}
           data-testid="space-chrome"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 p-3">
-            {/* Flying along the road is cinematic: the path and mode step aside for the scene's chainage read-out. */}
-            <div
-              className={cn("flex min-w-0 flex-col items-start gap-2 transition-[opacity,visibility] duration-300", flying && "invisible opacity-0")}
-              aria-hidden={flying || undefined}
-            >
+          <div className="flex flex-wrap items-start justify-between gap-3 p-3" data-crumbs-room>
+            <div className="flex min-w-0 flex-col items-start gap-2">
               <Breadcrumbs trail={trail} rootLabel={project.name} onSelect={select} className="pointer-events-auto" />
               <ModeSwitch value={mode} onChange={(m) => update({ mode: m })} legend={legend} note={note} className="pointer-events-auto" />
             </div>
@@ -398,14 +406,26 @@ function SpaceView({
           </div>
 
           <div className="absolute inset-x-3 bottom-3 flex flex-col items-stretch gap-2">
+            {section !== null && model.crossSection && model.alignment && (
+              <SectionSlicer
+                crossSection={model.crossSection}
+                frame={frame}
+                startChainage={model.alignment.startChainage}
+                endChainage={model.alignment.endChainage}
+                chainage={section}
+                onChainageChange={setSection}
+                onClose={() => setSection(null)}
+                className="self-start"
+              />
+            )}
             {tableOpen && (
-              <div className="pointer-events-auto max-h-[min(24rem,42vh)] w-full max-w-[52rem] overflow-hidden rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur" data-testid="space-table">
+              <div data-label-obstacle className={cn("pointer-events-auto max-h-[min(24rem,42vh)] w-full max-w-[52rem] overflow-hidden rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="space-table">
                 <SpaceTable
                   rows={rows}
                   selectedId={selectedId}
                   onSelect={select}
                   caption={at ? `As of ${formatDate(at)}` : undefined}
-                  className="max-h-[min(24rem,42vh)] overflow-y-auto"
+                  className="max-h-[min(24rem,42vh)] overflow-y-auto rounded-none bg-transparent shadow-none ring-0"
                 />
               </div>
             )}
@@ -424,7 +444,7 @@ function SpaceView({
                 className="pointer-events-auto"
               />
             ) : timelineError ? (
-              <div className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-3 text-[0.8125rem] ring-1 ring-black/[0.06]" role="alert">
+              <div data-label-obstacle className={cn("pointer-events-auto flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-3 text-[0.8125rem] ring-1 ring-black/[0.06]", FLOATING_SHADOW)} role="alert">
                 <AlertTriangle className="size-4 text-warn" />
                 <span className="flex-1 text-muted">The timeline did not load, so the colours show no work yet.</span>
                 <Button size="sm" onClick={onRetryTimeline}>
@@ -432,7 +452,7 @@ function SpaceView({
                 </Button>
               </div>
             ) : (
-              <div className="h-[4.25rem] animate-pulse rounded-2xl bg-white/80 ring-1 ring-black/[0.04]" aria-label="Loading the timeline" />
+              <div data-label-obstacle className="h-[4.25rem] animate-pulse rounded-2xl bg-white/80 ring-1 ring-black/[0.04]" aria-label="Loading the timeline" />
             )}
           </div>
         </div>

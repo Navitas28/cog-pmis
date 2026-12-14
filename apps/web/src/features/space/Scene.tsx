@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, N8AO, Outline, SMAA } from "@react-three/postprocessing";
 import { KernelSize } from "postprocessing";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type DirectionalLight, type Mesh, Path, PCFShadowMap, Shape, ShapeGeometry, Vector2 } from "three";
+import { BufferGeometry, DoubleSide, type DirectionalLight, Float32BufferAttribute, type Mesh, Path, PCFShadowMap, Shape, ShapeGeometry, Vector2 } from "three";
 import type { Labeler } from "@/features/project/progress-colors";
 import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
@@ -13,6 +13,7 @@ import { CameraRig } from "./CameraRig";
 import { FLOATING_SHADOW } from "./scene-utils";
 import { type LocalPoint, toLocal, type Vec3 } from "./geometry/frame";
 import { buildMassing, type LevelPrism } from "./geometry/massing";
+import { excavation, type Pit } from "./geometry/pit";
 import { LabelTracker, Labels, type SpaceLabel, useLabelLayer } from "./Labels";
 import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, roadWidthM, stackHeight } from "./RoadCorridor";
 import { type AlignmentLine, alignmentLine } from "./road/alignment";
@@ -22,7 +23,7 @@ import { roadViewPose, stretchBounds } from "./road/road-view";
 import { CutPlane } from "./road/CutPlane";
 import { groupingStretches, isStretch } from "./road/nodes";
 import { layerTint } from "./road/ribbon-material";
-import { SectionSlicer, statusOf } from "./SectionSlicer";
+import { statusOf } from "./SectionSlicer";
 import { groundProfile, type LocalRect, niceStep, Terrain, useTerrain } from "./Terrain";
 import type { Lens, SceneBounds } from "./view-model/camera-presets";
 import { explodeOffsets } from "./view-model/explode";
@@ -55,6 +56,12 @@ export interface SceneProps {
   onReady?: () => void;
   /** Overlays drawn over the canvas (view presets, legend, panels). */
   children?: ReactNode;
+  /** Pixels a panel covers at the right of the canvas, by the canvas width: the camera frames into the rest. */
+  rightInset?: (canvasWidthPx: number) => number;
+  /** Pixels kept clear right of the model for the level labels (CameraRig); 0 for a preview without them. */
+  labelRoom?: number;
+  /** Pixels covered by controls at the top and the bottom of the canvas (CameraRig); none by default. */
+  insetY?: readonly [number, number];
 
   // ---------- Roads only (model.space.kind "corridor") ----------
   /** Vertical exaggeration of the layer thicknesses (1 = true scale); default ROAD_EXAGGERATION. */
@@ -65,7 +72,7 @@ export interface SceneProps {
   satellite?: boolean;
   /** Hatch stretches planned done by the frame date but not done (default on). */
   showPlanned?: boolean;
-  /** The section cut's chainage, with the cut card; null or absent for none. */
+  /** The section cut's chainage: the cut plane in the scene (the page shows the cut card); null or absent for none. */
   section?: number | null;
   /** The cut moved (dragged in the scene, the ruler or the arrows), or closed (null). */
   onSectionChange?: (chainage: number | null) => void;
@@ -101,7 +108,7 @@ const CONTACT_Y = -0.015;
  * environment maps), a soft key light with shadows, contact shadows, ambient occlusion and an outline on hover and
  * selection over a neutral ground with a soft grid. Draws the building stack from the model with labels that ride along.
  */
-function BuildingScene({ model, frame, ai, mode, view, reframe, explode, settings, selectedId, onSelect, isolatedId, onIsolate, onReady, children }: SceneProps): ReactNode {
+function BuildingScene({ model, frame, ai, mode, view, reframe, explode, settings, selectedId, onSelect, isolatedId, onIsolate, onReady, children, rightInset, labelRoom, insetY }: SceneProps): ReactNode {
   const L = useLabels();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -123,8 +130,9 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
   const site = useMemo<Vec3[] | null>(() => (model.origin && model.site ? model.site.coordinates[0]!.map((p) => toLocal(model.origin!, p as [number, number])).map(([x, y]) => [x, 0.02, -y]) : null), [model]);
 
-  // One pit in the ground per column with levels below ground: its footprint.
-  const pits = useMemo(() => [...new Map(prisms.filter((p) => p.baseM < 0).map((p) => [p.columnId, p.ring])).values()], [prisms]);
+  // One pit dug round each column with levels below ground, so they read as below grade.
+  const pits = useMemo(() => excavation(prisms), [prisms]);
+  const pitRims = useMemo(() => pits.map((p) => p.rim), [pits]);
   // The model's bounds with the stack at its target explode, so a preset frames the exploded tower too.
   const bounds = useMemo(() => boundsOf(prisms, explodeOffsets(prisms, explode)), [prisms, explode]);
   const radius = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2;
@@ -146,6 +154,7 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
       className="relative h-full w-full overflow-hidden"
       style={{ background: BACKGROUND }}
       data-testid="space-canvas"
+      data-label-root
       data-ready={ready ? "true" : "false"}
       onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
     >
@@ -165,7 +174,8 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
         <color attach="background" args={[BACKGROUND]} />
         <fog attach="fog" args={[BACKGROUND, radius * 8, radius * 22]} />
         <StudioLights bounds={bounds} />
-        <Ground radius={radius} pits={pits} />
+        <Ground radius={radius} pits={pitRims} />
+        <Pits pits={pits} />
         {site && <Line points={site} color={SITE_LINE} lineWidth={1.25} dashed dashSize={2.4} gapSize={1.6} transparent opacity={0.7} />}
         <Bvh firstHitOnly>
           <Building
@@ -190,7 +200,7 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
           />
         </Bvh>
         <ContactShadows position={[0, CONTACT_Y, 0]} scale={radius * 3} resolution={1024} blur={2.6} far={Math.max(4, radius * 0.6)} opacity={0.5} color="#2b2750" />
-        <CameraRig bounds={bounds} view={view} focus={focus} reframe={reframe} />
+        <CameraRig bounds={bounds} view={view} focus={focus} reframe={reframe} insetRight={rightInset} labelRoom={labelRoom} insetY={insetY} />
         <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />
         <Effects meshes={meshes} outlined={outlined} hoveredId={hoveredId} />
         <ReadySignal
@@ -294,8 +304,74 @@ function Ground({ radius, pits, cellSize = 5, sectionSize = 25, fadeDistance = M
         fadeDistance={fadeDistance}
         fadeStrength={1.5}
         followCamera={false}
+        // After the pit caps (Pits), which keep the grid out of the pits.
+        renderOrder={PIT_CAP_ORDER + 1}
       />
     </group>
+  );
+}
+
+/** Pits draw their cap after the levels' edge lines (render order up to 4) and before the grid. */
+const PIT_CAP_ORDER = 5;
+const PIT_WALL = "#cdc8df";
+const PIT_FLOOR = "#dcd9e8";
+const PIT_RIM = "#8f87c4";
+
+/**
+ * The pits round levels below ground: earth-toned walls from the ground down to a floor under the lowest level, a fine
+ * rim line on the ground, and an invisible cap at ground level drawn after everything in the pit, so the ground grid
+ * (drawn after it) does not float over the opening.
+ */
+function Pits({ pits }: { pits: Pit[] }) {
+  const parts = useMemo(
+    () =>
+      pits.map((p) => {
+        const top = GROUND_Y;
+        const positions: number[] = [];
+        for (let i = 0; i < p.rim.length; i++) {
+          const [ax, ay] = p.rim[i]!;
+          const [bx, by] = p.rim[(i + 1) % p.rim.length]!;
+          positions.push(ax, top, -ay, bx, top, -by, bx, p.floorM, -by, ax, top, -ay, bx, p.floorM, -by, ax, p.floorM, -ay);
+        }
+        const walls = new BufferGeometry();
+        walls.setAttribute("position", new Float32BufferAttribute(positions, 3));
+        walls.computeVertexNormals();
+        const plane = new ShapeGeometry(new Shape(p.rim.map(([x, y]) => new Vector2(x, y))));
+        plane.rotateX(-Math.PI / 2);
+        const rim = [...p.rim, p.rim[0]!].map(([x, y]): Vec3 => [x, 0.01, -y]);
+        // Ground level marked on the building too: where the levels below ground begin.
+        const grade = [...p.footprint, p.footprint[0]!].map(([x, y]): Vec3 => [x, 0.02, -y]);
+        return { id: p.columnId, walls, plane, floorM: p.floorM, rim, grade };
+      }),
+    [pits],
+  );
+  useEffect(
+    () => () => {
+      for (const p of parts) {
+        p.walls.dispose();
+        p.plane.dispose();
+      }
+    },
+    [parts],
+  );
+  return (
+    <>
+      {parts.map((p) => (
+        <group key={p.id}>
+          <mesh geometry={p.walls} receiveShadow>
+            <meshStandardMaterial color={PIT_WALL} roughness={1} side={DoubleSide} />
+          </mesh>
+          <mesh geometry={p.plane} position={[0, p.floorM, 0]} receiveShadow>
+            <meshStandardMaterial color={PIT_FLOOR} roughness={1} />
+          </mesh>
+          <mesh geometry={p.plane} position={[0, GROUND_Y + 0.004, 0]} renderOrder={PIT_CAP_ORDER}>
+            <meshBasicMaterial transparent colorWrite={false} depthWrite />
+          </mesh>
+          <Line points={p.rim} color={PIT_RIM} lineWidth={1.25} />
+          <Line points={p.grade} color={PIT_RIM} lineWidth={1.5} dashed dashSize={0.8} gapSize={0.5} renderOrder={PIT_CAP_ORDER} />
+        </group>
+      ))}
+    </>
   );
 }
 
@@ -427,6 +503,8 @@ const TERRAIN_PAD_M = 150;
 const TERRAIN_PAD_SHARE = 0.06;
 /** Closest the camera may come to what it looks at on a road, so a single lane can fill the view. */
 const ROAD_MIN_DISTANCE_M = 6;
+/** The road's labels sit above it, not beside it: no room kept for them at the side. */
+const ROAD_LABEL_ROOM_PX = 0;
 /** Metres of road either side of the cut framed when it opens. */
 const CUT_FRAME_M = 45;
 
@@ -436,7 +514,7 @@ const CUT_FRAME_M = 45;
  * tooltip with chainage, layer and status, the section cut and the fly-along.
  */
 function RoadScene(props: SceneProps): ReactNode {
-  const { model, frame, ai, mode, view, reframe, explode, layers, settings, selectedId, onSelect, onReady, children } = props;
+  const { model, frame, ai, mode, view, reframe, explode, layers, settings, selectedId, onSelect, onReady, children, rightInset, insetY } = props;
   const { exaggeration = ROAD_EXAGGERATION, terrain = true, satellite = false, showPlanned = true, section = null, onSectionChange, flying = false, onFlyingChange, flySpeed = FLY_SPEED_MPS } = props;
   const L = useLabels();
   const [ready, setReady] = useState(false);
@@ -498,7 +576,8 @@ function RoadScene(props: SceneProps): ReactNode {
     return stretchBounds(line, n.fromChainage, n.toChainage, { halfWidthM: halfWidth, heightM: stackH + peelMax, groundAt: ground });
   }, [selectedId, nodeById, line, halfWidth, ground, stackH, peelMax]);
 
-  // Opening the cut flies to it, close enough to read the stack; sliding it then leaves the camera be.
+  // Opening the cut flies to it, close enough to read the stack, even with a stretch selected; sliding it then leaves
+  // the camera be, and closing it goes back to the selection.
   const [cutOpenedAt, setCutOpenedAt] = useState<number | null>(section);
   if ((section === null) !== (cutOpenedAt === null)) setCutOpenedAt(section);
   const cutFocus = useMemo<SceneBounds | null>(
@@ -552,6 +631,7 @@ function RoadScene(props: SceneProps): ReactNode {
       className="relative h-full w-full overflow-hidden"
       style={{ background: BACKGROUND }}
       data-testid="space-canvas"
+      data-label-root
       data-ready={ready ? "true" : "false"}
       data-terrain={terrainState.status}
       onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
@@ -606,7 +686,19 @@ function RoadScene(props: SceneProps): ReactNode {
             )}
           </>
         )}
-        <CameraRig bounds={bounds} view={view} focus={focus ?? cutFocus} reframe={reframe} fly={flyAlong} minDistance={ROAD_MIN_DISTANCE_M} focusMinShare={0} viewPose={viewPose} />
+        <CameraRig
+          bounds={bounds}
+          view={view}
+          focus={cutFocus ?? focus}
+          reframe={reframe}
+          fly={flyAlong}
+          minDistance={ROAD_MIN_DISTANCE_M}
+          focusMinShare={0}
+          viewPose={viewPose}
+          insetRight={rightInset}
+          labelRoom={ROAD_LABEL_ROOM_PX}
+          insetY={insetY}
+        />
         <MarkerSpacing line={line} topAt={topAt} onStep={setMarkerStepM} />
         <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />
         <Effects meshes={NO_MESHES} outlined={NO_IDS} hoveredId={null} />
@@ -618,7 +710,7 @@ function RoadScene(props: SceneProps): ReactNode {
           }}
         />
       </Canvas>
-      {/* Labels stack among themselves; the cut card, tooltip and fly readout float above all of them. */}
+      {/* Labels stack among themselves; the tooltip and fly readout float above all of them. */}
       <div className="absolute inset-0 isolate pointer-events-none">
         <Labels items={labels} layer={labelLayer} onSelect={(id) => nodeById.has(id) && onSelect(id)} />
       </div>
@@ -638,7 +730,7 @@ function RoadScene(props: SceneProps): ReactNode {
         </div>
       )}
       {flying && (
-        <div className={cn("pointer-events-auto absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 text-xs ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="fly-hud">
+        <div className={cn("pointer-events-auto absolute bottom-[5.75rem] left-[calc((100%-var(--chrome-right,0px))/2)] z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 text-xs ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="fly-hud" data-label-obstacle>
           <span className="font-medium text-muted">{L("chainage")}</span>
           <span ref={flyReadout} data-testid="fly-chainage" className="tabular w-12 text-[0.8125rem] font-semibold text-ink">
             {formatChainage(start)}
@@ -649,11 +741,6 @@ function RoadScene(props: SceneProps): ReactNode {
           <button type="button" onClick={() => onFlyingChange?.(false)} className="h-7 rounded-full bg-brand-600 px-3 font-medium text-white hover:bg-brand-700">
             Stop
           </button>
-        </div>
-      )}
-      {section !== null && crossSection && onSectionChange && (
-        <div className="pointer-events-none absolute bottom-20 left-5 z-10 flex max-w-[calc(100%-2.5rem)]">
-          <SectionSlicer crossSection={crossSection} frame={frame} startChainage={start} endChainage={end} chainage={section} onChainageChange={onSectionChange} onClose={() => onSectionChange(null)} />
         </div>
       )}
       {children}

@@ -22,7 +22,7 @@ export function LayerChips({ crossSection, visible, onChange, className }: { cro
   const shown = new Set(visible.length ? visible : all);
   const set = (next: Set<string>) => onChange(next.size === all.length ? [] : all.filter((k) => next.has(k)));
   return (
-    <div role="group" aria-label={`${L("layer", "many")} shown`} className={cn("flex flex-wrap items-center gap-1 rounded-2xl bg-white/95 p-1 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
+    <div data-label-obstacle role="group" aria-label={`${L("layer", "many")} shown`} className={cn("flex flex-wrap items-center gap-1 rounded-[1.25rem] bg-white/95 p-1 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       {[...crossSection.layers].reverse().map((l) => {
         const i = all.indexOf(l.layer);
         const on = shown.has(l.layer);

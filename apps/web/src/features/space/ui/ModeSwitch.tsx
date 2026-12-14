@@ -2,6 +2,7 @@ import { SPACE_MODES, type SpaceMode } from "@pmis/shared";
 import { CalendarClock, type LucideIcon, Paintbrush, ScanEye, TrendingUp } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { FLOATING_SHADOW } from "../scene-utils";
 import { useLabels } from "@/lib/labels";
 import { stepIn, useEntered } from "./motion";
 
@@ -65,7 +66,7 @@ export function ModeSwitch({ value, onChange, legend, note, className }: ModeSwi
   };
 
   return (
-    <div className={cn("w-max max-w-full rounded-2xl bg-white/90 p-1.5 shadow-sm ring-1 ring-black/5 backdrop-blur-md", className)}>
+    <div data-label-obstacle className={cn("w-max max-w-full rounded-2xl bg-white/95 p-1.5 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       <div role="radiogroup" aria-label="Colour by" className="relative flex" onKeyDown={onKeyDown}>
         {marker && (
           <span

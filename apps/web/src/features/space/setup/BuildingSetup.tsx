@@ -86,7 +86,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
   const levels = useMemo(() => (columnId ? levelsOf(model, columnId) : []), [model, columnId]);
   const footprint = drawnPolygon(drawing) as SpacePolygon | null;
   const answers: BuildingAnswers = { ...heights, footprint, groundLevelNodeId: groundId };
-  const checked = space ? toBuildingInput(answers, L(space.level)) : null;
+  const checked = space ? toBuildingInput(answers, { level: L(space.level), footprint: L("footprint") }) : null;
   const typed = heightsOf(heights);
   const stack = levelStack(levels, groundId, {
     groundLevelHeightM: typed.groundLevelHeightM ?? LEVEL_HEIGHT_DEFAULTS.groundLevelHeightM,

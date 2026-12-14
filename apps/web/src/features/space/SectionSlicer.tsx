@@ -49,7 +49,7 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
   const clamp = (c: number) => Math.min(endChainage, Math.max(startChainage, c));
 
   return (
-    <section aria-label={`${L("section_cut")} at ${formatChainage(chainage)}`} data-testid="section-slicer" className={cn("pointer-events-auto w-[36rem] max-w-full rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
+    <section data-label-obstacle aria-label={`${L("section_cut")} at ${formatChainage(chainage)}`} data-testid="section-slicer" className={cn("pointer-events-auto w-[36rem] max-w-full rounded-2xl bg-white/95 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       <header className="flex items-center gap-2 px-4 pb-1 pt-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-[0.9375rem] font-semibold leading-tight text-ink">

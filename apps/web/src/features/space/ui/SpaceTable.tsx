@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import { signedPoints } from "./panel-rows";
 import type { SpaceTableRow } from "./table-rows";
 
@@ -156,7 +156,7 @@ export function SpaceTable({ rows, selectedId, onSelect, caption, className }: S
                   )}
                 >
                   {r.variance === null ? "-" : signedPoints(r.variance)}
-                  {r.behind && <span className="sr-only"> behind plan</span>}
+                  {r.behind && <span className="sr-only"> {inSentence(L("behind_plan"))}</span>}
                 </td>
                 <td className="tabular w-[4.5rem] border-b border-line/70 py-2 pl-3 pr-4 text-right text-ai">
                   {r.ai === null ? <span className="text-slate-300">-</span> : formatPercent(r.ai, 0)}

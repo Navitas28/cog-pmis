@@ -6,7 +6,7 @@ import { FLOATING_SHADOW } from "../scene-utils";
 /** A frosted pill holding a row of controls over the canvas, the same look as the camera views (ViewPresets). */
 export function PillGroup({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className={cn("flex items-center rounded-full bg-white/95 p-1 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
+    <div data-label-obstacle role="group" aria-label={label} className={cn("flex items-center rounded-full bg-white/95 p-1 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       {children}
     </div>
   );

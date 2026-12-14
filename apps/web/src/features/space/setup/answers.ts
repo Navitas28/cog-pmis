@@ -156,12 +156,12 @@ export function heightsOf(a: Pick<BuildingAnswers, HeightField>): { [K in Height
 
 /**
  * The answers as the building input, or a message per wrong answer. Heights are metres to the millimetre, footprint
- * positions to 7 decimals (about 1 cm). `levelLabel` names the level node type in the messages ("Floor").
+ * positions to 7 decimals (about 1 cm). `words` name the level node type ("Floor") and the footprint in the messages.
  */
-export function toBuildingInput(a: BuildingAnswers, levelLabel: string): Checked<BuildingInput> {
+export function toBuildingInput(a: BuildingAnswers, words: { level: string; footprint: string }): Checked<BuildingInput> {
   const errors: Record<string, string> = {};
-  if (!a.footprint) errors.footprint = "Draw the footprint on the map";
-  if (!a.groundLevelNodeId) errors.groundLevelNodeId = `Pick the ${inSentence(levelLabel)} at ground level`;
+  if (!a.footprint) errors.footprint = `Draw the ${inSentence(words.footprint)} on the map`;
+  if (!a.groundLevelNodeId) errors.groundLevelNodeId = `Pick the ${inSentence(words.level)} at ground level`;
   const heights: Partial<LevelHeights> = {};
   for (const f of ["groundLevelHeightM", "typicalLevelHeightM", "belowGroundLevelHeightM"] as const) {
     const v = checkNumber(a[f], heightLimits, { unit: "m", places: 3, missing: "Enter a height in metres" });
@@ -172,7 +172,7 @@ export function toBuildingInput(a: BuildingAnswers, levelLabel: string): Checked
   const ring = a.footprint!.coordinates[0]!.map(([x, y]) => [roundTo(x, 7), roundTo(y, 7)] as [number, number]);
   const input = { footprint: { type: "Polygon" as const, coordinates: [ring] as [[number, number][]] }, groundLevelNodeId: a.groundLevelNodeId!, ...(heights as LevelHeights) };
   const parsed = buildingInputSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, errors: { footprint: parsed.error.issues[0]?.message ?? "The footprint is not valid" } };
+  if (!parsed.success) return { ok: false, errors: { footprint: parsed.error.issues[0]?.message ?? `The ${inSentence(words.footprint)} is not valid` } };
   return { ok: true, input };
 }
 

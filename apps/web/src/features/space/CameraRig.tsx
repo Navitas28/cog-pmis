@@ -28,6 +28,18 @@ export interface CameraRigProps {
   focusMinShare?: number;
   /** A pose of its own for a view (a road's opening view along it); null or absent uses the preset over the bounds. */
   viewPose?: (view: CameraPresetName, lens: Lens) => CameraPose | null;
+  /**
+   * Pixels at the right of the canvas covered by a panel: the view's centre moves to the middle of the rest, so a
+   * selection is framed where it can be seen, not under the panel. Eased when it changes.
+   */
+  insetRight?: (canvasWidthPx: number) => number;
+  /**
+   * Pixels kept clear at the right of the framed model for its side labels (default LABEL_ROOM_PX); the model moves
+   * left by half of it. 0 for a scene without side labels, such as a small preview.
+   */
+  labelRoom?: number;
+  /** Pixels at the top and the bottom of the canvas covered by controls: the view frames between them. */
+  insetY?: readonly [number, number];
 }
 
 /** The fly-along: the path, whether it plays, and where it has got to. */
@@ -46,7 +58,10 @@ const FLY_LEAD_S = 0.9;
 /** Seconds a fly-to takes to settle (camera-controls' smooth time). */
 const FLY_SMOOTH_S = 0.55;
 /** Width kept clear for the labels beside the model, in pixels. */
-const LABEL_ROOM_PX = 420;
+export const LABEL_ROOM_PX = 280;
+const NO_INSET_Y = [0, 0] as const;
+/** How fast the view's centre follows a panel opening or closing (per second, exponential). */
+const INSET_EASE = 9;
 /** A selection is framed no closer than this share of the whole model's framing distance, so it keeps its context. */
 const FOCUS_MIN_SHARE = 0.55;
 
@@ -55,14 +70,48 @@ const FOCUS_MIN_SHARE = 0.55;
  * changes, and to the selection's bounds, from the current direction, when the focus changes. The first pose is set
  * without a flight so the first frame is already framed.
  */
-export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDistance, focusMinShare = FOCUS_MIN_SHARE, viewPose }: CameraRigProps): ReactNode {
+export function CameraRig({
+  bounds,
+  view,
+  focus,
+  reframe = 0,
+  fly = null,
+  minDistance,
+  focusMinShare = FOCUS_MIN_SHARE,
+  viewPose,
+  insetRight,
+  labelRoom = LABEL_ROOM_PX,
+  insetY = NO_INSET_Y,
+}: CameraRigProps): ReactNode {
   const controls = useRef<CameraControls>(null);
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const first = useRef(true);
-  // Frame into the canvas less the room the level labels take beside the model.
-  const lens = { fovDeg: camera.fov, aspect: Math.max(0.5, size.width - LABEL_ROOM_PX) / Math.max(1, size.height) };
+  // Frame into the canvas less the panel over it, the room the level labels take beside the model, and the controls
+  // floating at its top and bottom.
+  const room = Math.max(0, Math.min(insetRight?.(size.width) ?? 0, size.width * 0.6)) + Math.max(0, labelRoom);
+  const [top, bottom] = insetY;
+  const freeH = Math.max(1, size.height - top - bottom);
+  const lens = {
+    fovDeg: (2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * (freeH / Math.max(1, size.height))) * 180) / Math.PI,
+    aspect: Math.max(0.5, size.width - room) / freeH,
+  };
+  // The view's centre sits in the middle of the free area: the projection is shifted so, easing as a panel comes and
+  // goes.
+  const shift = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  useFrame((_, delta) => {
+    const target = room / 2;
+    const y = (bottom - top) / 2;
+    const last = shift.current;
+    const now = last?.x ?? target;
+    const x = Math.abs(target - now) < 0.5 ? target : now + (target - now) * (1 - Math.exp(-INSET_EASE * Math.min(delta, 0.1)));
+    if (last && x === last.x && y === last.y && last.w === size.width && last.h === size.height) return;
+    shift.current = { x, y, w: size.width, h: size.height };
+    if (x === 0 && y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(size.width, size.height, x, y, size.width, size.height);
+    if (x !== target) invalidate();
+  }, -1);
   const radius = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2;
   const focusKey = focus ? [...focus.min, ...focus.max].map((n) => n.toFixed(2)).join(",") : "";
 
@@ -176,9 +225,12 @@ function fitFarPlane(camera: PerspectiveCamera, radius: number) {
   camera.updateProjectionMatrix();
 }
 
-/** The unit vector from the camera's target to the camera. */
+/**
+ * The unit vector from the camera's target to the camera, where the camera is headed: during a flight that is its
+ * end, so a selection made while the camera still eases to a view is framed from that view, the same every time.
+ */
 function directionOf(c: CameraControls): Vec3 {
-  const back = c.camera.position.clone().sub(c.getTarget(new Vector3())).normalize();
+  const back = c.getPosition(new Vector3(), true).sub(c.getTarget(new Vector3(), true)).normalize();
   return [back.x, back.y, back.z];
 }
 
@@ -196,7 +248,7 @@ const VIEW_NAMES: Record<CameraPresetName, string> = { "3d": "3D Iso", top: "Top
 /** The preset views as a row of pills over the canvas (3D Iso, Top Plan, South, East). */
 export function ViewPresets({ view, onChange, className }: { view: CameraPresetName; onChange: (view: CameraPresetName) => void; className?: string }) {
   return (
-    <div role="radiogroup" aria-label="Camera view" className={cn("flex rounded-full bg-white/95 p-1 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
+    <div data-label-obstacle role="radiogroup" aria-label="Camera view" className={cn("flex rounded-full bg-white/95 p-1 ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW, className)}>
       {CAMERA_PRESETS.map((p) => (
         <button
           key={p}

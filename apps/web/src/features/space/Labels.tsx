@@ -4,7 +4,7 @@ import { type Camera, Vector3 } from "three";
 import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
 import type { Vec3 } from "./geometry/frame";
-import { type LabelBox, layoutLabels } from "./labels/layout";
+import { type Box, type LabelBox, layoutLabels } from "./labels/layout";
 
 export interface SpaceLabel {
   id: string;
@@ -61,6 +61,14 @@ export interface LabelsProps {
 
 /** Gap from the anchor point to the pill, in pixels, bridged by a short leader line. */
 const LEADER_PX = 14;
+/**
+ * Controls floating over the canvas mark themselves with this attribute: labels give way to them rather than peek out
+ * from under them. They are looked up inside the nearest element with LABEL_ROOT.
+ */
+export const LABEL_OBSTACLE = "data-label-obstacle";
+export const LABEL_ROOT = "data-label-root";
+/** Room kept between a label and the canvas edge or an obstacle, in pixels. */
+const EDGE_PX = 4;
 /** Side labels whose points are closer than this on screen point at things stacked end on; the farther ones hide. */
 const STACKED_PX = 12;
 /** Opacity of the label of a ghosted node. */
@@ -93,7 +101,8 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
           }}
         >
           {(l.placement ?? "side") === "side" && (
-            <span className="absolute right-full top-1/2 flex w-3.5 -translate-y-1/2 items-center">
+            // The leader from the point to the pill: LabelTracker tilts it when the pill was nudged off its point.
+            <span data-leader className="absolute right-full top-1/2 flex h-1.5 origin-right -translate-y-1/2 items-center" style={{ width: LEADER_PX }}>
               <span className="size-1.5 shrink-0 rounded-full bg-ink/45 ring-2 ring-white" />
               <span className="h-px flex-1 bg-ink/25" />
             </span>
@@ -123,7 +132,15 @@ export function Labels({ items, layer, onSelect }: LabelsProps): ReactNode {
             {l.aiFlag && <span className={cn("rounded px-1 text-[0.625rem] font-bold leading-4", l.selected ? "bg-white text-ai" : "bg-ai-soft text-ai")}>AI</span>}
           </button>
           {l.hint && (l.hovered || l.selected) && (
-            <span className="absolute left-full top-1/2 ml-2 -translate-y-1/2 whitespace-nowrap rounded-full bg-ink/90 px-2.5 py-1 text-[0.6875rem] font-medium leading-4 text-white shadow-lg tabular">{l.hint}</span>
+            // Under the pill, not beside it: beside, it would run under the panel or off the canvas.
+            <span
+              className={cn(
+                "absolute top-full mt-1.5 whitespace-nowrap rounded-full bg-ink/90 px-2.5 py-1 text-[0.6875rem] font-medium leading-4 text-white shadow-lg tabular",
+                (l.placement ?? "side") === "side" ? "left-0" : "left-1/2 -translate-x-1/2",
+              )}
+            >
+              {l.hint}
+            </span>
           )}
         </div>
       ))}
@@ -146,9 +163,43 @@ const camPos = new Vector3();
 /** Inside the canvas: projects the labels each rendered frame and writes their place and fade to the DOM. */
 export function LabelTracker({ items, layer, liftRef, fade }: LabelTrackerProps): null {
   const invalidate = useThree((s) => s.invalidate);
+  const canvas = useThree((s) => s.gl.domElement);
   useEffect(() => invalidate(), [items, invalidate]);
-  useFrame(({ camera, size }) => placeLabels(items, layer.current, liftRef?.current, fade, camera, size));
+  // A control appearing or going over the canvas (a panel, a table, a card) moves the labels out of its way.
+  useEffect(() => {
+    const root = canvas.closest(`[${LABEL_ROOT}]`);
+    if (!root) return;
+    const resized = new ResizeObserver(() => invalidate());
+    const watch = () => {
+      resized.disconnect();
+      for (const el of root.querySelectorAll(`[${LABEL_OBSTACLE}]`)) resized.observe(el);
+      invalidate();
+    };
+    const added = new MutationObserver(watch);
+    added.observe(root, { childList: true, subtree: true });
+    watch();
+    return () => {
+      added.disconnect();
+      resized.disconnect();
+    };
+  }, [canvas, invalidate]);
+  useFrame(({ camera, size }) => placeLabels(items, layer.current, liftRef?.current, fade, camera, size, obstaclesOf(canvas)));
   return null;
+}
+
+/** The controls over the canvas, as boxes in canvas pixels (only those shown). */
+function obstaclesOf(canvas: HTMLCanvasElement): Box[] {
+  const root = canvas.closest(`[${LABEL_ROOT}]`);
+  if (!root) return [];
+  const origin = canvas.getBoundingClientRect();
+  const out: Box[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>(`[${LABEL_OBSTACLE}]`)) {
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    out.push({ x: r.left - origin.left + r.width / 2, y: r.top - origin.top + r.height / 2, w: r.width + 2 * EDGE_PX, h: r.height + 2 * EDGE_PX });
+  }
+  return out;
 }
 
 /**
@@ -156,12 +207,21 @@ export function LabelTracker({ items, layer, liftRef, fade }: LabelTrackerProps)
  * fades it by distance, drops labels off screen or faded out, lays the rest out without overlap and writes the result
  * to the label elements.
  */
-function placeLabels(items: SpaceLabel[], layer: LabelLayer, lifts: Map<string, number> | undefined, fade: [number, number], camera: Camera, size: { width: number; height: number }) {
+function placeLabels(
+  items: SpaceLabel[],
+  layer: LabelLayer,
+  lifts: Map<string, number> | undefined,
+  fade: [number, number],
+  camera: Camera,
+  size: { width: number; height: number },
+  obstacles: Box[],
+) {
   const { elements, sizes } = layer;
   camera.getWorldPosition(camPos);
   const boxes: LabelBox[] = [];
   const opacity = new Map<string, number>();
   const pointed: { id: string; ax: number; ay: number; depth: number; pinned: boolean }[] = [];
+  const anchorY = new Map<string, number>();
   for (const l of items) {
     const s = sizes.get(l.id);
     if (!elements.has(l.id) || !s) continue;
@@ -182,12 +242,15 @@ function placeLabels(items: SpaceLabel[], layer: LabelLayer, lifts: Map<string, 
     const o = l.selected || l.hovered ? 1 : (l.dimmed ? DIMMED : 1) * (1 - smoothstep(fade[0], fade[1], distance));
     const cx = side ? ax + LEADER_PX + s.w / 2 : ax;
     const cy = side ? ay : ay - s.h / 2 - 8;
-    // Labels faded out, or off screen, take no room.
-    if (o < 0.05 || cx + s.w / 2 < 0 || cx - s.w / 2 > size.width || cy + s.h / 2 < 0 || cy - s.h / 2 > size.height) continue;
+    // Labels faded out, or not wholly on screen (never cut by the edge), take no room.
+    if (o < 0.05 || cx - s.w / 2 < EDGE_PX || cx + s.w / 2 > size.width - EDGE_PX || cy - s.h / 2 < EDGE_PX || cy + s.h / 2 > size.height - EDGE_PX) continue;
     const boost = l.selected ? 1_000 : l.hovered ? 500 : 0;
     boxes.push({ id: l.id, x: cx, y: cy, w: s.w + 6, h: s.h + 4, priority: l.priority + boost });
     opacity.set(l.id, o);
-    if (side) pointed.push({ id: l.id, ax, ay, depth: best.depth, pinned: !!(l.selected || l.hovered) });
+    if (side) {
+      pointed.push({ id: l.id, ax, ay, depth: best.depth, pinned: !!(l.selected || l.hovered) });
+      anchorY.set(l.id, ay);
+    }
   }
   // Side labels pointing at the same spot on screen point at stacked things seen end on (levels from the top): only
   // the nearest one is in view, so the others give way.
@@ -199,7 +262,7 @@ function placeLabels(items: SpaceLabel[], layer: LabelLayer, lifts: Map<string, 
     nearer.push(p);
   }
   const shown = boxes.filter((b) => !hidden.has(b.id));
-  const placed = new Map(layoutLabels(shown).map((p, i) => [p.id, { ...p, priority: shown[i]!.priority }]));
+  const placed = new Map(layoutLabels(shown, obstacles).map((p, i) => [p.id, { ...p, priority: shown[i]!.priority }]));
   for (const [id, el] of elements) {
     const p = placed.get(id);
     const s = sizes.get(id);
@@ -212,6 +275,14 @@ function placeLabels(items: SpaceLabel[], layer: LabelLayer, lifts: Map<string, 
     el.style.opacity = opacity.get(id)!.toFixed(3);
     el.style.transform = `translate3d(${Math.round(p.x - s.w / 2)}px, ${Math.round(p.y - s.h / 2)}px, 0)`;
     el.style.zIndex = String(Math.round(p.priority));
+    // A pill nudged off its point keeps its dot on the point: the leader tilts to reach it.
+    const leader = el.firstElementChild instanceof HTMLElement && el.firstElementChild.dataset.leader !== undefined ? el.firstElementChild : null;
+    const ay = anchorY.get(id);
+    if (leader && ay !== undefined) {
+      const dy = ay - p.y;
+      leader.style.width = `${Math.hypot(LEADER_PX, dy).toFixed(1)}px`;
+      leader.style.transform = `rotate(${(-Math.atan2(dy, LEADER_PX)).toFixed(4)}rad)`;
+    }
   }
 }
 

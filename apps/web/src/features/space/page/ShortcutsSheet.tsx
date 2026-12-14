@@ -40,6 +40,7 @@ export function ShortcutsSheet({ open, rows, onClose, className }: { open: boole
   return (
     <div
       ref={ref}
+      data-label-obstacle
       role="region"
       aria-label="Keyboard shortcuts"
       className={cn(
