@@ -194,7 +194,7 @@ describe("space timeline: performance on a large building and a long road", () =
       contract,
       layers.map((_, i) => ({ code: String(i + 1), rate: rates[i]! })),
     );
-    const root = (await db.query(`select id, path::text as path from location_nodes where project_id = $1`, [projectId])).rows[0] as { id: string; path: string };
+    const root = (await db.query(`select id, path::text as path from location_nodes where project_id = $1 and parent_id is null`, [projectId])).rows[0] as { id: string; path: string };
     // 250 segments of 160 m, each with every layer on each side: 2,000 allocations.
     const nodes: unknown[][] = [];
     const allocations: unknown[][] = [];
