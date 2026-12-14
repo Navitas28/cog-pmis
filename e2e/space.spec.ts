@@ -22,7 +22,8 @@ const ROAD = "SH17-W";
 const panel = (page: Page) => page.getByRole("complementary", { name: "Selected location" });
 const panelHeading = (page: Page) => panel(page).getByRole("heading", { level: 2 });
 /** A figure tile of the panel (Reported, Planned, Variance, AI estimate): its value line. */
-const panelFigure = (page: Page, label: string) => panel(page).getByRole("region", { name: "Figures" }).locator("p", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::p[1]");
+const panelFigure = (page: Page, label: string) =>
+  panel(page).getByRole("region", { name: "Figures" }).getByRole("term").filter({ hasText: new RegExp(`^\\s*${label}\\s*$`) }).locator("xpath=following-sibling::dd[1]");
 const slider = (page: Page) => page.getByRole("slider", { name: "Timeline date" });
 /** A figure of the time slider's summary (Achieved, Planned, Gap). */
 const summaryFigure = (page: Page, term: string) => page.locator("dt", { hasText: new RegExp(`^\\s*${term}\\s*$`) }).locator("xpath=following-sibling::dd[1]");
@@ -253,7 +254,7 @@ test.describe("building", () => {
     // Work is assigned to the floor and none is done yet.
     await expect(panelFigure(page, "Reported")).toHaveText("0.0%");
     // The floor's colour in the scene, as its label's swatch shows it.
-    const label = spaceCanvas(page).locator('[data-shown="1"]').filter({ has: page.getByText("Floor 1", { exact: true }) });
+    const label = spaceCanvas(page).locator(`[data-node-id="${search(page).get("node")}"]`);
     const swatch = label.locator("span[title]").first();
     const colourBefore = await swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
     await panel(page).getByRole("button", { name: "Record progress" }).click();
@@ -323,8 +324,9 @@ test.describe("road", () => {
     await page.getByTestId("road-fly").click();
     const hud = page.getByTestId("fly-hud");
     await expect(hud).toBeVisible();
-    const startedAt = (await hud.locator(".tabular").textContent())!.trim();
-    await expect(hud.locator(".tabular")).not.toHaveText(startedAt, { timeout: 20_000 });
+    const readout = hud.getByTestId("fly-chainage");
+    const startedAt = (await readout.textContent())!.trim();
+    await expect(readout).not.toHaveText(startedAt, { timeout: 20_000 });
     await hud.getByRole("button", { name: "Stop" }).click();
     await expect(hud).toHaveCount(0);
     await expect(page.getByTestId("road-fly")).toHaveAttribute("aria-pressed", "false");
