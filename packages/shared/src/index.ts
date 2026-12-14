@@ -14,3 +14,7 @@ export * from "./entities/index.js";
 export * from "./collaboration.js";
 export * from "./widgets.js";
 export * from "./imports.js";
+export * from "./schedule-document.js";
+export * from "./gaps.js";
+export * from "./project-import.js";
+export * from "./boq-pairing.js";

@@ -3,7 +3,7 @@ import { formatChainage, getPack, parseChainage } from "@pmis/shared";
 import { Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
-import { Button, Field, Input, ProgressBar, Segmented, Select } from "@/components/ui";
+import { Button, Field, Input, ProgressBar, Segmented, Select, TreeSelect } from "@/components/ui";
 import { CommentsPanel } from "@/features/collaboration/CommentsPanel";
 import { ExportButton } from "@/features/exports/ExportButton";
 import { api } from "@/lib/api";
@@ -172,14 +172,7 @@ function SpreadForm({ project, locations, remaining, unit, itemId, defaultLayer,
       }}
     >
       <Field label="Under">
-        <Select value={parentId} onChange={(e) => setParentId(e.target.value)}>
-          {parents.map((p) => (
-            <option key={p.id} value={p.id}>
-              {" ".repeat(p.depth * 3)}
-              {p.name}
-            </option>
-          ))}
-        </Select>
+        <TreeSelect value={parentId} onChange={setParentId} options={parents.map((p) => ({ value: p.id, label: p.name, depth: p.depth }))} />
       </Field>
       <Field label="Spread over every" hint={pack.layers.length ? "Split by chainage length" : "Split equally"}>
         <Select value={effectiveType} onChange={(e) => setNodeType(e.target.value)} disabled={!descendantTypes.length}>
@@ -242,14 +235,7 @@ function SingleForm({ project, locations, remaining, itemId, defaultLayer, onDon
   return (
     <form className="space-y-4" onSubmit={submit}>
       <Field label={L("location")}>
-        <Select value={nodeId} onChange={(e) => setNodeId(e.target.value)}>
-          {locations.map((p) => (
-            <option key={p.id} value={p.id}>
-              {" ".repeat(p.depth * 3)}
-              {p.name}
-            </option>
-          ))}
-        </Select>
+        <TreeSelect value={nodeId} onChange={setNodeId} options={locations.map((p) => ({ value: p.id, label: p.name, depth: p.depth }))} />
       </Field>
       <Field label="Quantity" hint={`Up to ${formatQty(remaining)}`}>
         <Input type="number" min="0" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />

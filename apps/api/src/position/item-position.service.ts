@@ -2,7 +2,7 @@ import type { CostCurve } from "@pmis/shared";
 import { Injectable } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -20,8 +20,9 @@ export class ItemPositionService {
     private readonly access: ProjectAccessService,
   ) {}
 
-  async get(ctx: RequestContext, projectId: string, asOf = today()) {
-    await this.access.get(ctx, projectId);
+  async get(ctx: RequestContext, projectId: string, asOfDate?: string) {
+    const project = await this.access.get(ctx, projectId);
+    const asOf = asOfDate ?? todayIn(project.timezone);
     const [items, allocs, plan, ai] = await Promise.all([
       this.db.execute(sql`
         select id, parent_id, code, name, unit, category, depth, sort, is_leaf, quantity, rate, status, original_quantity, non_tendered

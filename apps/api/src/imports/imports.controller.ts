@@ -16,6 +16,7 @@ const dryRunInput = z.object({
   headerRow: z.number().int().min(0).max(1000),
   mapping: z.record(z.string().max(100), z.number().int().min(0).max(1000)),
 });
+const commitInput = z.object({ adoptCalendar: z.boolean().optional() }).strict();
 const rowsQuery = z.object({
   action: z.enum(IMPORT_ACTIONS).optional(),
   offset: z.coerce.number().int().min(0).default(0),
@@ -43,6 +44,13 @@ export class ImportsController {
   @UseInterceptors(upload)
   uploadTenant(@Ctx() ctx: RequestContext, @Param("entity") entity: string, @UploadedFile() file?: Express.Multer.File) {
     return this.imports.upload(ctx, entity, null, file);
+  }
+
+  /** The files an entity's import reads, for the upload screen's file picker. */
+  @Get("imports/formats/:entity")
+  @SignedIn()
+  formats(@Param("entity") entity: string) {
+    return this.imports.formats(entity);
   }
 
   @Get("projects/:projectId/imports")
@@ -79,8 +87,8 @@ export class ImportsController {
   @Post("imports/batches/:batchId/commit")
   @SignedIn()
   @HttpCode(200)
-  commit(@Ctx() ctx: RequestContext, @Param("batchId") batchId: string) {
-    return this.imports.commit(ctx, batchId);
+  commit(@Ctx() ctx: RequestContext, @Param("batchId") batchId: string, @Body() body: unknown) {
+    return this.imports.commit(ctx, batchId, parseInput(commitInput, body ?? {}));
   }
 
   @Post("imports/batches/:batchId/revert")

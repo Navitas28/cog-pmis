@@ -1,7 +1,7 @@
 import { type INestApplication } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, dryRunImport, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, dryRunImport, importThroughEngine, loginAs, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Item {
@@ -36,7 +36,7 @@ describe("BOQ item categories", () => {
   let building: string;
   let road: string;
   let site: string;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = siteToday();
   const url = (p: string, project = building) => `/api/v1/projects/${project}${p}`;
   const items = async (project = building) => (await pm.get(url("/boq", project)).expect(200)).body as Item[];
   const item = async (code: string, project = building) => (await items(project)).find((i) => i.code === code)!;

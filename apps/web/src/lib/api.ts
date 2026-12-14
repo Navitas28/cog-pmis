@@ -1,3 +1,6 @@
+import { type DataGapConflict, dataGapConflict } from "@pmis/shared";
+import type { QueryClient } from "@tanstack/react-query";
+
 /** Thin fetch wrapper for the PMIS API. Session is an httpOnly cookie, so no token handling here. */
 export class ApiError extends Error {
   constructor(
@@ -25,6 +28,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(res.status, msg, data);
   }
   return data as T;
+}
+
+/** The gaps of an action the API refused for data gaps (409, code data_gaps, ADR 0026), or null for any other error. */
+export function dataGapConflictOf(error: unknown): DataGapConflict | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const parsed = dataGapConflict.safeParse(error.body);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Query key prefix of the data gaps of every project and area (features/gaps). */
+export const GAPS_KEY = ["gaps"] as const;
+
+/** Refreshes the data gaps on screen after a change that may open or close one. */
+export function invalidateGaps(qc: QueryClient): Promise<void> {
+  return qc.invalidateQueries({ queryKey: GAPS_KEY });
 }
 
 export const api = {

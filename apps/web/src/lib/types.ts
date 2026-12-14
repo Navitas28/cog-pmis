@@ -1,4 +1,4 @@
-import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, GapRuleKey, HealthReason, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -35,8 +35,12 @@ export interface Project {
   name: string;
   vertical: "building" | "road";
   city: string | null;
+  /** "archived" once its project import was reverted (domain model 20.5); ProjectGate shows that instead of its screens. */
+  status: string;
   startDate: string | null;
   endDate: string | null;
+  /** The party of the upstream contract, the one running bills go to; null until set. */
+  customerPartyId: string | null;
   labelOverrides: Record<string, { one?: string; many?: string; short?: string }>;
   /** Effective settings: tenant defaults with this project's overrides (ADR 0010). */
   settings: Settings;
@@ -54,6 +58,8 @@ export interface LocationRow {
   toChainage: string | null;
   side: string | null;
   allocationCount: number;
+  /** The gap rules that count this location (ADR 0026), for the fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 export interface BoqRow {
@@ -83,6 +89,8 @@ export interface BoqRow {
   doneQuantity: string;
   doneAmount: string;
   allocationCount: number;
+  /** The gap rules about items that count this one and that the role sees (ADR 0026), for the fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 export interface AllocationRow {
@@ -108,7 +116,10 @@ export interface AllocationRow {
 export interface ActivityRow {
   id: string;
   parentId: string | null;
+  /** The business key imports match by (for a Primavera P6 WBS summary its stable key, "WBS:5001"). */
   wbs: string;
+  /** The code people see: the WBS, or a P6 WBS summary's WBS code ("TWR-01.SUB"). */
+  code: string;
   name: string;
   depth: number;
   isSummary: boolean;
@@ -134,7 +145,20 @@ export interface ActivityRow {
   costCurve: CostCurve | null;
   value: string;
   plannedPercent: number | null;
+  /** What plannedPercent weighs: linked value, or the share of the activity's dates gone by when it has no value. */
+  plannedBasis: "value" | "time" | null;
+  /** The code of the predecessor whose link pushed this work past its plan; null when none did. */
+  pushedBy: string | null;
   donePercent: number | null;
+  /** The gap rules that count this activity (ADR 0026), for the fix-link filter. */
+  gaps: GapRuleKey[];
+  /** From the schedule file (ADR 0025): the P6 Activity ID, the task's id in the file, its activity codes (by code type, the value's code) and UDFs. */
+  sourceActivityId: string | null;
+  externalId: string | null;
+  sourceFields: { codes: Record<string, string>; udfs: Record<string, string | number | boolean | null>; wbsCode?: string } | null;
+  /** The location and BOQ items it is meant for, as imported; pending linked work while they have no allocation. */
+  linkLocation: string | null;
+  linkItems: string | null;
 }
 
 /** An activity's links with their weights, its curve, and where else each allocation of the project is linked. */
@@ -574,6 +598,13 @@ export interface TaskRow {
 export interface HomeProject extends ProjectSummary {
   plannedPercent: number | null;
   health: ProjectHealth;
+  /** Why health is no_value: the first missing step. Null for the other states. */
+  healthReason: HealthReason | null;
+  /** The active baseline's name, null without one. */
+  baselineName: string | null;
+  /** Earliest planned start and latest planned finish of the project's activities, null without dated activities. */
+  scheduleStart: string | null;
+  scheduleFinish: string | null;
   aiFlags: number;
   pendingReview: number;
   overdueActions: number;

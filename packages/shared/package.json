@@ -12,13 +12,18 @@
   },
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/index.cjs",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "schema:write": "tsx scripts/write-schedule-document-schema.ts"
   },
   "dependencies": {
     "libphonenumber-js": "^1.13.18",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "vitest": "^5.1.2",
+    "tsx": "^4.23.15",
+    "ajv": "^8.18.0"
   }
 }

@@ -2,10 +2,10 @@ import { type INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, importBoq, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
-const today = new Date().toISOString().slice(0, 10);
+const today = siteToday();
 
 interface Row {
   id: string;

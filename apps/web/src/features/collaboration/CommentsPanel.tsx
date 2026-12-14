@@ -50,10 +50,11 @@ export function CommentsPanel({
 
   const post = useMutation({
     mutationFn: () => api.post<CommentView>(`/projects/${projectId}/comments`, { entityType, entityId, body: body.trim(), mentionIds: mentionedIds(body, picked) }),
-    onSuccess: async () => {
+    onSuccess: () => {
       setBody("");
       setPicked([]);
-      await refresh();
+      // Not awaited: the box stays read-only while the post is pending, and the next comment can be typed at once.
+      void refresh();
     },
     onError: (e) => toast("error", e.message),
   });

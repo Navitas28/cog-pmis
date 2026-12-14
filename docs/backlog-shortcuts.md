@@ -400,6 +400,108 @@ Acceptance:
 
 Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from one-day activities) and 84 (no hindrance register) added.
 
+## Phase G - Schedule files and incomplete projects
+
+Follows the project import and data gaps work (`docs/plans/project-import-and-data-gaps.md`, ADR 0025 and ADR 0026), which added shortcuts 90-102.
+Read both ADRs first.
+
+### G1. Schedule fidelity
+
+Pays back 83 and 86 (part of 86 is paid by the schedule document, which carries durations and lags in hours with each calendar's hours per day).
+
+- A milestone flag on activities, read from MS Project's `Milestone` field, P6's milestone activity types and an Excel column, and set on the schedule screen; home milestones use the flag.
+- Durations and lags in working days of the project calendar for every format, and the outline from outline numbers when WBS codes are not dotted.
+
+Depends on the converter and the schedule document (ADR 0025).
+
+Acceptance:
+- A one-day task without linked work is not a milestone unless flagged; a zero-length MS Project milestone and a P6 finish milestone import as milestones.
+- An MS Project file on a five-day, 8-hour calendar and a P6 file on a 10-hour calendar give the same working-day durations and lags as their own tools.
+- An MS Project file with custom WBS codes that are not dotted imports with its outline.
+
+### G2. Better project import classification
+
+Pays back 92 and 93.
+
+- Location words in every label language of the vertical pack and the tenant.
+- Suggested corrections for near-duplicate locations and typos, accepted or rejected in the preview.
+- Role suggestions learnt from the company's earlier project imports.
+- A floor range task links to every floor in the range, split by link weight; the preview asks where BOQ items with no tower go.
+
+Depends on the project import (ADR 0026) and first feedback from real customer files.
+Decision: whether role suggestions may learn across projects of one company (proposed: yes, never across companies).
+
+Acceptance:
+- "Ground floor to Second floor" links to three floors with equal weights.
+- "Tird floor" shows "Third floor" as a suggested correction, and accepting it merges the node.
+- A second import of a file shaped like an earlier one starts with the roles the user chose then.
+
+### G3. BOQ merge by context
+
+Pays back 91.
+
+- Pairing of Excel items with draft items uses the parent and location context, not the item name alone.
+- One draft item can pair with several Excel items, or several draft items with one.
+- Pairings are remembered per project, so a revised BOQ merges without pairing again.
+
+Depends on the BOQ Excel merge after a project import.
+
+Acceptance:
+- Two Excel items named "PCC 1:4:8" under different parents pair with the matching draft items without manual pairing.
+- A revised BOQ Excel imported into the same project needs no manual pairing for items paired before.
+
+### G4. Tasks for open gaps
+
+Pays back 90.
+
+- A setting per gap rule: days a gap may stay open before it becomes a task, and the role it goes to.
+- The task closes by itself when the gap clears; reminders follow the task rules (ADR 0022).
+
+Depends on F3 (done) and the data gaps (ADR 0026).
+Decision: default days and roles per rule.
+
+Acceptance:
+- A project with BOQ items with no rate for longer than the set days gets one task for the role set on the rule, and entering the rates closes it.
+
+### G5. Schedule export and P6 depth
+
+Pays back 94, 95 and 96, in that order, each when a customer needs it.
+
+- `POST /export` on the schedule converter writing MSPDI, XER or PMXML from the project's schedule, and sync adapters with declared field ownership (domain model 21).
+- A P6 adapter on its API for user baselines BL1 to BL3; activity steps as stage lists, expenses as cost, resources with rates and assignments, cross-project links; several projects of one file imported together.
+- A GraalVM native image of the converter, once it runs on a function platform.
+
+Depends on the converter (ADR 0025).
+Decision: which customer drives which part, and whether two-way sync is wanted at all.
+
+Acceptance:
+- A schedule exported as XER opens in P6 with the same activities, links and dates; importing it back shows every activity as "No change".
+- The native image converts the golden files to the same output as the JVM service.
+
+### G6. Archived projects and building floors
+
+Pays back 99 and 100.
+
+- Reverting a project import clears the archived project's schedule calendar override, and the company settings check skips archived projects.
+- The "Floors by tower" widget also draws floors that sit directly under a building.
+
+Depends on the project import (ADR 0026).
+
+Acceptance:
+- After a revert, removing the company calendar the import added names no archived project.
+- A project created from `project.mpp` shows its floors in the widget.
+
+### G7. Revert guard for batches committed before migration 0039
+
+Pays back 101.
+
+- At deployment, fill `committed_values` of the create rows of committed batches from their records as they are, so every revert compares every input field.
+
+Depends on the revert guard for created records (domain model 20.2).
+
+Acceptance:
+- A batch committed before migration 0039 whose draft BOQ item was given a rate after the backfill refuses its revert, naming the item.
+
 ## Decisions needed from the product owner
 
 | Item | Decision |
@@ -414,4 +516,7 @@ Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from
 | D2 | New optional observation fields agreed with Photon. |
 | E1 | Decided: MSG91 (DLT registration in India); no SSO; password login for tenant admins only. Still needed for production: MSG91 account, DLT entity, sender id and OTP template. |
 | F3 | Production email provider and SMTP account (the SMTP adapter works with any provider). |
+| G2 | Whether role suggestions learn across projects of one company. |
+| G4 | Default days and roles for gap tasks. |
+| G5 | Which customer needs export, P6 depth or a native image, and whether two-way sync is wanted. |
 | All | Deployment target and region (API, database and S3 in one region). |

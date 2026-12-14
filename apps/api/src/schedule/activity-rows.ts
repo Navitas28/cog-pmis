@@ -90,6 +90,12 @@ export function itemsText(v: unknown): string | null {
 export const wbsKey = (wbs: unknown) => String(wbs ?? "").trim().toLowerCase();
 const key = wbsKey;
 /** A value as text, or null when empty. */
+/**
+ * The code people see for an activity: its WBS, except for a summary made from a Primavera P6 WBS node, whose WBS is
+ * the node's stable key ("WBS:5001", which re-imports match by) and which shows the node's WBS code ("TWR-01.SUB").
+ */
+export const activityCode = (a: { wbs: string; sourceFields?: { wbsCode?: string } | null }) => a.sourceFields?.wbsCode || a.wbs;
+
 export const textOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
 const str = textOrNull;
 
@@ -100,6 +106,75 @@ export function parentWbs(wbs: string, has: (k: string) => boolean): string | nu
     if (has(key(p))) return p;
   }
   return null;
+}
+
+/** An activity of an outline: its code, and the code of the parent it names (a P6 WBS node), if any. */
+export interface OutlineNode {
+  wbs: string;
+  parent: string | null;
+}
+
+/**
+ * The outline of a schedule: each activity's parent, by key (wbsKey), or null at the top. An activity's parent is
+ * the one it names when that is another activity of the outline and not one of its dotted ancestors (P6 activities
+ * under their WBS nodes, whatever their Activity IDs look like); otherwise the longest dotted prefix of its code that
+ * is an activity ("1.2" for "1.2.3"). A parent that is an ancestor of the code is always worked out from the code, so
+ * a stored parent that came from the code follows the codes. Named parents that would put activities under each other
+ * in a loop are not followed (dotted codes cannot loop); `loops` lists those activities.
+ */
+export function outlineParents(nodes: ReadonlyMap<string, OutlineNode>): { parents: Map<string, string | null>; loops: string[] } {
+  const has = (k: string) => nodes.has(k);
+  const dotted = (n: OutlineNode) => {
+    const p = parentWbs(n.wbs, has);
+    return p ? key(p) : null;
+  };
+  const parents = new Map<string, string | null>();
+  const named = new Set<string>();
+  for (const [k, n] of nodes) {
+    const p = n.parent ? key(n.parent) : null;
+    if (p && p !== k && nodes.has(p) && !k.startsWith(`${p}.`)) {
+      parents.set(k, p);
+      named.add(k);
+    } else parents.set(k, dotted(n));
+  }
+  // Named parents in a loop fall back to their codes, until no loop is left (each round only drops named parents).
+  const loops = new Set<string>();
+  for (let found = true; found; ) {
+    found = false;
+    for (const start of named) {
+      if (loops.has(start)) continue;
+      const path: string[] = [];
+      for (let k: string | null = start; k; k = parents.get(k) ?? null) {
+        const at = path.indexOf(k);
+        if (at >= 0) {
+          for (const x of path.slice(at)) {
+            if (!named.has(x) || loops.has(x)) continue;
+            loops.add(x);
+            parents.set(x, dotted(nodes.get(x)!));
+            found = true;
+          }
+          break;
+        }
+        path.push(k);
+      }
+    }
+  }
+  return { parents, loops: [...loops] };
+}
+
+/** Depth of every activity of an outline (0 at the top), from outlineParents. */
+export function outlineDepths(parents: ReadonlyMap<string, string | null>): Map<string, number> {
+  const depths = new Map<string, number>();
+  const depth = (k: string): number => {
+    const known = depths.get(k);
+    if (known !== undefined) return known;
+    const p = parents.get(k);
+    const d = p ? depth(p) + 1 : 0;
+    depths.set(k, d);
+    return d;
+  };
+  for (const k of parents.keys()) depth(k);
+  return depths;
 }
 
 /** Groups of codes that depend on each other in a circle (Tarjan's strongly connected components). */
@@ -186,12 +261,14 @@ export interface PrepareOptions {
 
 /**
  * The activity import's prepare step. On the outline of the project's activities with the file's rows laid over
- * them (parents by dotted code; an activity with activities under it is a summary):
+ * them (parents as outlineParents works them out; an activity with activities under it is a summary):
  * - a finish is worked out from a duration where the file gives none (calendar days, both ends counted), and a
  *   mapped duration is written as the days between the dates, so it compares with what is saved;
  * - activities need a start and a finish, in that order; summaries take the span of their activities;
  * - predecessors are read, kept when they name an activity of the file or the project (other than itself), and
  *   written in one form; links that cannot be kept are warnings;
+ * - a parent a row names (P6 WBS node) is another activity of the file or the project, written as its code; parents
+ *   that put activities under each other in a loop are errors;
  * - activities that depend on each other in a loop are errors, because the schedule cannot order them;
  * - links to locations and BOQ items are checked and resolved to the allocations they name (`linkedWork`); a
  *   summary's are dropped with a warning.
@@ -227,12 +304,22 @@ export function prepareActivities(rows: ActivityRowIn[], existing: readonly { id
       const k = key(r.row.wbs);
       node.set(k, { wbs: String(r.row.wbs), values: { ...(old.get(k) ?? {}), ...r.row }, row: r });
     }
-    const has = (k: string) => node.has(k);
-    const children = new Map<string, string[]>();
-    for (const [k, n] of node) {
-      const p = parentWbs(n.wbs, has);
-      if (p) children.set(key(p), [...(children.get(key(p)) ?? []), k]);
+    // A parent a row names must be another activity of the file or the schedule, and not put activities in a loop.
+    for (const r of live) {
+      if (!("parent" in r.row) || str(r.row.parent) === null) continue;
+      const wbs = String(r.row.wbs);
+      const target = node.get(key(r.row.parent));
+      if (!target) fail(r, "parent", `Parent ${str(r.row.parent)} of ${A.toLowerCase()} ${wbs} is neither in the file nor in the ${opts.label("schedule", "one").toLowerCase()}.`);
+      else if (key(target.wbs) === key(wbs)) fail(r, "parent", `${A} ${wbs} cannot be its own parent.`);
+      else r.row.parent = node.get(key(wbs))!.values.parent = target.wbs;
     }
+    if (rows.some((r) => r.issues.length && live.includes(r))) continue;
+    const outline = outlineParents(new Map([...node].map(([k, n]) => [k, { wbs: n.wbs, parent: str(n.values.parent) }])));
+    const inLoop = outline.loops.map((k) => node.get(k)!).filter((n) => n.row);
+    for (const n of inLoop) fail(n.row!, "parent", `${opts.label("activity", "many")} ${outline.loops.map((k) => node.get(k)!.wbs).sort(compareWbs).join(", ")} are under each other in a loop. Change one of their parents.`);
+    if (inLoop.length) continue;
+    const children = new Map<string, string[]>();
+    for (const [k, p] of outline.parents) if (p) children.set(p, [...(children.get(p) ?? []), k]);
     const isSummary = (k: string) => children.has(k);
 
     // Finish from duration, then the dates every activity needs.
@@ -306,8 +393,8 @@ export function prepareActivities(rows: ActivityRowIn[], existing: readonly { id
     if (rows.some((r) => r.issues.length && live.includes(r))) continue;
 
     // Summaries span their activities, deepest first so nested summaries are filled bottom-up.
-    const depth = (k: string) => node.get(k)!.wbs.split(".").length;
-    for (const k of [...children.keys()].sort((x, y) => depth(y) - depth(x))) {
+    const depths = outlineDepths(outline.parents);
+    for (const k of [...children.keys()].sort((x, y) => depths.get(y)! - depths.get(x)!)) {
       const n = node.get(k)!;
       const kids = children.get(k)!.map((c) => node.get(c)!.values);
       const starts = kids.map((c) => str(c.plannedStart)).filter((x): x is string => !!x).sort();

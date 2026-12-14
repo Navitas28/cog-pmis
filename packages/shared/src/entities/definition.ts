@@ -92,6 +92,11 @@ export interface FieldDef {
   aliases?: readonly string[];
   /** Matched to a header only when equal, never by its start: short names (a location code "A") would catch longer headers ("Amount"). */
   matchExact?: boolean;
+  /**
+   * Import fields only a file reader writes (a schedule file's source fields, as JSON): matched to their column by
+   * name as any field, but never offered on the mapping step, where people could only get them wrong.
+   */
+  importHidden?: boolean;
   /** Import fields shown together under this heading on the mapping step, only when matched or added (quantities per location). */
   group?: string;
   /** One line of guidance for the template, with {label key} placeholders. */
@@ -219,9 +224,17 @@ const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9.#]+/g, " ").
 
 /**
  * Matches the columns of a file to fields: each field takes the first column whose header is its label or one of its
- * aliases, exact matches before "starts with" ones, and a column is used once. Returns field key to column index.
+ * aliases, exact matches before "starts with" ones, and a column is used once. Columns in `exactOnly` (named by
+ * people in the source file, such as a schedule's activity codes) match only exactly. Returns field key to column index.
  */
-export function matchColumns(def: EntityDefinition, headers: readonly (string | null)[], label: (key: string, form: "one" | "many") => string, visible: readonly SensitivityTag[] = []): Record<string, number> {
+export function matchColumns(
+  def: EntityDefinition,
+  headers: readonly (string | null)[],
+  label: (key: string, form: "one" | "many") => string,
+  visible: readonly SensitivityTag[] = [],
+  exactOnly: readonly number[] = [],
+): Record<string, number> {
+  const onlyExact = new Set(exactOnly);
   const fields = importFields(def, visible);
   const names = new Map(fields.map((f) => [f.key, [fieldHeader(f, label), ...(f.aliases ?? [])].map(normHeader)]));
   const cols = headers.map((h) => (h === null ? null : normHeader(String(h))));
@@ -233,7 +246,7 @@ export function matchColumns(def: EntityDefinition, headers: readonly (string | 
       outer: for (const name of names.get(f.key)!) {
         for (let c = 0; c < cols.length; c++) {
           const h = cols[c];
-          if (h === null || h === undefined || used.has(c) || !(exact ? h === name : !f.matchExact && h.startsWith(name))) continue;
+          if (h === null || h === undefined || used.has(c) || !(exact ? h === name : !f.matchExact && !onlyExact.has(c) && h.startsWith(name))) continue;
           out[f.key] = c;
           used.add(c);
           break outer;

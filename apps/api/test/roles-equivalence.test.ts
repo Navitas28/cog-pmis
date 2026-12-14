@@ -96,6 +96,15 @@ const OLD_MATRIX: Record<string, OldRule> = {
   "LookupsController.groups": "any",
   "ProjectsController.list": "any",
   "ProjectsController.create": ["project_manager"],
+  // Project import (ADR 0026) creates projects: who may create one, the same as above.
+  "ProjectImportsController.create": ["project_manager"],
+  "ProjectImportsController.list": ["project_manager"],
+  "ProjectImportsController.get": ["project_manager"],
+  "ProjectImportsController.pick": ["project_manager"],
+  "ProjectImportsController.roles": ["project_manager"],
+  "ProjectImportsController.commit": ["project_manager"],
+  "ProjectImportsController.revert": ["project_manager"],
+  "ProjectImportsController.discard": ["project_manager"],
   "ProjectsController.get": "any",
   "ProjectsController.members": "any",
   "ScheduleController.forecast": "any",
@@ -155,6 +164,12 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "ImportsController.revert": "any",
   "ImportsController.rows": "any",
   "ImportsController.file": "any",
+  "ImportsController.formats": "any",
+  // BOQ pairing (plan C7): follows its import batch, so the import engine's checks apply (BOQ module, project, uploader).
+  "BoqPairingController.view": "any",
+  "BoqPairingController.save": "any",
+  // Data gaps (ADR 0026): every project member; the service shows each gap only to roles that see its module and fields.
+  "GapsController.list": "any",
   "NotificationsController.list": "any",
   "NotificationsController.unreadCount": "any",
   "NotificationsController.readAll": "any",
@@ -177,6 +192,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "SettingsController.patchProject": ["project_manager"],
   "TasksController.create": "any",
   "TasksController.get": "any",
+  "ProjectsController.setCustomer": ["project_manager"],
 };
 
 /**

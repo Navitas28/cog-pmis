@@ -7,18 +7,28 @@ import type { QueueOptions } from "pg-boss";
 import { OTP_QUEUE_OPTIONS } from "../src/auth/sms/otp-delivery";
 import { SMS_SENDER, type SmsSender } from "../src/auth/sms/sms-sender";
 import { DEMO_PASSWORD, demoUser } from "../src/db/seed/users";
+import { IMPORT_QUEUE_OPTIONS } from "../src/imports/imports.service";
 import { JobsService } from "../src/jobs/jobs.service";
 import { configureApp } from "../src/main";
 import { systemRoleRows } from "../src/roles/access";
+import { todayIn } from "../src/common/dates";
+
+/** The timezone of every test project (the column default). */
+export const SITE_TIMEZONE = "Asia/Kolkata";
+/** Today at the site, as the API reads it: never the UTC date, which is a day behind from 00:00 to 05:30 IST. */
+export const siteToday = () => todayIn(SITE_TIMEZONE);
+/** The site day `n` days from today (negative for earlier). */
+export const siteDay = (n: number) => new Date(Date.parse(`${siteToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise
  * (vitest.config.mts); `auth` overrides sign-in settings, such as DEMO_LOGIN_CODES, which is on otherwise;
- * `otpQueue` replaces the retry policy of the one-time code job queue.
+ * `otpQueue` and `importQueue` replace the retry policies of the one-time code and import job queues.
  */
-export async function createTestApp(options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions } = {}): Promise<INestApplication> {
+export async function createTestApp(options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions; importQueue?: QueueOptions } = {}): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] });
   if (options.otpQueue) builder.overrideProvider(OTP_QUEUE_OPTIONS).useValue(options.otpQueue);
+  if (options.importQueue) builder.overrideProvider(IMPORT_QUEUE_OPTIONS).useValue(options.importQueue);
   if (options.sms) builder.overrideProvider(SMS_SENDER).useValue(options.sms);
   if (options.auth) builder.overrideProvider(AUTH_CONFIG).useValue({ ...authConfigFromEnv(process.env), ...options.auth });
   const moduleRef = await builder.compile();

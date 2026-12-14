@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Put, Query } from "@nestjs/common";
 import { VERTICAL_KEYS } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
@@ -23,6 +23,12 @@ const createInput = z
     lengthM: z.number().positive().max(2_000_000).optional(),
   })
   .refine((v) => !(v.startDate && v.endDate) || v.endDate > v.startDate, { message: "Finish date must be after start date", path: ["endDate"] });
+
+/** An existing party or a new one by name, never both. */
+const customerInput = z.union([
+  z.object({ customerPartyId: z.string().uuid() }).strict(),
+  z.object({ newCustomerName: z.string().trim().min(1).max(200) }).strict(),
+]);
 
 @Controller()
 export class LookupsController {
@@ -68,6 +74,13 @@ export class ProjectsController {
     const { geom: _geom, settings: overrides, ...project } = await this.access.get(ctx, projectId);
     /** Effective settings, so every screen applies the same thresholds as the API. */
     return { ...project, settings: await this.settings.forProject(ctx, { id: projectId, settings: overrides }) };
+  }
+
+  /** Sets or changes the customer of the project's upstream contract (plan B5). */
+  @Put(":projectId/customer")
+  @Permission("projects", "edit")
+  setCustomer(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.projects.setCustomer(ctx, projectId, parseInput(customerInput, body));
   }
 
   @Get(":projectId/members")

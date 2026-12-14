@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
-import { can, HINDRANCE_REASON, homeWidgets, type ModuleKey } from "@pmis/shared";
+import { can, type DataGap, type GapArea, gapPassedMessage, type GapRuleKey, HINDRANCE_REASON, homeWidgets, type ModuleKey } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
+import { GapsService } from "../gaps/gaps.service";
 import { liveFigures, periodTotals, snapshotFigures } from "../periods/periods";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { ScheduleForecastService } from "../schedule/forecast.service";
@@ -64,6 +66,21 @@ export interface Hindrance {
 }
 
 /**
+ * The "Project setup" widget (ADR 0023, 0026): the project's open data gaps, grouped by the area where each is fixed
+ * (the first area of its rule), and the rules the role can see that have nothing open, so the counts add up.
+ */
+export interface ProjectSetup {
+  /** Gap rules the role can see that apply to the project now (open or passed). */
+  total: number;
+  /** Of those, the rules with no open gap. */
+  done: number;
+  /** Groups ordered by their most serious gap (blocking first), gaps within a group as GapsService.check orders them. */
+  groups: { area: GapArea; gaps: DataGap[] }[];
+  /** The rules with no open gap (as many as done), in the catalogue's order, with their passed text in the project's words. */
+  passed: { rule: GapRuleKey; message: string }[];
+}
+
+/**
  * Project manager home (domain model 19): what the project overview shows beyond the figures other screens already
  * serve. Each part reads the records its report reads (period figures, the schedule forecast, period reviews), so
  * the numbers match. Parts the role cannot view, or the layout hides, are null.
@@ -75,6 +92,7 @@ export class ProjectHomeService {
     private readonly access: ProjectAccessService,
     private readonly settings: SettingsService,
     private readonly forecasts: ScheduleForecastService,
+    private readonly gaps: GapsService,
   ) {}
 
   async get(ctx: RequestContext, projectId: string) {
@@ -83,12 +101,33 @@ export class ProjectHomeService {
     const widgets = homeWidgets(settings.homeLayout, "project", ctx.access.fields);
     const wants = (widget: (typeof widgets)[number], module: ModuleKey) => widgets.includes(widget) && can(ctx.access, module, "view");
     const today = todayIn(project.timezone);
-    const [targets, milestones, hindrances] = await Promise.all([
+    const [setup, targets, milestones, hindrances] = await Promise.all([
+      widgets.includes("setup") ? this.setup(ctx, projectId) : null,
       wants("s_curve", "periods") ? this.targetLine(ctx, projectId) : null,
       wants("milestones", "schedule") ? this.milestones(ctx, projectId) : null,
       wants("hindrances", "periods") ? this.hindrances(ctx, projectId, today) : null,
     ]);
-    return { projectId, today, widgets, targets, milestones, hindrances };
+    return { projectId, today, widgets, setup, targets, milestones, hindrances };
+  }
+
+  /**
+   * The project's open gaps by area and the passed rules, from GapsService.review. Rules that do not apply to the
+   * project yet are in neither, nor in the total. Null when the role can see no gap rule at all.
+   */
+  private async setup(ctx: RequestContext, projectId: string): Promise<ProjectSetup | null> {
+    if (!this.gaps.visible(ctx).length) return null;
+    const [{ open, passed }, { label }] = await Promise.all([this.gaps.review(ctx, projectId), projectLabels(this.db, ctx.tenantId, projectId)]);
+    const groups = new Map<GapArea, DataGap[]>();
+    for (const g of open) {
+      const area = g.areas[0]!;
+      groups.set(area, [...(groups.get(area) ?? []), g]);
+    }
+    return {
+      total: open.length + passed.length,
+      done: passed.length,
+      groups: [...groups].map(([area, gaps]) => ({ area, gaps })),
+      passed: passed.map((d) => ({ rule: d.key, message: gapPassedMessage(d.key, label) })),
+    };
   }
 
   /** Per period, oldest first: achieved before it started plus its target, the period report's figures. */

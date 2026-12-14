@@ -3,8 +3,7 @@ import { decimal, FORECAST_BASES } from "@pmis/shared";
 import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { todayIn } from "../src/common/dates";
-import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs, siteDay, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 interface Line {
@@ -38,12 +37,8 @@ interface Period {
   inflowForecastByBasis: Record<string, string>;
 }
 
-const today = todayIn("Asia/Kolkata");
-const day = (n: number) => {
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+const today = siteToday();
+const day = siteDay;
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
 const TERMS = {
   certificationDays: 10,
@@ -99,7 +94,7 @@ describe("cash forecast", () => {
     other = await loginAs(app, "owner@otherco.demo");
     db = new Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
-    projectId = (await pm.post("/api/v1/projects").send({ code: "T-CASH", name: "Cash Tower", vertical: "building" }).expect(201)).body.id;
+    projectId = (await pm.post("/api/v1/projects").send({ code: "T-CASH", name: "Cash Tower", vertical: "building", newCustomerName: "Cash Developers" }).expect(201)).body.id;
     await db.query(
       `insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m join identities i on i.id = m.identity_id where i.email in ('qs@navkar.demo', 'site@navkar.demo')
        on conflict do nothing`,

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { getPack } from "@pmis/shared";
+import { getPack, type GapRuleKey, seesGap } from "@pmis/shared";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AuditService } from "../common/audit.service";
@@ -8,10 +8,12 @@ import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { boqItems, boqRevisions, contracts, identities, importBatches } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { isContractConfirmed, pendingQuantities } from "../variations/variation-store";
 import { decimal } from "../variations/variation-values";
 import { BOQ_RECORD } from "./boq-approval";
+import { BOQ_ITEM_GAP_RULES, BOQ_ITEM_GAPS } from "./item-gaps";
 import { categoryInput, STAGED_CATEGORY_CHANGE, stagedChangeMessage, stagedProgress } from "./boq-category";
 
 export interface BoqRow {
@@ -42,6 +44,8 @@ export interface BoqRow {
   doneQuantity: string;
   doneAmount: string;
   allocationCount: number;
+  /** The gap rules about items that count this one (ADR 0026), those the caller sees: the BOQ page's fix-link filter. */
+  gaps: GapRuleKey[];
 }
 
 /** Statuses of items on the confirmed contract. They change only through variations (ADR 0012). */
@@ -60,6 +64,7 @@ export class BoqService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly approvals: ApprovalsService,
+    private readonly gaps: GapsService,
   ) {}
 
   /**
@@ -71,6 +76,8 @@ export class BoqService {
    */
   async list(ctx: RequestContext, projectId: string): Promise<BoqRow[]> {
     await this.access.get(ctx, projectId);
+    // The item rules the caller sees, one boolean column each, in this order.
+    const rules = BOQ_ITEM_GAP_RULES.filter((rule) => seesGap(ctx.access, rule));
     const res = await this.db.execute(sql`
       with item as (
         select * from boq_items where project_id = ${projectId} and tenant_id = ${ctx.tenantId}
@@ -94,6 +101,7 @@ export class BoqService {
              (case when i.is_leaf then coalesce(d.done, 0) else 0 end)::text as done,
              (case when i.is_leaf then least(coalesce(d.done, 0), coalesce(al.allocated, 0)) * coalesce(i.rate, 0) else 0 end)::text as done_amount,
              coalesce(al.allocation_count, 0) as allocation_count
+             ${sql.join(rules.map((rule) => sql`, ${BOQ_ITEM_GAPS[rule]("i")} as ${sql.raw(rule)}`))}
       from item i
       left join alloc al on al.boq_item_id = i.id
       left join done d on d.boq_item_id = i.id
@@ -138,6 +146,7 @@ export class BoqService {
           doneQuantity: String(r.done),
           doneAmount: decimal.norm(String(r.done_amount)),
           allocationCount: Number(r.allocation_count),
+          gaps: rules.filter((rule) => r[rule] === true),
         });
         walk(String(r.id));
       }
@@ -327,9 +336,11 @@ export class BoqService {
   /**
    * Submits every draft item of the BOQ for confirmation through the approval engine (ADR 0011). The items wait as
    * Requested until the decision; see BoqApproval.
+   * A hard stop (ADR 0026): refused while any item of the BOQ lacks a rate, quantity or unit.
    */
   async submitForApproval(ctx: RequestContext, projectId: string, note?: string) {
     await this.access.get(ctx, projectId);
+    await this.gaps.require(ctx, projectId, "boq_submit");
     const contract = await this.db.query.contracts.findFirst({
       where: and(eq(contracts.projectId, projectId), eq(contracts.tenantId, ctx.tenantId), eq(contracts.direction, "upstream")),
       orderBy: asc(contracts.createdAt),

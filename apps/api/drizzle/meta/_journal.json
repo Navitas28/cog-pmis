@@ -260,6 +260,27 @@
       "when": 1797175744792,
       "tag": "0036_period_target_review",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797183970981,
+      "tag": "0037_project_imports",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797187611908,
+      "tag": "0038_import_batch_pairs",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797226241583,
+      "tag": "0039_import_row_committed_values",
+      "breakpoints": true
     }
   ]
 }

@@ -41,7 +41,7 @@ test("building: create project, build locations, import BOQ, assign quantities",
   await page.getByRole("button", { name: "Create copies" }).click();
   await expect(page.getByText("Floor 5", { exact: true })).toBeVisible();
 
-  await page.getByRole("link", { name: "BOQ" }).click();
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
   await expect(page.getByText("No BOQ yet")).toBeVisible();
   await page.getByRole("button", { name: "Import Excel" }).first().click();
   await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-building-boq.xlsx"));
@@ -119,7 +119,7 @@ test("building: tower-wise .xls BOQ places quantities at towers automatically", 
     await expect(row(t)).toBeVisible();
   }
 
-  await page.getByRole("link", { name: "BOQ" }).click();
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
   await page.getByRole("button", { name: "Import Excel" }).first().click();
   await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-tower-boq.xls"));
   await expect(page.getByLabel("Sheet")).toHaveValue("BOQ");

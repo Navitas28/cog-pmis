@@ -1,3 +1,4 @@
+import { todayIn } from "../../common/dates";
 import type { Db } from "../client";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -14,16 +15,16 @@ export interface SeedCtx {
   actorId: string;
 }
 
-/** "Today" for demo data, so seeded history looks current. */
-export const DEMO_TODAY = new Date();
-
 export const day = 86_400_000;
 export const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const addDays = (d: Date, n: number) => new Date(d.getTime() + n * day);
 export const parseIso = (t: string) => new Date(`${t}T00:00:00Z`);
 
-/** Start of today in UTC, so date arithmetic is stable. */
-export const todayUtc = () => parseIso(iso(DEMO_TODAY));
+/** The timezone of the demo projects (the column default): their history is dated by the day at the site. */
+export const DEMO_TIMEZONE = "Asia/Kolkata";
+
+/** Start of today at the demo sites, as UTC midnight so date arithmetic is stable. Never the UTC date, a day behind before 05:30 IST. */
+export const todayUtc = () => parseIso(todayIn(DEMO_TIMEZONE));
 
 /** Fraction of an activity complete on a date if work goes linearly from start to finish. */
 export function linearFraction(start: Date, finish: Date, on: Date): number {

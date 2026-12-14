@@ -3,18 +3,14 @@ import { categoriesOf, getPack, parseChainage, type RangeAction, SIDES, type Sid
 import { Camera, X } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
-import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, Select } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Button, EmptyState, Field, Input, PageLoading, ProgressBar, Segmented, Select, TreeSelect } from "@/components/ui";
+import { api, dataGapConflictOf } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatQty } from "@/lib/format";
+import { formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, LocationRow } from "@/lib/types";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, photoProblem, uploadPhotos } from "@/lib/uploads";
 
-const localToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 const SIDE_LABEL: Record<Side, string> = { both: "Both sides", lhs: "Left (LHS)", rhs: "Right (RHS)" };
 const isLinear = (a: AllocationRow) => a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage);
 
@@ -48,7 +44,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
     return [...m.entries()];
   }, [allocations.data]);
   const [mode, setMode] = useState<"location" | "range">(pack.nodeTypes.some((t) => t.linear) && !initialLocationId ? "range" : "location");
-  const [workDate, setWorkDate] = useState(localToday());
+  const [workDate, setWorkDate] = useState(todayIso());
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<{ file: File; preview: string }[]>([]);
   const [uploaded, setUploaded] = useState<number | null>(null);
@@ -136,7 +132,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       await qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
     },
-    onError: (e) => setError(e.message),
+    // A refusal for data gaps shows its gaps with fix links (GapConflictDialog), not here.
+    onError: (e) => setError(dataGapConflictOf(e) ? null : e.message),
     onSettled: () => setUploaded(null),
   });
   const addPhotos = (files: File[]) => {
@@ -192,7 +189,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
             />
           )}
           <Field label="Date of work">
-            <Input type="date" value={workDate} max={localToday()} onChange={(e) => setWorkDate(e.target.value)} required />
+            <Input type="date" value={workDate} max={todayIso()} onChange={(e) => setWorkDate(e.target.value)} required />
           </Field>
 
           {mode === "range" ? (
@@ -242,23 +239,17 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
           ) : (
             <>
               <Field label={L("location")}>
-                <Select
+                <TreeSelect
                   value={locationId}
-                  onChange={(e) => {
-                    setLocationId(e.target.value);
+                  onChange={(id) => {
+                    setLocationId(id);
                     setRows({});
                   }}
                   required
+                  options={withWork.map((l) => ({ value: l.id, label: `${l.name}${parentNameIfAmbiguous(l)}`, depth: l.depth }))}
                 >
                   <option value="">Choose</option>
-                  {withWork.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {"\u00a0".repeat(l.depth * 3)}
-                      {l.name}
-                      {parentNameIfAmbiguous(l)}
-                    </option>
-                  ))}
-                </Select>
+                </TreeSelect>
               </Field>
               {locationId && here.length === 0 && <p className="text-sm text-muted">No work is placed directly here. Choose a {inSentence(L("location"))} further down.</p>}
               <ul className="space-y-3">

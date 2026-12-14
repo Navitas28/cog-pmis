@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
 import { Building2, LayoutDashboard, ListTodo, LogOut, Settings, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
 import { useAccess, useLogout, useMe } from "@/features/auth/session";
 import { RecordThreadDrawer } from "@/features/collaboration/RecordThreadDrawer";
+import { GapConflictDialog } from "@/features/gaps";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
@@ -59,7 +60,7 @@ export function AppShell() {
           </div>
 
           <SidebarContext.Provider value={collapsed}>
-            <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden", collapsed ? "px-3" : "px-4")}>
+            <ScrollingNav className={collapsed ? "px-3" : "px-4"}>
               <div className="space-y-1">
                 <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
                   Portfolio
@@ -106,11 +107,11 @@ export function AppShell() {
                   <ProjectNav projectId={current.id} />
                 </LabelScope>
               )}
-            </nav>
+            </ScrollingNav>
           </SidebarContext.Provider>
 
           <div className={cn("border-t border-line", collapsed ? "mx-3" : "mx-7")} />
-          <div className={cn("space-y-1 py-5", collapsed ? "px-3" : "px-4")}>
+          <div className={cn("space-y-1 py-4", collapsed ? "px-3" : "px-4")}>
             {(can("settings", "edit") || can("users", "view") || can("integrations", "view")) && (
               <SidebarContext.Provider value={collapsed}>
                 <NavItem to="/settings" active={!!matchRoute({ to: "/settings", fuzzy: true })} icon={Settings}>
@@ -120,7 +121,7 @@ export function AppShell() {
             )}
             <div
               title={collapsed ? [me?.identity?.name, roleName].filter(Boolean).join(", ") : undefined}
-              className={cn("flex items-center gap-3 py-2.5 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
+              className={cn("flex items-center gap-3 py-2 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "px-3")}
             >
               <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
               {!collapsed && (
@@ -134,7 +135,7 @@ export function AppShell() {
               onClick={logout}
               aria-label="Log out"
               title={collapsed ? "Log out" : undefined}
-              className={cn("flex w-full items-center gap-3 rounded-xl py-2.5 text-[0.9375rem] text-ink hover:bg-slate-50", collapsed ? "justify-center" : "px-3")}
+              className={cn("flex w-full items-center gap-3 rounded-xl py-2 text-[0.9375rem] text-ink hover:bg-slate-50", collapsed ? "justify-center" : "px-3")}
             >
               <LogOut className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
               {!collapsed && "Log out"}
@@ -147,9 +148,13 @@ export function AppShell() {
             <LabelScope vertical={current.vertical}>
               <Outlet />
               <RecordThreadDrawer />
+              <GapConflictDialog />
             </LabelScope>
           ) : (
-            <Outlet />
+            <>
+              <Outlet />
+              <GapConflictDialog />
+            </>
           )}
         </main>
       </div>
@@ -180,6 +185,41 @@ function ProjectNav({ projectId }: { projectId: string }) {
   );
 }
 
+/**
+ * The navigation between the logo and the footer. On a short screen it scrolls inside its own area; fades at its
+ * edges show there is more above (a fade) or below (a shadow over the footer line), and the screen open is kept in view.
+ */
+function ScrollingNav({ className, children }: { className: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const [edges, setEdges] = useState({ above: false, below: false });
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const update = () => {
+      const next = { above: nav.scrollTop > 1, below: nav.scrollTop + nav.clientHeight < nav.scrollHeight - 1 };
+      setEdges((e) => (e.above === next.above && e.below === next.below ? e : next));
+    };
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    for (const child of nav.children) observer.observe(child);
+    return () => {
+      nav.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+  return (
+    <div className="relative min-h-0 flex-1">
+      <nav ref={ref} className={cn("h-full scroll-py-4 overflow-y-auto overflow-x-hidden pb-3", className)}>
+        <div>{children}</div>
+      </nav>
+      <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white from-25% to-transparent transition-opacity", edges.above ? "opacity-100" : "opacity-0")} />
+      <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-slate-900/[0.07] to-transparent transition-opacity", edges.below ? "opacity-100" : "opacity-0")} />
+    </div>
+  );
+}
+
 const SIDEBAR_KEY = "pmis.sidebar.collapsed";
 
 /** Whether the sidebar shows as an icon rail. Remembered per browser. */
@@ -195,13 +235,19 @@ const SidebarContext = createContext(false);
 
 function NavItem({ to, params, active, icon: Icon, children }: { to: string; params?: Record<string, string>; active: boolean; icon: typeof LayoutDashboard; children: ReactNode }) {
   const collapsed = useContext(SidebarContext);
+  const ref = useRef<HTMLAnchorElement>(null);
+  // The screen open stays in view when the navigation scrolls (a short screen).
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   return (
     <Link
+      ref={ref}
       to={to}
       params={params}
       title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-xl py-2.5 text-[0.9375rem]",
+        "flex items-center gap-3 rounded-xl py-2 text-[0.9375rem]",
         collapsed ? "justify-center" : "px-3",
         active ? "bg-brand-50 font-medium text-brand-600" : "text-ink hover:bg-slate-50",
       )}

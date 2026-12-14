@@ -8,7 +8,7 @@ import { Badge, Button, Field, Input, Select } from "@/components/ui";
 import { textareaClass, useApproverText } from "@/features/approvals/approval-ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
+import { formatMoney, formatMoneyShort, formatQty, formatRate, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, ApprovalWorkflowRow, BoqRow, VariationDetail, VariationLine, VariationSummaryRow } from "@/lib/types";
 
@@ -66,7 +66,6 @@ export interface LineDraft {
   note: string;
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
 export const emptyLine = (kind: LineKind, over: Partial<LineDraft> = {}): LineDraft => ({
   kind,
   boqItemId: "",

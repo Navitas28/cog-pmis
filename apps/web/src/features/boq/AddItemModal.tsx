@@ -54,7 +54,7 @@ export function AddItemModal({ projectId, parent, categories, onClose, onDone }:
         <Field label="Code" hint={parent ? `Leave empty for ${parent.code}.next` : "Leave empty for the next number"}>
           <Input value={f.code} onChange={set("code")} />
         </Field>
-        <Field label="Unit">
+        <Field label={L("measure_unit")}>
           <Input value={f.unit} onChange={set("unit")} placeholder="m3" />
         </Field>
         <div className="col-span-2">

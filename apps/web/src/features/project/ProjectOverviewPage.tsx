@@ -15,7 +15,8 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { ContractValues, LocationProgressResponse, PeriodList, ProgressCurve, ProjectSummary, ScheduleForecast, VariationSummaryRow } from "@/lib/types";
 import { CashFlowCard } from "./CashFlowCard";
 import type { ProjectHome } from "./home-types";
-import { HindrancesCard, MilestonesCard } from "./ManagerWidgets";
+import { HindrancesCard, MilestonesCard, ProjectSetupCard } from "./ManagerWidgets";
+import { PROJECT_SETUP_ID, setupBadge, setupView } from "./project-setup";
 import { StackView } from "./StackView";
 import type { SpatialInfo } from "./SiteMap";
 import { useProject, useProjectId } from "./useProject";
@@ -36,7 +37,7 @@ export function ProjectOverviewPage() {
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
 
   return (
-    <Page title={p?.name ?? "Project"} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
+    <Page title={p?.name ?? L("project")} titleAside={<SetupIncompletePill badge={home.data ? setupBadge(home.data.setup, L) : null} />} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
       {projects.isLoading || home.isLoading ? (
         <PageLoading />
       ) : !p ? (
@@ -51,6 +52,26 @@ export function ProjectOverviewPage() {
 }
 
 /**
+ * The red "Setup incomplete" pill beside the project name while blocking data gaps the role can see are open (the same
+ * rule and tooltip as the portfolio badge, ADR 0026). Clicking it scrolls to the Project setup widget.
+ */
+function SetupIncompletePill({ badge }: { badge: { title: string } | null }) {
+  if (!badge) return null;
+  return (
+    <button
+      type="button"
+      title={badge.title}
+      className="block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+      onClick={() => document.getElementById(PROJECT_SETUP_ID)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+    >
+      <Badge tone="bad" className="transition-colors hover:bg-red-100">
+        Setup incomplete
+      </Badge>
+    </button>
+  );
+}
+
+/**
  * The project manager's widgets in layout order. Consecutive half-width widgets share a row two by two; an odd one
  * out takes the full width, so no row is left half empty.
  */
@@ -61,6 +82,8 @@ function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary;
   const targets = useMemo(() => (home.targets ?? []).flatMap((t) => (t.targetPercent === null ? [] : [{ end: t.end, percent: t.targetPercent }])), [home.targets]);
   const node = (key: WidgetKey<"project">): ReactNode => {
     switch (key) {
+      case "setup":
+        return setupView(home.setup, L) ? <ProjectSetupCard projectId={projectId} setup={home.setup} /> : null;
       case "status":
         return <StatusCard project={p} curve={curve} />;
       case "period":
@@ -158,12 +181,18 @@ function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: Pro
             </>
           )}
           <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
-          <StatTile
-            tone="peach"
-            label={projectedFinish ? "Projected finish" : "Finish"}
-            value={formatDate(projectedFinish ?? p.endDate)}
-            sub={projectedFinish && p.endDate ? `Contract finish ${formatDate(p.endDate)}` : `Started ${formatDate(p.startDate)}`}
-          />
+          {/* The projected finish first, as on the schedule and cash forecast screens; the planned finish under it. */}
+          {forecast.isPending || projectedFinish ? (
+            <StatTile
+              tone="peach"
+              label="Projected finish"
+              value={forecast.isPending ? "-" : formatDate(projectedFinish)}
+              // Without a planned finish: the planned start, or that work has not started (never "Started -").
+              sub={p.endDate ? `Planned finish ${formatDate(p.endDate)}` : p.startDate ? `Planned start ${formatDate(p.startDate)}` : p.progressPercent > 0 ? "No planned dates" : "Not started"}
+            />
+          ) : (
+            <StatTile tone="peach" label="Planned finish" value={formatDate(p.endDate)} sub={`No ${inSentence(L("schedule"))} to project from yet`} />
+          )}
         </div>
         <div className="mt-7">
           <div className="mb-2 flex justify-between text-sm">

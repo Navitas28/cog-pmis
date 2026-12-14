@@ -170,12 +170,25 @@ export type VarianceReviewInput = z.infer<typeof varianceReviewInput>;
 
 // ---------- Project status (domain model 19) ----------
 
-export const PROJECT_HEALTH = ["on_track", "delayed", "critical", "no_plan"] as const;
+/**
+ * on_track, delayed, critical: achieved progress against planned progress to date. no_value: the project has a dated
+ * baseline but no value to weigh planned progress by (HealthReason says the first missing step). no_plan: no active
+ * baseline with dates.
+ */
+export const PROJECT_HEALTH = ["on_track", "delayed", "critical", "no_value", "no_plan"] as const;
 export type ProjectHealth = (typeof PROJECT_HEALTH)[number];
+
+/**
+ * Why a project's status is no_value: the first missing step, in this order. no_priced_items: no BOQ item has both a
+ * quantity and a rate. no_allocations: no allocation carries value. baseline_no_value: the active baseline was frozen
+ * with no planned value while allocations now carry value, so a new baseline is needed.
+ */
+export const HEALTH_REASONS = ["no_priced_items", "no_allocations", "baseline_no_value"] as const;
+export type HealthReason = (typeof HEALTH_REASONS)[number];
 // The delayed and critical thresholds are settings (settings.ts).
 
 /** What the home screen lists under "Needs attention", worst first. */
-export const ATTENTION_KINDS = ["critical", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;
+export const ATTENTION_KINDS = ["critical", "blocking_gaps", "overdue_action", "period_to_close", "delayed", "ai_variance", "pending_review"] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
 // ---------- Files and photos (ADR 0008) ----------

@@ -1,49 +1,56 @@
-import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportRowsPage, isBlocking } from "@pmis/shared";
+import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportFormatsView, type ImportRowsPage, type ImportUpload, isBlocking, isImportAnalysis } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, Loader2, UploadCloud, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, FolderKanban, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
+import { BoqPairingPanel } from "@/features/boq/BoqPairingPanel";
 import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
-import { api, downloadFile } from "@/lib/api";
+import { api, downloadFile, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels, withLabels } from "@/lib/labels";
+import { CalendarChoice } from "./CalendarChoice";
 import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, importPaths, isRunning } from "./imports";
+import { sourceFieldsLine } from "./source-fields";
 
-type Step = "upload" | "map" | "check";
+type Step = "upload" | "project" | "map" | "check";
 type Filter = ImportAction | "all";
 
 const PAGE = 100;
+/** The checked rows' issues column: pinned to the right edge with a soft edge, so it shows however many columns are mapped. */
+const ISSUES_COLUMN = "sticky right-0 w-[18rem] min-w-[18rem] shadow-[inset_1px_0_0_var(--color-line),-6px_0_8px_-6px_rgb(15_23_42/0.12)]";
+/** The issues column of a page of rows without any: narrow and in the flow, so it hides none of the mapped columns. */
+const NO_ISSUES_COLUMN = "w-[6rem] min-w-[6rem] text-muted";
 const STEPS: { key: Step; label: string }[] = [
   { key: "upload", label: "Choose file" },
+  { key: "project", label: "Choose project" },
   { key: "map", label: "Match columns" },
   { key: "check", label: "Check and import" },
 ];
 
-/** The files a wizard takes: their extensions and how people call them. */
-export interface ImportFormats {
-  extensions: readonly string[];
-  /** "Excel", "Excel or MS Project (XML)". */
-  label: string;
-}
-
-export const EXCEL_FORMATS: ImportFormats = { extensions: [".xlsx", ".xls"], label: "Excel" };
+/**
+ * Schedule files (MS Project, Primavera P6 through the converter) read into one table whose headers are always on the
+ * first row: no header row to pick. A converted file with several projects gives one sheet per project ("<code>
+ * <name>"), so its sheet is the project.
+ */
+const SCHEDULE_READERS = new Set(["msproject", "converted_schedule"]);
+const MULTI_PROJECT_READER = "converted_schedule";
+const hasProjects = (a: ImportAnalysis) => a.reader === MULTI_PROJECT_READER && a.sheets.length > 1;
 
 /**
  * The generic import wizard (domain model 20.2, ADR 0021) for any entity with an import adapter: upload, match
  * columns (saved per person), dry run with per-cell errors, confirm. Large files are checked and saved in the
- * background; the wizard follows their status, and the import log keeps them if the wizard is closed.
+ * background; the wizard follows their status, and the import log keeps them if the wizard is closed. A file that has
+ * to be converted first (a schedule from MS Project or Primavera P6) is read in the background too: the upload step
+ * follows the batch until it is read, then shows the columns.
  */
 export function ImportWizard({
   entity,
   projectId,
-  formats = EXCEL_FORMATS,
   onClose,
   onDone,
 }: {
   entity: EntityKey;
   projectId: string | null;
-  /** The files the entity's import reads; Excel by default. */
-  formats?: ImportFormats;
   onClose: () => void;
   onDone: () => Promise<unknown> | void;
 }) {
@@ -61,10 +68,23 @@ export function ImportWizard({
   const [filter, setFilter] = useState<Filter>("all");
   const [offset, setOffset] = useState(0);
   const [dragOver, setDragOver] = useState(false);
+  /** The uploaded batch while its file is read in the background. */
+  const [reading, setReading] = useState<ImportBatchView | null>(null);
   /** Grouped fields the person added to choose a column for. */
   const [added, setAdded] = useState<string[]>([]);
+  // BOQ merge (plan C7, P3): the import waits while pairs are not decided; the pairing panel says why.
+  const [pairingBlock, setPairingBlock] = useState<string | null>(null);
+  /** The project picked on the project step, before the columns of its sheet are read. */
+  const [project, setProject] = useState<string | null>(null);
+  /** Use the schedule file's calendar for the project on import (offered on the check step when they differ). */
+  const [adoptCalendar, setAdoptCalendar] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const batchId = analysis?.batch.id ?? null;
+  // The files the entity's import reads, from the API's readers (Excel; schedules also MS Project and Primavera P6).
+  const formats = useQuery({ queryKey: ["import-formats", entity], queryFn: () => api.get<ImportFormatsView>(`/imports/formats/${entity}`), staleTime: Infinity });
+  const extensions = formats.data?.extensions ?? [];
+  const formatLabel = formats.data?.label ?? "";
+  const severalFormats = (formats.data?.names.length ?? 0) > 1;
 
   const batch = useQuery({
     queryKey: ["import-batch", batchId],
@@ -80,35 +100,54 @@ export function ImportWizard({
     enabled: checked,
     placeholderData: (prev) => prev,
   });
+  const issuesColumn = rows.data?.rows.some((r) => r.issues.length) ? ISSUES_COLUMN : NO_ISSUES_COLUMN;
 
   const finish = async (done: ImportBatchView) => {
     const c = done.counts;
     const n = (x: number) => x.toLocaleString("en-IN");
     toast("ok", `Imported: ${n(c.create)} new, ${n(c.update)} updated${c.skip ? `, ${n(c.skip)} unchanged` : ""}${c.error ? `. ${n(c.error)} ${c.error === 1 ? "row with errors was" : "rows with errors were"} not imported` : ""}.`);
-    await qc.invalidateQueries({ queryKey: ["import-log"] });
+    // The import ran in a job after its commit request returned, so the gaps it closed refresh only now.
+    await Promise.all([qc.invalidateQueries({ queryKey: ["import-log"] }), invalidateGaps(qc)]);
     await onDone();
     onClose();
   };
 
   const upload = useMutation({
-    mutationFn: (f: File) => {
+    mutationFn: async (f: File) => {
       const fd = new FormData();
       fd.append("file", f);
-      return api.post<ImportAnalysis>(paths.upload, fd);
+      const up = await api.post<ImportUpload>(paths.upload, fd);
+      if (isImportAnalysis(up)) return up;
+      // Converted in the background: follow the batch until its file is read.
+      let v = up.batch;
+      try {
+        while (v.reading) {
+          setReading(v);
+          await new Promise((r) => setTimeout(r, 1500));
+          v = await api.get<ImportBatchView>(`/imports/batches/${v.id}`);
+        }
+      } finally {
+        setReading(null);
+      }
+      if (v.status === "failed") throw new Error(v.error ?? "The file could not be read.");
+      return api.get<ImportAnalysis>(`/imports/batches/${v.id}/analysis`);
     },
     onSuccess: (a) => {
       setAnalysis(a);
       setMapping(a.mapping);
-      setStep("map");
+      // A file of several projects asks which one first; one project goes straight to the columns.
+      setProject(hasProjects(a) ? null : a.sheet);
+      setStep(hasProjects(a) ? "project" : "map");
     },
     onError: (e) => toast("error", e.message),
   });
   const relayout = useMutation({
-    mutationFn: (layout: { sheet: string; headerRow?: number }) =>
+    mutationFn: (layout: { sheet: string; headerRow?: number; next?: Step }) =>
       api.get<ImportAnalysis>(`/imports/batches/${batchId}/analysis?sheet=${encodeURIComponent(layout.sheet)}${layout.headerRow === undefined ? "" : `&headerRow=${layout.headerRow}`}`),
-    onSuccess: (a) => {
+    onSuccess: (a, layout) => {
       setAnalysis(a);
       setMapping(a.mapping);
+      if (layout.next) setStep(layout.next);
     },
     onError: (e) => toast("error", e.message),
   });
@@ -125,7 +164,7 @@ export function ImportWizard({
   // A large file is saved in the background: follow the batch until the job is done.
   const commit = useMutation({
     mutationFn: async () => {
-      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`);
+      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {});
       qc.setQueryData(["import-batch", batchId], v);
       while (isRunning(v.status)) {
         await new Promise((r) => setTimeout(r, 1500));
@@ -145,19 +184,26 @@ export function ImportWizard({
     onError: (e) => toast("error", e.message),
   });
 
-  const extensionList = formats.extensions.join(", ").replace(/, ([^,]*)$/, " or $1");
-  const aFile = `${/^[aeiou]/i.test(formats.label) ? "an" : "a"} ${formats.label} file`;
+  const extensionList = extensions.join(", ").replace(/, ([^,]*)$/, " or $1");
+  const aFile = `${/^[aeiou]/i.test(formatLabel) ? "an" : "a"} ${formatLabel} file`;
+  // "Drop your Excel file here"; a schedule, which comes in several formats, by what it is.
+  const fileWord = severalFormats ? inSentence(withLabels(def.title, L)) : formatLabel;
   const pick = (f: File | undefined) => {
     if (!f) return;
-    if (!formats.extensions.some((e) => f.name.toLowerCase().endsWith(e))) return toast("error", `Choose ${aFile} (${extensionList}).`);
+    // Until the formats are known the API judges the file alone.
+    if (formats.data && !extensions.some((e) => f.name.toLowerCase().endsWith(e))) return toast("error", `Choose ${aFile} (${extensionList}).`);
     if (f.size > IMPORT_MAX_BYTES) return toast("error", `The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     setFileName(f.name);
     upload.mutate(f);
   };
 
   const fields = analysis?.fields ?? [];
+  // Fields a reader writes for the import itself (a schedule's source fields) are matched but never shown here.
+  const shownFields = fields.filter((f) => !f.hidden);
+  const hiddenColumns = new Set(fields.filter((f) => f.hidden && mapping[f.key] !== undefined).map((f) => mapping[f.key]!));
+  const shownColumns = (analysis?.headers ?? []).map((h, i) => ({ header: h, index: i })).filter((c) => !hiddenColumns.has(c.index));
   // Grouped fields (quantities per location) show only when matched or added, under their heading.
-  const plain = fields.filter((f) => !f.group);
+  const plain = shownFields.filter((f) => !f.group);
   const groups = [...new Set(fields.flatMap((f) => (f.group ? [f.group] : [])))].map((g) => ({ name: g, fields: fields.filter((f) => f.group === g) }));
   const setColumn = (key: string, value: string) =>
     setMapping((m) => {
@@ -169,7 +215,7 @@ export function ImportWizard({
     <Field key={f.key} label={`${f.header}${f.required ? " *" : ""}`} hint={f.guidance}>
       <Select aria-label={f.header} value={mapping[f.key] ?? ""} onChange={(e) => setColumn(f.key, e.target.value)} className={cn(f.required && mapping[f.key] === undefined && "border-amber-400")}>
         <option value="">Not in file</option>
-        {analysis!.headers.map((h, i) => (
+        {shownColumns.map(({ header: h, index: i }) => (
           <option key={i} value={i}>
             {colLetter(i)}: {h ?? "(no header)"}
           </option>
@@ -182,9 +228,16 @@ export function ImportWizard({
   const toWrite = b ? b.counts.create + b.counts.update : 0;
 
   const footer =
-    step === "map" ? (
+    step === "project" ? (
       <>
         <Button onClick={() => setStep("upload")}>Back</Button>
+        <Button variant="primary" disabled={!project} loading={relayout.isPending} onClick={() => project && relayout.mutate({ sheet: project, next: "map" })}>
+          Next
+        </Button>
+      </>
+    ) : step === "map" ? (
+      <>
+        <Button onClick={() => setStep(analysis && hasProjects(analysis) ? "project" : "upload")}>Back</Button>
         <Button variant="primary" disabled={missingKey.length > 0 || relayout.isPending} loading={dryRun.isPending} onClick={() => dryRun.mutate()}>
           Check rows
         </Button>
@@ -194,9 +247,11 @@ export function ImportWizard({
         <Button disabled={!checked || commit.isPending} onClick={() => setStep("map")}>
           Back to columns
         </Button>
-        <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite === 0} loading={commit.isPending || b?.status === "committing"} onClick={() => commit.mutate()}>
-          {!checked ? "Import" : toWrite === 0 ? "Nothing to import" : `Import ${toWrite.toLocaleString("en-IN")} ${toWrite === 1 ? "row" : "rows"}`}
-        </Button>
+        <span className="inline-flex" title={pairingBlock ?? undefined /* plan C7, P3 */}>
+          <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite === 0 || !!pairingBlock} loading={commit.isPending || b?.status === "committing"} onClick={() => commit.mutate()}>
+            {!checked ? "Import" : toWrite === 0 ? "Nothing to import" : `Import ${toWrite.toLocaleString("en-IN")} ${toWrite === 1 ? "row" : "rows"}`}
+          </Button>
+        </span>
       </>
     ) : undefined;
 
@@ -205,10 +260,10 @@ export function ImportWizard({
       open
       onClose={onClose}
       size="xl"
-      title={`Import ${many} from ${formats.label}`}
+      title={formatLabel ? `Import ${many} from ${formatLabel}` : `Import ${many}`}
       subtitle={
         <span className="flex items-center gap-2">
-          {STEPS.map((s, i) => (
+          {STEPS.filter((s) => s.key !== "project" || (analysis && hasProjects(analysis))).map((s, i) => (
             <span key={s.key} className={cn("flex items-center gap-2", step === s.key && "font-medium text-brand-600")}>
               {i > 0 && <span className="text-slate-300">/</span>}
               {i + 1}. {s.label}
@@ -235,11 +290,17 @@ export function ImportWizard({
           <div className="mb-5 grid size-16 place-items-center rounded-full bg-brand-100 text-brand-600">
             <UploadCloud className="size-7" />
           </div>
-          <p className="text-xl font-semibold">Drop your {formats.label} file here</p>
-          <p className="mt-2 max-w-lg text-[0.9375rem] text-muted">
-            {extensionList}. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
+          <p className="text-xl font-semibold">Drop your {fileWord} file here</p>
+          <p className="mt-2 max-w-lg text-balance text-[0.9375rem] text-muted">
+            {severalFormats ? `${formatLabel} (${extensionList})` : extensionList}. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
           </p>
-          <input ref={input} type="file" accept={formats.extensions.join(",")} className="hidden" aria-label="File to import" onChange={(e) => pick(e.target.files?.[0])} />
+          <input ref={input} type="file" accept={extensions.join(",")} className="hidden" aria-label="File to import" onChange={(e) => pick(e.target.files?.[0])} />
+          {reading && (
+            <p className="mt-5 flex items-center gap-2 text-sm text-muted" role="status">
+              <Loader2 className="size-4 animate-spin text-brand-600" />
+              {reading.error ?? `Reading ${fileName}. Large schedules can take a minute.`}
+            </p>
+          )}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button variant="primary" loading={upload.isPending} onClick={() => input.current?.click()}>
               Choose file
@@ -251,12 +312,62 @@ export function ImportWizard({
         </div>
       )}
 
+      {step === "project" && analysis && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-tile-lavender px-5 py-4 text-sm">
+            <FileSpreadsheet className="size-5 text-brand-600" />
+            <span className="font-medium">{fileName}</span>
+            <span className="text-muted">This file holds {analysis.sheets.length} projects. Choose the one to import.</span>
+          </div>
+          <div role="radiogroup" aria-label="Project" className="grid gap-3 md:grid-cols-2">
+            {analysis.sheets.map((s) => (
+              <label
+                key={s}
+                className={cn(
+                  "flex cursor-pointer items-center gap-3 rounded-xl border px-5 py-4 transition-colors",
+                  project === s ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-line hover:border-brand-300 hover:bg-slate-50",
+                )}
+              >
+                <input type="radio" name="project" value={s} checked={project === s} onChange={() => setProject(s)} className="sr-only" />
+                <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", project === s ? "bg-brand-600 text-white" : "bg-brand-100 text-brand-600")}>
+                  <FolderKanban className="size-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{s}</span>
+                  {analysis.sheetRows?.[s] !== undefined && (
+                    <span className="block text-[0.8125rem] text-muted">
+                      {analysis.sheetRows[s].toLocaleString("en-IN")} {inSentence(L(def.labelKey, analysis.sheetRows[s] === 1 ? "one" : "many"))}
+                    </span>
+                  )}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
       {step === "map" && analysis && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-3 rounded-xl bg-tile-lavender px-5 py-4 text-sm">
             <FileSpreadsheet className="size-5 text-brand-600" />
             <span className="font-medium">{fileName}</span>
-            {analysis.sheets.length > 1 ? (
+            {hasProjects(analysis) ? (
+              <select
+                aria-label="Project"
+                className="h-8 rounded-lg border border-line bg-white px-2 text-sm"
+                value={analysis.sheet}
+                onChange={(e) => {
+                  setProject(e.target.value);
+                  relayout.mutate({ sheet: e.target.value });
+                }}
+              >
+                {analysis.sheets.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            ) : SCHEDULE_READERS.has(analysis.reader) ? null : analysis.sheets.length > 1 ? (
               <select aria-label="Sheet" className="h-8 rounded-lg border border-line bg-white px-2 text-sm" value={analysis.sheet} onChange={(e) => relayout.mutate({ sheet: e.target.value })}>
                 {analysis.sheets.map((s) => (
                   <option key={s} value={s}>
@@ -267,18 +378,20 @@ export function ImportWizard({
             ) : (
               <span className="text-muted">Sheet "{analysis.sheet}"</span>
             )}
-            <select
-              aria-label="Header row"
-              className="h-8 rounded-lg border border-line bg-white px-2 text-sm"
-              value={analysis.headerRow}
-              onChange={(e) => relayout.mutate({ sheet: analysis.sheet, headerRow: Number(e.target.value) })}
-            >
-              {Array.from({ length: Math.max(20, analysis.headerRow + 1) }, (_, i) => (
-                <option key={i} value={i}>
-                  Headers on row {i + 1}
-                </option>
-              ))}
-            </select>
+            {!SCHEDULE_READERS.has(analysis.reader) && (
+              <select
+                aria-label="Header row"
+                className="h-8 rounded-lg border border-line bg-white px-2 text-sm"
+                value={analysis.headerRow}
+                onChange={(e) => relayout.mutate({ sheet: analysis.sheet, headerRow: Number(e.target.value) })}
+              >
+                {Array.from({ length: Math.max(20, analysis.headerRow + 1) }, (_, i) => (
+                  <option key={i} value={i}>
+                    Headers on row {i + 1}
+                  </option>
+                ))}
+              </select>
+            )}
             <span className="text-muted">
               {analysis.dataRows.toLocaleString("en-IN")} data {analysis.dataRows === 1 ? "row" : "rows"}. Columns are matched automatically; check them below.
             </span>
@@ -338,8 +451,8 @@ export function ImportWizard({
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
                   <tr>
-                    {analysis.headers.map((h, i) => {
-                      const field = fields.find((f) => mapping[f.key] === i);
+                    {shownColumns.map(({ header: h, index: i }) => {
+                      const field = shownFields.find((f) => mapping[f.key] === i);
                       return (
                         <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">
                           <span className="text-slate-400">{colLetter(i)}</span> {h}
@@ -356,14 +469,14 @@ export function ImportWizard({
                 <tbody>
                   {analysis.sample.length === 0 && (
                     <tr>
-                      <td colSpan={Math.max(analysis.headers.length, 1)} className="px-3 py-6 text-center text-muted">
+                      <td colSpan={Math.max(shownColumns.length, 1)} className="px-3 py-6 text-center text-muted">
                         No rows under the header.
                       </td>
                     </tr>
                   )}
                   {analysis.sample.map((r, i) => (
                     <tr key={i} className="border-t border-line">
-                      {analysis.headers.map((_, c) => (
+                      {shownColumns.map(({ index: c }) => (
                         <td key={c} className="max-w-[20rem] truncate px-3 py-2">
                           {r[c] ?? ""}
                         </td>
@@ -400,14 +513,16 @@ export function ImportWizard({
             <StatTile tone="lavender" label={`New ${many}`} value={b.counts.create.toLocaleString("en-IN")} sub="Rows with a key not seen before" />
             <StatTile tone="blue" label="Updates" value={b.counts.update.toLocaleString("en-IN")} sub="Only the changed cells are written" />
             <StatTile tone="mint" label="No change" value={b.counts.skip.toLocaleString("en-IN")} sub="Same as saved, or rows left out" />
+            {/* Warning-toned only when some rows cannot be imported; at none it reads as all clear. */}
             <StatTile
-              tone="peach"
+              tone={b.counts.error ? "peach" : "mint"}
               label="Errors"
               value={b.counts.error.toLocaleString("en-IN")}
               valueTone={b.counts.error ? "bad" : "ok"}
               sub={b.counts.error ? "These rows are not imported" : "Every row can be imported"}
             />
           </div>
+          {analysis?.calendar && b.status === "validated" && <CalendarChoice calendar={analysis.calendar} checked={adoptCalendar} onChange={setAdoptCalendar} />}
           {b.warnings.length > 0 && (
             <div role="note" aria-label="Warnings" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
@@ -427,6 +542,8 @@ export function ImportWizard({
               )}
             </div>
           )}
+          {/* BOQ merge (plan C7): pair rows with draft items whose codes came from a schedule. */}
+          {entity === "boq_item" && b.status === "validated" && <BoqPairingPanel batchId={b.id} onBlockChange={setPairingBlock} onImportWithoutPairing={() => commit.mutate()} importing={commit.isPending} />}
           {b.error && (
             <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
               <XCircle className="mt-0.5 size-5 shrink-0" />
@@ -455,8 +572,9 @@ export function ImportWizard({
             )}
           </div>
           <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
+            {/* The issues stay in view at the right edge only on a page of rows that has some. */}
             <table className="w-full text-sm" aria-label="Rows">
-              <thead className="sticky top-0 bg-slate-50 text-left text-[0.8125rem] text-muted">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[0.8125rem] text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Row</th>
                   <th className="px-3 py-2 font-medium">Result</th>
@@ -465,7 +583,8 @@ export function ImportWizard({
                       {f.header}
                     </th>
                   ))}
-                  <th className="px-3 py-2 font-medium">Issues</th>
+                  {/* Issues stay in view at the right edge while the mapped columns scroll under them. */}
+                  <th className={cn("px-3 py-2 font-medium bg-slate-50", issuesColumn)}>Issues</th>
                 </tr>
               </thead>
               <tbody>
@@ -477,7 +596,7 @@ export function ImportWizard({
                   </tr>
                 )}
                 {rows.data?.rows.map((r) => (
-                  <tr key={r.rowNumber} aria-label={`Row ${r.rowNumber}`} className={cn("border-t border-line align-top", r.action === "error" && "bg-red-50/40")}>
+                  <tr key={r.rowNumber} aria-label={`Row ${r.rowNumber}`} className={cn("border-t border-line align-top", r.action === "error" ? "bg-red-50" : "bg-white")}>
                     <td className="tabular px-3 py-2 text-muted">{r.rowNumber}</td>
                     <td className="px-3 py-2">
                       {/* A skipped row with no record is not a record at all (a total, a note): left out, with the reason. */}
@@ -488,12 +607,12 @@ export function ImportWizard({
                       const changed = r.action === "update" && r.before && f.key in r.before;
                       return (
                         <td key={f.key} title={issue?.message} className={cn("max-w-[16rem] px-3 py-2", issue && "bg-red-100/70 text-red-800 ring-1 ring-red-200 ring-inset")}>
-                          <span className={cn("block truncate", changed && "font-medium")}>{cellText(entity, f.key, r.values[f.key], L)}</span>
-                          {changed && <span className="block truncate text-[0.8125rem] text-muted line-through">{cellText(entity, f.key, r.before![f.key], L) || "empty"}</span>}
+                          <span className={cn("block truncate", changed && "font-medium")}>{f.hidden ? sourceFieldsLine(r.values[f.key]) : cellText(entity, f.key, r.values[f.key], L)}</span>
+                          {changed && <span className="block truncate text-[0.8125rem] text-muted line-through">{(f.hidden ? sourceFieldsLine(r.before![f.key]) : cellText(entity, f.key, r.before![f.key], L)) || "empty"}</span>}
                         </td>
                       );
                     })}
-                    <td className="min-w-[16rem] px-3 py-2">
+                    <td className={cn("bg-inherit px-3 py-2", issuesColumn)}>
                       {r.issues.map((x, i) => (
                         <div key={i} className={cn("flex items-start gap-1.5", isBlocking(x) ? "text-bad" : "text-amber-800")}>
                           {isBlocking(x) ? <XCircle className="mt-0.5 size-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />}

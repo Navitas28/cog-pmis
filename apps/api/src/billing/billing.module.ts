@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { GapsModule } from "../gaps/gaps.module";
 import { ScheduleModule } from "../schedule/schedule.module";
 import { VariationsModule } from "../variations/variations.module";
 import { BillApproval } from "./bill-approval";
@@ -14,7 +15,7 @@ import { MeasurementsService } from "./measurements.service";
  * allocation as at a date.
  */
 @Module({
-  imports: [ApprovalsModule, VariationsModule, ScheduleModule],
+  imports: [ApprovalsModule, VariationsModule, ScheduleModule, GapsModule],
   controllers: [MeasurementsController, BillsController],
   providers: [MeasurementsService, MeasurementApproval, BillsService, BillApproval],
   exports: [MeasurementsService, BillsService],

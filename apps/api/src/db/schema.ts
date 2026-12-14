@@ -5,6 +5,7 @@
  */
 import { COST_CURVES, DEFAULT_PAYMENT_TERMS, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
+import { DEFAULT_TIMEZONE } from "../common/dates";
 import {
   type AnyPgColumn,
   bigint,
@@ -179,7 +180,7 @@ export const projects = pgTable(
     packVersion: integer("pack_version").notNull().default(1),
     currency: text("currency").notNull().default("INR"),
     /** IANA timezone of the site; dates of work and capture days are read in it. */
-    timezone: text("timezone").notNull().default("Asia/Kolkata"),
+    timezone: text("timezone").notNull().default(DEFAULT_TIMEZONE),
     city: text("city"),
     startDate: date("start_date"),
     endDate: date("end_date"),
@@ -433,6 +434,18 @@ export const boqRevisions = pgTable(
 
 // ---------- Schedule ----------
 
+/**
+ * Activity code assignments (code type name to value name, for example Tower: A) and UDF values (UDF name to value;
+ * dates as ISO text) of an activity, as its schedule file holds them. A summary made from a Primavera P6 WBS node,
+ * whose WBS is the node's stable key ("WBS:5001"), has the node's WBS code ("TWR-01.SUB") as `wbsCode`: the code
+ * people see for it (activityCode).
+ */
+export type ActivitySourceFields = {
+  codes: Record<string, string>;
+  udfs: Record<string, string | number | boolean | null>;
+  wbsCode?: string;
+};
+
 export const activities = pgTable(
   "activities",
   {
@@ -452,6 +465,13 @@ export const activities = pgTable(
     /** Id in the source system (MS Project UID, Primavera task id). Owned by the import adapter. */
     externalId: text("external_id"),
     /**
+     * The schedule file's own Activity ID (Primavera P6 task_code, for example A1010), unique in the project; re-imports
+     * of P6 files match activities by it, never by WBS code. Null for activities not from such a file.
+     */
+    sourceActivityId: text("source_activity_id"),
+    /** The file's activity code assignments and UDF values, owned by the file and replaced on re-import. */
+    sourceFields: jsonb("source_fields").$type<ActivitySourceFields>(),
+    /**
      * The location and BOQ items an import linked the activity by (a code or name path; item codes), as the file wrote
      * them, so a re-import that names the same ones in the same words changes nothing and a revert writes them back.
      */
@@ -464,6 +484,7 @@ export const activities = pgTable(
   (t) => [
     index("activities_project").on(t.projectId),
     uniqueIndex("activities_project_wbs").on(t.projectId, t.wbs),
+    uniqueIndex("activities_project_source_activity_id").on(t.projectId, t.sourceActivityId).where(sql`${t.sourceActivityId} is not null`),
     check("activities_cost_curve", sql`${t.costCurve} in ${curveList}`),
   ],
 );
@@ -943,6 +964,66 @@ export const periodActivitySnapshots = pgTable(
 
 // ---------- Imports (domain model 20) ----------
 
+/** Lifecycle of a project import (ADR 0026), in order; failed can follow any step. */
+export const PROJECT_IMPORT_STATUSES = ["uploaded", "previewed", "committing", "committed", "reverted", "failed"] as const;
+export type ProjectImportStatus = (typeof PROJECT_IMPORT_STATUSES)[number];
+
+/**
+ * A whole project skeleton built from one schedule file (ADR 0026): the uploaded file and its converted schedule
+ * document in object storage, the project the person asked for, the outline roles of the preview, the file's calendar,
+ * and what the commit created. The commit runs child import batches (import_batches.parent_import_id), so revert,
+ * dry run and the import log are the import engine's own. project_id is null until the commit creates the project.
+ * The jsonb shapes are owned and validated by the project-imports module.
+ */
+export const projectImports = pgTable(
+  "project_imports",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** Who imported; the membership gives the role the background jobs act with, as on import_batches. */
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => identities.id),
+    /** Object storage key, name and size of the uploaded schedule file (ADR 0008). */
+    sourceFileKey: text("source_file_key").notNull(),
+    sourceFileName: text("source_file_name").notNull(),
+    sourceFileSize: integer("source_file_size").notNull(),
+    /** File reader that read it (msproject, converted_schedule). */
+    sourceReader: text("source_reader").notNull(),
+    /** Object storage key of the converted schedule document JSON; null until converted. */
+    convertedFileKey: text("converted_file_key"),
+    /** The project picked inside a file that holds several (its key in the schedule document); null for one-project files. */
+    scheduleProjectKey: text("schedule_project_key"),
+    /** The project to create: code, name, vertical, customer and the like, as the person entered them. */
+    projectInput: jsonb("project_input").$type<Record<string, unknown>>().notNull(),
+    /** Outline role overrides per level or branch, as the person set them on the preview. */
+    outlineRoles: jsonb("outline_roles").$type<Record<string, unknown>>().notNull().default({}),
+    /** Working days and holidays taken from the file; null until converted. */
+    calendar: jsonb("calendar").$type<Record<string, unknown>>(),
+    /** What the preview plans and the commit created, skipped or inferred. */
+    summary: jsonb("summary").$type<Record<string, unknown>>().notNull().default({}),
+    status: text("status").$type<ProjectImportStatus>().notNull().default("uploaded"),
+    /** Why a background step failed, for people. */
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+    revertedAt: timestamp("reverted_at", { withTimezone: true }),
+    revertedBy: uuid("reverted_by").references(() => identities.id),
+  },
+  (t) => [
+    index("project_imports_tenant").on(t.tenantId, t.createdAt),
+    index("project_imports_project").on(t.tenantId, t.projectId),
+    check("project_imports_status", sql`${t.status} in ${sql.raw(`(${PROJECT_IMPORT_STATUSES.map((s) => `'${s}'`).join(", ")})`)}`),
+  ],
+);
+export type ProjectImport = typeof projectImports.$inferSelect;
+export type NewProjectImport = typeof projectImports.$inferInsert;
+
 /**
  * One file imported into one entity (domain model 20.2, ADR 0021): the uploaded file in object storage, the column
  * mapping, the dry-run and commit counts, and whether it was reverted. Tenant entities (parties) have no project.
@@ -990,9 +1071,22 @@ export const importBatches = pgTable(
     committedAt: timestamp("committed_at", { withTimezone: true }),
     revertedAt: timestamp("reverted_at", { withTimezone: true }),
     revertedBy: uuid("reverted_by").references(() => identities.id),
+    /**
+     * The project import that ran this batch as one of its steps; null for files people imported themselves.
+     * No action on delete: a project import cannot be deleted while its batches remain, so a batch never loses the
+     * import that a revert walks back through. Deleting the project removes both.
+     */
+    parentImportId: uuid("parent_import_id").references((): AnyPgColumn => projectImports.id),
+    /**
+     * Rows of the file a person paired with existing records whose business key differs (a BOQ file merged into the
+     * draft items of a project import, plan C7): the row's key as the file writes it and the record's id. The adapter
+     * matches each paired row to its record; the record keeps its own key. Empty for most batches.
+     */
+    pairs: jsonb("pairs").$type<{ key: string; recordId: string }[]>().notNull().default([]),
   },
   (t) => [
     index("import_batches_project").on(t.tenantId, t.projectId, t.createdAt),
+    index("import_batches_parent_import").on(t.tenantId, t.parentImportId),
     check("import_batches_status", sql`${t.status} in ('uploaded', 'validating', 'validated', 'committing', 'committed', 'reverted', 'failed')`),
   ],
 );
@@ -1019,6 +1113,12 @@ export const importBatchRows = pgTable(
     values: jsonb("values").$type<Record<string, unknown>>().notNull().default({}),
     /** Updates: the record's values of the same fields before the import. */
     before: jsonb("before").$type<Record<string, unknown>>(),
+    /**
+     * Creates: the record's input fields as the commit left it, read back once the whole batch was written (with the
+     * values the system derived: durations, parents, budget quantities). A revert refuses when the record differs.
+     * Null on rows of batches committed before it was kept.
+     */
+    committedValues: jsonb("committed_values").$type<Record<string, unknown>>(),
     /** Errors: field key (or "" for the row) with column index and message. */
     issues: jsonb("issues").$type<{ field: string; column: number | null; message: string }[]>().notNull().default([]),
   },

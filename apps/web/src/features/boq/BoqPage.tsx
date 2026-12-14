@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValueChangedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
-import { Ban, Download, FilePen, FileSpreadsheet, History, MessagesSquare, Plus, Send, Upload } from "lucide-react";
+import { Ban, Download, FilePen, FileSpreadsheet, History, MessagesSquare, Plus, Send, Trash2, Upload } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
 import { type MenuItem, MenuButton } from "@/components/menu";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
@@ -11,21 +12,27 @@ import { filterQuery } from "@/features/exports/ExportButton";
 import { useAccess } from "@/features/auth/session";
 import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
 import { useCommentCounts } from "@/features/collaboration/hooks";
+import { DataGapBanner, GapBlockedHint, PartialMarker, useGapBlocked } from "@/features/gaps";
 import { ImportWizard } from "@/features/imports/ImportWizard";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { api, ApiError, downloadFile } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { emptyLine, type LineDraft, type LineLock, RaiseVariationModal } from "@/features/variations/variation-ui";
 import { type BoqItemStatus, categoriesOf, decimal, ENTITY_DEFINITIONS, getPack, stagesFor } from "@pmis/shared";
 import { AddItemModal } from "./AddItemModal";
+import { draftDeletion } from "./boq-delete";
 import { CategoryChangeModal, type CategoryChange, STAGED_CATEGORY_CHANGE } from "./CategoryChangeModal";
+import { DeleteDraftItemsModal } from "./DeleteDraftItemsModal";
 import { AllocationDrawer } from "./AllocationDrawer";
+import { assignedState } from "./boq-assigned";
+import { emptyCellHint, type FillField } from "./boq-cells";
 import { BoqApprovalBanner, SubmitBoqModal } from "./BoqApproval";
-import { BoqTreeGrid, SearchHighlight, TreeToolbar } from "./tree/BoqTreeGrid";
+import { BoqTreeGrid, DescriptionCell, TreeToolbar } from "./tree/BoqTreeGrid";
 import { LEAF_MONEY_FIELDS, type LeafEdit, type LeafMoneyField, withLeafEdit } from "./tree/rollup";
-import { useTreeRows } from "./tree/useTreeRows";
+import { type TreeFilter, useTreeRows } from "./tree/useTreeRows";
 
 const STATUS_TONE: Record<BoqItemStatus, "neutral" | "ok" | "warn" | "bad" | "brand"> = {
   draft: "neutral",
@@ -48,6 +55,10 @@ const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? n
 /** A number typed in the grid as an exact decimal string (at most 6 decimals, the precision of the money math). */
 const decimalText = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? decimal.norm(v.toFixed(6)) : null);
 const isMoneyField = (field: string): field is LeafMoneyField => (LEAF_MONEY_FIELDS as readonly string[]).includes(field);
+/** An empty cell's placeholder: muted, so it never reads as a value. */
+const PLACEHOLDER_TEXT = "text-[0.8125rem] text-slate-400";
+/** A cell a fix link asks for (`/boq?missing=rate`): a light violet wash, like the fix filter chip. */
+const FIX_CELL = "boq-fix-cell";
 /** What a BOQ row is found by in the search. */
 const searchText = (r: BoqRow) => `${r.code} ${r.name} ${r.description ?? ""}`;
 
@@ -83,6 +94,8 @@ export function BoqPage() {
   const toast = useToast();
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
   const [search, setSearch] = useState("");
+  // A data gap's fix link (/boq?missing=rate): only the items the gap counts, each under its parents.
+  const fix = useFixFilter("/boq");
   const [selected, setSelected] = useState<BoqRow[]>([]);
   /** The import wizard open, for BOQ items or their allocations. */
   const [importing, setImporting] = useState<"boq_item" | "allocation" | null>(null);
@@ -103,9 +116,11 @@ export function BoqPage() {
   const canEdit = can("boq", "edit");
   const canCreate = can("boq", "create");
   const canRaise = can("variations", "create");
+  const canDelete = can("boq", "delete");
+  const [deleting, setDeleting] = useState(false);
   const exportBoq = useMutation({
-    // With the search of the grid, so the file holds the rows on screen (ADR 0021).
-    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export${filterQuery({ search })}`, "boq.xlsx"),
+    // With the search and fix-link filter of the grid, so the file holds the rows on screen (ADR 0021).
+    mutationFn: () => downloadFile(`/projects/${projectId}/boq/export${filterQuery({ search, gap: fix.rule })}`, "boq.xlsx"),
     onError: (e) => toast("error", e.message),
   });
 
@@ -127,9 +142,15 @@ export function BoqPage() {
   });
   const approvals = useQuery({ queryKey: ["approvals", projectId, "boq"], queryFn: () => api.get<ApprovalRequestRow[]>(`/projects/${projectId}/approvals?recordType=boq`) });
   const [submitOpen, setSubmitOpen] = useState(false);
+  const submitBlock = useGapBlocked("boq_submit");
 
   const rows = useMemo(() => boq.data ?? [], [boq.data]);
-  const tree = useTreeRows(rows, search, searchText);
+  const filter = useMemo<TreeFilter<BoqRow> | null>(() => {
+    const rule = fix.rule;
+    return rule ? { key: rule, match: (r) => r.gaps.includes(rule) } : null;
+  }, [fix.rule]);
+  const tree = useTreeRows(rows, search, searchText, filter);
+  const fixRule = fix.rule;
 
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
@@ -138,15 +159,27 @@ export function BoqPage() {
     const viaVariation = (p: { data?: BoqRow }) => canRaise && !!p.data?.isLeaf && p.data.status === "confirmed";
     const budgetEditable = (p: { data?: BoqRow }) => canEdit && !!p.data?.isLeaf;
     const leafEditable = (p: { data?: BoqRow }) => budgetEditable(p) && !locked(p);
+    const quantityEditable = (p: { data?: BoqRow }) => leafEditable(p) || viaVariation(p);
+    const rateEditable = (p: { data?: BoqRow }) => leafEditable(p) || viaVariation(p);
+    // Empty unit, quantity and rate cells say what to type, and a fix link marks the cells it asks for (boq-cells.ts).
+    const fillable = (field: FillField, editable: (p: { data?: BoqRow }) => boolean): Pick<ColDef<BoqRow>, "cellRenderer" | "cellClassRules"> => {
+      const hint = (p: { data?: BoqRow }) => (p.data ? emptyCellHint(field, p.data, { editable: editable(p), fixRule, L }) : null);
+      return {
+        cellRenderer: (p: ICellRendererParams<BoqRow>) => {
+          const placeholder = hint(p)?.placeholder;
+          return placeholder ? <span className={PLACEHOLDER_TEXT}>{placeholder}</span> : (p.valueFormatted ?? p.value ?? "");
+        },
+        cellClassRules: { [FIX_CELL]: (p) => !!hint(p)?.highlight },
+      };
+    };
     const cols: ColDef<BoqRow>[] = [
       {
         headerName: "Description",
         field: "name",
         flex: 1,
-        minWidth: 320,
+        minWidth: 220,
         editable: (p) => canEdit && !locked(p),
-        cellRenderer: SearchHighlight,
-        tooltipValueGetter: (p) => [p.data?.name, p.data?.description].filter(Boolean).join(" "),
+        cellRenderer: DescriptionCell,
         cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold"),
       },
       ...(categories.length
@@ -154,7 +187,7 @@ export function BoqPage() {
             {
               headerName: L("category"),
               field: "category",
-              width: 130,
+              width: 120,
               // Not a contract field: it changes on confirmed items too. On a parent it is what new sub-items start with.
               editable: () => canEdit,
               cellEditor: "agSelectCellEditor",
@@ -166,24 +199,38 @@ export function BoqPage() {
             } satisfies ColDef<BoqRow>,
           ]
         : []),
-      { headerName: "Unit", field: "unit", width: 80, editable: leafEditable },
+      { headerName: L("measure_unit"), field: "unit", width: 96, editable: leafEditable, ...fillable("unit", leafEditable) },
       {
         headerName: "Quantity",
         field: "quantity",
-        width: 120,
+        width: 110,
         type: "rightAligned",
-        editable: (p) => leafEditable(p) || viaVariation(p),
+        editable: quantityEditable,
+        ...fillable("quantity", quantityEditable),
         valueFormatter: (p) => (p.data?.isLeaf ? formatQty(p.value) : ""),
         valueParser: (p) => numOrNull(p.newValue),
         tooltipValueGetter: (p) =>
           p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) ? `Original ${formatQty(p.data.originalQuantity)}; changed by approved ${inSentence(L("variation", "many"))}` : "",
-        cellClassRules: { "text-brand-700 font-medium": (p) => !!p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) },
+        cellClassRules: {
+          ...fillable("quantity", quantityEditable).cellClassRules,
+          "text-brand-700 font-medium": (p) => !!p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity),
+        },
       },
     ];
     if (seesContract) {
       cols.push(
-        { headerName: "Rate", field: "rate", width: 120, type: "rightAligned", editable: (p) => leafEditable(p) || viaVariation(p), valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""), valueParser: (p) => numOrNull(p.newValue) },
-        { headerName: "Amount", field: "amount", width: 150, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold") },
+        {
+          headerName: "Rate",
+          field: "rate",
+          width: 120,
+          type: "rightAligned",
+          editable: rateEditable,
+          ...fillable("rate", rateEditable),
+          valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""),
+          valueParser: (p) => numOrNull(p.newValue),
+        },
+        // A cellClass replaces the class the rightAligned type gives, so it is named again here.
+        { headerName: "Amount", field: "amount", width: 140, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "ag-right-aligned-cell" : "ag-right-aligned-cell font-semibold") },
       );
     }
     if (seesCost) {
@@ -191,7 +238,7 @@ export function BoqPage() {
         {
           headerName: "Budget rate",
           field: "budgetRate",
-          width: 120,
+          width: 110,
           type: "rightAligned",
           editable: budgetEditable,
           valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""),
@@ -204,11 +251,33 @@ export function BoqPage() {
       {
         headerName: `Assigned to ${inSentence(L("location", "many"))}`,
         colId: "assigned",
-        width: 190,
-        valueGetter: (p) => (p.data?.isLeaf && Number(p.data.quantity) > 0 ? (Number(p.data.allocatedQuantity) / Number(p.data.quantity)) * 100 : null),
+        width: 160,
+        valueGetter: (p) => {
+          const state = p.data ? assignedState(p.data) : null;
+          return state?.kind === "share" ? state.percent : null;
+        },
         cellRenderer: (p: ICellRendererParams<BoqRow>) => {
-          if (p.value === null || p.value === undefined) return null;
-          const v = Math.min(100, Number(p.value));
+          const state = p.data ? assignedState(p.data) : null;
+          if (!state) return null;
+          if (state.kind === "needs_quantity") {
+            // An allocation places part of the quantity (ADR 0026): say what comes first, and open the quantity to fill it.
+            const why = `Assigning to ${inSentence(L("location", "many"))} places part of the quantity. Add the quantity first.`;
+            if (!quantityEditable(p)) return <span className={PLACEHOLDER_TEXT} title={why}>No quantity yet</span>;
+            return (
+              <button
+                className={cn(PLACEHOLDER_TEXT, "text-left underline-offset-2 transition-colors hover:text-brand-600 hover:underline")}
+                title={why}
+                onClick={() => {
+                  if (p.node.rowIndex === null) return;
+                  p.api.setFocusedCell(p.node.rowIndex, "quantity");
+                  p.api.startEditingCell({ rowIndex: p.node.rowIndex, colKey: "quantity" });
+                }}
+              >
+                Add a quantity first
+              </button>
+            );
+          }
+          const v = state.percent;
           return (
             <button className="flex w-full items-center gap-2 text-left" onClick={() => setAllocItem(p.data!)} title="Assign to locations">
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-100">
@@ -222,7 +291,7 @@ export function BoqPage() {
       {
         headerName: "Done",
         colId: "done",
-        width: 90,
+        width: 80,
         type: "rightAligned",
         valueGetter: (p) => (p.data?.isLeaf && Number(p.data.quantity) > 0 ? (Number(p.data.doneQuantity) / Number(p.data.quantity)) * 100 : null),
         valueFormatter: (p) => (p.value === null || p.value === undefined ? "" : `${Number(p.value).toFixed(0)}%`),
@@ -230,7 +299,7 @@ export function BoqPage() {
       {
         headerName: "Status",
         field: "status",
-        width: 170,
+        width: 140,
         cellRenderer: (p: ICellRendererParams<BoqRow>) => {
           const r = p.data!;
           const pending = Number(r.pendingQuantity);
@@ -249,14 +318,14 @@ export function BoqPage() {
         headerComponent: CommentsHeader,
         colId: "comments",
         pinned: "right",
-        width: 64,
+        width: 56,
         resizable: false,
         sortable: false,
         cellRenderer: CommentsCell,
       },
     );
     return cols;
-  }, [canEdit, canRaise, seesContract, seesCost, categories, defaultStages, L]);
+  }, [canEdit, canRaise, seesContract, seesCost, categories, defaultStages, L, fixRule]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;
@@ -302,7 +371,14 @@ export function BoqPage() {
   const share = (n: number, of: number) => (of > 0 ? `${((n / of) * 100).toFixed(0)}%` : "-");
   const confirmedShare = seesContract ? share(confirmedValue, total) : share(leaves.filter((r) => r.status === "confirmed").length, leaves.length);
   const assignedShare = seesContract ? share(allocatedValue, total) : share(priced.length - unassigned, priced.length);
-  const selectable = canEdit || canCreate || canRaise;
+  const selectable = canEdit || canCreate || canRaise || canDelete;
+  // Draft items, never submitted, may be deleted with their sub-items (domain model 10.2).
+  const deletion = draftDeletion(rows, selected.map((r) => r.id));
+  const deletionBlock = !deletion.blocked
+    ? null
+    : deletion.blocked.reason === "not_draft"
+      ? `${deletion.blocked.code} is not a draft. Items on the contract are cancelled through a ${inSentence(L("variation"))}, not deleted.`
+      : `${deletion.blocked.code} has quantities assigned to ${inSentence(L("location", "many"))}. Remove those first, with any progress on them.`;
   // Imports, export and the import log in one menu, so the header keeps room for the title (backlog F3 follow-up).
   const canImportAllocations = can(ENTITY_DEFINITIONS.allocation.module, "create");
   const excelItems = ([
@@ -319,9 +395,11 @@ export function BoqPage() {
       actions={
         <>
           {canEdit && drafts.length > 0 && !pending && (
-            <Button onClick={() => setSubmitOpen(true)}>
-              <Send className="size-4" /> Submit for {inSentence(L("approval"))}
-            </Button>
+            <GapBlockedHint reason={submitBlock.reason}>
+              <Button onClick={() => setSubmitOpen(true)} disabled={submitBlock.blocked}>
+                <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+              </Button>
+            </GapBlockedHint>
           )}
           {contractConfirmed
             ? canRaise && (
@@ -339,8 +417,9 @@ export function BoqPage() {
       }
       wide
     >
+      <DataGapBanner area="boq" />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? formatMoneyShort(total) : formatCount(leaves.length)} sub={`${formatCount(leaves.length)} ${inSentence(L("boq_item", "many"))}, ${formatCount(rows.length - leaves.length)} groups`} />
+        <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? <>{formatMoneyShort(total)}<PartialMarker area="boq" /></> : formatCount(leaves.length)} sub={`${formatCount(leaves.length)} ${inSentence(L("boq_item", "many"))}, ${formatCount(rows.length - leaves.length)} groups`} />
         <StatTile tone="mint" label="Confirmed" value={confirmedShare} sub={seesContract ? "Share of value approved" : "Share of items approved"} />
         <StatTile tone="blue" label={`Assigned to ${inSentence(L("location", "many"))}`} value={assignedShare} sub={seesContract ? "Share of value placed" : "Share of items fully placed"} />
         <StatTile tone="peach" label="Items still to assign" value={formatCount(unassigned)} sub="Quantity not fully placed" valueTone={unassigned > 0 ? "warn" : undefined} />
@@ -365,6 +444,13 @@ export function BoqPage() {
                     <Button size="sm" onClick={() => setRaise({ line: emptyLine("new_item", { parentItemId: one.id }), lock: "none" })}>
                       <Plus className="size-4" /> Add item here
                     </Button>
+                  )}
+                  {canDelete && selected.every((r) => r.status === "draft") && (
+                    <GapBlockedHint reason={deletionBlock}>
+                      <Button size="sm" disabled={!!deletionBlock} onClick={() => setDeleting(true)}>
+                        <Trash2 className="size-4" /> Delete
+                      </Button>
+                    </GapBlockedHint>
                   )}
                   {one?.isLeaf && one.status === "confirmed" && canRaise && (
                     <>
@@ -396,9 +482,23 @@ export function BoqPage() {
               }
             />
           ) : (
-            <div style={{ height: "calc(100vh - 380px)", minHeight: 420 }}>
-              <BoqTreeGrid tree={tree} columns={columns} selectable={selectable} onSelectionChanged={setSelected} onCellValueChanged={onCellValueChanged} />
-            </div>
+            <>
+              {fix.rule && (
+                <div className="mb-4 flex items-center">
+                  <FixFilterChip rule={fix.rule} count={rows.filter((r) => r.gaps.includes(fix.rule!)).length} onClear={fix.clear} />
+                </div>
+              )}
+              <div style={{ height: fix.rule ? "calc(100vh - 428px)" : "calc(100vh - 380px)", minHeight: 420 }}>
+                <BoqTreeGrid
+                  tree={tree}
+                  columns={columns}
+                  selectable={selectable}
+                  onSelectionChanged={setSelected}
+                  onCellValueChanged={onCellValueChanged}
+                  noRowsText={fix.rule && !tree.query ? "Nothing left to fix here" : undefined}
+                />
+              </div>
+            </>
           )}
         </CardBody>
       </Card>
@@ -408,6 +508,18 @@ export function BoqPage() {
       {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={seesContract} onClose={() => setSubmitOpen(false)} />}
       {importing && <ImportWizard entity={importing} projectId={projectId} onClose={() => setImporting(null)} onDone={refresh} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} categories={categories} onClose={() => setAddOpen(null)} onDone={refresh} />}
+      {deleting && (
+        <DeleteDraftItemsModal
+          projectId={projectId}
+          roots={deletion.roots}
+          count={deletion.count}
+          onClose={() => setDeleting(false)}
+          onDone={async () => {
+            setSelected([]);
+            await refresh();
+          }}
+        />
+      )}
       {categoryChange && <CategoryChangeModal projectId={projectId} change={categoryChange} item={rows.find((r) => r.id === categoryChange.id) ?? null} onClose={() => setCategoryChange(null)} onDone={refresh} />}
       {raise && <RaiseVariationModal projectId={projectId} items={rows} initial={raise.line} lock={raise.lock} onClose={() => setRaise(null)} />}
       {allocItem && project.data && <AllocationDrawer project={project.data} item={rows.find((r) => r.id === allocItem.id) ?? allocItem} onClose={() => setAllocItem(null)} onChanged={refresh} />}

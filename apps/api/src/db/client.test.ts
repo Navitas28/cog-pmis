@@ -1,7 +1,8 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { directDatabaseUrl, isTransactionPooler, poolConfig } from "./client";
+import { directDatabaseUrl, isTransactionPooler, newPool, poolConfig } from "./client";
 
 const fixtures = path.join(__dirname, "../../test/fixtures/tls");
 const supabaseRoot = fs.readFileSync(path.join(__dirname, "../../certs/supabase-root-2021.crt"), "utf8");
@@ -80,5 +81,33 @@ describe("connection pools (ADR 0024)", () => {
     expect(directDatabaseUrl({}, SUPABASE)).toBe(SUPABASE);
     expect(directDatabaseUrl({}, "postgres://localhost/pmis")).toBe("postgres://localhost/pmis");
     expect(() => directDatabaseUrl({}, TRANSACTION)).toThrow(/Set DIRECT_DATABASE_URL/);
+  });
+});
+
+describe("lost connections", () => {
+  it("logs a connection lost while it is checked out instead of crashing the process", async () => {
+    const pool = newPool({ connectionString: "postgres://pmis:pmis@localhost:1/none", application_name: "test" });
+    // A client between two queries of a transaction: node-postgres emits "error" on it, with no listener of the pool.
+    const client = new EventEmitter();
+    pool.emit("connect", client);
+    const logged: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args.join(" "));
+    try {
+      expect(() => client.emit("error", new Error("Connection terminated unexpectedly"))).not.toThrow();
+    } finally {
+      console.error = original;
+      await pool.end();
+    }
+    expect(logged).toEqual(["Database connection lost (test): Connection terminated unexpectedly"]);
+  });
+
+  it("does not throw when the pool repeats an idle client's error", async () => {
+    const pool = newPool({ connectionString: "postgres://pmis:pmis@localhost:1/none", application_name: "test" });
+    try {
+      expect(() => pool.emit("error", new Error("Connection terminated unexpectedly"), {})).not.toThrow();
+    } finally {
+      await pool.end();
+    }
   });
 });

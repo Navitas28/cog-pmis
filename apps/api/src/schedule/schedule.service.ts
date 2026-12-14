@@ -1,17 +1,19 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { CostCurve } from "@pmis/shared";
+import type { CostCurve, GapRuleKey } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
-import { activities, activityAllocations, allocations, baselines } from "../db/schema";
+import { activities, activityAllocations, type ActivitySourceFields, allocations, baselines } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
 import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
-import { compareWbs, type Predecessor, predecessorList } from "./activity-rows";
+import { activityCode, compareWbs, type Predecessor, predecessorList } from "./activity-rows";
 import { mixedFractionAt } from "./cost-loading";
+import { pendingLinkedWork } from "./pending-links";
 import type { DependencyKind } from "./schedule-calc";
 
 export interface SetLinksInput {
@@ -25,7 +27,10 @@ export interface SetLinksInput {
 export interface ActivityRow {
   id: string;
   parentId: string | null;
+  /** The business key imports match by (ADR 0021). */
   wbs: string;
+  /** The code people see (activityCode): the WBS, or a P6 WBS summary's WBS code. */
+  code: string;
   name: string;
   depth: number;
   isSummary: boolean;
@@ -51,8 +56,24 @@ export interface ActivityRow {
   value: string;
   /** Planned percent done today, from the active baseline dates and frozen curves (or current dates without a baseline). */
   plannedPercent: number | null;
+  /**
+   * What plannedPercent weighs: `value` of linked work, or `time` (the share of the activity's dates gone by) when it
+   * has no linked value. Null without a planned percent. The project's planned percent is always by value.
+   */
+  plannedBasis: "value" | "time" | null;
+  /** The code of the predecessor whose link pushed this work later than its plan and the data date; null when none did. */
+  pushedBy: string | null;
   /** Value-weighted percent done from linked allocations. Null when nothing is linked. */
   donePercent: number | null;
+  /** The gap rules that count this activity (ADR 0026): activity_pending_link, the schedule page's fix-link filter. */
+  gaps: GapRuleKey[];
+  /** From the schedule file it was imported from (ADR 0025): the P6 Activity ID, the task's id in the file (MS Project UID, P6 task_id), its activity codes and UDFs. */
+  sourceActivityId: string | null;
+  externalId: string | null;
+  sourceFields: ActivitySourceFields | null;
+  /** The location and BOQ items it is meant for, as imported; while they have no allocation it has pending linked work. */
+  linkLocation: string | null;
+  linkItems: string | null;
 }
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -69,12 +90,13 @@ export class ScheduleService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly forecasts: ScheduleForecastService,
+    private readonly gaps: GapsService,
   ) {}
 
   /** Activities in outline order, with baseline dates, links, planned and done percent, and the forecast. */
   async list(ctx: RequestContext, projectId: string): Promise<ActivityRow[]> {
-    await this.access.get(ctx, projectId);
-    const [acts, base, linkRows, depRows, forecast] = await Promise.all([
+    const project = await this.access.get(ctx, projectId);
+    const [acts, base, linkRows, depRows, forecast, pendingRows] = await Promise.all([
       this.db.select().from(activities).where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId))),
       this.db.execute(sql`
         select ba.activity_id, ba.planned_start, ba.planned_finish,
@@ -99,7 +121,10 @@ export class ScheduleService {
         where p.project_id = ${projectId} and d.tenant_id = ${ctx.tenantId}
       `),
       this.forecasts.forProject(ctx, projectId),
+      // The activities the pending linked work gap counts, with the rule's own predicate.
+      this.db.execute(sql`select a.id from activities a where a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId} and ${pendingLinkedWork("a")}`),
     ]);
+    const pending = new Set(pendingRows.rows.map((r: Record<string, unknown>) => String(r.id)));
     const forecastOf = new Map(forecast.activities.map((f) => [f.id, f]));
     const baseOf = new Map(
       base.rows.map((r: Record<string, unknown>) => [
@@ -123,7 +148,8 @@ export class ScheduleService {
     }
     const preds = new Map([...links].map(([k, l]) => [k, predecessorList(l)]));
 
-    const on = today();
+    const codeOf = new Map(acts.map((a) => [a.id, activityCode(a)]));
+    const on = todayIn(project.timezone);
     const children = new Map<string | null, typeof acts>();
     for (const a of acts) children.set(a.parentId, [...(children.get(a.parentId) ?? []), a]);
     const out: ActivityRow[] = [];
@@ -152,6 +178,7 @@ export class ScheduleService {
           id: a.id,
           parentId: a.parentId,
           wbs: a.wbs,
+          code: activityCode(a),
           name: a.name,
           depth,
           isSummary: a.isSummary,
@@ -174,7 +201,15 @@ export class ScheduleService {
           value: value.toFixed(2),
           // Without linked value, fall back to time: planned share of the activity's own dates.
           plannedPercent: value > 0 ? round((planned / value) * 100) : start && finish ? round(fraction * 100) : null,
+          plannedBasis: value > 0 ? "value" : start && finish ? "time" : null,
+          pushedBy: f.drivenById ? (codeOf.get(f.drivenById) ?? null) : null,
           donePercent: value > 0 ? round((achieved / value) * 100) : null,
+          gaps: pending.has(a.id) ? ["activity_pending_link"] : [],
+          sourceActivityId: a.sourceActivityId ?? null,
+          externalId: a.externalId ?? null,
+          sourceFields: a.sourceFields ?? null,
+          linkLocation: a.linkLocation ?? null,
+          linkItems: a.linkItems ?? null,
         };
       }
       return sum;
@@ -277,8 +312,29 @@ export class ScheduleService {
     }));
   }
 
-  /** Freezes the current schedule as the new active baseline. Earlier baselines are kept for comparison. */
+  /**
+   * Saves a baseline: freezes the current schedule as the new active baseline. Earlier baselines are kept for
+   * comparison. A hard stop (ADR 0026): refused while an item has no rate, because the baseline's cost loading would
+   * plan that work at zero.
+   */
   async freeze(ctx: RequestContext, projectId: string, name?: string) {
+    await this.gaps.require(ctx, projectId, "baseline_save");
+    return this.saveBaseline(ctx, projectId, name);
+  }
+
+  /**
+   * Baseline 1 of a project import (ADR 0026): freezes the imported schedule with no data gap guard. It is the import's
+   * own step, not the guarded "save baseline" action: the imported BOQ has no rates yet, so this baseline freezes dates
+   * and no cost loading; once rates and quantities are in, the project manager saves a new baseline through freeze.
+   * Only the project import calls this; every screen and API path saves through freeze.
+   * `dates` are the file's own baseline dates by activity id: those activities are frozen with them instead of their
+   * planned dates (a date left null keeps the planned one), so baseline 1 holds the baseline the file was planned to.
+   */
+  async freezeImportBaseline(ctx: RequestContext, projectId: string, opts: { name?: string; dates?: ReadonlyMap<string, { start: string | null; finish: string | null }> } = {}) {
+    return this.saveBaseline(ctx, projectId, opts.name, opts.dates);
+  }
+
+  private async saveBaseline(ctx: RequestContext, projectId: string, name?: string, dates?: ReadonlyMap<string, { start: string | null; finish: string | null }>) {
     const project = await this.access.get(ctx, projectId);
     const settings = await this.settings.forProject(ctx, project);
     const check = await this.db.execute(sql`
@@ -295,6 +351,15 @@ export class ScheduleService {
     }
     return this.db.transaction(async (tx) => {
       const b = await freezeBaseline(tx, ctx.tenantId, projectId, ctx.identityId, trimmed || undefined, settings.costCurvesByCategory);
+      if (dates?.size) {
+        const ids = [...dates.keys()];
+        await tx.execute(sql`
+          update baseline_activities ba
+          set planned_start = coalesce(d.start, ba.planned_start), planned_finish = coalesce(d.finish, ba.planned_finish)
+          from unnest(${`{${ids.join(",")}}`}::uuid[], ${`{${ids.map((i) => dates.get(i)!.start ?? "NULL").join(",")}}`}::date[], ${`{${ids.map((i) => dates.get(i)!.finish ?? "NULL").join(",")}}`}::date[]) as d(activity_id, start, finish)
+          where ba.baseline_id = ${b.id} and ba.tenant_id = ${ctx.tenantId} and ba.activity_id = d.activity_id
+        `);
+      }
       const totals = await tx.execute(sql`select coalesce(sum(planned_value), 0)::text as v, count(*) filter (where planned_value = 0)::int as zero from baseline_activities ba join activities a on a.id = ba.activity_id where ba.baseline_id = ${b.id} and ba.tenant_id = ${ctx.tenantId} and not a.is_summary`);
       const result = { id: b.id, name: b.name, plannedValue: String(totals.rows[0]?.v ?? "0"), activitiesWithoutValue: Number(totals.rows[0]?.zero ?? 0) };
       await this.audit.record(ctx, { action: "freeze", entityType: "baseline", entityId: b.id, after: result }, tx);

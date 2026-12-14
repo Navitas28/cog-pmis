@@ -138,15 +138,36 @@ test("project manager imports a location tree and a revert is refused while a re
   const log = page.getByRole("table", { name: "Imports" });
   await log.getByRole("row", { name: "rename.xlsx" }).getByRole("button", { name: "Revert" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();
-  await expect(page.getByText(`This import cannot be reverted: ${code}-T1 was changed after it.`)).toBeVisible();
+  const refusal = page.getByRole("status").filter({ hasText: `This import cannot be reverted: ${code}-T1 was changed after it.` });
+  await expect(refusal).toBeVisible();
+  await refusal.getByRole("button", { name: "Dismiss" }).click();
 
-  // The first import created the tree and nothing uses it yet: it reverts.
+  // The first import created the tower, changed since too: deleting it would lose the new name.
+  await log.getByRole("row", { name: "locations.xlsx" }).getByRole("button", { name: "Revert" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();
+  await expect(refusal).toBeVisible();
+  await refusal.getByRole("button", { name: "Dismiss" }).click();
+  await expect(log.getByRole("row", { name: "locations.xlsx" })).not.toContainText("Reverted");
+
+  // Named back as the second import left it, the imports revert newest first: the first created the tree and
+  // nothing uses it yet.
+  await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
+  const renamed = page.getByRole("group", { name: "Tower C" });
+  await renamed.hover();
+  await renamed.getByTitle("Rename").click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Tower B");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Tower B")).toBeVisible();
+  await page.getByRole("link", { name: "Import log" }).click();
+  await log.getByRole("row", { name: "rename.xlsx" }).getByRole("button", { name: "Revert" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();
+  await expect(page.getByText(/reverted: 0 removed, 1 restored/)).toBeVisible();
   await log.getByRole("row", { name: "locations.xlsx" }).getByRole("button", { name: "Revert" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();
   await expect(page.getByText(/reverted: 3 removed, 0 restored/)).toBeVisible();
   await expect(log.getByRole("row", { name: "locations.xlsx" })).toContainText("Reverted");
   await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Locations", exact: true })).toBeVisible();
-  await expect(page.getByText("Tower C")).toHaveCount(0);
+  await expect(page.getByText("Tower B")).toHaveCount(0);
   noErrors();
 });

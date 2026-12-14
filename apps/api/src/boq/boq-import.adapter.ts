@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { BOQ_ITEM_DEFINITION, categoriesOf, decimal, type EntityDefinition, inSentence, isBlocking, stagesFor, type VariationLineInput, variationCode } from "@pmis/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import { childPath, newId } from "../common/tree";
 import { allocations, boqItems, boqRevisions, contracts, importBatches, importBatchRows, locationNodes, variations } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type SourceRow, type Tx } from "../imports/adapter";
@@ -14,6 +14,7 @@ import { VariationsService } from "../variations/variations.service";
 import { assignable } from "./allocation-rules";
 import { stagedProgress } from "./boq-category";
 import { amountColumn, isLocationField, LOCATION_FIELD_PREFIX, readBoqRows, withLocationFields } from "./boq-import-rows";
+import { savedPairs } from "./saved-pairs";
 
 /** Fields of an item on the confirmed contract that change only through a variation (ADR 0012). */
 const CONTRACT_FIELDS = ["name", "description", "unit", "quantity", "rate", "parentCode"];
@@ -63,6 +64,8 @@ interface AllocationState {
 interface VariationContext {
   pending: Map<string, { net: string }>;
   pendingRates: Map<string, string>;
+  /** Today at the site: the effective date of a rate change the import proposes. */
+  today: string;
 }
 
 /**
@@ -95,12 +98,18 @@ export class BoqImportAdapter implements ImportAdapter {
     return withLocationFields(BOQ_ITEM_DEFINITION, nodes, "Quantity per {location}");
   }
 
+  /**
+   * The project's items. A draft item a person paired with a row of the file whose code differs (plan C7) is loaded
+   * under the row's code, and its sub-items under it as their parent, so the engine matches the row to the item; the
+   * item keeps its own code (activities name it by that code).
+   */
   async load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]> {
     const contract = await upstreamContract(db, scope.ctx.tenantId, scope.project!.id);
     if (!contract) return [];
+    const alias = await this.aliases(scope, db);
     const res = await db.execute(sql`
       select b.id, b.code, b.name, b.description, b.category, b.unit, b.quantity, b.rate, b.budget_quantity, b.budget_rate,
-             b.status, b.is_leaf, p.code as parent_code
+             b.status, b.is_leaf, b.parent_id, p.code as parent_code
       from boq_items b left join boq_items p on p.id = b.parent_id and p.tenant_id = b.tenant_id
       where b.tenant_id = ${scope.ctx.tenantId} and b.contract_id = ${contract.id}
     `);
@@ -118,7 +127,7 @@ export class BoqImportAdapter implements ImportAdapter {
     return (res.rows as Record<string, unknown>[]).map((r) => ({
       id: String(r.id),
       values: {
-        code: String(r.code),
+        code: alias.get(String(r.id)) ?? String(r.code),
         name: String(r.name),
         description: text(r.description),
         category: text(r.category),
@@ -127,7 +136,7 @@ export class BoqImportAdapter implements ImportAdapter {
         rate: num(r.rate),
         budgetQuantity: num(r.budget_quantity),
         budgetRate: num(r.budget_rate),
-        parentCode: text(r.parent_code),
+        parentCode: (r.parent_id ? alias.get(String(r.parent_id)) : undefined) ?? text(r.parent_code),
         status: String(r.status),
         isLeaf: Boolean(r.is_leaf),
         ...at.get(String(r.id)),
@@ -283,6 +292,32 @@ export class BoqImportAdapter implements ImportAdapter {
       if (record?.values.isLeaf && parentsNow.has(keyOf(record.values.code))) for (const f of LEAF_FIELDS) if (record.values[f] !== null && record.values[f] !== undefined) forceValue(r, f, null);
     }
 
+    // A draft paired with a row whose code differs keeps its own name, which the schedule's people know it by; the
+    // row's text becomes its description unless the one it has says more.
+    const paired = new Set((await savedPairs(db, tenantId, scope.batchId)).map((p) => p.recordId));
+    for (const r of live) {
+      if (!r.recordId || !paired.has(r.recordId) || (r.action !== "update" && r.action !== "skip")) continue;
+      const fileName = text(r.row.name);
+      if (!fileName || !("name" in r.values) || keyOf(fileName) === keyOf(r.existing?.name)) continue;
+      dropFields(r, ["name"]);
+      const wanted = [fileName, text(r.row.description)].filter(Boolean).join("\n");
+      const current = text(r.existing?.description);
+      if (current && current.length >= wanted.length) {
+        if ("description" in r.values) dropFields(r, ["description"]);
+      } else {
+        forceValue(r, "description", wanted);
+        r.row.description = wanted;
+      }
+      settleEmpty(r);
+    }
+    // An item's first quantity starts its budget quantity too, as for a new item (domain model 10.2).
+    for (const r of live) {
+      if (r.action !== "update" || !r.existing || !("quantity" in r.values) || "budgetQuantity" in r.row) continue;
+      if (r.existing.quantity !== null || r.existing.budgetQuantity !== null || text(r.values.quantity) === null) continue;
+      forceValue(r, "budgetQuantity", r.values.quantity);
+      r.row.budgetQuantity = r.values.quantity;
+    }
+
     // Quantities per location, and quantities that would fall below what is assigned.
     for (const r of rows) {
       if (r.issues.some(isBlocking) || (r.action !== "create" && r.action !== "update")) continue;
@@ -327,6 +362,11 @@ export class BoqImportAdapter implements ImportAdapter {
 
     const items = await this.items(tx, tenantId, contract.id);
     const byCode = new Map(items.map((i) => [keyOf(i.code), i]));
+    // Paired drafts are parents under the codes of their rows too.
+    for (const [id, code] of await this.aliases(scope, tx)) {
+      const it = items.find((i) => i.id === id);
+      if (it) byCode.set(keyOf(code), it);
+    }
 
     let variation: { id: string; number: number; lines: number } | null = null;
     const lines: VariationLineInput[] = [];
@@ -449,9 +489,11 @@ export class BoqImportAdapter implements ImportAdapter {
 
     const ids = [...records.created, ...records.updated.map((u) => u.id)];
     if (!ids.length) return null;
+    // Sub-items the batch put there: the ones it created, and existing items it moved (a paired draft under a new group).
+    const placed = [...records.created, ...records.updated.filter((u) => "parentCode" in u.before).map((u) => u.id)];
     const res = await tx.execute(sql`
       select b.id, b.code, b.status,
-        exists (select 1 from boq_items c where c.parent_id = b.id and c.tenant_id = b.tenant_id and c.id <> all(${uuidArray(records.created)})) as parent,
+        exists (select 1 from boq_items c where c.parent_id = b.id and c.tenant_id = b.tenant_id and c.id <> all(${uuidArray(placed)})) as parent,
         exists (select 1 from variation_lines l where (l.boq_item_id = b.id or l.parent_item_id = b.id) and l.tenant_id = b.tenant_id) as varied,
         exists (select 1 from running_bill_lines l where l.boq_item_id = b.id and l.tenant_id = b.tenant_id) as billed
       from boq_items b
@@ -509,6 +551,8 @@ export class BoqImportAdapter implements ImportAdapter {
     const contract = await this.contract(tx, scope);
     const full = new Map((await tx.select().from(boqItems).where(and(eq(boqItems.tenantId, tenantId), eq(boqItems.contractId, contract.id)))).map((r) => [r.id, r]));
     const byCode = new Map([...full.values()].map((r) => [keyOf(r.code), r]));
+    // A parent the batch loaded under the code of its paired row is found by that code too.
+    for (const [id, code] of await this.aliases(scope, tx)) if (full.has(id)) byCode.set(keyOf(code), full.get(id)!);
     const changed = new Set<string>();
     // Codes first, so a parent renamed by the batch is found by its old code.
     for (const u of records.updated) {
@@ -539,6 +583,11 @@ export class BoqImportAdapter implements ImportAdapter {
   }
 
   // ---------- Helpers ----------
+
+  /** The codes of the rows people paired draft items with on this batch (plan C7), by item id. */
+  private async aliases(scope: ImportScope, db: DbOrTx): Promise<Map<string, string>> {
+    return new Map((await savedPairs(db, scope.ctx.tenantId, scope.batchId)).map((p) => [p.recordId, p.key]));
+  }
 
   /**
    * A confirmed BOQ: items on the contract keep their description, unit, place and quantities; quantity and rate
@@ -617,7 +666,7 @@ export class BoqImportAdapter implements ImportAdapter {
       where l.tenant_id = ${tenantId} and v.project_id = ${projectId} and v.status = 'submitted' and l.kind = 'rate' and l.status = 'proposed'
       order by v.submitted_at, l.sort
     `);
-    return { pending, pendingRates: new Map((res.rows as { boq_item_id: string; rate: string }[]).map((r) => [r.boq_item_id, r.rate])) };
+    return { pending, pendingRates: new Map((res.rows as { boq_item_id: string; rate: string }[]).map((r) => [r.boq_item_id, r.rate])), today: todayIn(scope.project!.timezone) };
   }
 
   /** Allocations of items, with the reason each cannot change (work reported, a frozen baseline, a closed period, measurements). */
@@ -707,7 +756,7 @@ function lineChanges(item: { id: string; quantity: string | null; rate: string |
   const rate = text(row.rate);
   const expected = decimal.add(item.quantity ?? "0", ctx.pending.get(item.id)?.net ?? "0");
   if ("quantity" in row && quantity !== null && decimal.cmp(quantity, expected) !== 0) out.push({ kind: "quantity", boqItemId: item.id, quantityChange: decimal.sub(quantity, expected) });
-  if ("rate" in row && rate !== null && decimal.cmp(rate, ctx.pendingRates.get(item.id) ?? item.rate ?? "0") !== 0) out.push({ kind: "rate", boqItemId: item.id, rate, effectiveDate: today() });
+  if ("rate" in row && rate !== null && decimal.cmp(rate, ctx.pendingRates.get(item.id) ?? item.rate ?? "0") !== 0) out.push({ kind: "rate", boqItemId: item.id, rate, effectiveDate: ctx.today });
   return out;
 }
 

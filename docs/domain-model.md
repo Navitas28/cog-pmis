@@ -96,8 +96,14 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Business key | The fields that identify a row of an entity within its project or tenant, such as an item code or a WBS code, so a re-import updates the row instead of adding a copy. |
 | Import template | An empty Excel sheet generated from an entity definition: the columns a role may fill, with a guidance row and drop-downs of allowed values. |
 | Import batch | One file imported into one entity: the file as uploaded, its column mapping, what each row did (create, update, skip or error) with the values before for updates, and its status. Listed in the import log; a batch can be reverted as a whole while its records are not used downstream (domain model 20.2). |
+| Derived batch | An import batch whose file the system builds itself instead of a person uploading it: named tables of cells with a preset column mapping, run through the same dry run, commit and revert. A project import makes one per entity (domain model 20.2). |
 | Import mapping | Which column of a file fills which field of an entity. Each person's last mapping per entity is saved and suggested for their next file. |
 | Import adapter | The part of an entity's module that the import engine calls to load, check, write and revert its records, and to say what uses them downstream (ADR 0021). |
+| Schedule document | One schedule file read into our own neutral form, whatever tool wrote it (MS Project, Primavera P6): its projects, WBS, activities, links, calendars, codes, user-defined fields and baselines, with durations and lags in hours. What every schedule import and project import reads (ADR 0025). |
+| Project import | Creating a whole project from one schedule file: the project, its location tree, draft BOQ items, activities with their links, the calendar and baseline 1, written as ordinary import batches and reverted as one (ADR 0026). |
+| Archived project | A project kept only for the record, after its project import was reverted: out of the project list, the portfolio and its counts, read only, its code reserved. |
+| BOQ pairing | The step of a BOQ import that pairs rows of the file with draft BOQ items whose codes differ (after a project import the drafts carry the schedule's outline numbers): by code, then proposed by name similarity with a score and its reasons, confirmed or changed by a person. A paired draft keeps its code and name and takes the row's unit, quantity and rate (domain model 20.5). |
+| Outline role | What one level or branch of a schedule's outline stands for in a project import: BOQ group, BOQ item, sub-item, location, or activity only. Proposed from the file and the vertical pack, changed by the user. Every task still becomes an activity. |
 | One-time code (OTP) | A six-digit code sent by SMS to sign in with a phone. Works for five minutes and only once; five wrong codes lock it, and ten wrong codes for one phone in a day lock the phone (ADR 0016). |
 | Login failure | One wrong one-time code or wrong password, kept for a day with the phone or email and the client address. Lockouts count login failures in rolling windows; a successful sign-in clears none (ADR 0016). |
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
@@ -142,10 +148,18 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Coverage | The done length of linear work for one allocation: reported chainage ranges merged per side, so a stretch reported twice counts once, minus the stretches removed by range corrections. |
 | Range correction | A progress entry that removes coverage over a chainage range, side and layer, with a reason. Its quantity is the share of the allocation the removed length represents, as a negative number. |
 | Activity | A schedule task with dates, duration, dependencies and an owner. |
+| Activity ID | The short code a person gives an activity in Primavera P6 (for example A1010), separate from its WBS. Unique in its project, and what P6 activities and their links are matched by on import; many P6 activities share one WBS code. |
+| Activity code | A named classification in P6 with a fixed list of values (for example Tower: A to E, or Trade), assigned to activities. Kept with each imported activity, and a hint for outline roles. |
+| UDF | User-defined field: a typed field a P6 or MS Project user added to activities (text, number, date, cost, flag). Its values are kept with each imported activity, owned by the file. |
+| Pending linked work | The locations and BOQ items an activity is meant to be linked to that have no allocation yet, for example after a project import before quantities are entered. The activity links to them by itself as soon as the allocation exists. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
 | Working calendar | The working weekdays and holidays a schedule is calculated on. Durations, lags and slack count its working days. A tenant setting; each project picks one (ADR 0014). |
+| Site day | Today as people at the site see it: the date in the project's timezone. Every "today" of a project is the site day: the date figures are shown as at, planned progress, and the latest date allowed for work, measurements, bills and receipts. Never the server's UTC date, which in India is a day behind from midnight to 05:30. |
 | Projected dates | The start and finish an activity is expected to have, calculated from its dependencies, the progress recorded so far and today's date. Actual dates replace them once work starts and finishes. |
+| Projected finish | The date the project is expected to finish: the latest projected finish of its activities. Shown first wherever a finish date is shown. |
+| Planned finish | The end date entered on the project, the finish it was planned and agreed for. Shown beside the projected finish, and used in its place when the project has no schedule. |
 | Slack | How many working days an activity can slip without moving the projected finish of the project. Also called total float. |
+| Driving predecessor | The predecessor whose link sets an activity's projected dates later than its own plan and the data date; the schedule shows it as "Pushed by" on late work. |
 | Critical path | The activities with no slack: any slip in them moves the projected finish of the project. |
 | Delay | Calendar days an activity's (or the project's) projected finish is after its baseline finish. |
 | Period | A weekly or monthly review cycle with a fixed close day. |
@@ -168,7 +182,11 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
 | Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
 | Reminder | A notification that an open task is past its due date, sent once a day in the project's timezone until the task closes. |
-| Project status | On track, delayed or critical, from how far achieved progress trails planned progress to date. |
+| Project status | On track, delayed or critical, from how far achieved progress trails planned progress to date. Planned progress is weighted by value, so a project without it has one of two states instead: no value yet, or no plan. |
+| No value yet | The project status of a project that has a plan (an active baseline with dated activities) but no value to weigh progress by. Its reason names the first missing step, in this order: no BOQ item has both a quantity and a rate; no allocation carries value; the active baseline was frozen with no planned value. A project created from a schedule file starts this way. Its planned progress shows "-" with the step and a pointer to project setup; it never reads on track off a baseline without value. |
+| No plan | The project status of a project with no active baseline that has dated activities. |
+| Data gap | Missing data in one project that makes some figures incomplete or some actions harmful, such as BOQ items with no rate. Always worked out from the live data, never stored; shown on every screen it affects. A blocking gap stops the actions it names; a warning gap stops nothing (ADR 0026). |
+| Gap rule | The definition of one kind of data gap: what counts as missing, its severity (blocking or warning), the areas of the product it affects, the actions it blocks and where it is fixed. A rule may not apply to a project yet (a baseline's value while nothing carries value); it is then neither open nor passed. |
 | Progress entry | One recorded change in progress for an allocation or activity, with its source. |
 | Media | A stored file, usually a photo, with when and where it was taken (from its EXIF data) and a thumbnail and preview. Evidence, so the original is never altered. |
 | Media link | Attaches one media file to a record (a progress entry, later a measurement, NCR or snag). One photo can be evidence for several records. |
@@ -319,6 +337,7 @@ A vertical pack is versioned configuration, owned by Cognecto, which a tenant ca
 Contents:
 
 - Node types and allowed parent/child rules.
+- Location words per node type: the markers ("Tower", "Floor") and named levels ("Basement", "Ground floor", "Terrace") by which a schedule file names locations, read by the project import's outline classifier (20.5).
 - Item categories and default units.
 - Stage lists per node type or item category (for example Excavation > PCC > Footing > Column > Slab), used by progress entry and by Photon.
 - Layer lists for linear work.
@@ -436,7 +455,9 @@ Further types (percentage, cost-plus) come through configuration later.
 
 - Belongs to one contract.
 - Fields: code, name, description, category (one of its vertical pack's item categories, 9.2), unit, quantity, rate, amount, tax, section, optional image and guideline.
+- The unit of measure is labelled through the label key `measure_unit`, kept apart from the `unit` node type of a building so renaming one never renames the other.
 - Optional dimension fields (L, B, H, N) with computed quantity.
+- The BOQ grid has no description column: the name cell's tooltip shows the name when the cell cuts it off, and also shows, even when the name fits, a description that says more than the name (deliberate, so the description is never hidden).
 - **Sub-items:** items form a hierarchy of any depth (item > sub-item > sub-sub-item).
   Example: 1 Earthwork > 1.1 Excavation > 1.1.1 Soft soil, 1.1.2 Hard rock.
   - Quantity, rate, allocation, progress, measurement and billing live on leaf items.
@@ -453,6 +474,9 @@ Further types (percentage, cost-plus) come through configuration later.
 - Items not in the original tender are flagged **non-tendered** and reported separately.
   Non-tendered items always belong to a variation.
 - Confirmed items are cancelled, not deleted.
+  Draft items, never submitted, may be deleted with their sub-items, which must all be drafts too; each deletion is in the audit log.
+  An item with quantities assigned to locations cannot be deleted until those are removed (progress and activity links hang on them).
+  Activities that name a deleted item keep the name as pending linked work, and link again once an item with that code has quantities placed.
 
 ### 10.3 Budget
 
@@ -475,6 +499,7 @@ Further types (percentage, cost-plus) come through configuration later.
 - An **allocation** assigns part of a BOQ item's quantity to a location node, optionally with a linear range and layer.
 - Example: "Brickwork 230 mm, 1,200 m3" splits into 600 m3 Tower 1 and 600 m3 Tower 2.
 - Sum of allocations must equal the item quantity, or the remainder shows as "unallocated".
+- An item with no quantity cannot be allocated yet (ADR 0026): the BOQ grid's "Assigned" cell says "Add a quantity first" and opens the quantity to fill.
 - Progress, measurements, inspections and observations attach to allocations.
 - Allocations can be imported from Excel (section 20.2), matched by item code, location code, layer, chainage range and side; a blank range and side are the location's, as when assigning on screen.
 
@@ -535,13 +560,28 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
   The sum over all activities gives the planned value per period, which feeds the baseline cash flow (see 13.1).
 - The system computes projected dates, slack, the critical path and delay from dependencies and actuals, on the project's working calendar (see `adr/0014-schedule-calculation.md`).
   Actual start and finish of an activity with linked work come from the progress recorded on that work.
+  Late work whose dates were set by a predecessor's link (later than its own plan and the data date) names that predecessor, its **driving predecessor**, on the schedule ("Pushed by A1010").
+  An activity's planned percent is weighted by the value of its linked work; without linked value it falls back to the share of its dates gone by, and says "by time", as the project's planned percent is always by value.
 - **Hindrance register:** a record of events blocking work (site not available, drawing pending, customer decision pending), linked to activities and nodes, with start and end dates.
   It supports extension-of-time discussions.
-- **Schedule import:** activities import through the import engine (section 20.2) from Excel or MS Project XML, matched by WBS code.
+- **Schedule import:** activities import through the import engine (section 20.2) from Excel or a schedule file, matched by WBS code (by Activity ID for Primavera P6 files).
   The file owns names, planned dates, owners and predecessors (written MS Project style, "1.2SS+2d"); a duration gives a missing finish; actual dates stay as recorded.
   Parents come from dotted codes, also of activities already in the schedule; summaries span their activities and hold no links of their own.
   Location and BOQ item columns link each activity to the allocations they name; a re-import links work assigned since, keeps the weight of links it keeps, and replaces links set by hand.
+  A location or BOQ item the project does not have yet is a warning, not an error: the activity keeps the names as pending linked work and links once they exist with work assigned.
+  An item named by its code and description ("2.1 Earthwork excavation", as P6 UDFs often hold it) is matched by the code.
+  Only a location name that matches several locations stops the row.
   Predecessors outside the file and the schedule are skipped with a warning; dependency loops are errors.
+- **Schedule files:** MS Project (`.mpp`, MSPDI XML, MPX) and Primavera P6 (XER, PMXML) are read into a schedule document first, so every format takes one path into the import (`adr/0025-schedule-converter.md`).
+  MS Project XML is read by the API itself; the other formats go through the schedule converter, and without it only MS Project XML can be imported.
+  A project import that cannot reach the converter retries on its job's policy and says when and which attempt of how many; its uploader can discard it meanwhile and upload MS Project XML, and after the last attempt it fails saying the converter is not running (not that the file could not be read).
+  A file holding several projects asks which one to import.
+  P6 Activity IDs, activity codes and UDFs are kept with each activity, owned by the file, and shown in the activity's detail on the schedule (codes also on its row); predecessors name activities by Activity ID, or by unique id when there is none, never by a WBS code that many P6 activities share.
+  Durations and lags arrive in hours with each calendar's hours per day and are converted to working days once (shortcut 86 until that lands).
+  The milestone flag is not kept yet (shortcut 83).
+- **Project from a schedule file:** a project import (section 20.5) creates a project with its activities, links, calendar and baseline 1 from one schedule file.
+  Baseline 1 holds the file's baseline dates, or the imported planned dates when it has none; it freezes no cost loading, because no allocation exists yet, so a new baseline is saved once quantities and rates are in.
+  Each activity keeps the locations and BOQ items it is meant for as pending linked work, and links to each allocation as soon as it is created.
 - Import and sync with MS Project and Primavera happen through adapters (see [section 21](#21-integration-layer)).
 
 ## 12. Progress model
@@ -771,12 +811,24 @@ Vertical packs adding their own widgets, and layouts per role or per person, com
 
 - **Contractor director (portfolio):** widgets `summary`, `map`, `projects`, `cash_flow`, `attention`, `approvals`, `cost_risk`, `money`, `my_tasks`.
   - Projects by status (on track, delayed, critical) with a map of sites.
+    A project with a dated baseline but no value to weigh progress by shows "No value yet", in neutral grey, with a tooltip naming the first missing step and "See project setup.":
+    "Add rates and quantities to the BOQ items." while no BOQ item has both; then "Assign BOQ items to locations." while no allocation carries value; then "Save a new baseline: Baseline 1 has no value." while the active baseline has no planned value.
+    The API returns the step as `healthReason` (`no_priced_items`, `no_allocations`, `baseline_no_value`) with the active baseline's name; the web only turns it into words.
+    One with no dated baseline shows "No plan".
+    The projects tile and the map legend name these two states only when a project is in them ("0 on track · 0 delayed · 0 critical · 1 no value yet"); the pin popup gives the step under the status.
+    A project card shows the project's start and finish, else the earliest planned start and latest planned finish of its activities, with the tooltip "From the schedule: no date is set on the project".
   - Top risks across projects: schedule slip (status and needs attention) and cost overrun (cost incurred to date against the budget cost of the work done, per project, worst first). Open NCRs and snags come with the quality and snag modules (shortcut 82).
   - Money position: contract value, billed, certified, receivable, retention held, received, paid to vendors, net cash.
   - Cash flow vs budget: every project's monthly cash flow (received and paid, the default actual bases) added up, cumulative, against the baselines' planned value and budget cost.
   - Approvals waiting: pending requests whose current step the caller may decide, across their projects.
   - AI-vs-reported variance alerts and overdue recovery actions, in needs attention; my tasks.
-- **Project manager (project overview):** widgets `status`, `period`, `my_tasks`, `milestones`, `hindrances`, `spatial`, `s_curve`, `cash_flow`.
+  - Projects with blocking data gaps the caller can see, in needs attention and as a "Setup incomplete" badge on the project card (ADR 0026), with the tooltip "N to fix: see project setup".
+- **Project manager (project overview):** widgets `setup`, `status`, `period`, `my_tasks`, `milestones`, `hindrances`, `spatial`, `s_curve`, `cash_flow`.
+  - A red "Setup incomplete" pill beside the project name while blocking data gaps the role can see are open, counted and worded as on the portfolio badge; clicking it scrolls to the project setup widget.
+  - Project setup: the open data gaps the role can see, grouped by the area where each is fixed, with a link to fix each (ADR 0026).
+    Above them, coloured counts: red for blocking gaps with the actions they stop ("4 to fix before BOQ approval and running bills"), amber for warnings, green for passed checks, and a bar of how many of the visible gap rules that apply to the project passed.
+    The passed rules close the list, each with its passed text ("Every BOQ item has a rate"), so the counts add up to the total.
+    The widget hides once nothing is missing.
   - Physical S-curve (plan, target, achieved) and financial S-curve (baseline, actual, forecast).
     The target line joins each period's achieved-before-it plus its targets, at the period's end.
   - Spatial viewer thumbnail, latest photos and AI observations.
@@ -813,7 +865,7 @@ Defined so far: BOQ item, allocation, activity, location node and party.
 ### 20.2 Excel import
 
 One import engine serves every entity with an import adapter (ADR 0021): BOQ items, allocations, activities, location nodes and parties.
-Files are Excel workbooks, and MS Project XML for activities.
+Files are Excel workbooks, and schedule files (MS Project and Primavera P6) for activities (section 11).
 The grid editor (20.4) is not built yet (shortcut 87).
 
 1. Download a generated template (the columns the role may fill, a guidance row, drop-downs of allowed values), or upload any file.
@@ -827,7 +879,14 @@ The grid editor (20.4) is not built yet (shortcut 87).
    Files with more than 1,000 data rows are checked and saved as background jobs, and the screen follows their status.
 6. Import log kept per project (and for company records such as parties): each batch records what every row did and, for updates, the values before.
    A whole batch can be reverted: created records are deleted and updated ones get their values back.
-   A revert is refused, with the reason, when a record it would touch was changed or deleted since, or when its records are used downstream (a location with quantities assigned, a party named on a contract).
+   A revert is refused, with the reason, when a record it would touch was changed since, a record it updated was deleted since, or its records are used downstream (a location with quantities assigned, a party named on a contract).
+   A created record counts as changed when any of its input fields differs from what the commit left in it (read back once the batch was written, so values the system derived then, such as a duration or a parent, count as the batch's own); it would be deleted with someone's work in it.
+   Its system and computed fields (work linked since, quantities done, amounts) never block.
+   A created record deleted since is skipped, not refused: the revert would delete it anyway, and refusing would leave the batch impossible to revert, since a deleted record cannot come back.
+   A later batch that changed the records counts as a change too: batches revert newest first.
+
+A derived batch runs tables the system built (a project import's locations, BOQ items and activities) through the same steps: its tables are kept in object storage as the batch's file, its mapping is preset and never saved as the person's, and its dry run and confirm run straight away, whatever the size, because its caller is a background job already.
+It shows in the import log and reverts like any batch; its file format is never offered for uploads.
 
 Matching by business key makes re-uploads update rather than duplicate.
 Importing needs the create action on the entity's module, and rows that change existing records need edit too.
@@ -851,6 +910,55 @@ A role without a field's sensitivity tag neither sees nor writes the field: such
 - Saves are batched and audited; a batch can be undone.
 - Large grids render only visible rows so 10,000-row BOQs stay responsive.
 
+### 20.5 Project import and data gaps
+
+A project import builds a whole project from one schedule file on top of the import engine (`adr/0026-project-import-and-data-gaps.md`).
+
+1. The file is converted into a schedule document; a file with several projects asks which one.
+2. Each outline level, or a branch of it, gets an outline role: BOQ group, BOQ item, sub-item, location, or activity only.
+   Roles are proposed from the outline, WBS, activity codes and task names, using only the vertical pack's location words; the user can change a level and override a branch.
+   Defaults: a floor range in a task name goes to the lower floor; a BOQ item with no tower in its branch goes to the project's root location (shortcut 93).
+3. The preview shows the location tree, draft BOQ items (codes from the outline, names only), activities and links, and the issues found: duplicate names, near-duplicate locations and typos, lines that look like BOQ-only lines.
+   Issues are shown for the user to resolve, never fixed silently: each says what the import does with the lines (a likely typo is placed at the location it most likely means), and the file itself is never changed.
+4. Commit creates the project, sets the calendar from the file, and imports locations, BOQ items (draft) and activities as ordinary import batches, in that order, each with its own entry in the import log.
+   No allocation is created without a quantity; activities keep their intended links as pending linked work.
+   The file's calendar becomes the project's schedule calendar: a company calendar with the same working days and holidays is reused, else it is added to the company's calendars.
+   Baseline 1 takes the file's baseline dates, or the planned dates when the file has no baseline.
+   The commit is all or nothing: when a step fails (a batch with rows that cannot be imported), the new project is deleted with everything in it, and the import shows the reason and the rows; it can be committed again.
+5. Reverting the project import removes baseline 1, reverts its batches in reverse order and archives the project when nothing else was added to it; otherwise it is refused with the reason.
+   It is all or nothing: when a batch refuses (a draft BOQ item given a rate since, an activity's dates changed, a location renamed), nothing is reverted and the reason names the record.
+   Changes to the project itself (its customer, calendar or settings) do not block it: the project is archived, not deleted, so they stay on it for the record.
+   An **archived project** is kept only for the record: it is left out of the project list, the project picker, the portfolio, its counts, map and attention list, nothing in it can change, and its code stays reserved.
+   A direct link to it still opens and says it is archived.
+6. Baseline 1 of an imported project holds dates only: its activities are not linked to work with quantities and rates yet, so it plans no value and the planned S-curve stays empty until a baseline is frozen with linked, priced work.
+
+A BOQ Excel imported afterwards fills unit, quantity and rate on the draft items (BOQ pairing, shortcut 91):
+
+- Rows match draft items by code first.
+  When codes differ, the dry run proposes pairs by name similarity, top down, each with a score and its reasons; repeated names ("upto 1.5 m depth" under several items) go to the draft under the paired parent, and a pair never crosses groups already paired with others.
+  A tie is not proposed: the user chooses.
+- The user confirms or changes the pairs; the confirmed pairs are saved on the batch and the file is checked again, so the rows show as updates of their drafts.
+- A paired draft keeps its code (activities name it by that code) and its name; it takes the row's unit, quantity, rate and quantities per location, and the row's text becomes its description unless the draft's says more. Its first quantity starts its budget quantity, as for a new item.
+- Rows left unpaired become new items; drafts left unpaired stay drafts with their gaps.
+- Reverting the batch brings the drafts back as the project import made them.
+
+**Data gaps.**
+A project may stay incomplete; what is missing is shown, not hidden in totals.
+
+- Each gap rule says what counts as missing, its severity, the areas it affects, the actions it blocks and the screen where it is fixed.
+- Gaps are worked out from the live data every time and never stored.
+- Blocking gaps stop only the actions where wrong data would cause harm: BOQ submit for approval, bill create and submit, progress record and baseline save.
+  The server refuses them with the list of blocking gaps; screens disable the buttons and say why.
+- Warning gaps stop nothing: the affected pages show a banner, and money totals are marked partial while money gaps are open.
+- A role that cannot see a money field is not shown gaps about it.
+- The rules: BOQ items with no rate, no quantity or no unit, no customer on the upstream contract (blocking); activities with pending linked work, no baseline, active baseline with no value, calendar with no holidays, leaf locations with no allocations (warnings).
+- Active baseline with no value (`baseline_no_value`, warning, on the schedule): the active baseline's dated activities carry no planned value while the project's allocations carry value, as when baseline 1 of an imported project was frozen before the work was priced and assigned.
+  It reads "Baseline 1 has no value" with the baseline's own name, and its fix is to save a new baseline on the schedule page.
+  It does not apply until the project has a plan (an active baseline with dated activities) and allocated value, so a project still missing rates or allocations sees those gaps, not this one as well; project status reads the same facts and gives the same step (reason `baseline_no_value`).
+- A rule that does not apply to a project yet is neither open nor passed: the project setup widget leaves it out of its passed checks and its total, so a check only reads as passed when it is really true.
+- Each project's home shows its gaps grouped by area with links to fix them, and the portfolio marks projects with blocking gaps.
+- An open gap does not create a task yet (shortcut 90).
+
 ## 21. Integration layer
 
 - The core exposes a **public API** and publishes **domain events** (for example `ProgressEntryRecorded`, `ActivityUpdated`, `BillApproved`).
@@ -864,7 +972,7 @@ A role without a field's sensitivity tag neither sees nor writes the field: such
 - **Field ownership** is declared per integration.
   Example for Primavera: Primavera owns planned dates and dependencies; the core owns actual dates and progress.
   The adapter only writes fields it owns, which prevents silent overwrites in two-way sync.
-- v1 adapters: MS Project (MPP/XML) and Primavera P6 (XER/XML) import and sync, Photon observations, Excel (internal, through the metadata framework).
+- v1 adapters: MS Project (MPP/XML) and Primavera P6 (XER/XML) import (through the schedule converter, ADR 0025; sync back is shortcut 94), Photon observations, Excel (internal, through the metadata framework).
 - A new external system means a new adapter, with no core change.
 - Each adapter calls the public API with its own **API key**, which admins create and revoke under Company settings, Integrations.
   The key is shown once at creation; only its hash is stored.

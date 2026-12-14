@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { categoriesOf, DEFAULT_SETTINGS, type SettingsPatchInput, VERTICAL_PACKS } from "@pmis/shared";
 import { Page } from "@/components/Page";
 import { useToast } from "@/components/overlay";
-import { ErrorNote, PageLoading } from "@/components/ui";
+import { ErrorNote, PageLoading, PillAction } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -16,6 +17,7 @@ const PACK_CATEGORIES = [...new Set(Object.values(VERTICAL_PACKS).flatMap(catego
 /** Company settings: the defaults every project follows unless it sets its own. Admins change them. */
 export function TenantSettingsPage() {
   const L = useLabels();
+  const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const { can } = useAccess();
@@ -46,6 +48,7 @@ export function TenantSettingsPage() {
           saving={save.isPending}
           onSave={(input) => save.mutate(input)}
           categories={PACK_CATEGORIES}
+          importLog={<PillAction onClick={() => navigate({ to: "/settings/parties/imports" })}>Import log</PillAction>}
         />
       )}
     </Page>

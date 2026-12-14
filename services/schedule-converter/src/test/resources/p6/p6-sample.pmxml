@@ -1,0 +1,859 @@
+<?xml version="1.0" encoding="UTF-8"?><APIBusinessObjects xmlns="http://xmlns.oracle.com/Primavera/P6/V25.12/API/BusinessObjects" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="">
+  <Currency>
+    <DecimalPlaces>2</DecimalPlaces>
+    <DecimalSymbol>Period</DecimalSymbol>
+    <DigitGroupingSymbol>Comma</DigitGroupingSymbol>
+    <ExchangeRate>1</ExchangeRate>
+    <Id>CUR</Id>
+    <Name>Default Currency</Name>
+    <NegativeSymbol>(#1.1)</NegativeSymbol>
+    <ObjectId>1</ObjectId>
+    <PositiveSymbol>#1.1</PositiveSymbol>
+    <Symbol>$</Symbol>
+  </Currency>
+  <UDFType>
+    <DataType>Text</DataType>
+    <ObjectId>188752681</ObjectId>
+    <SubjectArea>Activity</SubjectArea>
+    <Title>BoQ Item</Title>
+  </UDFType>
+  <UDFType>
+    <DataType>Double</DataType>
+    <ObjectId>188752682</ObjectId>
+    <SubjectArea>Activity</SubjectArea>
+    <Title>Planned Quantity</Title>
+  </UDFType>
+  <Calendar>
+    <HoursPerDay>8</HoursPerDay>
+    <HoursPerMonth>208</HoursPerMonth>
+    <HoursPerWeek>48</HoursPerWeek>
+    <HoursPerYear>2496</HoursPerYear>
+    <IsDefault>1</IsDefault>
+    <IsPersonal>0</IsPersonal>
+    <Name>Six day week</Name>
+    <ObjectId>97</ObjectId>
+    <Type>Global</Type>
+    <StandardWorkWeek>
+      <StandardWorkHours>
+        <DayOfWeek>Sunday</DayOfWeek>
+      </StandardWorkHours>
+      <StandardWorkHours>
+        <DayOfWeek>Monday</DayOfWeek>
+        <WorkTime>
+          <Start>08:00:00</Start>
+          <Finish>11:59:00</Finish>
+        </WorkTime>
+        <WorkTime>
+          <Start>13:00:00</Start>
+          <Finish>16:59:00</Finish>
+        </WorkTime>
+      </StandardWorkHours>
+      <StandardWorkHours>
+        <DayOfWeek>Tuesday</DayOfWeek>
+        <WorkTime>
+          <Start>08:00:00</Start>
+          <Finish>11:59:00</Finish>
+        </WorkTime>
+        <WorkTime>
+          <Start>13:00:00</Start>
+          <Finish>16:59:00</Finish>
+        </WorkTime>
+      </StandardWorkHours>
+      <StandardWorkHours>
+        <DayOfWeek>Wednesday</DayOfWeek>
+        <WorkTime>
+          <Start>08:00:00</Start>
+          <Finish>11:59:00</Finish>
+        </WorkTime>
+        <WorkTime>
+          <Start>13:00:00</Start>
+          <Finish>16:59:00</Finish>
+        </WorkTime>
+      </StandardWorkHours>
+      <StandardWorkHours>
+        <DayOfWeek>Thursday</DayOfWeek>
+        <WorkTime>
+          <Start>08:00:00</Start>
+          <Finish>11:59:00</Finish>
+        </WorkTime>
+        <WorkTime>
+          <Start>13:00:00</Start>
+          <Finish>16:59:00</Finish>
+        </WorkTime>
+      </StandardWorkHours>
+      <StandardWorkHours>
+        <DayOfWeek>Friday</DayOfWeek>
+        <WorkTime>
+          <Start>08:00:00</Start>
+          <Finish>11:59:00</Finish>
+        </WorkTime>
+        <WorkTime>
+          <Start>13:00:00</Start>
+          <Finish>16:59:00</Finish>
+        </WorkTime>
+      </StandardWorkHours>
+      <StandardWorkHours>
+        <DayOfWeek>Saturday</DayOfWeek>
+        <WorkTime>
+          <Start>08:00:00</Start>
+          <Finish>11:59:00</Finish>
+        </WorkTime>
+        <WorkTime>
+          <Start>13:00:00</Start>
+          <Finish>16:59:00</Finish>
+        </WorkTime>
+      </StandardWorkHours>
+    </StandardWorkWeek>
+    <HolidayOrExceptions>
+      <HolidayOrException>
+        <Date>2027-01-26T00:00:00</Date>
+      </HolidayOrException>
+    </HolidayOrExceptions>
+  </Calendar>
+  <Project>
+    <ActivityDefaultActivityType>Task Dependent</ActivityDefaultActivityType>
+    <ActivityDefaultCalendarObjectId>97</ActivityDefaultCalendarObjectId>
+    <ActivityDefaultDurationType>Fixed Duration and Units</ActivityDefaultDurationType>
+    <ActivityDefaultPercentCompleteType>Duration</ActivityDefaultPercentCompleteType>
+    <ActivityDefaultPricePerUnit>0</ActivityDefaultPricePerUnit>
+    <ActivityIdBasedOnSelectedActivity>1</ActivityIdBasedOnSelectedActivity>
+    <ActivityIdIncrement>10</ActivityIdIncrement>
+    <ActivityIdPrefix>A</ActivityIdPrefix>
+    <ActivityIdSuffix>1000</ActivityIdSuffix>
+    <ActivityPercentCompleteBasedOnActivitySteps>0</ActivityPercentCompleteBasedOnActivitySteps>
+    <AddActualToRemaining>0</AddActualToRemaining>
+    <AllowNegativeActualUnitsFlag>0</AllowNegativeActualUnitsFlag>
+    <AssignmentDefaultDrivingFlag>1</AssignmentDefaultDrivingFlag>
+    <AssignmentDefaultRateType>Price / Unit</AssignmentDefaultRateType>
+    <CheckOutStatus>0</CheckOutStatus>
+    <CostQuantityRecalculateFlag>0</CostQuantityRecalculateFlag>
+    <CriticalActivityFloatLimit>0</CriticalActivityFloatLimit>
+    <CriticalActivityPathType>Critical Float</CriticalActivityPathType>
+    <DataDate>2027-01-06T08:00:00</DataDate>
+    <DefaultPriceTimeUnits>Hour</DefaultPriceTimeUnits>
+    <DiscountApplicationPeriod>Month</DiscountApplicationPeriod>
+    <EarnedValueComputeType>Activity Percent Complete</EarnedValueComputeType>
+    <EarnedValueETCComputeType>ETC = Remaining Cost for Activity</EarnedValueETCComputeType>
+    <EarnedValueETCUserValue>0.88</EarnedValueETCUserValue>
+    <EarnedValueUserPercent>0.06</EarnedValueUserPercent>
+    <EnablePublication>0</EnablePublication>
+    <EnableSummarization>0</EnableSummarization>
+    <FinishDate>2027-03-11T17:00:00</FinishDate>
+    <FiscalYearStartMonth>1</FiscalYearStartMonth>
+    <Id>TWR-01</Id>
+    <LevelingPriority>10</LevelingPriority>
+    <LinkActualToActualThisPeriod>1</LinkActualToActualThisPeriod>
+    <LinkPercentCompleteWithActual>0</LinkPercentCompleteWithActual>
+    <LinkPlannedAndAtCompletionFlag>1</LinkPlannedAndAtCompletionFlag>
+    <Name>Tower block demo</Name>
+    <ObjectId>4321</ObjectId>
+    <PlannedStartDate>2027-01-04T08:00:00</PlannedStartDate>
+    <PrimaryResourcesCanMarkActivitiesAsCompleted>1</PrimaryResourcesCanMarkActivitiesAsCompleted>
+    <RelationshipLagCalendar>Predecessor Activity Calendar</RelationshipLagCalendar>
+    <ResetPlannedToRemainingFlag>0</ResetPlannedToRemainingFlag>
+    <ResourceCanBeAssignedToSameActivityMoreThanOnce>1</ResourceCanBeAssignedToSameActivityMoreThanOnce>
+    <ResourcesCanAssignThemselvesToActivities>1</ResourcesCanAssignThemselvesToActivities>
+    <ResourcesCanEditAssignmentPercentComplete>0</ResourcesCanEditAssignmentPercentComplete>
+    <ResourcesCanMarkAssignmentAsCompleted>0</ResourcesCanMarkAssignmentAsCompleted>
+    <ResourcesCanViewInactiveActivities>0</ResourcesCanViewInactiveActivities>
+    <RiskLevel>Medium</RiskLevel>
+    <ScheduledFinishDate>2027-03-11T17:00:00</ScheduledFinishDate>
+    <StartDate>2027-01-04T08:00:00</StartDate>
+    <Status>Active</Status>
+    <StrategicPriority>500</StrategicPriority>
+    <SummarizeToWBSLevel>2</SummarizeToWBSLevel>
+    <SummaryLevel>Assignment Level</SummaryLevel>
+    <UseProjectBaselineForEarnedValue>1</UseProjectBaselineForEarnedValue>
+    <WBSCodeSeparator>.</WBSCodeSeparator>
+    <WBS>
+      <Code>SUB</Code>
+      <Name>Substructure</Name>
+      <ObjectId>5001</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>0</SequenceNumber>
+      <Status>Active</Status>
+    </WBS>
+    <WBS>
+      <Code>EXC</Code>
+      <Name>Excavation</Name>
+      <ObjectId>5002</ObjectId>
+      <ParentObjectId>5001</ParentObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>1</SequenceNumber>
+      <Status>Active</Status>
+    </WBS>
+    <WBS>
+      <Code>FDN</Code>
+      <Name>Foundations</Name>
+      <ObjectId>5003</ObjectId>
+      <ParentObjectId>5001</ParentObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>2</SequenceNumber>
+      <Status>Active</Status>
+    </WBS>
+    <WBS>
+      <Code>SUP</Code>
+      <Name>Superstructure</Name>
+      <ObjectId>5004</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>3</SequenceNumber>
+      <Status>Active</Status>
+    </WBS>
+    <ActivityCodeType>
+      <IsSecureCode>0</IsSecureCode>
+      <Length>1</Length>
+      <Name>Tower</Name>
+      <ObjectId>801</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <Scope>Project</Scope>
+      <SequenceNumber>801</SequenceNumber>
+    </ActivityCodeType>
+    <ActivityCodeType>
+      <IsSecureCode>0</IsSecureCode>
+      <Length>2</Length>
+      <Name>Floor</Name>
+      <ObjectId>802</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <Scope>Project</Scope>
+      <SequenceNumber>802</SequenceNumber>
+    </ActivityCodeType>
+    <ActivityCode>
+      <CodeTypeObjectId>801</CodeTypeObjectId>
+      <CodeValue>A</CodeValue>
+      <Description>Tower A</Description>
+      <ObjectId>80101</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>1</SequenceNumber>
+    </ActivityCode>
+    <ActivityCode>
+      <CodeTypeObjectId>801</CodeTypeObjectId>
+      <CodeValue>B</CodeValue>
+      <Description>Tower B</Description>
+      <ObjectId>80102</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>2</SequenceNumber>
+    </ActivityCode>
+    <ActivityCode>
+      <CodeTypeObjectId>802</CodeTypeObjectId>
+      <CodeValue>GF</CodeValue>
+      <Description>Floor GF</Description>
+      <ObjectId>80201</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>1</SequenceNumber>
+    </ActivityCode>
+    <ActivityCode>
+      <CodeTypeObjectId>802</CodeTypeObjectId>
+      <CodeValue>F1</CodeValue>
+      <Description>Floor F1</Description>
+      <ObjectId>80202</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>2</SequenceNumber>
+    </ActivityCode>
+    <ActivityCode>
+      <CodeTypeObjectId>802</CodeTypeObjectId>
+      <CodeValue>F2</CodeValue>
+      <Description>Floor F2</Description>
+      <ObjectId>80203</ObjectId>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <SequenceNumber>3</SequenceNumber>
+    </ActivityCode>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>0</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-01-06T08:00:00</FinishDate>
+      <Id>A1000</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Site handover</Name>
+      <ObjectId>6000</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>0</PlannedDuration>
+      <PlannedFinishDate>2027-01-06T08:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-06T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>0</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-01-06T08:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-06T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-01-18T08:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-01-18T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-06T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Start Milestone</Type>
+      <WBSObjectId>5001</WBSObjectId>
+    </Activity>
+    <Activity>
+      <ActualDuration>16</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <ActualStartDate>2027-01-04T08:00:00</ActualStartDate>
+      <AtCompletionDuration>48</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-01-09T17:00:00</FinishDate>
+      <Id>A1010</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Excavation Tower A</Name>
+      <ObjectId>6001</ObjectId>
+      <PercentComplete>0.4</PercentComplete>
+      <PercentCompleteType>Physical</PercentCompleteType>
+      <PhysicalPercentComplete>0.4</PhysicalPercentComplete>
+      <PlannedDuration>48</PlannedDuration>
+      <PlannedFinishDate>2027-01-09T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-04T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>32</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-01-09T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-06T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-01-21T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-01-18T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-04T08:00:00</StartDate>
+      <Status>In Progress</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5002</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80101</ValueObjectId>
+      </Code>
+      <UDF>
+        <TypeObjectId>188752681</TypeObjectId>
+        <TextValue>2.1 Earthwork excavation upto 1.5 m</TextValue>
+      </UDF>
+      <UDF>
+        <TypeObjectId>188752682</TypeObjectId>
+        <DoubleValue>1250.5</DoubleValue>
+      </UDF>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>48</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-01-12T17:00:00</FinishDate>
+      <Id>A1020</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Excavation Tower B</Name>
+      <ObjectId>6002</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>48</PlannedDuration>
+      <PlannedFinishDate>2027-01-12T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-06T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>48</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-01-12T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-06T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-02-18T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-02-12T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-06T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5002</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80102</ValueObjectId>
+      </Code>
+      <UDF>
+        <TypeObjectId>188752681</TypeObjectId>
+        <TextValue>2.1 Earthwork excavation upto 1.5 m</TextValue>
+      </UDF>
+      <UDF>
+        <TypeObjectId>188752682</TypeObjectId>
+        <DoubleValue>980</DoubleValue>
+      </UDF>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>24</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-01-13T17:00:00</FinishDate>
+      <Id>A1030</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>PCC Tower A</Name>
+      <ObjectId>6003</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>24</PlannedDuration>
+      <PlannedFinishDate>2027-01-13T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-11T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>24</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-01-13T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-11T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-01-25T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-01-22T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-11T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5003</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80101</ValueObjectId>
+      </Code>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>64</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-01-22T17:00:00</FinishDate>
+      <Id>A1040</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Raft Tower A</Name>
+      <ObjectId>6004</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>64</PlannedDuration>
+      <PlannedFinishDate>2027-01-22T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-14T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>64</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-01-22T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-14T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-02-04T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-01-27T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-14T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5003</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80101</ValueObjectId>
+      </Code>
+      <UDF>
+        <TypeObjectId>188752681</TypeObjectId>
+        <TextValue>4.2 RCC M30 in raft</TextValue>
+      </UDF>
+      <UDF>
+        <TypeObjectId>188752682</TypeObjectId>
+        <DoubleValue>420</DoubleValue>
+      </UDF>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>64</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-01-23T17:00:00</FinishDate>
+      <Id>A1050</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Raft Tower B</Name>
+      <ObjectId>6005</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>64</PlannedDuration>
+      <PlannedFinishDate>2027-01-23T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-15T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>64</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-01-23T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-15T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-02-27T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-02-19T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-15T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Resource Dependent</Type>
+      <WBSObjectId>5003</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80102</ValueObjectId>
+      </Code>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>80</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-02-04T17:00:00</FinishDate>
+      <Id>A1060</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Ground floor slab Tower A</Name>
+      <ObjectId>6006</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>80</PlannedDuration>
+      <PlannedFinishDate>2027-02-04T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-01-23T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>80</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-02-04T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-01-23T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-02-16T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-02-05T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-01-23T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5004</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80101</ValueObjectId>
+      </Code>
+      <Code>
+        <TypeObjectId>802</TypeObjectId>
+        <ValueObjectId>80201</ValueObjectId>
+      </Code>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>80</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-02-16T17:00:00</FinishDate>
+      <Id>A1070</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>First floor slab Tower A</Name>
+      <ObjectId>6007</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>80</PlannedDuration>
+      <PlannedFinishDate>2027-02-16T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-02-05T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>80</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-02-16T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-02-05T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-02-27T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-02-17T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-02-05T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5004</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80101</ValueObjectId>
+      </Code>
+      <Code>
+        <TypeObjectId>802</TypeObjectId>
+        <ValueObjectId>80202</ValueObjectId>
+      </Code>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>80</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-02-27T17:00:00</FinishDate>
+      <Id>A1080</Id>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Second floor slab Tower A</Name>
+      <ObjectId>6008</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>80</PlannedDuration>
+      <PlannedFinishDate>2027-02-27T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-02-17T08:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>80</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-02-27T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-02-17T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-03-11T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-03-01T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-02-17T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5004</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80101</ValueObjectId>
+      </Code>
+      <Code>
+        <TypeObjectId>802</TypeObjectId>
+        <ValueObjectId>80203</ValueObjectId>
+      </Code>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>80</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-03-11T17:00:00</FinishDate>
+      <Id>A1090</Id>
+      <IsLongestPath>1</IsLongestPath>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Ground floor slab Tower B</Name>
+      <ObjectId>6009</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>80</PlannedDuration>
+      <PlannedFinishDate>2027-03-11T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-03-01T08:00:00</PlannedStartDate>
+      <PrimaryConstraintDate>2027-03-01T08:00:00</PrimaryConstraintDate>
+      <PrimaryConstraintType>Start On or After</PrimaryConstraintType>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>80</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-03-11T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-03-01T08:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-03-11T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-03-01T08:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-03-01T08:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Task Dependent</Type>
+      <WBSObjectId>5004</WBSObjectId>
+      <Code>
+        <TypeObjectId>801</TypeObjectId>
+        <ValueObjectId>80102</ValueObjectId>
+      </Code>
+      <Code>
+        <TypeObjectId>802</TypeObjectId>
+        <ValueObjectId>80201</ValueObjectId>
+      </Code>
+    </Activity>
+    <Activity>
+      <ActualDuration>0</ActualDuration>
+      <ActualLaborUnits>0</ActualLaborUnits>
+      <ActualNonLaborUnits>0</ActualNonLaborUnits>
+      <AtCompletionDuration>0</AtCompletionDuration>
+      <AutoComputeActuals>1</AutoComputeActuals>
+      <CalendarObjectId>97</CalendarObjectId>
+      <DurationType>Fixed Units/Time</DurationType>
+      <FinishDate>2027-03-11T17:00:00</FinishDate>
+      <Id>A1100</Id>
+      <IsLongestPath>1</IsLongestPath>
+      <LevelingPriority>Normal</LevelingPriority>
+      <Name>Structure complete</Name>
+      <ObjectId>6010</ObjectId>
+      <PercentCompleteType>Duration</PercentCompleteType>
+      <PlannedDuration>0</PlannedDuration>
+      <PlannedFinishDate>2027-03-11T17:00:00</PlannedFinishDate>
+      <PlannedLaborUnits>0</PlannedLaborUnits>
+      <PlannedNonLaborUnits>0</PlannedNonLaborUnits>
+      <PlannedStartDate>2027-03-11T17:00:00</PlannedStartDate>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RemainingDuration>0</RemainingDuration>
+      <RemainingEarlyFinishDate>2027-03-11T17:00:00</RemainingEarlyFinishDate>
+      <RemainingEarlyStartDate>2027-03-11T17:00:00</RemainingEarlyStartDate>
+      <RemainingLaborCost>0</RemainingLaborCost>
+      <RemainingLaborUnits>0</RemainingLaborUnits>
+      <RemainingLateFinishDate>2027-03-11T17:00:00</RemainingLateFinishDate>
+      <RemainingLateStartDate>2027-03-11T17:00:00</RemainingLateStartDate>
+      <RemainingNonLaborCost>0</RemainingNonLaborCost>
+      <RemainingNonLaborUnits>0</RemainingNonLaborUnits>
+      <StartDate>2027-03-11T17:00:00</StartDate>
+      <Status>Not Started</Status>
+      <Type>Finish Milestone</Type>
+      <WBSObjectId>5004</WBSObjectId>
+    </Activity>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>1</ObjectId>
+      <PredecessorActivityObjectId>6000</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6001</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>16</Lag>
+      <ObjectId>2</ObjectId>
+      <PredecessorActivityObjectId>6001</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6002</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Start to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>3</ObjectId>
+      <PredecessorActivityObjectId>6001</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6003</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>4</ObjectId>
+      <PredecessorActivityObjectId>6003</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6004</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>5</ObjectId>
+      <PredecessorActivityObjectId>6002</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6005</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>8</Lag>
+      <ObjectId>6</ObjectId>
+      <PredecessorActivityObjectId>6004</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6005</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Finish</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>7</ObjectId>
+      <PredecessorActivityObjectId>6004</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6006</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>8</ObjectId>
+      <PredecessorActivityObjectId>6006</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6007</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>9</ObjectId>
+      <PredecessorActivityObjectId>6007</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6008</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>10</ObjectId>
+      <PredecessorActivityObjectId>6005</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6009</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>24</Lag>
+      <ObjectId>11</ObjectId>
+      <PredecessorActivityObjectId>6006</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6009</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Start to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>12</ObjectId>
+      <PredecessorActivityObjectId>6008</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6010</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <Relationship>
+      <Lag>0</Lag>
+      <ObjectId>13</ObjectId>
+      <PredecessorActivityObjectId>6009</PredecessorActivityObjectId>
+      <PredecessorProjectObjectId>4321</PredecessorProjectObjectId>
+      <SuccessorActivityObjectId>6010</SuccessorActivityObjectId>
+      <SuccessorProjectObjectId>4321</SuccessorProjectObjectId>
+      <Type>Finish to Start</Type>
+    </Relationship>
+    <ScheduleOptions>
+      <CalculateFloatBasedOnFinishDate>1</CalculateFloatBasedOnFinishDate>
+      <ComputeTotalFloatType>Smallest of Start Float and Finish Float</ComputeTotalFloatType>
+      <CriticalActivityFloatThreshold>0</CriticalActivityFloatThreshold>
+      <CriticalActivityPathType>Critical Float</CriticalActivityPathType>
+      <ExternalProjectPriorityLimit>5</ExternalProjectPriorityLimit>
+      <IgnoreOtherProjectRelationships>0</IgnoreOtherProjectRelationships>
+      <IncludeExternalResAss>0</IncludeExternalResAss>
+      <LevelAllResources>1</LevelAllResources>
+      <LevelWithinFloat>0</LevelWithinFloat>
+      <MakeOpenEndedActivitiesCritical>0</MakeOpenEndedActivitiesCritical>
+      <MaximumMultipleFloatPaths>10</MaximumMultipleFloatPaths>
+      <MinFloatToPreserve>1</MinFloatToPreserve>
+      <MultipleFloatPathsEnabled>0</MultipleFloatPathsEnabled>
+      <MultipleFloatPathsUseTotalFloat>1</MultipleFloatPathsUseTotalFloat>
+      <OutOfSequenceScheduleType>Retained Logic</OutOfSequenceScheduleType>
+      <OverAllocationPercentage>25</OverAllocationPercentage>
+      <PreserveScheduledEarlyAndLateDates>1</PreserveScheduledEarlyAndLateDates>
+      <PriorityList>(0||priority_type(sort_type|ASC)())</PriorityList>
+      <ProjectObjectId>4321</ProjectObjectId>
+      <RelationshipLagCalendar>Predecessor Activity Calendar</RelationshipLagCalendar>
+      <StartToStartLagCalculationType>1</StartToStartLagCalculationType>
+      <UseExpectedFinishDates>1</UseExpectedFinishDates>
+    </ScheduleOptions>
+  </Project>
+</APIBusinessObjects>

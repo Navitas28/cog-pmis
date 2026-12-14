@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { COST_CURVE_LABELS } from "@pmis/shared";
+import { COST_CURVE_LABELS, type GapRuleKey } from "@pmis/shared";
 import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
+import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
 import { Page } from "@/components/Page";
 import { SCurve } from "@/components/SCurve";
 import { Modal, useToast } from "@/components/overlay";
@@ -10,6 +11,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field
 import { useAccess } from "@/features/auth/session";
 import { RowCommentsButton } from "@/features/collaboration/CommentsButton";
 import { useCommentCounts } from "@/features/collaboration/hooks";
+import { DataGapBanner, useGapBlocked } from "@/features/gaps";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -17,12 +19,28 @@ import { formatDate, formatMoneyShort, formatPercent } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/lib/types";
 import { ExportButton } from "@/features/exports/ExportButton";
+import { sourceFieldList } from "@/features/imports/source-fields";
+import { ActivityDetail } from "./ActivityDetail";
+import { delayReason, plannedLine } from "./activity-words";
 import { LinkDrawer } from "./LinkDrawer";
 import { ImportButton } from "@/features/imports/ImportButton";
-import { type ImportFormats, ImportWizard } from "@/features/imports/ImportWizard";
+import { ImportWizard } from "@/features/imports/ImportWizard";
 
-/** A schedule comes from Excel or from MS Project saved as XML. */
-const SCHEDULE_FORMATS: ImportFormats = { extensions: [".xlsx", ".xls", ".xml"], label: "Excel or MS Project (XML)" };
+/**
+ * The activities count leaves summaries out (they roll up the activities under them); the summaries the schedule also
+ * holds show beside it, so the count agrees with the import's.
+ */
+function activitiesValue(count: number, summaries: number): ReactNode {
+  if (!summaries) return count.toLocaleString("en-IN");
+  return (
+    <>
+      {count.toLocaleString("en-IN")}
+      <span className="ml-2 text-[0.8125rem] font-normal text-muted">
+        plus {summaries.toLocaleString("en-IN")} {summaries === 1 ? "summary" : "summaries"}
+      </span>
+    </>
+  );
+}
 
 export function SchedulePage() {
   const projectId = useProjectId();
@@ -37,9 +55,12 @@ export function SchedulePage() {
   const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
   const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
   const [criticalOnly, setCriticalOnly] = useState(false);
+  // A data gap's fix link (/schedule?linked=pending): only the activities the gap counts.
+  const fix = useFixFilter("/schedule");
   const [importOpen, setImportOpen] = useState(false);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [linkFor, setLinkFor] = useState<ActivityRow | null>(null);
+  const [detailFor, setDetailFor] = useState<ActivityRow | null>(null);
   // An earlier baseline's curve to compare with; null shows the active one.
   const [compareId, setCompareId] = useState<string | null>(null);
   const compared = useQuery({
@@ -47,6 +68,8 @@ export function SchedulePage() {
     queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve?baselineId=${compareId}`),
     enabled: compareId !== null,
   });
+
+  const freezeBlock = useGapBlocked("baseline_save");
 
   const refresh = async () => {
     await Promise.all(["activities", "baselines", "curve", "forecast"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
@@ -57,12 +80,17 @@ export function SchedulePage() {
   const rows = activities.data!;
   const tasks = rows.filter((r) => !r.isSummary);
   const linked = tasks.filter((r) => r.linkCount > 0).length;
+  const valued = tasks.some((r) => r.plannedBasis === "value");
   const active = baselines.data!.find((b) => b.active) ?? null;
   const c = curve.data;
   const comparing = compareId !== null && baselines.data!.some((b) => b.id === compareId);
   const shown = comparing ? compared : curve;
   const shownBaseline = (comparing && baselines.data!.find((b) => b.id === compareId)) || active;
   const f = forecast.data;
+  // Under a fix link the counts are of the activities it shows, so the chip, the segments and the rows agree.
+  const inFilter = fix.rule ? rows.filter((r) => r.gaps.includes(fix.rule!)) : null;
+  const allCount = inFilter ? inFilter.length : tasks.length;
+  const criticalCount = inFilter ? inFilter.filter((r) => r.critical && !r.isSummary).length : (f?.criticalCount ?? 0);
 
   return (
     <Page
@@ -70,21 +98,24 @@ export function SchedulePage() {
       subtitle={`${L("activity", "many")}, ${inSentence(L("baseline"))} and planned progress`}
       actions={
         <>
-          {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly }} />}
-          <ImportButton entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
+          {rows.length > 0 && <ExportButton entity="activity" path={`/projects/${projectId}/activities/export`} filters={{ critical: criticalOnly, gap: fix.rule }} />}
+          <ImportButton entity="activity" projectId={projectId} label={`Import ${inSentence(L("schedule"))}`} onDone={refresh} />
           {canEdit && (
-            <Button variant="primary" disabled={!tasks.length} onClick={() => setFreezeOpen(true)}>
-              <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
-            </Button>
+            <span className="inline-flex" title={freezeBlock.reason ?? undefined}>
+              <Button variant="primary" disabled={!tasks.length || freezeBlock.blocked} onClick={() => setFreezeOpen(true)}>
+                <Lock className="size-4" /> Freeze {inSentence(L("baseline"))}
+              </Button>
+            </span>
           )}
         </>
       }
     >
+      <DataGapBanner area="schedule" />
       {rows.length === 0 ? (
         <EmptyState
           icon={CalendarRange}
           title="No schedule yet"
-          body={`Import the programme from Excel or MS Project (XML). ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.`}
+          body={`Import the programme from Excel, MS Project or Primavera P6. ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.`}
           action={
             canImport && (
               <Button variant="primary" onClick={() => setImportOpen(true)}>
@@ -96,7 +127,7 @@ export function SchedulePage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-            <StatTile tone="lavender" label={L("activity", "many")} value={tasks.length} sub={`${linked} linked to ${L("boq")} work`} />
+            <StatTile tone="lavender" label={L("activity", "many")} value={activitiesValue(tasks.length, rows.length - tasks.length)} sub={`${linked} linked to ${L("boq")} work`} />
             <StatTile tone="blue" label={L("baseline")} value={active ? active.name : "Not frozen"} sub={active ? `Frozen ${formatDate(active.frozenAt)}` : "Freeze to measure delay"} valueTone={active ? undefined : "warn"} />
             <StatTile
               tone="mint"
@@ -105,7 +136,13 @@ export function SchedulePage() {
               valueTone={f?.delayDays && f.delayDays > 0 ? "warn" : undefined}
               sub={f ? delayText(f.delayDays, active ? `the ${inSentence(L("baseline"))}` : "plan") : undefined}
             />
-            <StatTile tone="peach" label="Achieved to date" value={formatPercent(c?.achievedPercentToDate)} sub={`Planned ${formatPercent(c?.plannedPercentToDate)}, weighted by value`} />
+            <StatTile
+              tone="peach"
+              label="Achieved to date"
+              value={formatPercent(c?.achievedPercentToDate)}
+              // Weighted by value: with no linked value there is nothing to weigh, and rows show planned percent by time.
+              sub={!valued ? "Weighted by value; none linked yet" : c?.plannedPercentToDate == null ? "Weighted by value" : `Planned ${formatPercent(c.plannedPercentToDate)}, weighted by value`}
+            />
           </div>
 
           <Card>
@@ -133,10 +170,16 @@ export function SchedulePage() {
                 <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
               ) : shown.error ? (
                 <ErrorNote error={shown.error} />
-              ) : shown.data && shown.data.months.length ? (
+              ) : !shown.data ? (
+                <PageLoading />
+              ) : shown.data.months.length ? (
                 <SCurve curve={shown.data} />
               ) : (
-                <PageLoading />
+                <EmptyState
+                  icon={Lock}
+                  title={`${shownBaseline!.name} plans dates only`}
+                  body={`None of its ${inSentence(L("activity", "many"))} is linked to work with quantities and rates, so it spreads no value over the months. A ${inSentence(L("project"))} created from a schedule file starts this way. The S-curve appears once a ${inSentence(L("baseline"))} is frozen with linked work that has quantities and rates.`}
+                />
               )}
             </CardBody>
           </Card>
@@ -154,21 +197,37 @@ export function SchedulePage() {
                   value={criticalOnly ? "critical" : "all"}
                   onChange={(v) => setCriticalOnly(v === "critical")}
                   options={[
-                    { value: "all", label: `All ${tasks.length}` },
-                    { value: "critical", label: `Critical ${f?.criticalCount ?? 0}` },
+                    { value: "all", label: `All ${allCount}` },
+                    { value: "critical", label: `Critical ${criticalCount}` },
                   ]}
                 />
               }
             />
             <CardBody className="px-0 pb-2">
-              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} />
+              {fix.rule && (
+                <div className="px-7 pb-4">
+                  <FixFilterChip rule={fix.rule} count={allCount} onClear={fix.clear} />
+                </div>
+              )}
+              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} onDetail={setDetailFor} />
             </CardBody>
           </Card>
         </>
       )}
 
-      {importOpen && <ImportWizard entity="activity" projectId={projectId} formats={SCHEDULE_FORMATS} onClose={() => setImportOpen(false)} onDone={refresh} />}
+      {importOpen && <ImportWizard entity="activity" projectId={projectId} onClose={() => setImportOpen(false)} onDone={refresh} />}
       {freezeOpen && <FreezeDialog projectId={projectId} baselines={baselines.data!} unlinked={tasks.length - linked} onClose={() => setFreezeOpen(false)} onDone={refresh} />}
+      {detailFor && (
+        <ActivityDetail
+          activity={detailFor}
+          canLink={canEdit}
+          onClose={() => setDetailFor(null)}
+          onLink={() => {
+            setLinkFor(detailFor);
+            setDetailFor(null);
+          }}
+        />
+      )}
       {linkFor && <LinkDrawer projectId={projectId} activity={linkFor} onClose={() => setLinkFor(null)} onDone={refresh} />}
     </Page>
   );
@@ -189,16 +248,22 @@ function ActivityTable({
   rows,
   today,
   criticalOnly,
+  gap,
   canEdit,
   seesValue,
   onLink,
+  onDetail,
 }: {
   rows: ActivityRow[];
   today: string | null;
   criticalOnly: boolean;
+  /** A fix-link filter: only the activities this gap rule counts, as a flat list like the critical ones. */
+  gap: GapRuleKey | null;
   canEdit: boolean;
   seesValue: boolean;
   onLink: (a: ActivityRow) => void;
+  /** Opens the activity's detail: its ids in the schedule file, linked work, codes and UDFs. */
+  onDetail: (a: ActivityRow) => void;
 }) {
   const L = useLabels();
   const projectId = useProjectId();
@@ -206,12 +271,13 @@ function ActivityTable({
   const commentCounts = useCommentCounts(projectId, "activity");
   // Summaries below the top level start collapsed so long floor-by-floor programmes stay readable.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(rows.filter((r) => r.isSummary && r.depth >= 1).map((r) => r.id)));
+  const flat = criticalOnly || gap !== null;
   const visible = useMemo(() => {
-    if (criticalOnly) return rows.filter((r) => r.critical && !r.isSummary);
+    if (criticalOnly || gap) return rows.filter((r) => (!criticalOnly || (r.critical && !r.isSummary)) && (!gap || r.gaps.includes(gap)));
     const hidden = new Set<string>();
     for (const r of rows) if (r.parentId && (collapsed.has(r.parentId) || hidden.has(r.parentId))) hidden.add(r.id);
     return rows.filter((r) => !hidden.has(r.id));
-  }, [rows, collapsed, criticalOnly]);
+  }, [rows, collapsed, criticalOnly, gap]);
   // One time scale for every row: from the earliest to the latest baseline or projected date.
   const scale = useMemo(() => {
     const days = rows.flatMap((r) => [r.baselineStart ?? r.plannedStart, r.baselineFinish ?? r.plannedFinish, r.projectedStart, r.projectedFinish]).filter((d): d is string => !!d).map(dayOf);
@@ -234,7 +300,12 @@ function ActivityTable({
   };
   const monthOf = (day: number) => new Date(day * DAY).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
-  if (!visible.length) return <p className="px-7 py-6 text-sm text-muted">No {inSentence(L("activity", "many"))} on the critical path.</p>;
+  if (!visible.length)
+    return (
+      <p className="px-7 py-6 text-sm text-muted">
+        {gap && !criticalOnly ? "Nothing left to fix here." : `No ${inSentence(L("activity", "many"))} on the critical path${gap ? " among these" : ""}.`}
+      </p>
+    );
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[70rem] text-sm">
@@ -263,8 +334,9 @@ function ActivityTable({
             const moved = r.projectedStart !== baseStart || r.projectedFinish !== baseFinish;
             return (
               <tr key={r.id} className={cn("h-[3.25rem] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
-                <td className="px-7 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: criticalOnly ? 0 : r.depth * 20 }}>
+                {/* max-w-0 lets the column keep its share: long names and notes truncate instead of widening the table. */}
+                <td className="max-w-0 px-7 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : r.depth * 20 }}>
                     {r.isSummary ? (
                       <button onClick={() => toggle(r.id)} className="rounded p-0.5 text-muted hover:bg-slate-200" aria-label={collapsed.has(r.id) ? `Expand ${r.name}` : `Collapse ${r.name}`}>
                         {collapsed.has(r.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
@@ -272,12 +344,20 @@ function ActivityTable({
                     ) : (
                       <span className="w-5 shrink-0" />
                     )}
-                    <span className="tabular w-12 shrink-0 text-[0.8125rem] text-muted">{r.wbs}</span>
-                    <span className={cn("truncate", r.isSummary && "font-semibold")}>{r.name}</span>
+                    <span className="tabular min-w-12 shrink-0 whitespace-nowrap text-[0.8125rem] text-muted">{r.code}</span>
+                    <button
+                      type="button"
+                      onClick={() => onDetail(r)}
+                      aria-label={`Details of ${r.name}`}
+                      title={r.name}
+                      className={cn("min-w-0 truncate text-left decoration-brand-300 underline-offset-4 hover:text-brand-700 hover:underline", r.isSummary && "font-semibold")}
+                    >
+                      {r.name}
+                    </button>
                   </div>
-                  {(r.predecessors.length > 0 || r.owner || r.costCurve) && (
-                    <p className="mt-0.5 truncate text-xs text-muted" style={{ paddingLeft: (criticalOnly ? 0 : r.depth * 20) + 84 }}>
-                      {[r.predecessors.length ? `After ${r.predecessors.join(", ")}` : null, r.owner, r.costCurve ? `${COST_CURVE_LABELS[r.costCurve]} cost loading` : null].filter(Boolean).join(" · ")}
+                  {rowNote(r) && (
+                    <p className="mt-0.5 truncate text-xs text-muted" title={rowNote(r)} style={{ paddingLeft: (flat ? 0 : r.depth * 20) + 84 }}>
+                      {rowNote(r)}
                     </p>
                   )}
                 </td>
@@ -326,8 +406,8 @@ function ActivityTable({
                       {seesValue && <p className="tabular mt-1 text-xs text-muted">of {formatMoneyShort(r.value)}</p>}
                     </>
                   ) : (
-                    <span className="text-[0.8125rem] text-muted">
-                      {r.isSummary ? "" : "Not linked · "}Planned {formatPercent(r.plannedPercent, 0)}
+                    <span className="whitespace-nowrap text-[0.8125rem] text-muted" title={r.plannedBasis === "time" ? "No linked value: the share of its dates gone by" : undefined}>
+                      {plannedLine(r)}
                     </span>
                   )}
                 </td>
@@ -348,14 +428,44 @@ function ActivityTable({
   );
 }
 
-/** Delay against the baseline finish, with slack or the critical flag under it. */
+/** The line under an activity: its predecessors, owner, curve and the activity codes of its schedule file. */
+function rowNote(r: ActivityRow): string {
+  const codes = sourceFieldList(r.sourceFields).filter((x) => x.kind === "code");
+  return [
+    r.predecessors.length ? `After ${r.predecessors.join(", ")}` : null,
+    r.owner,
+    r.costCurve ? `${COST_CURVE_LABELS[r.costCurve]} cost loading` : null,
+    ...codes.map((x) => `${x.name}: ${x.value}`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * Delay against the baseline finish, with slack or the critical flag under it. Work pushed by a predecessor says so
+ * under the delay instead, the critical flag beside the delay and the slack in the tooltip.
+ */
 function DelayCell({ row: r }: { row: ActivityRow }) {
   if (r.delayDays === null) return <span className="text-muted">-</span>;
   const n = Math.abs(r.delayDays);
   const days = `${n} ${n === 1 ? "day" : "days"}`;
+  const delay = <span className={cn("tabular", r.delayDays > 0 ? "font-medium text-warn" : r.delayDays < 0 ? "text-ok" : "text-muted")}>{r.delayDays > 0 ? `${days} late` : r.delayDays < 0 ? `${days} early` : "On time"}</span>;
+  const reason = delayReason(r);
+  if (reason) {
+    const slack = r.slackDays !== null ? `Slack ${r.slackDays} ${r.slackDays === 1 ? "day" : "days"}` : undefined;
+    return (
+      <div className="text-[0.8125rem]" title={slack}>
+        <p className="flex items-center gap-1.5">
+          {delay}
+          {r.critical && <Badge tone="bad">Critical</Badge>}
+        </p>
+        <p className="text-xs text-muted">{reason}</p>
+      </div>
+    );
+  }
   return (
     <div className="text-[0.8125rem]">
-      <p className={cn("tabular", r.delayDays > 0 ? "font-medium text-warn" : r.delayDays < 0 ? "text-ok" : "text-muted")}>{r.delayDays > 0 ? `${days} late` : r.delayDays < 0 ? `${days} early` : "On time"}</p>
+      <p>{delay}</p>
       {r.status === "done" ? (
         <p className="text-xs text-muted">Done</p>
       ) : r.critical ? (

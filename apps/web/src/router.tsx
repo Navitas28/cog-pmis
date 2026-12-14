@@ -1,13 +1,17 @@
 import { createRootRoute, createRoute, createRouter, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/AppShell";
+import { useToastsFollowNavigation } from "@/components/overlay";
 import { PageLoading } from "@/components/ui";
 import { LoginPage, validateLoginSearch } from "@/features/auth/LoginPage";
 import { useMe } from "@/features/auth/session";
+import { validateFixSearch } from "@/lib/fix-links";
 import { PortfolioPage } from "@/features/portfolio/PortfolioPage";
 import { BoqPage } from "@/features/boq/BoqPage";
 import { LocationsPage } from "@/features/locations/LocationsPage";
 import { NewProjectPage } from "@/features/project/NewProjectPage";
+import { ProjectImportPage } from "@/features/project-import/ProjectImportPage";
+import { ProjectGate } from "@/features/project/ProjectGate";
 import { ProjectOverviewPage } from "@/features/project/ProjectOverviewPage";
 import { ObservationsPage } from "@/features/observations/ObservationsPage";
 import { ItemPositionPage } from "@/features/position/ItemPositionPage";
@@ -53,7 +57,13 @@ function RequireAuth() {
   return <AppShell />;
 }
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
+/** Every screen: messages of the screen left behind are cleared on the way to the next. */
+function Root() {
+  useToastsFollowNavigation(useLocation({ select: (l) => l.pathname }));
+  return <Outlet />;
+}
+
+const rootRoute = createRootRoute({ component: Root });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage, validateSearch: validateLoginSearch });
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: "app", component: RequireAuth });
 const portfolioRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: PortfolioPage });
@@ -66,16 +76,18 @@ const notificationPreferencesRoute = createRoute({ getParentRoute: () => appRout
 // The link in notification emails (ADR 0022): marks the notification read and opens what it is about.
 const openNotificationRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications/$notificationId", component: OpenNotificationPage });
 const newProjectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/new", component: NewProjectPage });
-const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: () => <Outlet /> });
+const projectImportRoute = createRoute({ getParentRoute: () => appRoute, path: "/project-imports/$importId", component: ProjectImportPage });
+const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectId", component: ProjectGate });
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: "/", component: ProjectOverviewPage });
 
-const locationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/locations", component: LocationsPage });
-const boqRoute = createRoute({ getParentRoute: () => projectRoute, path: "/boq", component: BoqPage });
-const scheduleRoute = createRoute({ getParentRoute: () => projectRoute, path: "/schedule", component: SchedulePage });
+// Pages a data gap links to read its filter from the search (fix links, ADR 0026).
+const locationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/locations", component: LocationsPage, validateSearch: validateFixSearch("/locations") });
+const boqRoute = createRoute({ getParentRoute: () => projectRoute, path: "/boq", component: BoqPage, validateSearch: validateFixSearch("/boq") });
+const scheduleRoute = createRoute({ getParentRoute: () => projectRoute, path: "/schedule", component: SchedulePage, validateSearch: validateFixSearch("/schedule") });
 const progressRoute = createRoute({ getParentRoute: () => projectRoute, path: "/progress", component: ProgressPage });
 const observationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/observations", component: ObservationsPage });
 const periodsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/periods", component: PeriodsPage });
-const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/settings", component: ProjectSettingsPage });
+const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/settings", component: ProjectSettingsPage, validateSearch: validateFixSearch("/settings") });
 const itemPositionRoute = createRoute({ getParentRoute: () => projectRoute, path: "/item-position", component: ItemPositionPage });
 const approvalRoute = createRoute({ getParentRoute: () => projectRoute, path: "/approvals/$requestId", component: ApprovalPage });
 const variationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations", component: VariationsPage });
@@ -94,7 +106,7 @@ const roleRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings
 const tenantImportsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/parties/imports", component: TenantImportLogPage });
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

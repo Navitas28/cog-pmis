@@ -28,7 +28,7 @@ const SOURCES: Record<EntityType | typeof APPROVAL_TASK_ENTITY, (tenantId: strin
     from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id join location_nodes l on l.id = a.location_node_id and l.tenant_id = a.tenant_id
     where a.tenant_id = ${t} and a.id in ${ids}`,
   variation: (t, ids) => sql`select v.id, v.project_id, 'V-' || lpad(v.number::text, 3, '0') || ' ' || v.title as name from variations v where v.tenant_id = ${t} and v.id in ${ids}`,
-  activity: (t, ids) => sql`select a.id, a.project_id, a.wbs || ' ' || a.name as name from activities a where a.tenant_id = ${t} and a.id in ${ids}`,
+  activity: (t, ids) => sql`select a.id, a.project_id, coalesce(nullif(a.source_fields->>'wbsCode', ''), a.wbs) || ' ' || a.name as name from activities a where a.tenant_id = ${t} and a.id in ${ids}`,
   measurement: (t, ids) => sql`select m.id, m.project_id, 'M-' || lpad(m.number::text, 3, '0') as name from measurements m where m.tenant_id = ${t} and m.id in ${ids}`,
   running_bill: (t, ids) => sql`select r.id, r.project_id, 'No. ' || r.number as name from running_bills r where r.tenant_id = ${t} and r.id in ${ids}`,
   period: (t, ids) => sql`

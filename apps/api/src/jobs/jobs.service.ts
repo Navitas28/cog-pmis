@@ -138,11 +138,17 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     return result;
   }
 
-  /** The job as stored, for tests and diagnostics. */
+  /** The job as stored: its state, attempts and when a retry starts. Null once it is deleted. */
   async find(queue: string, id: string) {
     const boss = await this.ready();
     const [job] = await boss.findJobs(queue, { id });
     return job ?? null;
+  }
+
+  /** Cancels a job that has not finished, so a pending retry never runs. A finished or deleted job is left as it is. */
+  async cancel(queue: string, id: string): Promise<void> {
+    const boss = await this.ready();
+    await boss.cancel(queue, id);
   }
 
   private ready(): Promise<PgBoss> {

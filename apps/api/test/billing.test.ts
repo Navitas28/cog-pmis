@@ -4,8 +4,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BillsService } from "../src/billing/bills.service";
 import { measuredQuantities } from "../src/billing/measured";
-import { todayIn } from "../src/common/dates";
-import { createTestApp, importBoq, loginAs } from "./helpers";
+import { createTestApp, importBoq, loginAs, siteDay } from "./helpers";
 import { systemAccess } from "../src/common/request-context";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -59,11 +58,7 @@ interface PositionAlloc {
   certifiedOverMeasured: boolean;
 }
 
-const day = (n: number) => {
-  const d = new Date(`${todayIn("Asia/Kolkata")}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+const day = siteDay;
 const TERMS = { certificationDays: 14, creditDays: 30, retentionPercent: "5", retentionRelease: [{ percent: "50", event: "completion" }, { percent: "50", event: "defect_liability_end" }], defectLiabilityMonths: 12, advanceAmount: "0", advanceRecoveryPercent: "0" };
 
 /**
@@ -110,7 +105,7 @@ describe("measurement book and running bills", () => {
     other = await loginAs(app, "owner@otherco.demo");
     db = new Client({ connectionString: process.env.DATABASE_URL });
     await db.connect();
-    projectId = (await pm.post("/api/v1/projects").send({ code: "T-BILL", name: "Billing Tower", vertical: "building" }).expect(201)).body.id;
+    projectId = (await pm.post("/api/v1/projects").send({ code: "T-BILL", name: "Billing Tower", vertical: "building", newCustomerName: "Billing Developers" }).expect(201)).body.id;
     await db.query(
       `insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m join identities i on i.id = m.identity_id where i.email in ('qs@navkar.demo', 'site@navkar.demo')
        on conflict do nothing`,

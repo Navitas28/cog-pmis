@@ -2,11 +2,20 @@
 
 A 25-minute walkthrough for a contractor audience, on the seeded demo data.
 It follows the customer-facing flow in `flow-demo.html`, from login to period review, on both verticals.
+Sections 2a (a new project from the customer's own schedule file, 8 minutes) and 3a (a schedule from MS Project or Primavera into an existing project, 3 minutes) are optional; show them to a customer who plans in one of those tools.
 
 ## Before the demo
 
 - Reset the demo database the morning of the demo, so seeded history ends today: `npm run db:reset` (for Supabase, set `CONFIRM_RESET` as the command asks).
+- Start the local services with `docker compose up -d`: besides the database, storage and Mailpit, it starts the schedule converter on port 9095, which reads MS Project `.mpp` and `.mpx` files and Primavera P6 `.xer` and `.xml` files (ADR 0025).
+  The first run builds the converter's image, which takes a few minutes; do it the day before.
+  `npm run dev` finds the converter at http://localhost:9095 by itself.
+  Without it, MS Project XML still imports, and every other schedule format says "Schedule conversion is unavailable; upload MS Project XML".
 - Start the app with `npm run dev` and open http://localhost:5180.
+- For sections 2a and 3a, get the customer sample files from the product owner and copy them into `docs/samples/`: the MS Project file `project.mpp` and the BOQ Excel `Mantri Flora - Finalised - JMC - 18.05.06.xls`.
+  They are a real customer's files, so git ignores them (only the generated `sample-*` files are committed); never commit them or show them to another customer.
+  Rehearse 2a once on the day: the counts below are from `project.mpp`, and the pairing counts depend on the BOQ file.
+  The Primavera P6 samples for 3a are in git: `services/schedule-converter/src/test/resources/p6/p6-sample.xer` and `p6-sample.pmxml`.
 - Keep four browser profiles logged in: director (`admin@navkar.demo`), project manager (`pm@navkar.demo`), quantity surveyor (`qs@navkar.demo`, a second project manager on Whitefield Residences) and site engineer (`site@navkar.demo`).
 - Sign in with the phone number, as site staff do (ADR 0016): director `90000 00001`, project manager `90000 00002`, site engineer `90000 00003`, quantity surveyor `90000 00004`, planning engineer `90000 00005`.
   In development, the demo users above the form fill the number in.
@@ -51,10 +60,75 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
   Item position: plaster shows "+2,400 pending" and "600 ahead of approval": work placed before the variation is approved, never billed until it is.
   Re-importing the BOQ after confirmation creates a draft variation instead of overwriting: each row of the check says which change goes to the variation.
 
+## 2a. New project from a schedule file (8 minutes, optional) - `pm@navkar.demo`
+
+The customer already planned the job in MS Project.
+Instead of building locations, BOQ and schedule by hand, the project is created from that file, and the product says what is still missing until it is filled in (ADR 0026).
+Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
+
+- Upload: Portfolio, "New project", pick "Building", then the "Create from a schedule file" tab.
+  Give a name and code (for example "Flora residency", `FLR`), leave the customer empty (it is set later, to show a gap closing), choose `project.mpp` and click "Upload and check".
+  The file goes to the schedule converter in the background; it takes a few seconds, and the screen follows it.
+  Say: the planner keeps working in MS Project or Primavera; we read the file as they saved it, `.mpp`, `.mpx`, `.xml`, `.xer`.
+- Outline roles: the four tiles count what will be created: 22 locations, 59 draft BOQ items, 166 activities with 126 links, and the issues to check.
+  "Outline levels" says what each level of the file stands for, each one marked "(suggested)": level 1 the project ("Activity only"), level 2 EXCAVATION and CONCRETE as BOQ groups, level 3 the BOQ items, level 4 Tower A to E as locations, level 5 "upto 1.5 m depth" and the like as sub-items.
+  Say: we suggest from the outline and the names, using the building words (tower, floor, basement, terrace); the person decides.
+  Point at the note on level 4: some lines there name no known location, so they are taken as lines of the item above them.
+  "Outline" below shows every line with its role; the pencil on a line changes that line, or a level under it in that branch only ("As its level" by default).
+  Say: use a branch override where one part of the file is laid out differently from the rest of its level, for example one trade with its towers one level deeper.
+  Every line is imported as an activity whatever its role, so the schedule still matches the file.
+  Nothing is created until "Create project".
+- Preview: "Locations to create" shows the tree: the site and building marked "Added" to complete it, then Basement, Ground floor up to Terrace and LMR, and Tower A to E.
+  "Issues found" lists what to check, each once with every line it applies to:
+  - Possible typos: "Tird floor" was placed at Third floor, because another line names Third floor; "Eleven floor" in "Tenth floor to Eleven floor" may mean "Eleventh floor", and both ends of a range are checked.
+  - Ranges: a task named for a span of floors ("Ground floor to First Floor") is placed at the lower floor.
+  - Repeated names: two BOQ items are named "Columns & around columns - M40", two "Beams - M20", two "Slabs"; they are kept apart, and they come back in the BOQ pairing below.
+  - Names taken as one: "Terrace" and "Terrace floor" are one location.
+  Say: nothing is fixed silently; fix the file and upload it again, or carry on and fix it in the product.
+  "What the import assumes" lists what was read from the file or decided: baseline 1 takes the file's baseline dates, without cost loading (a new baseline is saved once quantities and rates are in); the calendar comes from the file (five days, no holidays); the project's start and finish come from the file.
+  When the file's schedule starts before today, it also says that activities with no progress are projected from today, so the projected finish can be later than the file's.
+- Create: "Create project" runs in the background and lands on the project home with "Project created from project.mpp".
+  Each part (locations, BOQ items, activities) is an ordinary import in the import log, and the whole project import can be reverted while nothing else was added to the project.
+- Project setup widget, on the project home: three counts, "4 to fix before BOQ approval, running bills, progress updates and a new baseline", "3 warnings" and "1 check passed", over a bar reading "1 of 8 checks passed", then the open items grouped by where each is fixed.
+  Blocking: 46 BOQ items have no rate, no quantity, no unit (the leaf items: groups and items with sub-items roll up), and 1 contract has no customer; each line says what it blocks, such as "create a running bill".
+  Warnings: activities that name work with no allocation yet, the calendar has no holidays, locations with no allocations.
+  Each line has its fix button ("Add rates", "Set the customer", "Allocate the work", "Add holidays").
+  The passed check closes the list: "The project has a baseline", saved from the file by the import.
+  Whether the baseline carries the planned value is not counted yet, neither passed nor open, as nothing carries value for it to carry; the bar counts 8 checks, not 9.
+  Once rates are in and work is assigned to locations, a new warning appears on the schedule: "Baseline 1 has no value", with "Save a baseline"; save one and the project status leaves "No value yet".
+  The "Projected finish" tile shows the projected finish with the planned finish from the file beneath it; the schedule is forecast from today (the site day), so work not started can run a few days past the file's dates.
+- Banners and the disabled "New bill": open BOQ: the same gaps as a banner on top, the totals marked "partial", and "Submit for approval" disabled.
+  Open Running bills: the banner lists the four blocking gaps and "New bill" is disabled; hover it for the reason ("To create a running bill, first fix these: ...").
+  Cash forecast shows the same banner.
+  Say: an incomplete project is still usable; only the actions where missing data would do harm wait (BOQ approval, bills, progress on an item with no unit or quantity, a new baseline), and the server refuses them too, so no import or integration gets round it.
+- Fix links and filters: on BOQ, "Add rates" opens the grid filtered to the 46 items with no rate, each under its parents ("46 BOQ items have no rate" above the grid); "Remove filter" shows everything again.
+  On Schedule, "Allocate the work" filters to the activities waiting for work.
+- Set the customer: on Running bills, "Set the customer" opens the project settings at the customer card ("Not set").
+  Pick a customer, or "+ Add new customer" and a name, and save: "... is now the customer"; back on Running bills the customer line is gone and the three BOQ lines stay.
+- BOQ import with pairing: BOQ, Excel menu, "Import BOQ items", choose the BOQ Excel and "Check rows".
+  The contract BOQ numbers its items its own way (EXV-1, CON-4), not by the schedule's outline (1.1.1), so a panel says "... draft BOQ items have codes the file does not use" with counts: confirmed, proposed, rows that tie, not paired.
+  "Review pairs" lists each draft item with the row proposed for it, a match score and why ("Names match: 4 of 4 words. Parents paired: EXV-1 with 1.1.1").
+  Say: a paired draft keeps its code and name, so the activities stay linked, and takes the row's unit, quantity and rate.
+  Ties are not guessed: the repeated "Columns & around columns - M40", "Beams - M20" and "Slabs" lines show "Tie"; pick their rows by hand in the "Row in the file" list, and the line says "Your choice".
+  The gate: "Import ... rows" stays disabled while proposed pairs are not confirmed, and a note says what importing without them does (the rows become new BOQ items beside their drafts); "Import without pairing" is there for that choice.
+  Click "Confirm ... pairs": the rows above now show as updates of their drafts.
+  Pairing a group can propose new pairs under it (with the "Slabs" group paired, the ground floor slab row is proposed for the "Slabs" item); confirm again until nothing is proposed.
+  Import: the drafts now have unit, quantity and rate, rows with no draft (such as "Carting away") are new items, and the gap counts drop.
+  A draft left unpaired (the file has one row for the two M40 column items) keeps its gaps; price it in the grid from "Add rates" until "Nothing left to fix here".
+  A draft BOQ item never submitted can also be deleted; its activities keep its name and wait as pending linked work.
+- Allocation and pending linked work: note the count on Schedule ("... activities name work that has no allocation yet").
+  On BOQ, open the "Assigned" cell of 1.1.1.1 (upto 1.5 m depth), choose the project under "Under", "Spread over every" Tower and "Spread": "Spread over 5 towers", "Fully assigned".
+  1.1.1.1 needs its quantity first: when the BOQ file left it unpaired, its "Assigned" cell says "Add a quantity first" and opens the quantity (or pair 1.1.1 with the file's general excavation row by hand in "Review pairs").
+  Back on Schedule the count is 5 lower: the five activities that named that item at Tower A to E linked themselves to the new allocations, with the default weight.
+  Say: the schedule can come before the BOQ; activities remember what they were meant for and link as soon as the work exists.
+  The schedule's "Allocate the work" filter lists the activities still waiting.
+- Bills allowed: on Running bills, once every item has rate, quantity and unit and the customer is set, the banner is gone and "New bill" is enabled.
+  The warnings (activities still to link, holidays, locations with no allocations) stay on the project home until they are done, and block nothing.
+
 ## 3. Schedule and progress (4 minutes)
 
 - Schedule: imported programme, linked BOQ work, baseline frozen, planned S-curve.
-  "Import schedule" takes Excel or MS Project XML through the same import wizard as every other list; importing the same file again shows every row as "No change", and the import log reverts a batch.
+  "Import schedule" takes Excel, MS Project (`.mpp`, `.mpx` or XML) and Primavera P6 (`.xer` or P6 XML) through the same import wizard as every other list (section 3a); importing the same file again shows every row as "No change", and the import log reverts a batch.
 - Cost loading curves: excavation is set front-loaded and finishes back-loaded (Settings, "Curve per category"), but the contract baseline was frozen linear.
   Freeze a revised baseline: the S-curve now follows the curves, and "Baseline shown" brings back the contract baseline unchanged.
   Open "Link work" on an activity to show the curve and, for work shared with another activity, the weight of each link.
@@ -65,6 +139,20 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 - Show that progress is never overwritten: every update is a new entry with its source.
 - Back on the schedule, the activity just recorded and its successors have moved.
 - Overview: floor stack coloured by progress, physical S-curve and cash flow (monthly, quarterly, yearly).
+
+## 3a. Schedule from MS Project or Primavera into an existing project (3 minutes, optional)
+
+- Formats: on a project's Schedule, "Import schedule" takes Excel, MS Project (`.mpp`, `.mpx`, `.xml`) and Primavera P6 (`.xer` or P6 XML); the upload box lists them.
+  Files other than Excel and MS Project XML are read by the schedule converter in the background ("First rows of the file" shows when it is done).
+  Use a new empty project for the demo, so the seeded schedules stay as they are.
+- Project picker: a P6 file can hold several projects; the wizard then says "This file holds 2 projects. Choose the one to import." and imports only that one.
+- Activity IDs and codes: import `p6-sample.xer`.
+  The P6 Activity IDs (A1010, A1020) are the activity codes on the schedule, WBS nodes become summary activities with the activities under them, and the file's activity codes show beside each activity ("Tower: B", "Floor: GF").
+  Re-importing a re-exported file matches activities by Activity ID, so a moved activity is updated, not duplicated, and an unchanged file shows "No change".
+- Lags: links keep their type and lag in working days, for example "After A1010SS+2d" (start to start, 2 days) and "After A1020, A1040FF+1d".
+- Activity detail: "Details of" an activity shows its ids in the file (Activity ID, Unique ID), its dates and predecessors, its activity codes and user-defined fields (such as "Planned Quantity"), and the BOQ items it names.
+  Here its BOQ item 2.1 is not in the project yet: the import warned and kept it ("Pending: links once this work is in the BOQ with a quantity assigned"), and it links itself once that item has work assigned.
+- `project.mpp` imports the same way into an existing project: 166 activities, and importing it again shows all 166 as "No change".
 
 ## 4. AI observations (4 minutes)
 
@@ -144,7 +232,6 @@ It follows the customer-facing flow in `flow-demo.html`, from login to period re
 ## 7. Close (1 minute)
 
 - Everything shown comes from one set of records, so the dashboard, the period review and the reports always agree.
-- Next on the roadmap: measurement book and running bills, approved through the same approval engine and billed on approved quantities only.
 
 ## Known limits to mention if asked
 

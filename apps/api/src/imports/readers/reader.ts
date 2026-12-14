@@ -7,7 +7,7 @@
  * A reader is a Nest provider marked with @RegisterImportReader(); the engine finds every marked provider at start.
  */
 import { DiscoveryService } from "@nestjs/core";
-import type { EntityKey } from "@pmis/shared";
+import type { EntityKey, ProjectImportCalendar } from "@pmis/shared";
 
 /** A cell: numbers stay numbers, dates are YYYY-MM-DD text, booleans stay booleans, everything else is trimmed text. */
 export type ImportCell = string | number | boolean | null;
@@ -17,6 +17,11 @@ export interface ImportTable {
   rows: ImportCell[][];
   /** The text each cell displays, so a code formatted "1.10" keeps its zero. Same shape as rows. */
   texts: (string | null)[][];
+  /**
+   * Columns matched to fields only by a header equal to a field's label or alias, never by its start: columns named by
+   * people in the source file (a schedule's activity codes and UDFs), so "Duration Type" does not become the duration.
+   */
+  exactColumns?: readonly number[];
 }
 
 /** A file opened by a reader. */
@@ -25,6 +30,10 @@ export interface ImportWorkbook {
   sheets: string[];
   /** A sheet's cells. Throws an Error with a message for people when the sheet cannot be read or is too large. */
   table(sheet: string): ImportTable;
+  /** Rows each sheet holds, when the reader knows them without reading the sheets (a schedule's projects). */
+  sheetRows?: Readonly<Record<string, number>>;
+  /** The working calendar of a sheet's schedule (schedule files), or null when it has none. */
+  calendar?(sheet: string): ProjectImportCalendar | null;
 }
 
 export interface ImportFileReader {
@@ -32,11 +41,25 @@ export interface ImportFileReader {
   readonly key: string;
   /** File extensions it reads, for the upload screen's file picker (".xlsx"). */
   readonly extensions: readonly string[];
+  /** How people call the files it reads, for the upload screen's words ("Excel"; "MS Project", "Primavera P6"). */
+  readonly formatNames: readonly string[];
   /** The entities whose files it reads; every entity when left out. */
   readonly entities?: readonly EntityKey[];
+  /** Never offered for uploads: only the API's own callers create its batches (derived batches). */
+  readonly hidden?: boolean;
   /** Whether it reads this file, judged by its first bytes (and name only where the format has no signature). */
   accepts(file: { name: string; bytes: Buffer }): boolean;
-  /** Opens the file. Throws an Error with a message for people when it cannot. `maxRows` caps the rows of a table. */
+  /**
+   * Readers whose files need a slow step before they can be read, such as a call to the schedule converter: turns the
+   * uploaded file into the bytes `open` reads. The engine runs it once per upload, in a background job, keeps what it
+   * returns beside the file and opens that from then on; the upload answers before the file is read. Throws an Error
+   * with a message for people when it cannot (a retryable ScheduleConversionError is tried again).
+   */
+  prepare?(file: { name: string; bytes: Buffer }): Promise<Buffer>;
+  /**
+   * Opens the file (what `prepare` returned, for readers that have it). Throws an Error with a message for people
+   * when it cannot. `maxRows` caps the rows of a table.
+   */
   open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook>;
 }
 

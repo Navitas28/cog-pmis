@@ -172,7 +172,7 @@ describe("approvals", () => {
     expect(await statusOf([item.code])).toEqual(["draft"]);
   });
 
-  it("refuses a submission with nothing to approve, or with an item missing its rate", async () => {
+  it("refuses a submission with nothing to approve, or while an item is missing its rate", async () => {
     const rows = await boq();
     const draft = rows.filter((r) => r.status === "draft");
     await db.query(`update boq_items set status = 'confirmed' where id = any($1)`, [draft.map((d) => d.id)]);
@@ -180,9 +180,10 @@ describe("approvals", () => {
     expect(none.body.message).toMatch(/nothing to submit/i);
     await db.query(`update boq_items set status = 'draft' where id = any($1)`, [draft.map((d) => d.id)]);
 
+    // An item with no rate is a blocking data gap (ADR 0026): the refusal lists it.
     const noRate = await addItem("Signage", 12, null);
     const res = await submit().expect(409);
-    expect(res.body.message).toContain(noRate.code);
+    expect(res.body).toMatchObject({ code: "data_gaps", action: "boq_submit", gaps: [{ rule: "boq_item_no_rate", count: 1 }] });
     await pm.patch(`/api/v1/projects/${building}/boq/items/${noRate.id}`).send({ rate: 2500 }).expect(200);
   });
 

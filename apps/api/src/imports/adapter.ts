@@ -29,7 +29,7 @@ export interface ImportScope {
   ctx: RequestContext;
   batchId: string;
   /** Null for tenant entities (parties). */
-  project: { id: string; code: string; vertical: string } | null;
+  project: { id: string; code: string; vertical: string; timezone: string } | null;
   /** The project's vertical pack, for allowed values and rules; null for tenant entities. */
   pack: VerticalPack | null;
   /** The label helper of the project (or the tenant), for messages with domain words. */
@@ -122,7 +122,8 @@ export interface ImportAdapter {
   /**
    * Every record in scope (the project's, or the tenant's for tenant entities), with the values of the definition's
    * input fields. The engine matches rows to them by business key, decides update or skip by comparing values, keeps
-   * before-values from them, and checks before a revert that updated records are as the batch left them.
+   * before-values from them, reads back the records a commit created (their input fields, kept with the batch), and
+   * checks before a revert that created and updated records are as the batch left them.
    */
   load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]>;
 

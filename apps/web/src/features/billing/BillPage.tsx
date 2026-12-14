@@ -9,13 +9,14 @@ import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, HiddenForR
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { CommentsButton } from "@/features/collaboration/CommentsButton";
 import { useAccess } from "@/features/auth/session";
+import { DataGapBanner, useGapBlocked } from "@/features/gaps";
 import { useProject } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatDate, formatMoneyShort, formatQty } from "@/lib/format";
+import { formatDate, formatMoneyShort, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BillDetail, BillLine } from "@/lib/types";
-import { BILL_STATUS, money, placeOf, ReceiptModal, termsText, todayIso, useBillName } from "./billing-ui";
+import { BILL_STATUS, money, placeOf, ReceiptModal, termsText, useBillName } from "./billing-ui";
 
 interface Cert {
   quantity: string;
@@ -84,6 +85,7 @@ export function BillPage() {
     },
     onError: (e) => toast("error", e.message),
   });
+  const submitBlock = useGapBlocked("bill_submit");
   const submit = useMutation({
     mutationFn: () => api.post(`/projects/${projectId}/bills/${billId}/submit`, {}),
     onSuccess: async () => {
@@ -186,9 +188,11 @@ export function BillPage() {
                   <Button disabled={!claimsDirty || claimInvalid} loading={saveClaims.isPending} onClick={() => saveClaims.mutate()}>
                     <Save className="size-4" /> Save claims
                   </Button>
-                  <Button variant="primary" disabled={claimsDirty} title={claimsDirty ? "Save the claims first" : undefined} loading={submit.isPending} onClick={() => submit.mutate()}>
-                    <Send className="size-4" /> Submit for {inSentence(L("approval"))}
-                  </Button>
+                  <span className="inline-flex" title={claimsDirty ? "Save the claims first" : (submitBlock.reason ?? undefined)}>
+                    <Button variant="primary" disabled={claimsDirty || submitBlock.blocked} loading={submit.isPending} onClick={() => submit.mutate()}>
+                      <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+                    </Button>
+                  </span>
                 </>
               )}
               {b.status === "claimed" && !certifying && (
@@ -206,6 +210,7 @@ export function BillPage() {
         </>
       }
     >
+      {draft && <DataGapBanner area="bills" />}
       {pending && (
         <div role="status" className="flex items-center gap-4 rounded-xl border border-brand-200 bg-brand-50 px-6 py-4">
           <Clock className="size-5 shrink-0 text-brand-600" />

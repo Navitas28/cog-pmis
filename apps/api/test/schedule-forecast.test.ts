@@ -4,7 +4,7 @@ import ExcelJS from "exceljs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSampleBoq } from "../src/boq/sample-boq";
-import { createTestApp, importBoq, importThroughEngine, loginAs } from "./helpers";
+import { createTestApp, importBoq, importThroughEngine, loginAs, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -30,8 +30,7 @@ interface Forecast {
 }
 
 const DAY = 86_400_000;
-/** Today at the site (Asia/Kolkata), as the API reads it. */
-const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const today = siteToday();
 const at = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
 
@@ -103,6 +102,16 @@ describe("schedule calculation", () => {
     expect(dates(f, "3")).toEqual([at(30), at(39)]);
     expect(f.baselineFinish).toBe(at(29));
     expect([f.projectedFinish, f.delayDays]).toEqual([at(39), 10]);
+
+    // The schedule screen says why work not started is late: Footings and Columns are pushed by the activity before
+    // them, Excavation by nothing but the day. Planned percent is by value where work is linked, by time where not.
+    const rows = (await pm.get(url("/activities")).expect(200)).body as { wbs: string; pushedBy: string | null; plannedBasis: string | null }[];
+    expect(rows.map((r) => [r.wbs, r.pushedBy, r.plannedBasis])).toEqual([
+      ["1", null, "value"],
+      ["2", "1", "time"],
+      ["3", "2", "time"],
+      ["4", null, "time"],
+    ]);
   });
 
   it("sets the actual start from progress and moves the activity, its successors and the project finish", async () => {

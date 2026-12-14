@@ -4,9 +4,10 @@ import { formatChainageRange, getPack, type ObservationInput, observationInput, 
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { today } from "../common/dates";
+import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { observations } from "../db/schema";
+import { GapsService } from "../gaps/gaps.service";
 import { coveredShareWithin } from "../progress/chainage";
 import { ProgressService } from "../progress/progress.service";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -109,6 +110,7 @@ export class ObservationsService {
     private readonly audit: AuditService,
     private readonly progress: ProgressService,
     private readonly settings: SettingsService,
+    private readonly gaps: GapsService,
   ) {}
 
   /** Stores one observation. A resend with the same idempotency key returns the stored one; nothing changes. */
@@ -248,7 +250,7 @@ export class ObservationsService {
     const res = await this.db.execute(sql`
       select o.*, ST_Y(o.position) as lat, ST_X(o.position) as lng,
              b.code as item_code, b.name as item_name, b.unit, a.quantity as allocated, a.layer as alloc_layer, a.side as alloc_side,
-             ac.wbs as activity_wbs, ac.name as activity_name,
+             coalesce(nullif(ac.source_fields->>'wbsCode', ''), ac.wbs) as activity_wbs, ac.name as activity_name,
              n.name as location_name, n.code as location_code, an.name as allocation_location_name, i.name as reviewer,
              coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done,
              (o.status in ('pending_review', 'shown') and (${outdatedByProgress} or ${outdatedByNewer})) as stale
@@ -328,9 +330,17 @@ export class ObservationsService {
   /**
    * Accepts an observation: progress moves to the AI estimate through an ai_accepted entry. Progress is recorded on
    * allocations, so an observation of an activity alone cannot be accepted (shortcut 67); it can be rejected.
+   * Accepting records progress, so it is the same hard stop as a site update (ADR 0026): refused while the observed
+   * work's BOQ item lacks a quantity or a unit.
    */
   async accept(ctx: RequestContext, projectId: string, observationId: string) {
     await this.access.get(ctx, projectId);
+    const [observed] = await this.db
+      .select({ allocationId: observations.allocationId })
+      .from(observations)
+      .where(and(eq(observations.id, observationId), eq(observations.projectId, projectId), eq(observations.tenantId, ctx.tenantId)));
+    const boqItemIds = observed?.allocationId ? await this.progress.boqItemsOf(ctx, projectId, [observed.allocationId]) : [];
+    await this.gaps.require(ctx, projectId, "progress_record", { boqItemIds });
     return this.db.transaction(async (tx) => {
       const o = await this.lockOpen(tx, ctx, projectId, observationId);
       if (!o.allocationId) {
@@ -342,7 +352,7 @@ export class ObservationsService {
       if (why.newer) throw new ConflictException("A newer observation of this work exists. Review that one instead.");
       const project = await this.access.get(ctx, projectId);
       // The work was seen on the capture day at the site; never later than today.
-      const workDate = [o.capturedAt.toLocaleDateString("en-CA", { timeZone: project.timezone }), today()].sort()[0]!;
+      const workDate = [o.capturedAt.toLocaleDateString("en-CA", { timeZone: project.timezone }), todayIn(project.timezone)].sort()[0]!;
       const seenBy = `seen by ${o.modelName} ${o.modelVersion} (confidence ${Number(o.confidence).toFixed(2)})`;
       const entry = o.percentOfRange
         ? await this.acceptOverRange(tx, ctx, projectId, o, workDate, seenBy)
@@ -457,6 +467,7 @@ export class ObservationsService {
       projectId,
       count,
       now: new Date(),
+      timeZone: project.timezone,
       seed: Math.floor(Math.random() * 1_000_000),
       allocations: (res.rows as Record<string, unknown>[]).map((r) => ({
         id: String(r.id),

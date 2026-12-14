@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "source": { "format": "xer", "fileName": "plant.xer", "application": "Primavera P6", "applicationVersion": "19.12" },
+  "projects": [
+    {
+      "id": "4711",
+      "code": "WTP-1",
+      "name": "Water treatment plant",
+      "defaultCalendarId": "c10",
+      "calendars": [
+        { "id": "c10", "name": "Site 10 hour day", "hoursPerDay": 10, "hoursPerWeek": 60, "week": [{ "day": "monday", "hours": [{ "from": "08:00", "to": "13:00" }, { "from": "14:00", "to": "19:00" }] }], "exceptions": [{ "from": "2027-01-26", "to": "2027-01-26", "name": "Republic Day", "working": false }] }
+      ],
+      "wbs": [
+        { "id": "w1", "code": "WTP-1", "name": "Water treatment plant" },
+        { "id": "w2", "parentId": "w1", "code": "CIV", "path": "WTP-1.CIV", "name": "Civil works" }
+      ],
+      "activities": [
+        { "id": "101", "activityId": "A1000", "wbsId": "w2", "name": "Clarifier excavation", "summary": false, "milestone": false, "type": "task", "calendarId": "c10", "start": "2027-01-04T08:00:00", "finish": "2027-01-15T19:00:00", "durationHours": 100, "codes": [{ "typeId": "t1", "valueId": "v1" }], "udfs": [{ "udfId": "u1", "value": "RCC" }, { "udfId": "u2", "value": 120.5 }] },
+        { "id": "102", "activityId": "A1010", "wbsId": "w2", "name": "Clarifier PCC", "summary": false, "milestone": false, "type": "task", "calendarId": "c10", "start": "2027-01-11T08:00:00", "finish": "2027-01-20T19:00:00", "durationHours": 80, "codes": [{ "typeId": "t1", "valueId": "v1" }] },
+        { "id": "103", "activityId": "A1020", "wbsId": "w2", "name": "Filter house excavation", "summary": false, "milestone": false, "type": "task", "calendarId": "c10", "start": "2027-01-18T08:00:00", "finish": "2027-01-29T19:00:00", "durationHours": 100, "codes": [{ "typeId": "t1", "valueId": "v2" }] }
+      ],
+      "relationships": [
+        { "predecessorId": "101", "successorId": "102", "type": "SS", "lagHours": 50, "lagCalendar": "predecessor" },
+        { "predecessorId": "102", "successorId": "103", "type": "FS", "lagHours": 0 }
+      ],
+      "activityCodes": [
+        { "id": "t1", "name": "Structure", "scope": "project", "values": [{ "id": "v1", "code": "CLR", "description": "Clarifier" }, { "id": "v2", "code": "FLT", "description": "Filter house" }] }
+      ],
+      "udfDefinitions": [
+        { "id": "u1", "subject": "activity", "name": "Concrete grade note", "dataType": "text" },
+        { "id": "u2", "subject": "activity", "name": "Planned m3", "dataType": "number" }
+      ],
+      "resources": [{ "id": "r1", "code": "CIV-CREW", "name": "Civil crew", "type": "labor" }],
+      "assignments": [{ "activityId": "101", "resourceId": "r1", "plannedUnits": "100" }],
+      "baselines": []
+    },
+    {
+      "id": "4712",
+      "code": "WTP-2",
+      "name": "Pump house",
+      "calendars": [],
+      "wbs": [],
+      "activities": [
+        { "id": "201", "activityId": "B1000", "name": "Pump house footing", "summary": false, "milestone": false, "start": "2027-02-01T08:00:00", "finish": "2027-02-10T17:00:00" }
+      ],
+      "relationships": [],
+      "activityCodes": [],
+      "udfDefinitions": [],
+      "resources": [],
+      "assignments": [],
+      "baselines": []
+    }
+  ],
+  "warnings": []
+}

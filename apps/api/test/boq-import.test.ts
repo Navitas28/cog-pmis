@@ -167,6 +167,9 @@ describe("BOQ item import", () => {
     expect(again.batch.counts).toEqual({ create: 0, update: 1, skip: 0, error: 0 });
     expect((await db.query(`select budget_rate from boq_items where project_id = $1 and code = '5.1'`, [projectId])).rows[0].budget_rate).toBe("4800.00");
     await revert(again.id).expect(200);
+    // Deleting the item it created would lose that budget rate.
+    expect((await revert(id).expect(409)).body.message).toBe("This import cannot be reverted: 5.1 was changed after it.");
+    await db.query(`update boq_items set budget_rate = null where project_id = $1 and code = '5.1'`, [projectId]);
     await revert(id).expect(200);
 
     // Without contract money either, rates are not read: the items come in with quantities only.

@@ -3,6 +3,9 @@ import path from "node:path";
 import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
+  // A whole journey (project, BOQ import, spreading, schedule import, baseline, progress with photos and their
+  // processing): on a busy machine running the suite in parallel it takes about a minute without any step stalling.
+  test.setTimeout(150_000);
   const noErrors = watchConsole(page);
   const code = uniqueCode("BLD");
   await login(page);
@@ -35,7 +38,11 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   await expect(drawer.getByRole("img", { name: "site-photo.jpg" })).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   // Photos are processed on the server (thumbnail and preview); allow for a busy local S3 server.
-  await expect(page.getByText("Progress update saved: 2 entries, 2 photos")).toBeVisible({ timeout: 20_000 });
+  const saved = page.getByRole("status").filter({ hasText: "Progress update saved: 2 entries, 2 photos" });
+  await expect(saved).toBeVisible({ timeout: 20_000 });
+  // A toast never takes a click meant for what is under it (a drawer's Save button sat right under them).
+  const box = (await saved.boundingBox())!;
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('[role="status"]'), [box.x + box.width / 2, box.y + box.height / 2])).toBe(false);
 
   await expect(row("Floor 1")).toContainText("%");
   await expect(row("Floor 1")).not.toContainText("0.0%");
