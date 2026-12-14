@@ -7,6 +7,7 @@ import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
+import { projectAlignment } from "../spatial/project-alignment";
 import { ProjectAccessService } from "./project-access.service";
 
 /** Why a project code cannot be used again: another project has it, or an archived one keeps it reserved. */
@@ -229,7 +230,7 @@ export class ProjectsService {
              coalesce((select sum(done * rate) from alloc where alloc.project_id = p.id), 0)::text as achieved_value,
              ST_AsGeoJSON(coalesce(
                ST_PointOnSurface(p.geom),
-               (select ST_LineInterpolatePoint(a.geom, 0.5) from alignments a where a.project_id = p.id and a.geom is not null and GeometryType(a.geom) = 'LINESTRING' order by a.name limit 1)
+               (select ST_LineInterpolatePoint(a.geom, 0.5) from ${projectAlignment(sql`p.id`, sql`p.tenant_id`)} a where GeometryType(a.geom) = 'LINESTRING')
              ), 6) as position
       from projects p
       left join parties c on c.id = p.customer_party_id

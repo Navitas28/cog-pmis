@@ -4,9 +4,9 @@ import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
+import { jsonOrNull } from "../common/row-values";
 import { ProjectAccessService } from "../projects/project-access.service";
-
-const json = (v: unknown) => (v === null || v === undefined ? null : JSON.parse(String(v)));
+import { projectAlignment } from "./project-alignment";
 
 /**
  * Where a project is (domain model 18, ADR 0009): the site as a point or boundary, and for linear projects the
@@ -28,21 +28,21 @@ export class SpatialService {
              ST_AsGeoJSON(a.geom, 7) as line, ST_Length(a.geom::geography) as length_m,
              ST_AsGeoJSON(ST_Extent(ST_Collect(p.geom, a.geom))::geometry) as extent
       from projects p
-      left join lateral (select * from alignments where project_id = p.id and tenant_id = p.tenant_id order by name limit 1) a on true
+      left join lateral ${projectAlignment(sql`p.id`, sql`p.tenant_id`)} a on true
       where p.id = ${projectId} and p.tenant_id = ${ctx.tenantId}
       group by p.geom, a.id, a.name, a.start_chainage, a.end_chainage, a.geom
     `);
     const r = res.rows[0] as Record<string, unknown>;
-    const extent = json(r.extent) as { type: string; coordinates: number[][][] | number[] } | null;
+    const extent = jsonOrNull(r.extent) as { type: string; coordinates: number[][][] | number[] } | null;
     return {
-      site: json(r.site),
+      site: jsonOrNull(r.site),
       alignment: r.alignment_id
         ? {
             id: String(r.alignment_id),
             name: String(r.name),
             startChainage: Number(r.s),
             endChainage: Number(r.e),
-            geometry: json(r.line),
+            geometry: jsonOrNull(r.line),
             lengthM: r.length_m === null ? null : Math.round(Number(r.length_m) * 10) / 10,
           }
         : null,
@@ -63,7 +63,7 @@ export class SpatialService {
       action: "set_site_geometry",
       entityType: "project",
       entityId: projectId,
-      before: { geometry: json((before.rows[0] as Record<string, unknown>)?.g) },
+      before: { geometry: jsonOrNull((before.rows[0] as Record<string, unknown>)?.g) },
       after: { geometry: input.geometry },
     });
     return this.get(ctx, projectId);
@@ -83,7 +83,7 @@ export class SpatialService {
     const res = await this.db.execute(sql`
       select a.id, a.start_chainage::float8 as s, a.end_chainage::float8 as e, ST_AsGeoJSON(a.geom) as before,
              ST_Length(ST_SetSRID(ST_GeomFromGeoJSON(${g}), 4326)::geography) as length_m
-      from alignments a where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} order by a.name limit 1
+      from ${projectAlignment(projectId, ctx.tenantId)} a
     `);
     const a = res.rows[0] as Record<string, unknown> | undefined;
     if (!a) throw new NotFoundException("This project has no alignment");
@@ -100,7 +100,7 @@ export class SpatialService {
       action: "set_alignment",
       entityType: "alignment",
       entityId: String(a.id),
-      before: { geometry: json(a.before) },
+      before: { geometry: jsonOrNull(a.before) },
       after: { vertices: coords.length, lengthM: Math.round(lengthM), reversed: Boolean(input.reverse) },
     });
     return this.get(ctx, projectId);

@@ -5,6 +5,7 @@
 import type { CalendarDef, CostCurve } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { measuredQuantities } from "../billing/measured";
+import { numOrNull, strOrNull } from "../common/row-values";
 import type { Db } from "../db/client";
 import { periodActivitySnapshots, periodSnapshots, periods, periodTargets } from "../db/schema";
 import { latestAiEstimates } from "../observations/ai-estimate";
@@ -363,8 +364,6 @@ export async function snapshotActivityFigures(db: Conn, tenantId: string, period
            actual_finish::text as actual_finish, projected_start::text as projected_start, projected_finish::text as projected_finish
     from period_activity_snapshots where period_id = ${periodId} and tenant_id = ${tenantId} order by sort, wbs
   `);
-  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-  const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
   return (res.rows as Record<string, unknown>[]).map((r) => ({
     activityId: String(r.activity_id),
     wbs: String(r.wbs),
@@ -372,17 +371,17 @@ export async function snapshotActivityFigures(db: Conn, tenantId: string, period
     isSummary: r.is_summary === true,
     sort: Number(r.sort),
     status: r.status as ActivityStatus,
-    plannedStart: str(r.planned_start),
-    plannedFinish: str(r.planned_finish),
-    actualStart: str(r.actual_start),
-    actualFinish: str(r.actual_finish),
-    projectedStart: str(r.projected_start),
-    projectedFinish: str(r.projected_finish),
-    delayDays: num(r.delay_days),
+    plannedStart: strOrNull(r.planned_start),
+    plannedFinish: strOrNull(r.planned_finish),
+    actualStart: strOrNull(r.actual_start),
+    actualFinish: strOrNull(r.actual_finish),
+    projectedStart: strOrNull(r.projected_start),
+    projectedFinish: strOrNull(r.projected_finish),
+    delayDays: numOrNull(r.delay_days),
     critical: r.critical === true,
-    plannedPercent: num(r.planned_percent),
-    achievedPercent: num(r.achieved_percent),
-    donePercent: num(r.done_percent),
-    measuredPercent: num(r.measured_percent),
+    plannedPercent: numOrNull(r.planned_percent),
+    achievedPercent: numOrNull(r.achieved_percent),
+    donePercent: numOrNull(r.done_percent),
+    measuredPercent: numOrNull(r.measured_percent),
   }));
 }

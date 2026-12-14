@@ -11,6 +11,7 @@ import { GapsService } from "../gaps/gaps.service";
 import { MediaService } from "../media/media.service";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { projectAlignment } from "../spatial/project-alignment";
 import { plannedFractionAt, plannedValueByMonth } from "../schedule/cost-loading";
 import { allocationCoverage, type ChainageRange, coverageOf, coveredLength, type RangeEntry } from "./chainage";
 import { toRangeEntry, workDoneBy } from "./as-of";
@@ -440,8 +441,7 @@ export class ProgressService {
     const al = (
       await this.db.execute(sql`
         select id, name, start_chainage, end_chainage, ST_AsGeoJSON(geom) as geometry
-        from alignments where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and geom is not null
-        order by name limit 1
+        from ${projectAlignment(projectId, ctx.tenantId)} a where geom is not null
       `)
     ).rows[0] as Record<string, unknown> | undefined;
     if (!al) return { alignment: null, layers, features: empty };

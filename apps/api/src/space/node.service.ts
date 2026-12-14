@@ -6,6 +6,7 @@ import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
 import { percentOf } from "../common/percent";
 import type { RequestContext } from "../common/request-context";
+import { numOrNull, strOrNull } from "../common/row-values";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { loadActiveBaselinePlan, plannedValueByAllocation, type PlanSlice, rollUpProgress } from "../progress/node-progress";
 import { openHindrances } from "../periods/hindrances";
@@ -18,8 +19,6 @@ const LATEST_OBSERVATIONS = 5;
 
 type Row = Record<string, unknown>;
 type Project = Awaited<ReturnType<ProjectAccessService["get"]>>;
-const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
-const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /**
  * The node summary (ADR 0027): progress, BOQ allocations, activities, observations, hindrances and task and comment
@@ -138,8 +137,8 @@ export class SpaceNodeService {
         code: String(r.code),
         name: String(r.name),
         status: f?.status ?? "not_started",
-        plannedStart: str(r.planned_start),
-        plannedFinish: str(r.planned_finish),
+        plannedStart: strOrNull(r.planned_start),
+        plannedFinish: strOrNull(r.planned_finish),
         actualStart: f?.actualStart ?? null,
         actualFinish: f?.actualFinish ?? null,
         projectedFinish: f?.projectedFinish ?? null,
@@ -174,7 +173,7 @@ export class SpaceNodeService {
         workName: r.item_code !== null ? `${String(r.item_code)} ${String(r.item_name)}` : String(r.activity_name ?? ""),
         estimatedPercent: Number(r.estimated_percent),
         confidence: Number(r.confidence),
-        note: str(r.note),
+        note: strOrNull(r.note),
       })),
     };
   }
@@ -225,19 +224,19 @@ function allocationOf(r: Row): NodeSummaryAllocation {
     boqItemId: String(r.boq_item_id),
     itemCode: String(r.item_code),
     itemName: String(r.item_name),
-    unit: str(r.unit),
+    unit: strOrNull(r.unit),
     locationId: String(r.location_node_id),
     locationName: String(r.location_name),
-    layer: str(r.layer),
-    fromChainage: num(r.from_chainage),
-    toChainage: num(r.to_chainage),
+    layer: strOrNull(r.layer),
+    fromChainage: numOrNull(r.from_chainage),
+    toChainage: numOrNull(r.to_chainage),
     side: (r.side as Side | null) ?? null,
     allocatedQuantity: String(r.quantity),
     doneQuantity: String(r.done),
     leftQuantity: String(r.left_quantity),
     percent: percentOf(Math.min(Number(r.done), allocated), allocated),
-    rate: str(r.rate),
-    amount: str(r.amount),
+    rate: strOrNull(r.rate),
+    amount: strOrNull(r.amount),
   };
 }
 
