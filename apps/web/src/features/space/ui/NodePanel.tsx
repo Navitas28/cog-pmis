@@ -1,8 +1,9 @@
+import type { VerticalKey } from "@pmis/shared";
 import type { ReactNode } from "react";
 
 export interface NodePanelProps {
   projectId: string;
-  vertical: "building" | "road";
+  vertical: VerticalKey;
   nodeId: string;
   onClose: () => void;
   /** A breadcrumb or row in the panel selects another node. */

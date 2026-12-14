@@ -2,12 +2,12 @@ import { Body, Controller, Get, Param, Put } from "@nestjs/common";
 import { buildingInputSchema, crossSectionInputSchema } from "@pmis/shared";
 import { parseInput } from "../common/errors";
 import { Ctx, Permission, type RequestContext } from "../common/request-context";
-import { ModelService } from "./model.service";
+import { SpaceModelService } from "./model.service";
 
 /** The 3D model of a project and the answers it is generated from (plan 3d-space-phase-a, ADR 0027). */
 @Controller("projects/:projectId/space")
-export class ModelController {
-  constructor(private readonly model: ModelService) {}
+export class SpaceModelController {
+  constructor(private readonly model: SpaceModelService) {}
 
   /** The scene: pack space config, origin, site, nodes with shapes, alignment and cross-section. Holds no money. */
   @Get()

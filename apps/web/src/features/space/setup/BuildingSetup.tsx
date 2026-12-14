@@ -10,7 +10,7 @@ export interface BuildingSetupProps {
   onCancel: () => void;
 }
 
-/** The building questions: draw the footprint on the map, then floor heights and the ground level, with a live preview. */
+/** The building questions: draw the footprint on the map, then level heights and the ground level, with a live preview. */
 export function BuildingSetup(_props: BuildingSetupProps): ReactNode {
   return null;
 }

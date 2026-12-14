@@ -168,6 +168,13 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   // BOQ pairing (plan C7): follows its import batch, so the import engine's checks apply (BOQ module, project, uploader).
   "BoqPairingController.view": "any",
   "BoqPairingController.save": "any",
+  // The 3D space (ADR 0027): the model reads like the spatial view, its questions edit locations, the timeline and the
+  // node summary read progress.
+  "SpaceModelController.get": "any",
+  "SpaceModelController.building": ["project_manager"],
+  "SpaceModelController.crossSection": ["project_manager"],
+  "SpaceTimelineController.get": "any",
+  "SpaceNodeController.get": "any",
   // Data gaps (ADR 0026): every project member; the service shows each gap only to roles that see its module and fields.
   "GapsController.list": "any",
   "NotificationsController.list": "any",

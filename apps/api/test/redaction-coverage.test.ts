@@ -27,6 +27,7 @@ const REVIEWED: Record<string, Record<string, string>> = {
   "SpatialController.site": { "site:any": "GeoJSON site boundary", "alignment.geometry:any": "GeoJSON alignment line" },
   "SpatialController.alignment": { "site:any": "GeoJSON site boundary", "alignment.geometry:any": "GeoJSON alignment line" },
   "ProgressController.linear": { "alignment.geometry:any": "GeoJSON alignment line" },
+  "SpaceTimelineController.get": { "frames[].lanes[].planned": "chainage ranges planned done by the frame date, not money" },
 };
 
 const MONEY_FIELDS = new Set(Object.values(SENSITIVE_FIELDS).flatMap((f) => Object.keys(f)));

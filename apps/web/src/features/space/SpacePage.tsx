@@ -1,3 +1,4 @@
+import { getPack } from "@pmis/shared";
 import { Box } from "lucide-react";
 import { Page } from "@/components/Page";
 import { Card, CardBody, EmptyState, PageLoading } from "@/components/ui";
@@ -11,9 +12,9 @@ import { buildingModel, buildingTimeline, roadModel, roadTimeline } from "./fixt
 export function SpacePage() {
   const project = useProject();
   if (project.isLoading || !project.data) return <PageLoading />;
-  const road = project.data.vertical === "road";
-  const model = road ? roadModel : buildingModel;
-  const timeline = road ? roadTimeline : buildingTimeline;
+  const corridor = getPack(project.data.vertical).space.kind === "corridor";
+  const model = corridor ? roadModel : buildingModel;
+  const timeline = corridor ? roadTimeline : buildingTimeline;
   const shaped = model.nodes.filter((n) => n.shape || n.fromChainage !== null).length;
   return (
     <Page title="3D view" subtitle={project.data.name}>

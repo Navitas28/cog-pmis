@@ -7,7 +7,7 @@ import type { RequestContext } from "../common/request-context";
  * Every query filters by tenant; access through ProjectAccessService.get.
  */
 @Injectable()
-export class ModelService {
+export class SpaceModelService {
   /** GET /projects/:id/space. */
   get(_ctx: RequestContext, _projectId: string): Promise<SpaceModel> {
     throw new NotImplementedException("not implemented");

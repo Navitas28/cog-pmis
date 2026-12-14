@@ -7,7 +7,7 @@ import type { RequestContext } from "../common/request-context";
  * today and the plan finish, plus today. A frame equals progress/locations?asOf and progress/linear?asOf for its date.
  */
 @Injectable()
-export class TimelineService {
+export class SpaceTimelineService {
   /** GET /projects/:id/space/timeline. */
   get(_ctx: RequestContext, _projectId: string): Promise<SpaceTimeline> {
     throw new NotImplementedException("not implemented");

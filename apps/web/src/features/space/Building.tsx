@@ -1,11 +1,11 @@
 import type { SpaceMode, SpaceNode, TimelineAi, TimelineFrame } from "@pmis/shared";
 import type { ReactNode } from "react";
-import type { FloorPrism } from "./geometry/massing";
+import type { LevelPrism } from "./geometry/massing";
 import type { SpaceColorSettings } from "./view-model/types";
 
 export interface BuildingProps {
   nodes: SpaceNode[];
-  prisms: FloorPrism[];
+  prisms: LevelPrism[];
   frame: TimelineFrame | null;
   ai: TimelineAi[];
   mode: SpaceMode;

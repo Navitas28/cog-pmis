@@ -12,7 +12,9 @@
  * - Dates are YYYY-MM-DD, instants ISO 8601.
  */
 import { z } from "zod";
+import { SIDES } from "./contracts.js";
 import type { RedactionSpec } from "./sensitivity.js";
+import { VERTICAL_KEYS } from "./verticals.js";
 
 /** Where a node's shape came from: generated from the building questions, or a 2D CAD (DXF) or IFC import later. */
 export const SPACE_SHAPE_SOURCES = ["generated", "dxf", "ifc"] as const;
@@ -108,19 +110,20 @@ export type CrossSectionInput = z.infer<typeof crossSectionInputSchema>;
 export const crossSectionSchema = crossSectionInputSchema;
 export type CrossSection = z.infer<typeof crossSectionSchema>;
 
-const floorHeightM = z.number().min(2).max(10);
+const levelHeightM = z.number().min(2).max(10);
 
 /**
- * The building questions for one column node (PUT /projects/:id/space/buildings/:nodeId): its footprint, the level that
- * sits at ground, and floor heights. The service regenerates the `generated` shapes of the column and its levels in sort
- * order (levels before the ground level go below ground) and never touches `dxf` or `ifc` shapes.
+ * The building questions for one column node (PUT /projects/:id/space/buildings/:nodeId): its footprint, the level node
+ * that sits at ground, and level heights: the ground level's, each level above it, each level below ground. The service
+ * regenerates the `generated` shapes of the column and its levels in sort order (levels before the ground level go
+ * below ground) and never touches `dxf` or `ifc` shapes. Column and level are the pack's `space` node types.
  */
 export const buildingInputSchema = z.object({
   footprint: footprintInputSchema,
   groundLevelNodeId: z.string().uuid(),
-  typicalFloorHeightM: floorHeightM,
-  groundFloorHeightM: floorHeightM,
-  basementFloorHeightM: floorHeightM,
+  groundLevelHeightM: levelHeightM,
+  typicalLevelHeightM: levelHeightM,
+  belowGroundLevelHeightM: levelHeightM,
 });
 export type BuildingInput = z.infer<typeof buildingInputSchema>;
 
@@ -137,7 +140,7 @@ export const spaceNodeSchema = z.object({
   sort: z.number().int(),
   fromChainage: z.number().nullable(),
   toChainage: z.number().nullable(),
-  side: z.enum(["lhs", "rhs", "both"]).nullable(),
+  side: z.enum(SIDES).nullable(),
   shape: nodeShapeSchema.nullable(),
   resolvedFootprint: spacePolygonSchema.nullable(),
 });
@@ -160,7 +163,7 @@ export type SpaceAlignment = z.infer<typeof spaceAlignmentSchema>;
  */
 export const spaceModelSchema = z.object({
   projectId: z.string().uuid(),
-  vertical: z.string(),
+  vertical: z.enum(VERTICAL_KEYS),
   space: spacePackConfigSchema,
   origin: z.object({ lon, lat }).nullable(),
   site: spacePolygonSchema.nullable(),
@@ -174,7 +177,7 @@ export type SpaceModel = z.infer<typeof spaceModelSchema>;
 // ---------- Timeline: GET /projects/:id/space/timeline ----------
 
 const percent = z.number().min(0).max(100);
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const isoInstant = z.string().datetime({ offset: true });
 
 /** A [from, to) chainage stretch in metres, from < to. */
@@ -226,7 +229,7 @@ export type SpaceTimeline = z.infer<typeof spaceTimelineSchema>;
 /** Decimal string of a quantity, as the database gives it. */
 const decimalString = z.string().regex(/^-?\d+(\.\d+)?$/);
 /** Money: a decimal string, null when the role does not see contract money. */
-const money = decimalString.nullable();
+const moneyString = decimalString.nullable();
 
 /**
  * Progress of the node's subtree, the same figures as its row in progress/locations. Redacted as `location_progress`
@@ -235,10 +238,10 @@ const money = decimalString.nullable();
 export const nodeSummaryProgressSchema = z.object({
   percent: percent.nullable(),
   plannedPercent: percent.nullable(),
-  ai: z.object({ value: money, percent, reportedPercent: percent, variance: z.number() }).nullable(),
-  value: money,
-  achievedValue: money,
-  plannedValue: money,
+  ai: z.object({ value: moneyString, percent, reportedPercent: percent, variance: z.number() }).nullable(),
+  value: moneyString,
+  achievedValue: moneyString,
+  plannedValue: moneyString,
 });
 
 /** A BOQ allocation in the subtree. Redacted as `allocation` (rate, amount). Left = allocated - done. */
@@ -253,13 +256,13 @@ export const nodeSummaryAllocationSchema = z.object({
   layer: z.string().nullable(),
   fromChainage: z.number().nullable(),
   toChainage: z.number().nullable(),
-  side: z.enum(["lhs", "rhs", "both"]).nullable(),
+  side: z.enum(SIDES).nullable(),
   allocatedQuantity: decimalString,
   doneQuantity: decimalString,
   leftQuantity: decimalString,
   percent: percent.nullable(),
-  rate: money,
-  amount: money,
+  rate: moneyString,
+  amount: moneyString,
 });
 export type NodeSummaryAllocation = z.infer<typeof nodeSummaryAllocationSchema>;
 
