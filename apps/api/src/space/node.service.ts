@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { can, HINDRANCE_REASON, type NodeSummary, type NodeSummaryActivity, type NodeSummaryAllocation, scheduleCalendarOf, type Side } from "@pmis/shared";
+import { can, type NodeSummary, type NodeSummaryActivity, type NodeSummaryAllocation, scheduleCalendarOf, type Side } from "@pmis/shared";
 import { type SQL, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
@@ -8,6 +8,7 @@ import { percentOf } from "../common/percent";
 import type { RequestContext } from "../common/request-context";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { loadActiveBaselinePlan, plannedValueByAllocation, type PlanSlice, rollUpProgress } from "../progress/node-progress";
+import { openHindrances } from "../periods/hindrances";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { projectForecast } from "../schedule/forecast.service";
 import { SettingsService } from "../settings/settings.service";
@@ -16,9 +17,9 @@ import { SettingsService } from "../settings/settings.service";
 const LATEST_OBSERVATIONS = 5;
 
 type Row = Record<string, unknown>;
+type Project = Awaited<ReturnType<ProjectAccessService["get"]>>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-type Project = Awaited<ReturnType<ProjectAccessService["get"]>>;
 
 /**
  * The node summary (ADR 0027): progress, BOQ allocations, activities, observations, hindrances and task and comment
@@ -69,7 +70,7 @@ export class SpaceNodeService {
       latestAiEstimates(this.db, ctx.tenantId, projectId),
       can(ctx.access, "schedule", "view") ? this.activities(ctx, project, inSubtree, today) : [],
       can(ctx.access, "observations", "view") ? this.observations(ctx, projectId, inSubtree) : { open: 0, latest: [] },
-      can(ctx.access, "periods", "view") ? this.hindrances(ctx, projectId, inSubtree, today) : [],
+      can(ctx.access, "periods", "view") ? this.hindrances(ctx, projectId, rootPath, today) : [],
       this.counts(ctx, projectId, nodeId),
     ]);
 
@@ -178,32 +179,19 @@ export class SpaceNodeService {
     };
   }
 
-  /** Open recovery actions of period reviews that gave the hindrance reason, for work in the subtree (as on the project home). */
-  private async hindrances(ctx: RequestContext, projectId: string, inSubtree: SQL, today: string): Promise<NodeSummary["hindrances"]> {
-    const res = await this.db.execute(sql`
-      select t.id, t.title, p.start_date::text as since, t.due_date::text as due_date, ps.allocation_id, b.code as item_code, b.name as item_name
-      from period_snapshots ps
-      join periods p on p.id = ps.period_id and p.tenant_id = ps.tenant_id
-      join tasks t on t.id = ps.task_id and t.tenant_id = ps.tenant_id
-      join allocations a on a.id = ps.allocation_id and a.tenant_id = ps.tenant_id
-      join boq_items b on b.id = a.boq_item_id and b.tenant_id = ps.tenant_id
-      join location_nodes n on n.id = a.location_node_id and n.tenant_id = ps.tenant_id
-      where ps.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId} and ps.reason = ${HINDRANCE_REASON} and t.status = 'open' and ${inSubtree}
-      order by t.due_date nulls last, p.start_date, b.code
-    `);
-    return (res.rows as Row[]).map((r) => {
-      const dueDate = str(r.due_date);
-      return {
-        id: String(r.id),
-        title: String(r.title),
-        since: String(r.since),
-        dueDate,
-        overdue: dueDate !== null && dueDate < today,
-        allocationId: String(r.allocation_id),
-        itemCode: String(r.item_code),
-        itemName: String(r.item_name),
-      };
-    });
+  /** Open recovery actions of period reviews that gave the hindrance reason, for work in the subtree (the project home's, narrowed). */
+  private async hindrances(ctx: RequestContext, projectId: string, rootPath: string, today: string): Promise<NodeSummary["hindrances"]> {
+    const open = await openHindrances(this.db, ctx.tenantId, projectId, today, { subtreeOf: rootPath });
+    return open.map((h) => ({
+      id: h.task.id,
+      title: h.task.title,
+      since: h.periodStart,
+      dueDate: h.task.dueDate,
+      overdue: h.task.overdue,
+      allocationId: h.allocationId,
+      itemCode: h.itemCode,
+      itemName: h.itemName,
+    }));
   }
 
   /**
