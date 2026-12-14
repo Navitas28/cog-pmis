@@ -1,0 +1,48 @@
+# 3D space Phase A - finishing agents
+
+These three agents run after W6, W5b, Q1 and C1 have merged into `space-phase-a`, one after another, each in its own worktree.
+Each one reads `CLAUDE.md`, `docs/plans/3d-space-phase-a.md` (all "Decisions taken during the build" notes) and this file first.
+
+## Shared rules
+
+- Setup: `git merge --ff-only space-phase-a`, then `npm install`.
+- Own test resources: `TEST_DATABASE_NAME=pmis_test_<agent>`; e2e stack with own `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DATABASE=pmis_<agent>_e2e`, `E2E_BUCKET=pmis-<agent>-e2e`. Never touch port 3121.
+- Work the Matt Pocock `/implement` way: use the `mattpocock-skills:tdd` skill only at pure seams you add (agreed: pure helpers; behaviour through the existing e2e); typecheck and single tests often; `npm run check` once at the end; `mattpocock-skills:code-review` on the work since the branch point; commit to the worktree branch with plain messages and no Co-Authored-By trailer.
+- No em dash characters anywhere. Every domain word through labels.
+- Report: branch, final commit, what changed, results, anything left.
+
+## C2 - web cleanup (step 4)
+
+Owns all of `apps/web/**`, `packages/shared/**`, `e2e/**` except screenshot baselines, plus root config files for prettier.
+
+1. Run prettier on the repo and add `prettier --check` to `npm run check`, so formatting never drifts again.
+2. Register label keys used through the fallback or hardcoded: carriageway, median, shoulder, footprint, alignment, not started, done, on plan, behind plan, section at; use them in `progress-colors.ts`, `RoadCorridor.tsx`, `SectionSlicer.tsx`, setup and ui files. Add them to the glossary in `docs/domain-model.md` if they are domain words.
+3. Move the level height defaults (3.6 / 3.0 / 3.3) into `packages/shared` and use them in `apps/api/src/db/seed/building.ts` and `apps/web/src/features/space/setup/answers.ts`.
+4. Ground-level default: exact match of the pack word first, then a contains match.
+5. Reuse `StatTile`, `Field`, `ErrorNote` instead of local copies in `setup/parts.tsx` where the look allows; offer "Back to the outline" from an error code instead of matching message text (add the code in the API error if needed).
+6. Sidebar: bottom nav items are clipped behind the footer fade at 1440x900 (existing bug); fix so every item is reachable and nothing looks cut.
+
+## V1 - visual review and polish (step 5)
+
+Owns `apps/web/**` and the Playwright screenshot baselines (update them only for intended visual changes, and say which).
+
+Walk every state on the seeded projects at 1440x900 and 1024x768 with a temporary Playwright script, read every screenshot, and fix what looks off, obsessively:
+- building: 3D iso, presets, hover, selection, isolate, explode, every mode, time slider scrub and play, table, immersive, panel tabs and every panel state, wizard steps, empty and error states;
+- road: overview readability (sandwich visible from the first frame), peel, layer chips, section cut, hover, fly-along, terrain on and off, satellite;
+- entry points: overview card, StackView tower link, road map link.
+Known notes to verify: below-ground levels read as below grade; one breadcrumb only; no redundant code badge; labels never overlap; controls share one visual language; nothing overlaps at tablet width.
+Deliver before and after screenshots and a short list of what changed.
+
+## F3 - final verification (step 6)
+
+Owns any file needed to make the gates green, with the smallest fix and a note per fix.
+
+1. Fresh clone state: `npm install`, `npm run db:migrate` on a fresh test DB, `npm run check`, `npm run e2e` (full, own stack). Both must be green twice in a row (catch flakiness); any flaky test gets its root cause fixed.
+2. Verify the acceptance checks in `docs/plans/3d-space-phase-a.md` "Verification" one by one and report each as pass or fail with evidence.
+3. Check docs match the code: `docs/domain-model.md` 18.2 and glossary, ADR 0027, shortcuts 103-111 and backlog phase H, `docs/demo-script.md` (Q2's 3D walkthrough).
+4. Report a release note for the product owner: what Phase A delivers, known shortcuts, how to demo it.
+
+## Added during the build
+
+- C2 also: accessible names on `NodePanel` figure tiles (dl/dt/dd or aria-label); `data-node-id` on each scene label wrapper; `data-testid="fly-chainage"` on the fly-along readout. Q1 then switches its selectors to them.
+- F3 also: the shared Postgres went into recovery under memory pressure while 4 agents ran e2e and API suites; run the final gates with no other agents running.

@@ -1,4 +1,4 @@
-import type { SpaceMode, SpaceModel, TimelineAi, TimelineFrame } from "@pmis/shared";
+import { type CrossSection, formatChainage, type SpaceMode, type SpaceModel, type SpaceNode, type TimelineAi, type TimelineFrame } from "@pmis/shared";
 import { Bvh, ContactShadows, Environment, Grid, Lightformer, Line } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, N8AO, Outline, SMAA } from "@react-three/postprocessing";
@@ -6,15 +6,29 @@ import { KernelSize } from "postprocessing";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type DirectionalLight, type Mesh, Path, PCFShadowMap, Shape, ShapeGeometry, Vector2 } from "three";
 import type { Labeler } from "@/features/project/progress-colors";
+import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
 import { Building, subtreeLevels } from "./Building";
 import { CameraRig } from "./CameraRig";
+import { FLOATING_SHADOW } from "./scene-utils";
 import { type LocalPoint, toLocal, type Vec3 } from "./geometry/frame";
 import { buildMassing, type LevelPrism } from "./geometry/massing";
 import { LabelTracker, Labels, type SpaceLabel, useLabelLayer } from "./Labels";
-import type { SceneBounds } from "./view-model/camera-presets";
+import { CLICK_SLOP_PX, peelGap, RoadCorridor, type RoadHover, roadWidthM, stackHeight } from "./RoadCorridor";
+import { type AlignmentLine, alignmentLine } from "./road/alignment";
+import { ChainageMarkers, MarkerSpacing } from "./road/ChainageMarkers";
+import { markerChainages } from "./road/markers";
+import { roadViewPose, stretchBounds } from "./road/road-view";
+import { CutPlane } from "./road/CutPlane";
+import { groupingStretches, isStretch } from "./road/nodes";
+import { layerTint } from "./road/ribbon-material";
+import { SectionSlicer, STATUS_TEXT, statusOf } from "./SectionSlicer";
+import { groundProfile, type LocalRect, niceStep, Terrain, useTerrain } from "./Terrain";
+import type { Lens, SceneBounds } from "./view-model/camera-presets";
 import { explodeOffsets } from "./view-model/explode";
 import { floorAppearance } from "./view-model/floor-appearance";
+import { flyPath } from "./view-model/fly-path";
+import { sectionStack } from "./view-model/section";
 import type { CameraPresetName, SpaceColorSettings } from "./view-model/types";
 
 export interface SceneProps {
@@ -41,6 +55,35 @@ export interface SceneProps {
   onReady?: () => void;
   /** Overlays drawn over the canvas (view presets, legend, panels). */
   children?: ReactNode;
+
+  // ---------- Roads only (model.space.kind "corridor") ----------
+  /** Vertical exaggeration of the layer thicknesses (1 = true scale); default ROAD_EXAGGERATION. */
+  exaggeration?: number;
+  /** Seat the road on terrain from the elevation tiles (default); off, or if the tiles fail, a flat ground. */
+  terrain?: boolean;
+  /** Satellite imagery draped on the terrain instead of the neutral ground. */
+  satellite?: boolean;
+  /** Hatch stretches planned done by the frame date but not done (default on). */
+  showPlanned?: boolean;
+  /** The section cut's chainage, with the cut card; null or absent for none. */
+  section?: number | null;
+  /** The cut moved (dragged in the scene, the ruler or the arrows), or closed (null). */
+  onSectionChange?: (chainage: number | null) => void;
+  /** Fly the camera along the road; it stops at the end and calls onFlyingChange(false). */
+  flying?: boolean;
+  onFlyingChange?: (flying: boolean) => void;
+  /** Fly-along speed in metres per second; default FLY_SPEED_MPS. */
+  flySpeed?: number;
+}
+
+/** The default vertical exaggeration of a road's layers: thin courses (40 mm) still read at a glance. */
+export const ROAD_EXAGGERATION = 20;
+/** The default fly-along speed: a 5 km road in about a minute. */
+export const FLY_SPEED_MPS = 90;
+
+/** The 3D canvas: a building stack or a road corridor, by the pack's space config. */
+export function Scene(props: SceneProps): ReactNode {
+  return props.model.space.kind === "corridor" ? <RoadScene {...props} /> : <BuildingScene {...props} />;
 }
 
 /** Scene background and ground: a soft off-white, a touch cooler than the app canvas so the white chrome floats on it. */
@@ -58,7 +101,7 @@ const CONTACT_Y = -0.015;
  * environment maps), a soft key light with shadows, contact shadows, ambient occlusion and an outline on hover and
  * selection over a neutral ground with a soft grid. Draws the building stack from the model with labels that ride along.
  */
-export function Scene({ model, frame, ai, mode, view, reframe, explode, settings, selectedId, onSelect, isolatedId, onIsolate, onReady, children }: SceneProps): ReactNode {
+function BuildingScene({ model, frame, ai, mode, view, reframe, explode, settings, selectedId, onSelect, isolatedId, onIsolate, onReady, children }: SceneProps): ReactNode {
   const L = useLabels();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -219,7 +262,7 @@ function StudioLights({ bounds }: { bounds: SceneBounds }) {
  * with 25 m sections that fades with distance. Footprints with levels below ground are cut out of it, so an exploded
  * or isolated basement shows in its pit.
  */
-function Ground({ radius, pits }: { radius: number; pits: LocalPoint[][] }) {
+function Ground({ radius, pits, cellSize = 5, sectionSize = 25, fadeDistance = Math.max(240, radius * 10) }: { radius: number; pits: LocalPoint[][]; cellSize?: number; sectionSize?: number; fadeDistance?: number }) {
   const extent = Math.max(600, radius * 40);
   const geometry = useMemo(() => {
     const shape = new Shape();
@@ -242,13 +285,13 @@ function Ground({ radius, pits }: { radius: number; pits: LocalPoint[][] }) {
         position={[0, 0.006, 0]}
         args={[10, 10]}
         infiniteGrid
-        cellSize={5}
+        cellSize={cellSize}
         cellThickness={0.7}
         cellColor="#e6e7ef"
-        sectionSize={25}
+        sectionSize={sectionSize}
         sectionThickness={1}
         sectionColor="#d9d8ea"
-        fadeDistance={Math.max(240, radius * 10)}
+        fadeDistance={fadeDistance}
         fadeStrength={1.5}
         followCamera={false}
       />
@@ -373,4 +416,326 @@ function labelsOf(
 function centroid(points: Vec3[]): Vec3 {
   const n = points.length;
   return [points.reduce((s, p) => s + p[0], 0) / n, points.reduce((s, p) => s + p[1], 0) / n, points.reduce((s, p) => s + p[2], 0) / n];
+}
+
+// ---------- Roads ----------
+
+/** Room around the road the terrain covers: a share of the road's extent, at least this many metres. */
+const TERRAIN_PAD_M = 150;
+const TERRAIN_PAD_SHARE = 0.06;
+/** Closest the camera may come to what it looks at on a road, so a single lane can fill the view. */
+const ROAD_MIN_DISTANCE_M = 6;
+/** Metres of road either side of the cut framed when it opens. */
+const CUT_FRAME_M = 45;
+
+/**
+ * The road corridor scene (plan 3d-space-phase-a, "Roads: the layered corridor"): the layer ribbons seated on terrain
+ * (or a flat ground), chainage markers every km, pills for the grouping stretches at their mid chainage, a hover
+ * tooltip with chainage, layer and status, the section cut and the fly-along.
+ */
+function RoadScene(props: SceneProps): ReactNode {
+  const { model, frame, ai, mode, view, reframe, explode, layers, settings, selectedId, onSelect, onReady, children } = props;
+  const { exaggeration = ROAD_EXAGGERATION, terrain = true, satellite = false, showPlanned = true, section = null, onSectionChange, flying = false, onFlyingChange, flySpeed = FLY_SPEED_MPS } = props;
+  const L = useLabels();
+  const [ready, setReady] = useState(false);
+  /** What the pointer is over, with its position in the canvas for the tooltip. */
+  const [hover, setHover] = useState<(RoadHover & { x: number; y: number }) | null>(null);
+  const onRoadHover = useCallback((h: RoadHover | null) => {
+    const box = container.current?.getBoundingClientRect();
+    setHover(h && box ? { ...h, x: h.clientX - box.left, y: h.clientY - box.top } : null);
+  }, []);
+  const labelLayer = useLabelLayer();
+  const liftRef = useRef(new Map<string, number>());
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const flyReadout = useRef<HTMLSpanElement>(null);
+  const flyBar = useRef<HTMLDivElement>(null);
+
+  const { origin, alignment, crossSection } = model;
+  const alignmentLocal = useMemo<LocalPoint[]>(() => (origin && alignment ? alignment.geometry.coordinates.map((p) => toLocal(origin, p as [number, number])) : []), [origin, alignment]);
+  const hasLine = alignmentLocal.length >= 2;
+  const start = alignment?.startChainage ?? 0;
+  const end = alignment?.endChainage ?? 0;
+  const line = useMemo(() => alignmentLine(alignmentLocal, start, end), [alignmentLocal, start, end]);
+  const halfWidth = crossSection ? roadWidthM(crossSection) / 2 : 0;
+  const rect = useMemo<LocalRect | null>(() => {
+    if (alignmentLocal.length < 2) return null;
+    const [w, s, e, n] = extentOf(alignmentLocal);
+    const pad = Math.max(TERRAIN_PAD_M, TERRAIN_PAD_SHARE * Math.max(e - w, n - s));
+    return [w - pad, s - pad, e + pad, n + pad];
+  }, [alignmentLocal]);
+  const terrainState = useTerrain(origin, rect, terrain && !!crossSection, satellite);
+  const profile = useMemo(() => (terrainState.field && origin && crossSection ? groundProfile(terrainState.field, origin, line, halfWidth) : null), [terrainState.field, origin, crossSection, line, halfWidth]);
+  const groundAt = useMemo(() => (profile ? (c: number) => profile.at(c) : null), [profile]);
+  const ground = useCallback((c: number) => groundAt?.(c) ?? 0, [groundAt]);
+  const stackH = crossSection ? stackHeight(crossSection, exaggeration) : 0;
+  const topAt = useCallback((c: number) => ground(c) + stackH, [ground, stackH]);
+  const visibleLayers = useMemo(() => {
+    const all = crossSection?.layers.map((l) => l.layer) ?? [];
+    // No layer chosen means all of them: a road never shows as nothing.
+    return layers.length ? all.filter((l) => layers.includes(l)) : all;
+  }, [crossSection, layers]);
+  const peelMax = crossSection ? peelGap(crossSection, exaggeration) * Math.max(0, crossSection.layers.length - 1) : 0;
+
+  // The whole road with the stack at full peel, so peeling never reframes the camera.
+  const bounds = useMemo<SceneBounds>(() => {
+    if (!rect || !crossSection) return { min: [-20, 0, -20], max: [20, 10, 20] };
+    const [w, s, e, n] = extentOf(alignmentLocal);
+    const samples = Array.from({ length: 64 }, (_, i) => ground(start + ((end - start) * i) / 63));
+    return {
+      min: [w - halfWidth, Math.min(...samples), -n - halfWidth],
+      max: [e + halfWidth, Math.max(...samples) + stackH + peelMax, -s + halfWidth],
+    };
+  }, [rect, crossSection, alignmentLocal, ground, start, end, halfWidth, stackH, peelMax]);
+  const radius = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2;
+
+  const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
+  const focus = useMemo<SceneBounds | null>(() => {
+    const n = selectedId ? nodeById.get(selectedId) : undefined;
+    if (!n || !isStretch(n)) return null;
+    return stretchBounds(line, n.fromChainage, n.toChainage, { halfWidthM: halfWidth, heightM: stackH + peelMax, groundAt: ground });
+  }, [selectedId, nodeById, line, halfWidth, ground, stackH, peelMax]);
+
+  // Opening the cut flies to it, close enough to read the stack; sliding it then leaves the camera be.
+  const [cutOpenedAt, setCutOpenedAt] = useState<number | null>(section);
+  if ((section === null) !== (cutOpenedAt === null)) setCutOpenedAt(section);
+  const cutFocus = useMemo<SceneBounds | null>(
+    () => (cutOpenedAt === null ? null : stretchBounds(line, cutOpenedAt - CUT_FRAME_M, cutOpenedAt + CUT_FRAME_M, { halfWidthM: halfWidth, heightM: stackH + peelMax, groundAt: ground })),
+    [cutOpenedAt, line, halfWidth, ground, stackH, peelMax],
+  );
+
+  // Markers thin out as the road shrinks on screen (MarkerSpacing reports the step).
+  const [markerStepM, setMarkerStepM] = useState(1000);
+  const markers = useMemo(() => (alignment ? markerChainages(start, end, markerStepM) : []), [alignment, start, end, markerStepM]);
+  // The opening 3D view looks along the road's first third; the other presets frame the whole road.
+  const viewPose = useCallback(
+    (v: CameraPresetName, lens: Lens) => (v === "3d" && hasLine ? roadViewPose(line, { halfWidthM: halfWidth, heightM: stackH, groundAt: ground }, lens) : null),
+    [hasLine, line, halfWidth, stackH, ground],
+  );
+  const markerHeight = Math.max(12, stackH * 1.6);
+  const labels = useMemo(
+    () => roadLabels({ nodes: model.nodes, line, topAt, markers, markerHeight, frame, ai, mode, settings, selectedId, hoveredId: hover?.nodeId ?? null, label: L }),
+    [model.nodes, line, topAt, markers, markerHeight, frame, ai, mode, settings, selectedId, hover?.nodeId, L],
+  );
+  const liftIds = useMemo(() => labels.filter((l) => !l.id.startsWith(MARKER_ID)).map((l) => l.id), [labels]);
+
+  const path = useMemo(() => {
+    if (alignmentLocal.length < 2) return null;
+    return flyPath(line.points, flySpeed, { groundAt: (d) => topAt(line.chainageAlong(d)) });
+  }, [alignmentLocal, line, flySpeed, topAt]);
+  const flyAlong = useMemo(
+    () =>
+      path
+        ? {
+            path,
+            playing: flying,
+            onTick: (d: number) => {
+              const length = line.lengthM || 1;
+              if (flyReadout.current) flyReadout.current.textContent = formatChainage(line.chainageAlong(d));
+              if (flyBar.current) flyBar.current.style.width = `${(d / length) * 100}%`;
+            },
+            onEnd: () => onFlyingChange?.(false),
+          }
+        : null,
+    [path, flying, line, onFlyingChange],
+  );
+
+  const tooltip = hover && crossSection ? hoverText(hover, frame, crossSection, nodeById, L) : null;
+  const hasRoad = !!(origin && alignment && crossSection && alignmentLocal.length >= 2);
+  const gridCell = niceStep(radius / 12);
+
+  return (
+    <div
+      ref={container}
+      className="relative h-full w-full overflow-hidden"
+      style={{ background: BACKGROUND }}
+      data-testid="space-canvas"
+      data-ready={ready ? "true" : "false"}
+      data-terrain={terrainState.status}
+      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      onPointerLeave={() => setHover(null)}
+    >
+      <Canvas
+        frameloop="demand"
+        dpr={[1, 2]}
+        gl={{ antialias: false, powerPreference: "high-performance" }}
+        camera={{ fov: 35, near: 0.5, far: Math.max(2000, radius * 40), position: [radius * 2, radius * 1.5, radius * 2] }}
+        onPointerMissed={(e) => {
+          const d = down.current;
+          if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_SLOP_PX) return;
+          if (e.type === "click") onSelect(null);
+        }}
+      >
+        <color attach="background" args={[BACKGROUND]} />
+        <fog attach="fog" args={[BACKGROUND, radius * 8, radius * 22]} />
+        <StudioLights bounds={bounds} />
+        {terrainState.field && origin && rect && profile ? (
+          <Terrain origin={origin} rect={rect} field={terrainState.field} baseM={profile.baseM} imagery={terrainState.imagery} />
+        ) : (
+          <Ground radius={radius} pits={[]} cellSize={gridCell} sectionSize={gridCell * 5} fadeDistance={radius * 2.2} />
+        )}
+        {hasRoad && crossSection && (
+          <>
+            <Bvh firstHitOnly>
+              <RoadCorridor
+                alignmentLocal={alignmentLocal}
+                startChainage={start}
+                endChainage={end}
+                crossSection={crossSection}
+                nodes={model.nodes}
+                frame={frame}
+                visibleLayers={visibleLayers}
+                peel={explode}
+                exaggeration={exaggeration}
+                groundAt={groundAt}
+                showPlanned={showPlanned}
+                cut={section}
+                selectedId={selectedId}
+                hoveredId={hover?.nodeId ?? null}
+                onSelect={onSelect}
+                onHover={onRoadHover}
+                liftRef={liftRef}
+                liftIds={liftIds}
+              />
+            </Bvh>
+            <ChainageMarkers line={line} chainages={markers} topAt={topAt} heightM={markerHeight} />
+            {section !== null && onSectionChange && (
+              <CutPlane line={line} chainage={section} groundAt={ground} halfWidthM={halfWidth + 6} heightM={stackH + peelMax * Math.min(1, explode) + 8} onChange={onSectionChange} />
+            )}
+          </>
+        )}
+        <CameraRig bounds={bounds} view={view} focus={focus ?? cutFocus} reframe={reframe} fly={flyAlong} minDistance={ROAD_MIN_DISTANCE_M} focusMinShare={0} viewPose={viewPose} />
+        <MarkerSpacing line={line} topAt={topAt} onStep={setMarkerStepM} />
+        <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />
+        <Effects meshes={NO_MESHES} outlined={NO_IDS} hoveredId={null} />
+        <ReadySignal
+          enabled={!hasRoad || terrainState.status !== "loading"}
+          onReady={() => {
+            setReady(true);
+            onReady?.();
+          }}
+        />
+      </Canvas>
+      {/* Labels stack among themselves; the cut card, tooltip and fly readout float above all of them. */}
+      <div className="absolute inset-0 isolate pointer-events-none">
+        <Labels items={labels} layer={labelLayer} onSelect={(id) => nodeById.has(id) && onSelect(id)} />
+      </div>
+      {tooltip && hover && (
+        <div
+          role="tooltip"
+          data-testid="road-hover"
+          className="pointer-events-none absolute left-0 top-0 z-20 rounded-xl bg-ink/90 px-3 py-2 text-xs text-white shadow-lg backdrop-blur-sm"
+          style={{ transform: `translate3d(${Math.round(hover.x + 14)}px, ${Math.round(hover.y + 14)}px, 0)` }}
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <span className="size-2.5 rounded-[3px] ring-1 ring-white/30" style={{ background: tooltip.swatch }} />
+            {tooltip.title}
+            <span className="tabular font-medium text-white/75">{tooltip.chainage}</span>
+          </div>
+          <div className="mt-0.5 text-white/75">{tooltip.detail}</div>
+        </div>
+      )}
+      {flying && (
+        <div className={cn("pointer-events-auto absolute left-1/2 top-20 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 text-xs ring-1 ring-black/[0.06] backdrop-blur", FLOATING_SHADOW)} data-testid="fly-hud">
+          <span className="font-medium text-muted">{L("chainage")}</span>
+          <span ref={flyReadout} className="tabular w-12 text-[0.8125rem] font-semibold text-ink">
+            {formatChainage(start)}
+          </span>
+          <div className="h-1.5 w-40 overflow-hidden rounded-full bg-brand-50">
+            <div ref={flyBar} className="h-full w-0 rounded-full bg-brand-600" />
+          </div>
+          <button type="button" onClick={() => onFlyingChange?.(false)} className="h-7 rounded-full bg-brand-600 px-3 font-medium text-white hover:bg-brand-700">
+            Stop
+          </button>
+        </div>
+      )}
+      {section !== null && crossSection && onSectionChange && (
+        <div className="pointer-events-none absolute bottom-20 left-5 z-10 flex max-w-[calc(100%-2.5rem)]">
+          <SectionSlicer crossSection={crossSection} frame={frame} startChainage={start} endChainage={end} chainage={section} onChainageChange={onSectionChange} onClose={() => onSectionChange(null)} />
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+const NO_MESHES: ReadonlyMap<string, Mesh> = new Map();
+const NO_IDS = new Set<string>();
+const MARKER_ID = "chainage:";
+
+/** West, south, east and north of a line in local metres (a loop: a 40 km line may hold too many points to spread). */
+function extentOf(points: LocalPoint[]): [number, number, number, number] {
+  let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    w = Math.min(w, x);
+    e = Math.max(e, x);
+    s = Math.min(s, y);
+    n = Math.max(n, y);
+  }
+  return [w, s, e, n];
+}
+
+/**
+ * The road's labels: a pill over each grouping stretch (a package, its stretches) at its mid chainage, the selected or
+ * hovered stretch's own, and a chainage pill atop each marker post.
+ */
+function roadLabels(s: {
+  nodes: SpaceNode[];
+  line: AlignmentLine;
+  topAt: (c: number) => number;
+  markers: number[];
+  markerHeight: number;
+  frame: TimelineFrame | null;
+  ai: TimelineAi[];
+  mode: SpaceMode;
+  settings: SpaceColorSettings;
+  selectedId: string | null;
+  hoveredId: string | null;
+  label: Labeler;
+}): SpaceLabel[] {
+  const out: SpaceLabel[] = [];
+  const grouping = new Set(groupingStretches(s.nodes).map((n) => n.id));
+  for (const node of s.nodes) {
+    if (!isStretch(node)) continue;
+    const pinned = node.id === s.selectedId || node.id === s.hoveredId;
+    if (!grouping.has(node.id) && !pinned) continue;
+    const mid = (node.fromChainage + node.toChainage) / 2;
+    const [x, y] = s.line.pointAt(mid);
+    const look = floorAppearance(node, s.mode, s.frame, s.settings, s.ai, s.label);
+    out.push({
+      id: node.id,
+      text: node.name,
+      detail: look.label,
+      swatch: look.color,
+      behind: look.behind,
+      aiFlag: look.aiFlag,
+      position: [x, s.topAt(mid) + 1.5, -y],
+      placement: "above",
+      // Wider stretches first: the package over its stretches when space is short.
+      priority: 100 + (node.toChainage - node.fromChainage) / 1000 - node.depth,
+      selected: node.id === s.selectedId,
+      hovered: node.id === s.hoveredId,
+      hint: look.hint,
+    });
+  }
+  for (const c of s.markers) {
+    const [x, y] = s.line.pointAt(c);
+    out.push({ id: `${MARKER_ID}${c}`, text: formatChainage(c), position: [x, s.topAt(c) + s.markerHeight, -y], placement: "above", priority: 10 });
+  }
+  return out;
+}
+
+/** The hover tooltip: layer and lane, the chainage, the layer's status there and the stretch a click selects. */
+function hoverText(hover: RoadHover, frame: TimelineFrame | null, crossSection: CrossSection, nodeById: Map<string, SpaceNode>, L: Labeler) {
+  const stack = sectionStack(frame, crossSection, hover.chainage);
+  const index = stack.findIndex((l) => l.layer === hover.layer);
+  const lane = stack[index]?.lanes.find((x) => x.lane === hover.lane);
+  const status = STATUS_TEXT[statusOf(lane ?? { done: false, planned: false })];
+  const node = hover.nodeId ? nodeById.get(hover.nodeId) : undefined;
+  return {
+    title: `${L(hover.layer)} ${L(hover.lane)}`,
+    chainage: formatChainage(hover.chainage),
+    swatch: `#${layerTint(index, crossSection.layers.length).getHexString()}`,
+    detail: node ? `${status} · ${node.name}` : status,
+  };
 }

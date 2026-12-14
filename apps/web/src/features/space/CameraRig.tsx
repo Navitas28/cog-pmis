@@ -1,10 +1,12 @@
 import { CameraControls } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { type PerspectiveCamera, Vector3 } from "three";
 import { cn } from "@/lib/cn";
+import { FLOATING_SHADOW } from "./scene-utils";
 import type { Vec3 } from "./geometry/frame";
-import { type CameraPose, cameraPreset, frameBounds, type SceneBounds } from "./view-model/camera-presets";
+import { type CameraPose, cameraPreset, frameBounds, type Lens, type SceneBounds } from "./view-model/camera-presets";
+import type { FlyPath } from "./view-model/fly-path";
 import { CAMERA_PRESETS, type CameraPresetName } from "./view-model/types";
 
 export interface CameraRigProps {
@@ -15,7 +17,31 @@ export interface CameraRigProps {
   focus: SceneBounds | null;
   /** Bump to fly to the current view again (a preset pill clicked twice, after the user orbited away). */
   reframe?: number;
+  /** A flight along the road (fly-along): glides the camera down it while playing; null for none. */
+  fly?: FlyAlong | null;
+  /** Closest the camera may come to its target, in metres; default a share of the model's size. */
+  minDistance?: number;
+  /**
+   * A focus is framed no closer than this share of the whole model's framing distance, so it keeps its context
+   * (default FOCUS_MIN_SHARE); a road, long and thin, frames a short stretch close up with 0.
+   */
+  focusMinShare?: number;
+  /** A pose of its own for a view (a road's opening view along it); null or absent uses the preset over the bounds. */
+  viewPose?: (view: CameraPresetName, lens: Lens) => CameraPose | null;
 }
+
+/** The fly-along: the path, whether it plays, and where it has got to. */
+export interface FlyAlong {
+  path: FlyPath;
+  playing: boolean;
+  /** Called every frame of the flight with the metres flown, for a readout outside the canvas (no React render). */
+  onTick?: (distanceM: number) => void;
+  /** Called once the flight reaches the end of the road. */
+  onEnd?: () => void;
+}
+
+/** Seconds the camera takes to swing from where it is to the start of a flight before gliding. */
+const FLY_LEAD_S = 0.9;
 
 /** Seconds a fly-to takes to settle (camera-controls' smooth time). */
 const FLY_SMOOTH_S = 0.55;
@@ -29,8 +55,9 @@ const FOCUS_MIN_SHARE = 0.55;
  * changes, and to the selection's bounds, from the current direction, when the focus changes. The first pose is set
  * without a flight so the first frame is already framed.
  */
-export function CameraRig({ bounds, view, focus, reframe = 0 }: CameraRigProps): ReactNode {
+export function CameraRig({ bounds, view, focus, reframe = 0, fly = null, minDistance, focusMinShare = FOCUS_MIN_SHARE, viewPose }: CameraRigProps): ReactNode {
   const controls = useRef<CameraControls>(null);
+  const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const first = useRef(true);
@@ -46,8 +73,8 @@ export function CameraRig({ bounds, view, focus, reframe = 0 }: CameraRigProps):
   useLayoutEffect(() => {
     const c = controls.current;
     if (!c) return;
-    const pose = cameraPreset(view, bounds, lens);
-    void fly(c, pose, !first.current);
+    const pose = viewPose?.(view, lens) ?? cameraPreset(view, bounds, lens);
+    void goTo(c, pose, !first.current);
     first.current = false;
     // Only a new view (or a reframe request) moves the camera; bounds and lens changes do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -61,7 +88,7 @@ export function CameraRig({ bounds, view, focus, reframe = 0 }: CameraRigProps):
     if (!c || lastBounds.current === boundsKey) return;
     lastBounds.current = boundsKey;
     if (focus) return;
-    void fly(c, frameBounds(directionOf(c), bounds, lens), true);
+    void goTo(c, viewPose?.(view, lens) ?? frameBounds(directionOf(c), bounds, lens), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsKey]);
 
@@ -76,14 +103,58 @@ export function CameraRig({ bounds, view, focus, reframe = 0 }: CameraRigProps):
     }
     const dir = directionOf(c);
     const whole = frameBounds(dir, bounds, lens);
-    if (!focus) return void fly(c, whole, true);
+    if (!focus) return void goTo(c, whole, true);
     const pose = frameBounds(dir, focus, lens);
     const wholeDistance = distance(whole);
-    const d = Math.max(distance(pose), FOCUS_MIN_SHARE * wholeDistance);
+    const d = Math.max(distance(pose), focusMinShare * wholeDistance);
     const position: Vec3 = [pose.target[0] + dir[0] * d, pose.target[1] + dir[1] * d, pose.target[2] + dir[2] * d];
-    void fly(c, { position, target: pose.target }, true);
+    void goTo(c, { position, target: pose.target }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
+
+  // Fly-along: a play starts where the last one stopped (from the start once it ended or the path changed), swinging
+  // the camera to the path first; then each frame sets the pose with no smoothing, so the glide is exactly the path's.
+  const flight = useRef<{ path: FlyPath; t: number; lead: number; ended: boolean } | null>(null);
+  const flyPath = fly?.path ?? null;
+  const playing = !!fly?.playing;
+  useEffect(() => {
+    const c = controls.current;
+    if (!c || !flyPath) return;
+    if (!playing) {
+      c.enabled = true;
+      return;
+    }
+    const f = flight.current;
+    // A new path mid-flight (the terrain arrived) carries on from where the camera is; an ended flight starts over.
+    if (!f || f.ended || f.t >= flyPath.durationS) flight.current = { path: flyPath, t: 0, lead: FLY_LEAD_S, ended: false };
+    else Object.assign(f, { path: flyPath, t: Math.min(f.t, flyPath.durationS), lead: FLY_LEAD_S * 0.4 });
+    c.enabled = false;
+    void goTo(c, flyPath.at(flight.current!.t), true);
+    invalidate();
+    return () => void (c.enabled = true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flyPath, playing]);
+  const latestFly = useRef(fly);
+  useEffect(() => {
+    latestFly.current = fly;
+  });
+  useFrame((_, delta) => {
+    const c = controls.current;
+    const f = flight.current;
+    if (!c || !f || !playing || f.path !== flyPath || f.ended) return;
+    invalidate();
+    if (f.lead > 0) {
+      f.lead -= delta;
+      return;
+    }
+    f.t = Math.min(f.path.durationS, f.t + Math.min(delta, 0.1));
+    void goTo(c, f.path.at(f.t), false);
+    latestFly.current?.onTick?.(f.path.distanceAt(f.t));
+    if (f.t >= f.path.durationS && !f.ended) {
+      f.ended = true;
+      latestFly.current?.onEnd?.();
+    }
+  });
 
   return (
     <CameraControls
@@ -91,7 +162,7 @@ export function CameraRig({ bounds, view, focus, reframe = 0 }: CameraRigProps):
       makeDefault
       smoothTime={FLY_SMOOTH_S}
       draggingSmoothTime={0.12}
-      minDistance={Math.max(2, radius * 0.15)}
+      minDistance={minDistance ?? Math.max(2, radius * 0.15)}
       maxDistance={radius * 12}
       // Never under the ground: the lowest view looks a little up at the stack.
       maxPolarAngle={Math.PI / 2 - 0.02}
@@ -111,14 +182,14 @@ function directionOf(c: CameraControls): Vec3 {
   return [back.x, back.y, back.z];
 }
 
-function fly(c: CameraControls, pose: CameraPose, animate: boolean) {
+function goTo(c: CameraControls, pose: CameraPose, animate: boolean) {
   return c.setLookAt(...pose.position, ...pose.target, animate);
 }
 
 const distance = (p: CameraPose) => Math.hypot(p.position[0] - p.target[0], p.position[1] - p.target[1], p.position[2] - p.target[2]);
 
-/** The soft drop shadow of controls floating over the canvas. */
-export const FLOATING_SHADOW = "shadow-[0_1px_2px_rgba(31,36,48,0.06),0_6px_20px_-6px_rgba(31,36,48,0.18)]";
+// Moved to scene-utils.ts; kept here until SpacePage imports it from there.
+export { FLOATING_SHADOW } from "./scene-utils";
 
 const VIEW_NAMES: Record<CameraPresetName, string> = { "3d": "3D Iso", top: "Top Plan", south: "South", east: "East" };
 
