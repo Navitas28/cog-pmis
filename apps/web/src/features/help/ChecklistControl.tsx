@@ -52,7 +52,7 @@ export function ChecklistControl({ stepId, entry }: { stepId: HelpStepId; entry:
             Your result
           </p>
           <p className="mt-0.5 text-[0.8125rem] text-muted">
-            {entry && entry.status !== "not_started" ? (
+            {entry?.updatedAt && entry.status !== "not_started" ? (
               <>
                 Saved <span title={formatDateTime(entry.updatedAt)}>{formatTimeAgo(entry.updatedAt).replace(/^\p{Lu}/u, (c) => c.toLowerCase())}</span>
               </>

@@ -55,7 +55,7 @@ export function TeamGrid({ team }: { team: HelpTeamProgress }) {
   const cellTitle = (stepId: string, entry: HelpChecklistEntry | undefined) => {
     const lines = [`Step ${stepId}${guideOf.get(stepId) ? `: ${guideOf.get(stepId)!.title}` : ""}`, STATUS_TITLES[entry?.status ?? "not_started"]];
     if (entry?.note) lines.push(entry.note);
-    if (entry && entry.status !== "not_started") lines.push(`Saved ${formatDateTime(entry.updatedAt)}`);
+    if (entry?.updatedAt && entry.status !== "not_started") lines.push(`Saved ${formatDateTime(entry.updatedAt)}`);
     return lines.join("\n");
   };
 

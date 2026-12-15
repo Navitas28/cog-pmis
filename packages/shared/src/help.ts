@@ -97,7 +97,8 @@ export interface HelpChecklistEntry {
   stepId: HelpStepId;
   status: HelpChecklistStatus;
   note: string | null;
-  updatedAt: string;
+  /** When the tester last set it; null for a step never touched. */
+  updatedAt: string | null;
 }
 
 /** The caller's checklist: one entry per current step, in id order; steps never touched read not_started. */

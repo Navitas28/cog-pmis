@@ -108,6 +108,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Login failure | One wrong one-time code or wrong password, kept for a day with the phone or email and the client address. Lockouts count login failures in rolling windows; a successful sign-in clears none (ADR 0016). |
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
 | SMS adapter | The component that delivers one-time codes through an SMS provider (MSG91 in India), chosen with `SMS_PROVIDER`. Holds no rules; a development adapter, only when chosen explicitly, shows the code instead of sending it. |
+| Test company | A company marked for internal testers, never a customer (ADR 0028). Every user in it sees the Help module: the tester guides, the sample files and the test checklist. Only the command line sets the mark. |
+| Test checklist | Each tester's state of every walkthrough step in a test company: not started, passed, failed or blocked, with a note saying what failed or blocked it. Keyed by the step's permanent id (ADR 0029); the company's admins see every tester's progress. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
 | Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |

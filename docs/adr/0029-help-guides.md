@@ -24,7 +24,8 @@ Two choices are expensive to change once checklist progress is stored and routes
   Endpoints return the guide list, one guide as Markdown, a search over all guides, and the route-to-step map built from the `routes` fields.
   All of them are behind the test-company guard (ADR 0028).
   The web renders the Markdown; it holds no guide content.
-- **Sample files by allow-list.** The API serves only files named in an allow-list in code, from `docs/samples/`.
+- **Sample files by allow-list.** The API serves only files named in an allow-list in code (`apps/api/src/help/samples.ts`), from `docs/samples/` and two end-to-end fixtures the guides use (`e2e/fixtures/tower-block-schedule.xml`, `e2e/fixtures/road-centreline.kml`).
+  A download is matched against the listed names exactly and never joined into a path, so no name can reach another file.
   Real customer files there (gitignored) are never on the list.
 
 ## Alternatives rejected

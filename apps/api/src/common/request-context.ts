@@ -57,3 +57,10 @@ export const AdapterOnly = () => SetMetadata(ADAPTER_ONLY, true);
 export const DEMO_ONLY = "demoOnly";
 /** Marks a demo tool. For tenants that are not demo tenants the endpoint answers 404 before any role check, as if it were not there. */
 export const DemoOnly = () => SetMetadata(DEMO_ONLY, true);
+
+export const TEST_COMPANY_ONLY = "testCompanyOnly";
+/**
+ * Marks a help module endpoint (ADR 0028). For companies that are not test companies the endpoint answers 404 before
+ * any role check, as if it were not there.
+ */
+export const TestCompanyOnly = () => SetMetadata(TEST_COMPANY_ONLY, true);

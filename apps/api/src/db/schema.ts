@@ -1486,3 +1486,32 @@ export const loginFailures = pgTable(
     check("login_failures_method", sql`${t.method} in ('otp', 'password')`),
   ],
 );
+
+// ---------- Help module (ADR 0028, ADR 0029) ----------
+
+/**
+ * A tester's checklist state of one walkthrough step, in a test company. One row per tester and step, written when the
+ * tester first sets a status; a step without a row is not started. `step_id` is the id in the step file's front
+ * matter, which never changes once published; rows of a retired step stay and are no longer shown.
+ */
+export const helpChecklistEntries = pgTable(
+  "help_checklist_entries",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    stepId: text("step_id").notNull(),
+    /** HELP_CHECKLIST_STATUSES in @pmis/shared. */
+    status: text("status").notNull(),
+    /** What failed or what blocked the step; required for failed and blocked. */
+    note: text("note"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("help_checklist_entries_step").on(t.tenantId, t.identityId, t.stepId),
+    check("help_checklist_entries_status", sql`${t.status} in ('not_started', 'passed', 'failed', 'blocked')`),
+    check("help_checklist_entries_note", sql`${t.status} in ('not_started', 'passed') or ${t.note} is not null`),
+  ],
+);

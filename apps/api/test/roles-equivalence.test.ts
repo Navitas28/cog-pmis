@@ -183,6 +183,17 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "NotificationsController.preferences": "any",
   "NotificationsController.setPreferences": "any",
   "NotificationsController.read": "any",
+  // Help module (ADR 0028): every user of a test company, others get 404 from the guard; the service lets only admins
+  // see the team view.
+  "HelpController.guides": "any",
+  "HelpController.guide": "any",
+  "HelpController.search": "any",
+  "HelpController.routes": "any",
+  "HelpController.samples": "any",
+  "HelpController.sample": "any",
+  "HelpController.checklist": "any",
+  "HelpController.setStep": "any",
+  "HelpController.team": "any",
   "ProjectHomeController.get": "any",
   "RolesController.list": "any",
   "RolesController.get": "any",

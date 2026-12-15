@@ -3,7 +3,7 @@ import { Reflector } from "@nestjs/core";
 import { can } from "@pmis/shared";
 import { eq } from "drizzle-orm";
 import { type Db, InjectDb } from "../common/db.module";
-import { ADAPTER_ACCESS, ADAPTER_ONLY, DEMO_ONLY, IS_PUBLIC, PERMISSION, type PermissionRule, type RequestContext, SIGNED_IN } from "../common/request-context";
+import { ADAPTER_ACCESS, ADAPTER_ONLY, DEMO_ONLY, IS_PUBLIC, PERMISSION, type PermissionRule, type RequestContext, SIGNED_IN, TEST_COMPANY_ONLY } from "../common/request-context";
 import { tenants } from "../db/schema";
 import { loadAccess } from "../roles/access";
 import { ApiKeyService } from "./api-key.service";
@@ -14,7 +14,7 @@ import { SESSION_COOKIE, verifySession } from "./session";
  * The caller's role is loaded on every request, so a changed role applies at once (ADR 0019).
  * Every other endpoint declares who may call it: @Permission(module, action), @SignedIn() or @AdapterOnly();
  * an endpoint with none of them is refused, so a new endpoint cannot be open by accident.
- * @DemoOnly() endpoints exist only for demo tenants.
+ * @DemoOnly() endpoints exist only for demo tenants, @TestCompanyOnly() endpoints only for test companies (ADR 0028).
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -40,6 +40,10 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(DEMO_ONLY, targets)) {
       const tenant = await this.db.query.tenants.findFirst({ columns: { demo: true }, where: eq(tenants.id, ctx.tenantId) });
       if (!tenant?.demo) throw new NotFoundException();
+    }
+    if (this.reflector.getAllAndOverride<boolean>(TEST_COMPANY_ONLY, targets)) {
+      const tenant = await this.db.query.tenants.findFirst({ columns: { test: true }, where: eq(tenants.id, ctx.tenantId) });
+      if (!tenant?.test) throw new NotFoundException();
     }
 
     const rule = this.reflector.getAllAndOverride<PermissionRule | undefined>(PERMISSION, targets);

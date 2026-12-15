@@ -95,7 +95,7 @@ export class AuthService {
     if (!access) throw new UnauthorizedException("Your membership is no longer active");
     return {
       identity: identity ? { id: identity.id, name: identity.name, email: identity.email } : null,
-      tenant: tenant ? { id: tenant.id, code: tenant.code, name: tenant.name, labelOverrides: tenant.labelOverrides, demo: tenant.demo } : null,
+      tenant: tenant ? { id: tenant.id, code: tenant.code, name: tenant.name, labelOverrides: tenant.labelOverrides, demo: tenant.demo, test: tenant.test } : null,
       role: access.role.key,
       access,
     };

@@ -35,6 +35,17 @@ function isRepoRoot(dir: string): boolean {
 }
 
 /**
+ * The repo root above `from` (this file by default), or null when there is none, as in a deployment that ships only
+ * the built API. Found the same way as the .env: the first directory up whose package.json declares the workspaces.
+ */
+export function findRepoRoot(from: string = __dirname): string | null {
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    if (isRepoRoot(dir)) return dir;
+    if (path.dirname(dir) === dir) return null;
+  }
+}
+
+/**
  * Loads the repo-root .env once, without overriding variables already set (tests set their own).
  * Walks up from this file, so it works from src (tsx) and from dist (compiled), and stops at the repo root: a git
  * worktree inside another checkout (.claude/worktrees) never reads the outer checkout's .env and its database.
