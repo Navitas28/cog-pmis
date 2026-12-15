@@ -33,6 +33,7 @@ Section 6a (the 3D view, 7 minutes) fits after the road, or replaces sections 3 
 - Money position: contract value, billed, certified, due from customers, retention held, received, paid to vendors and net cash, from the running bills and receipts behind each project's cash flow.
 - Needs attention, grouped by project: overdue recovery actions, periods waiting to close, delays, and places where the site and the AI estimate differ by the variance threshold or more.
 - Approvals waiting: road variation V-001 (granular sub-base for widened shoulders, about 1.2 crore) passed the project manager and waits for the director, because the company's variation workflow adds a director step from 1 crore. "Review" opens it.
+  The card also lists the project managers' pending checks (variation V-002 and the measurements), since a director may decide any step; only V-001 is asked of the director as a task.
 - Cash flow vs budget: cash received and paid on every project, cumulative, against the baseline's planned value and budget cost.
 - Cost overrun risk: the road's costs run above the budget cost of the work done; the building is within budget.
 - Company settings > Home screens: move a widget up or hide one; every user's home follows the company layout. "Use the default" puts it back.

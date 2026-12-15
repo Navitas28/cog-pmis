@@ -87,6 +87,14 @@ test("submit the building BOQ; the approver sees it in Approvals waiting on the 
     await expect(qs.page.getByRole("button", { name: "Approve" })).toHaveCount(0);
     qs.noErrors();
 
+    // An admin may decide any step (ADR 0011): the director sees it waiting and can decide it, but is not asked first.
+    const admin = await as(browser, "admin@navkar.demo");
+    await admin.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" }).getByRole("link", { name: /^Review/ }).click();
+    await expect(admin.page.getByRole("heading", { name: "Approval", exact: true })).toBeVisible();
+    await expect(admin.page.getByRole("button", { name: "Approve" })).toBeEnabled();
+    admin.noErrors();
+    await admin.page.close();
+
     const pm = await as(browser, "pm@navkar.demo");
     const task = pm.page.getByRole("list", { name: "Approvals waiting" }).getByRole("listitem", { name: "BOQ of Whitefield Residences, 2 items" });
     await expect(task).toBeVisible();

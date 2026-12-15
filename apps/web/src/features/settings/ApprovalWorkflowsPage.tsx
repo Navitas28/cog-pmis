@@ -91,7 +91,7 @@ function WorkflowCard({ workflow, people, roles, canEdit, seesAmounts }: { workf
     <Card>
       <CardHeader
         title={label}
-        subtitle={`Steps a submitted ${inSentence(label)} goes through, in order.${seesAmounts ? " A step with an amount applies only from that amount upward." : ""} The person who submits never approves.`}
+        subtitle={`Steps a submitted ${inSentence(label)} goes through, in order.${seesAmounts ? " A step with an amount applies only from that amount upward." : ""} Any ${inSentence(L("admin"))} may also decide a step, and is asked when nobody the step names can. The person who submits never approves.`}
         actions={workflow.isDefault ? <Badge>Default</Badge> : <Badge tone="brand">Set by your {inSentence(L("tenant"))}</Badge>}
       />
       <CardBody className="pt-2">

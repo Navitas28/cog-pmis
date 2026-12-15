@@ -43,19 +43,27 @@ describe("decisionRefusal", () => {
   });
 
   it("refuses other roles, and the role outside the project", () => {
-    expect(decisionRefusal(step, { ...actor, access: access("site_engineer") }, "a", boq)).toMatch(/project manager on this project/);
-    expect(decisionRefusal(step, { ...actor, access: access("admin") }, "a", boq)).toMatch(/project manager on this project/);
+    expect(decisionRefusal(step, { ...actor, access: access("site_engineer") }, "a", boq)).toBe("Only a project manager on this project or an admin can decide this step.");
     expect(decisionRefusal(step, { ...actor, projectMember: false }, "a", boq)).toMatch(/project manager on this project/);
+    expect(decisionRefusal({ approverRole: "admin", approverId: null }, actor, "a", boq)).toBe("Only an admin can decide this step.");
   });
 
-  it("lets any admin decide an admin step, project member or not", () => {
-    expect(decisionRefusal({ approverRole: "admin", approverId: null }, { identityId: "b", access: access("admin"), projectMember: false }, "a", boq)).toBeNull();
+  it("lets any admin decide any step, project member or not (ADR 0011, ADR 0019)", () => {
+    const admin = { identityId: "b", access: access("admin"), projectMember: false };
+    expect(decisionRefusal({ approverRole: "admin", approverId: null }, admin, "a", boq)).toBeNull();
+    expect(decisionRefusal(step, admin, "a", { module: "boq", action: "reject" })).toBeNull();
+    expect(decisionRefusal({ approverRole: "qs_lead", approverId: null }, admin, "a", boq)).toBeNull();
+    expect(decisionRefusal({ approverRole: null, approverId: "c" }, admin, "a", boq)).toBeNull();
   });
 
-  it("lets only the named person decide a person step, and only on a project they can open", () => {
+  it("never lets an admin decide their own request", () => {
+    expect(decisionRefusal(step, { identityId: "a", access: access("admin"), projectMember: true }, "a", boq)).toMatch(/You submitted this/);
+  });
+
+  it("lets only the named person (or an admin) decide a person step, and only on a project they can open", () => {
     const personStep = { approverRole: null, approverId: "c" };
     expect(decisionRefusal(personStep, { ...actor, identityId: "c" }, "a", boq)).toBeNull();
-    expect(decisionRefusal(personStep, actor, "a", boq)).toMatch(/named approver/);
+    expect(decisionRefusal(personStep, actor, "a", boq)).toBe("Only the named approver or an admin can decide this step.");
     expect(decisionRefusal(personStep, { ...actor, identityId: "c", projectMember: false }, "a", boq)).toMatch(/not a member of this project/);
     expect(decisionRefusal(personStep, { identityId: "c", access: access("admin"), projectMember: false }, "a", boq)).toBeNull();
   });
@@ -76,6 +84,6 @@ describe("decisionRefusal", () => {
   });
 
   it("names a custom role by its name", () => {
-    expect(decisionRefusal({ approverRole: "qs_lead", approverId: null }, actor, "a", { module: "boq", roleName: "QS lead" })).toMatch(/Only a qs lead on this project/);
+    expect(decisionRefusal({ approverRole: "qs_lead", approverId: null }, actor, "a", { module: "boq", roleName: "QS lead" })).toBe("Only a qs lead on this project or an admin can decide this step.");
   });
 });

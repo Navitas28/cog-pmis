@@ -48,8 +48,11 @@ Where a later step only needs a user to exist, make it from the command line ins
 
 ## Checks
 
-- On a project with no project manager on it (for example a new empty one), submitting is refused: "No one other than you can approve the step "Project manager" on this project. Add an approver to the project or change the approval workflow."
+- On a project with no project manager on it (for example a new empty one), the admin's own submission is refused while they are the company's only admin: "No one other than you can approve the step "Project manager" on this project. Add an approver to the project or change the approval workflow."
 - The admin, who submitted, cannot decide: there are no decision buttons for them.
+- The other way round works too: when a project manager submits, the admin may decide it, because an admin may decide any step.
+  The admin sees it under "Approvals waiting" on the Portfolio, and on the approval page "Your decision" has "Approve", "Ask for changes" and "Reject".
+  The admin gets a task (and its notification) for it only when nobody else the step names can decide it, for example when the submitter is the only project manager on the project.
 - "Ask for changes" and "Reject" stay disabled until a comment is typed; either returns the items to draft and the BOQ banner reads "Changes requested by ...: back in draft" (or "Rejected by ...") with the comment.
 - While the BOQ waits, its items cannot be edited, and "Submit for approval" is gone.
 - The project manager sees only the projects ticked for them on the Portfolio and in the project switcher.
@@ -59,7 +62,7 @@ Where a later step only needs a user to exist, make it from the command line ins
 
 ## Why
 
-- Nobody approves their own submission, and every step must have an approver other than the submitter before anything is submitted ([ADR 0011](../../adr/0011-approval-engine.md)).
+- Nobody approves their own submission, not even an admin, and every step must have an approver other than the submitter before anything is submitted; admins count, since an admin may decide any step ([ADR 0011](../../adr/0011-approval-engine.md), amendment of 2026-12-15).
 - The default BOQ workflow is one step decided by a project manager on the project; Company settings > "Approvals" changes it per record type, with steps by amount.
 - Approval fixes the money: the confirmed quantities and rates become the original values, which never change afterwards; assigning work to locations stays open ([step 06](06-assign-quantities.md), [ADR 0012](../../adr/0012-variations.md)).
 - A role decides what a person can do and see, and someone can give only roles within their own access ([ADR 0019](../../adr/0019-roles-and-field-visibility.md)).
@@ -68,6 +71,5 @@ Where a later step only needs a user to exist, make it from the command line ins
 ## Known gaps
 
 - Shortcut 40: there is no withdraw, hold, delegate or parallel step, and someone added to the project after submitting gets no task for the step already waiting ([shortcuts](../../shortcuts.md)).
-  The shortcut's text also says approvers get no notification; that part is out of date, as the approver's task now reaches the bell, and email unless turned off ([known gaps](../known-gaps.md)).
 - Shortcut 68: a person added is not told, and their name, phone or email cannot be changed on screen afterwards ([shortcuts](../../shortcuts.md)).
 - Shortcut 69: no party or location scoping of a person ([shortcuts](../../shortcuts.md)).

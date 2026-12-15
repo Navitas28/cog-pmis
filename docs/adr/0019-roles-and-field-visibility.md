@@ -73,6 +73,7 @@ It now has (ADR 0021): the entities with a definition carry the tags on their fi
 - Each approvable record type names its module (`boq`, `variations`, `measurements`, `bills`).
   An approver of a step is the named person or anyone with the named role on the project, **and only if their role has approve on that module**; deciding to reject or ask for changes also needs reject.
   So removing approve from the project manager role stops those people getting BOQ approval tasks and deciding BOQ approvals, while they still approve variations.
+  The admin role, which always has every action, may decide every step whatever it names (2026-12-15, see the amendment in ADR 0011).
 - The workflow editor lists every role and marks the ones that cannot approve the record type.
 - Approve and reject go to every system role, as before: who is asked is the workflow's choice (ADR 0011).
 

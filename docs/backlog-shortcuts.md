@@ -400,6 +400,20 @@ Acceptance:
 
 Done (ADR 0023). Shortcuts 82 (NCR and snag risks), 83 (milestones inferred from one-day activities) and 84 (no hindrance register) added.
 
+### F5. Site engineer home screen
+
+Pays back 112.
+
+- A third home screen in the widget catalogue for the site engineer: today's work list for their assigned locations, pending inspections and their tasks (domain model 19).
+- A site engineer lands on it instead of the Portfolio.
+- Pending inspections need the quality module (roadmap stretch 6); until then the widget is left out of the catalogue.
+
+Depends on F4.
+
+Acceptance:
+- A site engineer signs in and lands on their work list, which shows the work planned today on their locations and their open tasks.
+- The director and the project manager still land on their own home screens.
+
 ## Phase G - Schedule files and incomplete projects
 
 Follows the project import and data gaps work (`docs/plans/project-import-and-data-gaps.md`, ADR 0025 and ADR 0026), which added shortcuts 90-102.

@@ -49,6 +49,7 @@ There is no "Company settings" link in the sidebar for this role: the project ma
 - Create and edit running bills ("New bill"), "Record certification" and "Record receipt", and set the payment terms.
 - Open periods, set targets, run the variance review, close periods and download both the "Customer report" and the "Internal report".
 - Approve or reject BOQ confirmation, variations, measurements and running bills when a workflow step names the project manager role (every default workflow does) and someone else submitted.
+- Submit for approval when they are the only project manager on the project: the director (any admin) may decide any step, so the admins get the task and the approval page shows "Waiting for" their names ([ADR 0011](../adr/0011-approval-engine.md), amendment of 2026-12-15).
 - Change other people's tasks and assign tasks to others.
 
 ## What the project manager may not do
@@ -59,8 +60,6 @@ There is no "Company settings" link in the sidebar for this role: the project ma
 - Create or revoke API keys.
 - Change company settings: "General" defaults, "Approvals" workflows, "Home screens" and "Progress stages" are read only for this role.
 - Approve their own submission ("You submitted this request, so someone else must decide it.").
-- Submit for approval when they are the only project manager on the project: with the default workflows the API refuses with "No one other than you can approve the step "Project manager" on this project. Add an approver to the project or change the approval workflow."
-  The director does not count, because the default step names the project manager role.
 - Delete a project; no role can, a project is archived by reverting its import ([domain model 20.5](../domain-model.md#205-project-import-and-data-gaps)).
 - Post AI observations from the browser: the Photon intake is for API keys only ([ADR 0006](../adr/0006-photon-observation-api.md)).
 
@@ -76,7 +75,7 @@ If a company admin removes a tag from the role, the screens follow the site engi
 Test companies and dummy users are described in [ADR 0028](../adr/0028-test-companies.md).
 
 1. Run `make tester-setup CODE=<code>` once from the repo root: it makes a test company with one user per system role and prints their phone numbers; the project manager's ends in 002 ([step 00](walkthrough/00-tester-setup.md)).
-   To add another project manager to an existing test company, run `make pm COMPANY=<code> NAME="<name>" EMAIL=<email> PHONE=<phone> PROJECTS="<project code> ..."`; a second project manager is what lets one project manager's submission be approved by another.
+   To add another project manager to an existing test company, run `make pm COMPANY=<code> NAME="<name>" EMAIL=<email> PHONE=<phone> PROJECTS="<project code> ..."`; a second project manager lets one project manager's submission be approved by another, without asking the director.
 2. As the director, give the project manager their projects on Company settings > "Users" (the number in the "Projects" column), unless they create the project themselves or `PROJECTS` already did.
 3. Open the web app, enter the project manager's mobile number and "Send code".
 4. Locally the development SMS adapter shows the one-time code on screen; type it in.
@@ -99,5 +98,3 @@ Things the project manager must not be able to do, and where to try them:
   On `/settings`, `/settings/approvals` and `/settings/home` nothing can be saved.
 - **Approve their own submission.**
   "Submit for approval" on the "BOQ" with a second project manager on the project, then open the approval: the decision is refused with "You submitted this request, so someone else must decide it."
-- **Submit as the only project manager.**
-  With one project manager on the project, "Submit for approval" on the "BOQ" (or "Submit for approval" on a draft running bill) must be refused with the "No one other than you can approve the step" message.

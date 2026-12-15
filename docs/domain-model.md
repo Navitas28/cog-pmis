@@ -228,7 +228,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
-| Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module. Never the person who submitted the request. |
+| Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module; and any admin, whatever the step names (ADR 0011). Never the person who submitted the request, an admin included. Admins are asked (given the task) only when the step names them or nobody it names can decide it. |
 
 ## 4. Tenancy and identity
 
@@ -795,6 +795,7 @@ Quality is continuous, not only a final snag stage.
   - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
   - Actions: approve, reject, hold, request changes, delegate.
   - Every decision is recorded with person, time and comment.
+  - v1 (ADR 0011): sequential steps; approve, reject and request changes. An admin may decide any step, never their own submission.
 - **Notifications:** in-app, email and WhatsApp, with reminders until a task closes.
   Channels and frequency are user and tenant settings.
   v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder) by the `notificationEmail` setting, which each person can override for themselves.

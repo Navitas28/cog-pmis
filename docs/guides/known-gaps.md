@@ -11,6 +11,7 @@ This list is collected from those sections; when a step gains or loses a gap, up
 - [Shortcut 68](../shortcuts.md): there is no sign-up screen: a company and its first admin are made from the command line, a person added under "Users" is not told, and nobody can change a name, phone or email or set or reset an admin password on screen (steps [00](walkthrough/00-tester-setup.md), [01](walkthrough/01-empty-company.md), [10](walkthrough/10-people-and-boq-approval.md), [17](walkthrough/17-fresh-company-and-project-manager.md)).
 - [Shortcut 69](../shortcuts.md): a role cannot be limited to part of the location tree, such as one tower, nor a person to their own party's records (steps [04](walkthrough/04-locations.md), [10](walkthrough/10-people-and-boq-approval.md)).
 - [Shortcut 76](../shortcuts.md): "Parties" is a read-only list: a customer comes from a new customer on a project or an Excel import, and its details cannot be edited on screen (steps [01](walkthrough/01-empty-company.md), [03](walkthrough/03-create-building-project.md)).
+- [Shortcut 112](../shortcuts.md): there is no site engineer home screen with a work list; the site engineer lands on the Portfolio ([site engineer](site-engineer.md)).
 - [Shortcut 82](../shortcuts.md): the director's risks on the Portfolio show schedule slip and cost overrun only, with no quality or snag risks (step [01](walkthrough/01-empty-company.md)).
 
 ## BOQ
@@ -54,8 +55,7 @@ Step [24](walkthrough/24-clear-the-gaps-then-revert.md) also names shortcuts 83,
 ## Approvals and billing
 
 - [Shortcut 40](../shortcuts.md): approvals have no withdraw, hold, delegate, parallel step or escalation, and someone added to a project after a submission gets no task for the step already waiting (steps [10](walkthrough/10-people-and-boq-approval.md), [11](walkthrough/11-measurement-book.md), [12](walkthrough/12-running-bill.md), [13](walkthrough/13-variation-after-confirmation.md)).
-  The shortcut's text also says approvers get no notification.
-  That part is out of date: the approver's task now comes with a notification in the app, and by email unless the email settings turn task emails off ([ADR 0022](../adr/0022-tasks-comments-notifications.md)); step [13](walkthrough/13-variation-after-confirmation.md) checks it.
+  Approvers are told: the task comes with a notification in the app, and by email unless the email settings turn task emails off ([ADR 0022](../adr/0022-tasks-comments-notifications.md)); step [13](walkthrough/13-variation-after-confirmation.md) checks it.
 - [Shortcut 45](../shortcuts.md): the variation reasons are a fixed list (step [13](walkthrough/13-variation-after-confirmation.md)).
 - [Shortcut 46](../shortcuts.md): variations exist only on the customer contract, not on vendor or subcontractor contracts (step [13](walkthrough/13-variation-after-confirmation.md)).
 - [Shortcut 47](../shortcuts.md): a rate change is valued over the item's whole current quantity in the contract value tiles, not only over work after its effective date (step [13](walkthrough/13-variation-after-confirmation.md)).

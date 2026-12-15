@@ -222,6 +222,7 @@ export class ApprovalsService {
 
         const described = await type.prepareSubmission(ctx, tx, { projectId: project.id, recordId: input.recordId });
         const steps = stepsForAmount((await this.tenantSteps(ctx.tenantId, input.recordType, tx)) ?? type.defaultSteps, described.amount);
+        // Admins count: they may decide every step (isApprover).
         for (const step of steps) {
           const approvers = await this.approvers(tx, ctx.tenantId, project.id, toStepApprover(step), ctx.identityId!, type.module);
           if (!approvers.length) {
@@ -321,19 +322,26 @@ export class ApprovalsService {
   }
 
   /**
-   * Identity ids of the people who may decide a step, without the submitter. Same rule as isApprover: the named person
-   * or the role, only people who can open the project, and only roles with approve on the record's module (ADR 0019).
-   * The admin role always has every action and every project, whatever its stored row says (roles/access.ts).
+   * Identity ids of the people asked to decide a step, without the submitter: they get its task, and the submitter
+   * sees them as whom it waits for. Same rule as isApprover: the named person or the role, only people who can open
+   * the project, and only roles with approve on the record's module (ADR 0019). The admin role always has every action
+   * and every project, whatever its stored row says (roles/access.ts).
+   * Admins may decide every step (isApprover), but are asked only when nobody the step names can decide it: so they
+   * are not given every project's approval tasks, and a step is never left with nobody to decide it while an admin
+   * other than the submitter exists (ADR 0011, amended 2026-12-15).
    */
   private async approvers(tx: Tx | Db, tenantId: string, projectId: string, step: StepApprover, submittedBy: string, module: ModuleKey): Promise<string[]> {
     const who = step.approverId ? sql`i.id = ${step.approverId}` : sql`m.role = ${step.approverRole}`;
     const onProject = sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
     const mayApprove = sql`(r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> ${module}, '[]'::jsonb) @> '["approve"]'::jsonb)`;
     const res = await tx.execute(sql`
-      select i.id from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ${who} and ${onProject} and ${mayApprove}
+      select i.id, (${who} and ${onProject} and ${mayApprove}) as named
+      from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
+      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ((${who} and ${onProject} and ${mayApprove}) or r.key = ${ADMIN_ROLE})
     `);
-    return (res.rows as { id: string }[]).map((r) => r.id);
+    const rows = res.rows as { id: string; named: boolean }[];
+    const named = rows.filter((r) => r.named);
+    return (named.length ? named : rows).map((r) => r.id);
   }
 
   private async isMember(tx: Tx | Db, ctx: RequestContext, projectId: string) {

@@ -14,7 +14,7 @@ The role definition is `SYSTEM_ROLES.admin` in `packages/shared/src/access.ts`.
 ## What the director does day to day
 
 - Opens the "Portfolio" to see every project of the company: status, progress against plan, money position and what needs attention.
-- Decides approvals waiting for them (the "Approvals waiting" card on the Portfolio, and "Tasks").
+- Decides approvals: the "Approvals waiting" card on the Portfolio lists every request they may decide, which is any step submitted by someone else; "Tasks" holds the ones they are asked to decide.
 - Onboards people: adds users, gives them a role and chooses their projects.
 - Sets company-wide defaults: approval workflows, home screen layout, progress stages, API keys for other systems.
 - Starts new projects, or lets a project manager do it.
@@ -49,14 +49,15 @@ In practice:
 - Add users ("Add user" on Company settings > "Users"), deactivate them, change their role and choose their projects (the number in the "Projects" column).
 - Create, edit and delete custom roles ("New role" on Company settings > "Roles"), and edit the project manager and site engineer roles.
 - Create and revoke API keys ("Create API key" on Company settings > "Integrations").
+- Decide any approval step submitted by someone else, whatever role or person the step names ([ADR 0011](../adr/0011-approval-engine.md), amendment of 2026-12-15).
+  The default workflows for BOQ confirmation, variations, measurements and running bills have one step, "Project manager"; the project managers on the project get the task, and the director gets it only when none of them can decide (for example when the only project manager submitted).
+  Either way the request is on the director's "Approvals waiting" card, and the approval page offers "Approve", "Ask for changes" and "Reject".
 - Change approval workflows, home screen layouts, progress stages and company defaults.
 - Sign in with email and password as well as a phone code ("Company admin? Use email and password"), because the role edits users ([ADR 0016](../adr/0016-phone-otp-login.md)).
 
 ## What the director may not do
 
 - Decide an approval they submitted themselves: the API answers "You submitted this request, so someone else must decide it." ([ADR 0011](../adr/0011-approval-engine.md)).
-- Decide a step that names another role.
-  The default workflows for BOQ confirmation, variations, measurements and running bills have one step, "Project manager", decided by a project manager of the project, so the director cannot approve them unless Company settings > "Approvals" adds a step for the Admin role or names them.
 - Change the Admin role itself: it is locked on Company settings > "Roles".
 - Change their own role, or leave the company without an active admin.
 - Mark or unmark the company as a test company; that is command line only ([ADR 0028](../adr/0028-test-companies.md)).
@@ -89,9 +90,6 @@ Things the director must not be able to do, and where to try them:
 - **Approve their own submission.**
   As the director, "Submit for approval" on a project's "BOQ" with draft items, then open the approval from "Tasks" or the BOQ banner.
   The decision buttons must be refused with "You submitted this request, so someone else must decide it.", and the director gets no approval task for it.
-- **Approve a project manager step.**
-  With the default workflow, sign in as the site engineer and submit a measurement ("Measurement book", "Record measurement", then "Submit for checking" on the draft).
-  Signed in as the director, open the approval: the director must not be offered a decision on the "Project manager" step, and the project manager gets the task instead.
 - **Edit the Admin role.**
   On Company settings > "Roles", open "Admin": nothing can be changed or saved.
 - **Change their own role.**

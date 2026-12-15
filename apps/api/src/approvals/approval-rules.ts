@@ -3,7 +3,7 @@
  * @pmis/shared, so screens preview the same steps the API picks.
  * Kept free of the database so they are unit tested on their own.
  */
-import { type Access, type ApprovalAction, can, type ModuleKey, resolveLabel } from "@pmis/shared";
+import { type Access, ADMIN_ROLE, type ApprovalAction, can, type ModuleKey, resolveLabel } from "@pmis/shared";
 
 export { compareAmounts, stepsForAmount } from "@pmis/shared";
 
@@ -26,8 +26,14 @@ export const decisionAction = (action: ApprovalAction) => (action === "approve" 
  * Whether a person is an approver of a step: the named person or anyone with the role, in both cases someone who can
  * open the project (a project member, or a role that sees every project), and whose role has approve on the record's
  * module. Without approve, a role named in a workflow gets no approval tasks.
+ *
+ * An admin is an approver of every step, role or named person, because the admin role always has every action and
+ * every project (ADR 0019, amended 2026-12-15 in ADR 0011): a project manager alone on a project can have their work
+ * approved, and a step does not get stuck when its named person leaves. Admins are asked (given the task) only when
+ * nobody the step names can decide it (approvers in approvals.service.ts).
  */
 export function isApprover(step: StepApprover, actor: Actor, module: ModuleKey): boolean {
+  if (actor.access.role.key === ADMIN_ROLE) return true;
   const onProject = actor.access.allProjects || actor.projectMember;
   if (!onProject || !can(actor.access, module, "approve")) return false;
   if (step.approverId) return actor.identityId === step.approverId;
@@ -36,7 +42,7 @@ export function isApprover(step: StepApprover, actor: Actor, module: ModuleKey):
 
 /**
  * Null when the actor may decide the step; otherwise the reason they may not. The submitter never decides their own
- * request. `roleName` names a custom approver role; system roles use their label.
+ * request, not even an admin. `roleName` names a custom approver role; system roles use their label.
  */
 export function decisionRefusal(
   step: StepApprover,
@@ -46,14 +52,16 @@ export function decisionRefusal(
 ): string | null {
   if (actor.identityId === submittedBy) return "You submitted this request, so someone else must decide it.";
   const roleLabel = (opts.roleName ?? resolveLabel(step.approverRole ?? "")).toLowerCase();
+  const adminLabel = resolveLabel(ADMIN_ROLE).toLowerCase();
   if (!isApprover(step, actor, opts.module)) {
     if (step.approverId) {
-      if (actor.identityId !== step.approverId) return "Only the named approver can decide this step.";
+      if (actor.identityId !== step.approverId) return `Only the named approver or an ${adminLabel} can decide this step.`;
       if (!(actor.access.allProjects || actor.projectMember)) return "You are the named approver, but not a member of this project.";
       return "You are the named approver, but your role does not allow approving these records.";
     }
     if (actor.access.role.key === step.approverRole && (actor.access.allProjects || actor.projectMember)) return `Your role (${roleLabel}) does not allow approving these records.`;
-    return `Only a ${roleLabel} on this project can decide this step.`;
+    if (step.approverRole === ADMIN_ROLE) return `Only an ${adminLabel} can decide this step.`;
+    return `Only a ${roleLabel} on this project or an ${adminLabel} can decide this step.`;
   }
   if (opts.action && opts.action !== "approve" && !can(actor.access, opts.module, decisionAction(opts.action))) return "Your role does not allow rejecting these records.";
   return null;

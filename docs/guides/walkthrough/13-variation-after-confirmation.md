@@ -54,7 +54,8 @@ The default variation workflow has one step, "Project manager"; if Company setti
 - "Revised contract value" equals "Original contract value" plus "Approved variations"; a draft is not counted anywhere until it is submitted.
 - The amount in "Pending" moves to "Approved variations" after the approval.
 - The submitter cannot approve: the admin opening the approval sees "You submitted this request, so someone else must decide it."
-- The admin is not the approver of the default step either; a second admin would see "Only a project manager on this project can decide this step."
+- A second admin could decide it, because an admin may decide any step whatever role it names ([ADR 0011](../../adr/0011-approval-engine.md)); they see it under "Approvals waiting" on the Portfolio but get no task, since the project manager is asked.
+- A site engineer opening the approval sees "Only a project manager on this project or an admin can decide this step."
 - A site engineer sees "Variations" but no "Raise variation" button, no money tiles and no "Value" column, and cannot decide the default step.
 - Lower a quantity below what is assigned to locations and submit: it is refused with "<n> is assigned to locations, more than the new quantity <m>. Reduce the allocations first."
 - "Reject" and "Ask for changes" need a comment; after a rejection the status is "Rejected" and the BOQ is unchanged; after "Ask for changes" the variation is a "Draft" again.
@@ -65,7 +66,7 @@ The default variation workflow has one step, "Project manager"; if Company setti
 
 Once the customer has confirmed the BOQ, its quantities and rates are a contract: they are never overwritten, only changed by an approved variation, so the original is always known ([ADR 0012](../../adr/0012-variations.md), [domain model 10.7](../../domain-model.md#107-variations)).
 That is why the grid offers "Raise variation" instead of saving, and why the current quantity changes only at approval.
-The approval engine never lets a person decide their own submission ([ADR 0011](../../adr/0011-approval-engine.md)).
+The approval engine never lets a person decide their own submission, an admin included ([ADR 0011](../../adr/0011-approval-engine.md)).
 A quantity never drops below what is assigned to locations, so allocations always fit their item.
 Work may start on a submitted line ahead of approval; "Item position" flags it as "ahead of approval" in red, and none of it is billed until approved.
 

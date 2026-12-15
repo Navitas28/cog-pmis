@@ -52,7 +52,7 @@ Start from the project of [step 11](11-measurement-book.md), with an approved me
 - "Due" is the certification date plus the 30 credit days.
 - A claim above the measured quantity is refused ("... the claim cannot be more than the N measured").
 - "Submit for approval" stays disabled until changed claims are saved ("Save the claims first").
-- The admin who submitted cannot approve the bill ("You submitted this request, so someone else must decide it.").
+- The admin who submitted cannot approve the bill ("You submitted this request, so someone else must decide it."), although an admin may decide a bill someone else submitted.
 - "Save certification" stays disabled with the problem named until each short line has a reason; "Other" also needs a comment; certifying more than claimed is refused.
 - The receipt cannot be more than is outstanding, nor dated before the certification.
 - "New bill" is disabled while the latest bill is not certified ("Running bill 1 is not certified yet"); once it is, a second bill claims the quantity not certified on bill 1 again.
@@ -66,11 +66,11 @@ Start from the project of [step 11](11-measurement-book.md), with an approved me
 - A bill claims only approved measurements ([step 11](11-measurement-book.md)), within the item's confirmed quantity ([step 10](10-people-and-boq-approval.md)), at the rate in force on each measurement's date; quantity on submitted variations is never claimed.
 - Claimed and certified are kept apart, and less certified than claimed needs a reason from the certification reasons setting; the rest is claimed again on the next bill.
 - Payment terms are copied to each bill when it is made, so changing the terms never rewrites a bill already made.
-- The bill is approved inside the company before it goes to the customer; nobody approves their own submission ([ADR 0011](../../adr/0011-approval-engine.md)).
+- The bill is approved inside the company before it goes to the customer; nobody approves their own submission, an admin included ([ADR 0011](../../adr/0011-approval-engine.md)).
 
 ## Known gaps
 
 - Shortcut 50: no tax (GST) on bills ([shortcuts](../../shortcuts.md)).
 - Shortcut 53: item-rate bills only, and one bill open at a time ([shortcuts](../../shortcuts.md)).
 - Shortcut 62: retention releases are not recorded ([shortcuts](../../shortcuts.md)).
-- Shortcut 40: a submitted bill cannot be withdrawn, and there is no hold, delegate or parallel step ([shortcuts](../../shortcuts.md)); the approver does get a task with a notification, although the shortcut's text says otherwise.
+- Shortcut 40: a submitted bill cannot be withdrawn, and there is no hold, delegate or parallel step ([shortcuts](../../shortcuts.md)).

@@ -274,9 +274,11 @@ describe("configurable roles", () => {
       await pm.post(`/api/v1/approvals/${requestId}/decision`).send({ action: "reject", comment: "Rates to be checked" }).expect(200);
       await setApprove(false);
 
-      // A new submission finds no project manager to ask.
-      const refused = await qs.post(url("/boq/submit")).send({}).expect(409);
-      expect(refused.body.message).toMatch(/No one other than you can approve/);
+      // A new submission finds no project manager to ask, so the admins are asked: an admin may decide any step (ADR 0011).
+      const fallback = (await qs.post(url("/boq/submit")).send({}).expect(201)).body;
+      expect((await approvalTasks(pm)).some((t) => t.entityId === fallback.id)).toBe(false);
+      expect((await approvalTasks(admin)).some((t) => t.entityId === fallback.id)).toBe(true);
+      await admin.post(`/api/v1/approvals/${fallback.id}/decision`).send({ action: "reject", comment: "Rates to be checked" }).expect(200);
 
       // Routed to admins instead, the project manager gets no task.
       await admin

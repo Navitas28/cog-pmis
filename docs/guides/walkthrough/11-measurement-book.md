@@ -50,7 +50,8 @@ Start from the project of [step 10](10-people-and-boq-approval.md): confirmed BO
 
 - The total is the sum of the rows: (1 x 10 x 8 x 0.15) + (4 x 8 x 0.3 x 0.45) - (1 x 2 x 1.5 x 0.15) + 0.5 = 16.37.
 - As the admin on the approval page, "Your decision" reads "You submitted this request, so someone else must decide it."
-- If the project manager records and submits a measurement while they are the only project manager on the project, it is refused: "No one other than you can approve the step "Project manager" on this project. ..."
+- If the project manager records and submits a measurement while they are the only project manager on the project, the admin is asked instead: the admin gets the task and can approve it, because an admin may decide any step, but never their own submission ([ADR 0011](../../adr/0011-approval-engine.md)).
+  It is refused ("No one other than you can approve the step "Project manager" on this project. ...") only when nobody else, admin or project manager, could decide it.
 - After submitting, "Edit" and "Delete draft" are gone: only a draft changes.
 - A correction is a new measurement whose total is negative; "Save draft" stays disabled until the note has at least 3 characters, and the list shows its status as "Correction, draft" with the quantity in red.
 - A correction that takes off more than is approved at that place cannot be approved ("This correction takes more off than has been measured here, so it cannot be approved. Ask for changes instead.").
@@ -65,8 +66,9 @@ Start from the project of [step 10](10-people-and-boq-approval.md): confirmed BO
 - Approved measurements never change; a correction is a negative measurement, the same append-only idea as progress ([domain model 12.1](../../domain-model.md#121-progress-values)).
 - Normally certified is at most measured, and measured at most reported; a break of that order is flagged, not refused.
 - The default checker is a project manager on the project; Company settings > "Approvals" changes it.
+  An admin may check it as well, and the admin here could approve a site engineer's or project manager's measurement, just not their own.
 
 ## Known gaps
 
 - Shortcut 52: measurements have no photos, and a measured chainage range is not drawn on the map ([shortcuts](../../shortcuts.md)).
-- Shortcut 40: a submission cannot be withdrawn, and there is no hold, delegate or parallel step ([shortcuts](../../shortcuts.md)); the checker does get a task with a notification, although the shortcut's text says otherwise.
+- Shortcut 40: a submission cannot be withdrawn, and there is no hold, delegate or parallel step ([shortcuts](../../shortcuts.md)).

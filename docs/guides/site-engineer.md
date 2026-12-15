@@ -20,7 +20,7 @@ A company admin can change it on Company settings > "Roles", so a customer compa
 - Reads the schedule, the BOQ quantities and the period targets to know what is due.
 - Comments on locations and records, mentions people, and works through "Tasks".
 
-The domain model plans a site engineer home with today's work list for their locations ([domain model 19](../domain-model.md#19-dashboards-and-home-screens)); it is not built, so the site engineer lands on the "Portfolio" like everyone else.
+The domain model plans a site engineer home with today's work list for their locations ([domain model 19](../domain-model.md#19-dashboards-and-home-screens)); it is not built (shortcut 112), so the site engineer lands on the "Portfolio" like everyone else.
 
 ## Screens and menu paths
 

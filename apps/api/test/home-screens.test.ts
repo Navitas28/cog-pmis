@@ -102,6 +102,8 @@ describe("home screens", () => {
       // The seed leaves a road variation with the director, and the variation and measurements with project managers.
       const director = (await portfolio(admin)).approvals!;
       expect(director.map((a) => a.title)).toContain("Variation V-001: Granular sub-base for widened shoulders");
+      // An admin may decide every step (ADR 0011, amended 2026-12-15), so the project managers' requests are listed too.
+      expect(director.map((a) => a.title)).toContain("Variation V-002: Plaster to lift lobbies");
       expect(director.every((a) => a.status === "pending" && a.canDecide)).toBe(true);
       const manager = (await portfolio(pm)).approvals!;
       expect(manager.map((a) => a.title)).toContain("Variation V-002: Plaster to lift lobbies");

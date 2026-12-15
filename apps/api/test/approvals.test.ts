@@ -213,8 +213,9 @@ describe("approvals", () => {
       ["Project manager", "pending"],
       ["Director", "waiting"],
     ]);
+    // The admin may decide any step, but is asked only for the step that names them.
     expect((await myOpenTasks(admin)).some((t) => t.entityId === big.id)).toBe(false);
-    await decide(admin, big.id, "approve").expect(403);
+    expect((await admin.get(`/api/v1/approvals/${big.id}`).expect(200)).body.canDecide).toBe(true);
 
     const afterPm = (await decide(pm, big.id, "approve").expect(200)).body as Request;
     expect(afterPm.status).toBe("pending");
@@ -227,7 +228,7 @@ describe("approvals", () => {
     expect(done.steps[1]).toMatchObject({ status: "approved", comment: "Within budget", decidedBy: { name: "Anita Rao" } });
   });
 
-  it("a person step is decided only by that person, and a workflow nobody else can approve is refused", async () => {
+  it("a person step is decided by that person or an admin; when the step names nobody else, the admins are asked", async () => {
     await admin
       .put("/api/v1/approval-workflows/boq")
       .send({ steps: [{ name: "Commercial head", approver: { kind: "person", identityId: adminId }, minAmount: null }] })
@@ -235,7 +236,7 @@ describe("approvals", () => {
     await addItem("Entrance arch", 1, 450000);
     const req = (await submit().expect(201)).body as Request;
     expect(req.steps[0]).toMatchObject({ approver: { kind: "person", identityId: adminId, name: "Anita Rao" } });
-    expect((await decide(pm, req.id, "approve").expect(403)).body.message).toMatch(/named approver/);
+    expect((await decide(pm, req.id, "approve").expect(403)).body.message).toBe("Only the named approver or an admin can decide this step.");
     await decide(admin, req.id, "approve").expect(200);
 
     await admin
@@ -243,16 +244,21 @@ describe("approvals", () => {
       .send({ steps: [{ name: "Self", approver: { kind: "person", identityId: qsId }, minAmount: null }] })
       .expect(200);
     await addItem("Bollards", 20, 3500);
-    const refused = await submit(qs).expect(409);
-    expect(refused.body.message).toMatch(/No one other than you/);
+    // The step names only the submitter, so the admins are asked instead: an admin may decide every step.
+    const self = (await submit(qs).expect(201)).body as Request;
+    const selfView = (await qs.get(`/api/v1/approvals/${self.id}`).expect(200)).body as { waitingOn: { id: string }[] };
+    expect(selfView.waitingOn.map((w) => w.id)).toEqual([adminId]);
+    expect((await myOpenTasks(admin)).some((t) => t.entityId === self.id)).toBe(true);
+    await decide(admin, self.id, "approve").expect(200);
 
-    // A named person must be able to open the project: take qs off the road project for this check.
+    // A named person must be able to open the project: take qs off the road project, and the admins are asked.
     const road = (await db.query(`select id from projects where code = 'SH17-W'`)).rows[0].id;
     const qsMembership = `(select m.id from memberships m join identities i on i.id = m.identity_id where i.email = 'qs@navkar.demo')`;
     await db.query(`delete from project_members where project_id = $1 and membership_id = ${qsMembership}`, [road]);
     const onRoad = await addItem("Kerb stones", 100, 400, road);
-    const notMember = await pm.post(`/api/v1/projects/${road}/boq/submit`).send({}).expect(409);
-    expect(notMember.body.message).toMatch(/No one other than you/);
+    const notMember = (await pm.post(`/api/v1/projects/${road}/boq/submit`).send({}).expect(201)).body as Request;
+    expect(((await pm.get(`/api/v1/approvals/${notMember.id}`).expect(200)).body as { waitingOn: { id: string }[] }).waitingOn.map((w) => w.id)).toEqual([adminId]);
+    await decide(admin, notMember.id, "reject", "Not needed").expect(200);
     await pm.delete(`/api/v1/projects/${road}/boq/items/${onRoad.id}`).expect(204);
     await db.query(`insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m where m.id = ${qsMembership}`, [road]);
 
@@ -268,6 +274,7 @@ describe("approvals", () => {
     expect(reset.body).toMatchObject({ isDefault: true, steps: [{ approver: { kind: "role", role: "project_manager" } }] });
     const workflows = (await pm.get("/api/v1/approval-workflows").expect(200)).body as { recordType: string; isDefault: boolean }[];
     expect(workflows.find((w) => w.recordType === "boq")?.isDefault).toBe(true);
+    await addItem("Flag post", 1, 85000);
     const req2 = (await submit().expect(201)).body as Request;
     await decide(pm, req2.id, "approve").expect(200);
   });
