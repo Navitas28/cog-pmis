@@ -1,5 +1,5 @@
 /**
- * Help module contracts (docs/help-module-plan.md, ADR 0028, ADR 0029): tester guides, sample files and the test
+ * Help module contracts (ADR 0028, ADR 0029): tester guides, sample files and the test
  * checklist. Every endpoint below answers only users of a test company (`tenants.test`); everyone else gets 404.
  *
  * Endpoints, all under /api/v1 and all behind the test-company guard:

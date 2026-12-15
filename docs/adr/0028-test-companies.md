@@ -4,7 +4,7 @@ Date: 2026-12-15. Status: accepted.
 
 ## Context
 
-The help module (`docs/help-module-plan.md`) gives internal testers guides, a Help menu and a test checklist.
+The help module gives internal testers guides, a Help menu and a test checklist.
 Customer users must never see any of it.
 Testers have to see the product exactly as each role sees it: half of what they check is what a project manager or a site engineer may not do.
 A login belongs to one company with one role in v1 (ADR 0002), so a tester runs the walkthrough by signing in as several dummy users of one dummy company.
