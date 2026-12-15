@@ -55,16 +55,16 @@ describe("help module", () => {
 
   beforeAll(async () => {
     app = await createTestApp();
-    tenantId = await company("help-testers", "98222 00001", true);
-    await person("help-testers", "project_manager", "Bala PM", "98222 00002");
-    await person("help-testers", "site_engineer", "Chitra Engineer", "98222 00003");
-    await company("help-others", "98222 00011", true);
-    await company("help-customer", "98222 00021", false);
-    admin = await loginByPhone(app, "+919822200001");
-    pm = await loginByPhone(app, "+919822200002");
-    engineer = await loginByPhone(app, "+919822200003");
-    otherAdmin = await loginByPhone(app, "+919822200011");
-    customer = await loginByPhone(app, "+919822200021");
+    tenantId = await company("help-testers", "98223 00001", true);
+    await person("help-testers", "project_manager", "Bala PM", "98223 00002");
+    await person("help-testers", "site_engineer", "Chitra Engineer", "98223 00003");
+    await company("help-others", "98223 00011", true);
+    await company("help-customer", "98223 00021", false);
+    admin = await loginByPhone(app, "+919822300001");
+    pm = await loginByPhone(app, "+919822300002");
+    engineer = await loginByPhone(app, "+919822300003");
+    otherAdmin = await loginByPhone(app, "+919822300011");
+    customer = await loginByPhone(app, "+919822300021");
   });
 
   afterAll(async () => {
@@ -133,7 +133,7 @@ describe("help module", () => {
 
     it("lists the allow-listed samples with the guides that use them", async () => {
       const samples = (await engineer.get("/api/v1/help/samples").expect(200)).body as HelpSample[];
-      expect(samples.map((s) => s.name)).toEqual(["sample-building-boq.xlsx", "sample-building-schedule.xlsx", "sample-road-boq.xlsx", "sample-road-schedule.xml", "tower-block-schedule.xml"]);
+      expect(samples.map((s) => s.name)).toEqual(["sample-building-boq.xlsx", "sample-building-schedule.xlsx", "sample-road-boq.xlsx", "sample-road-schedule.xml", "tower-block-schedule.xml", "road-centreline.kml"]);
       const boq = samples.find((s) => s.name === "sample-building-boq.xlsx")!;
       expect(boq.sizeBytes).toBe(fs.statSync(path.join(root, "docs/samples/sample-building-boq.xlsx")).size);
       expect(boq.usedBy).toContain("05-boq-import");
