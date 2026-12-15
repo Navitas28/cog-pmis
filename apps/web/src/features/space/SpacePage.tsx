@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
-import { AlertTriangle, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Table2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { GuideButton } from "@/features/help/GuideButton";
 import { legendFor } from "@/features/project/progress-colors";
 import { useProject, useProjectId } from "@/features/project/useProject";
 import { cn } from "@/lib/cn";
@@ -383,6 +384,10 @@ function SpaceView({
                       testId="space-edit-model"
                     />
                   )}
+                  {/* Test companies only: the test steps for this page (ADR 0029). */}
+                  <GuideButton
+                    trigger={({ open, onToggle }) => <PillButton icon={BookOpen} label="Test guide for this page" iconOnly pressed={open} onClick={onToggle} testId="page-guide-button" />}
+                  />
                   <span data-shortcuts-toggle>
                     <PillButton icon={HelpCircle} label="Keyboard shortcuts" iconOnly pressed={helpOpen} onClick={() => setHelpOpen((o) => !o)} shortcut="?" />
                   </span>

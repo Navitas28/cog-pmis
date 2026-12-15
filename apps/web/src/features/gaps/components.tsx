@@ -89,7 +89,7 @@ export function GapBlockedHint({ reason, children }: { reason: string | null; ch
  */
 export function GapConflictDialog() {
   const L = useLabels();
-  const conflict = useSyncExternalStore(gapConflicts.subscribe, gapConflicts.current);
+  const conflict = useSyncExternalStore(gapConflicts.subscribe, gapConflicts.current, gapConflicts.current);
   if (!conflict) return null;
   return (
     <Modal

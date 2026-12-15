@@ -39,6 +39,9 @@ import { MeasurementsPage } from "@/features/billing/MeasurementsPage";
 import { ProjectImportLogPage, TenantImportLogPage } from "@/features/imports/ImportLog";
 import { NotificationPreferencesPage, NotificationsPage, OpenNotificationPage } from "@/features/collaboration/NotificationsPage";
 import { TasksPage, validateTasksSearch } from "@/features/collaboration/TasksPage";
+import { GuidePage } from "@/features/help/GuidePage";
+import { HelpPage } from "@/features/help/HelpPage";
+import { TeamProgressPage } from "@/features/help/TeamProgressPage";
 import { parseSpaceSearch } from "@/features/space/view-model/url-state";
 
 function RequireAuth() {
@@ -112,9 +115,13 @@ const spaceRoute = createRoute({
   component: lazyRouteComponent(() => import("@/features/space/SpacePage"), "SpacePage"),
   validateSearch: parseSpaceSearch,
 });
+// Help for testers of a test company (ADR 0028, ADR 0029); the screens say so to anyone else.
+const helpRoute = createRoute({ getParentRoute: () => appRoute, path: "/help", component: HelpPage });
+const helpTeamRoute = createRoute({ getParentRoute: () => appRoute, path: "/help/team", component: TeamProgressPage });
+const guideRoute = createRoute({ getParentRoute: () => appRoute, path: "/help/$slug", component: GuidePage });
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute, spaceRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute, spaceRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

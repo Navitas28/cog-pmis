@@ -3,7 +3,15 @@ import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
   identity: { id: string; name: string; email: string } | null;
-  tenant: { id: string; code: string; name: string; labelOverrides: Record<string, { one?: string; many?: string; short?: string }>; demo: boolean } | null;
+  tenant: {
+    id: string;
+    code: string;
+    name: string;
+    labelOverrides: Record<string, { one?: string; many?: string; short?: string }>;
+    demo: boolean;
+    /** A test company (ADR 0028): its users see the help module. Set only from the command line. */
+    test: boolean;
+  } | null;
   role: RoleKey;
   /** What the role allows (ADR 0019). Use useAccess() rather than reading it directly. */
   access: Access;

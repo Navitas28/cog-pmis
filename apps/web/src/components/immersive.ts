@@ -20,5 +20,7 @@ function subscribe(listener: () => void) {
 
 /** True while a screen is immersive: the shell hides its chrome. */
 export function useImmersive(): boolean {
-  return useSyncExternalStore(subscribe, () => immersive);
+  const get = () => immersive;
+  // The same value on a server render (component tests render the shell to HTML).
+  return useSyncExternalStore(subscribe, get, get);
 }

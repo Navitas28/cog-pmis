@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
-import { Building2, LayoutDashboard, ListTodo, LogOut, Settings, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
+import { Building2, LayoutDashboard, LifeBuoy, ListTodo, LogOut, Settings, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
 import { useAccess, useLogout, useMe } from "@/features/auth/session";
 import { RecordThreadDrawer } from "@/features/collaboration/RecordThreadDrawer";
 import { GapConflictDialog } from "@/features/gaps";
+import { useHelpEnabled } from "@/features/help/hooks";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
@@ -30,6 +31,7 @@ export function AppShell() {
 
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const immersive = useImmersive();
+  const helpEnabled = useHelpEnabled();
 
   return (
     <LabelScope tenant={me?.tenant?.labelOverrides}>
@@ -70,6 +72,12 @@ export function AppShell() {
                 {can("tasks", "view") && (
                   <NavItem to="/tasks" active={!!matchRoute({ to: "/tasks" })} icon={ListTodo}>
                     {L("task", "many")}
+                  </NavItem>
+                )}
+                {/* Test companies only (ADR 0028). */}
+                {helpEnabled && (
+                  <NavItem to="/help" active={!!matchRoute({ to: "/help", fuzzy: true })} icon={LifeBuoy}>
+                    Help
                   </NavItem>
                 )}
               </div>
