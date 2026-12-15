@@ -260,7 +260,7 @@ export const locationNodes = pgTable(
   (t) => [
     index("location_nodes_project").on(t.projectId),
     index("location_nodes_path").using("gist", t.path),
-    uniqueIndex("location_nodes_project_code").on(t.projectId, t.code),
+    uniqueIndex("location_nodes_project_code").on(t.tenantId, t.projectId, t.code),
   ],
 );
 
