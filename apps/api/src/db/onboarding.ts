@@ -4,7 +4,7 @@
  */
 import { parseArgs } from "node:util";
 import bcrypt from "bcryptjs";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { ADMIN_ROLE, memberInput, normalizePhone } from "@pmis/shared";
 import type { Db } from "./client";
 import * as s from "./schema";
@@ -60,6 +60,31 @@ export function tenantInput(args: string[], env: NodeJS.ProcessEnv = process.env
   return { code, name, adminName, adminEmail, adminPhone, test: values.test ?? false, password: passwordFrom(env) };
 }
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Refuses a phone that a person of another company already has. Sign-in by phone finds people by phone across
+ * companies and asks whoever holds the phone to choose one (ADR 0016), so a made-up or mistyped number that is a real
+ * person's would show that person this company, let them sign in to it, and add a question to their own sign-in.
+ * Only for the command line, which makes people without the company's admin checking who they are; Company settings,
+ * Users keeps the per-company rule of insertMember.
+ */
+async function refusePhoneOfAnotherCompany(tx: Tx, option: string, phone: string, tenantId: string | null) {
+  const [other] = await tx
+    .select({ name: s.identities.name, company: s.tenants.name, code: s.tenants.code })
+    .from(s.identities)
+    .innerJoin(s.tenants, eq(s.tenants.id, s.identities.homeTenantId))
+    .where(tenantId ? and(eq(s.identities.phone, phone), ne(s.identities.homeTenantId, tenantId)) : eq(s.identities.phone, phone))
+    .orderBy(s.tenants.code)
+    .limit(1);
+  if (other) {
+    throw new Error(
+      `${option}: ${phone} already belongs to ${other.name} in company "${other.company}" (${other.code}). ` +
+        "Sign-in by phone would then ask that person to choose a company, and let them into this one. Use the person's own phone number.",
+    );
+  }
+}
+
 /** Creates a company: the tenant, its system roles, its own party and its first admin. */
 export async function createTenant(db: Db, input: TenantInput): Promise<{ tenantId: string; withPassword: boolean }> {
   const taken = await db.select({ id: s.tenants.id }).from(s.tenants).where(eq(s.tenants.code, input.code));
@@ -67,6 +92,7 @@ export async function createTenant(db: Db, input: TenantInput): Promise<{ tenant
   const passwordHash = input.password ? await bcrypt.hash(input.password, 10) : null;
   const tenantId = newId();
   await db.transaction(async (tx) => {
+    await refusePhoneOfAnotherCompany(tx, "--admin-phone", input.adminPhone, null);
     const partyId = newId();
     const identityId = newId();
     await tx.insert(s.tenants).values({ id: tenantId, code: input.code, name: input.name, test: input.test });
@@ -131,7 +157,10 @@ export interface CreatedUser {
   withPassword: boolean;
 }
 
-/** Adds a person to an existing company, as an admin does under Company settings, Users. */
+/**
+ * Adds a person to an existing company, as an admin does under Company settings, Users, and also refuses a phone a
+ * person of another company has.
+ */
 export async function createUser(db: Db, input: UserInput): Promise<CreatedUser> {
   const [tenant] = await db.select({ id: s.tenants.id, name: s.tenants.name, test: s.tenants.test }).from(s.tenants).where(eq(s.tenants.code, input.company));
   if (!tenant) throw new Error(`--company: there is no company with code "${input.company}"`);
@@ -142,6 +171,7 @@ export async function createUser(db: Db, input: UserInput): Promise<CreatedUser>
     const roles = await tx.select({ key: s.roles.key, allProjects: s.roles.allProjects }).from(s.roles).where(eq(s.roles.tenantId, tenant.id)).orderBy(s.roles.key);
     const role = roles.find((r) => r.key === input.role);
     if (!role) throw new Error(`--role: "${input.role}" is not a role of ${tenant.name}. Its roles: ${roles.map((r) => r.key).join(", ")}`);
+    await refusePhoneOfAnotherCompany(tx, "--phone", input.phone, tenant.id);
     const allProjects = role.key === ADMIN_ROLE || role.allProjects;
     if (allProjects && input.projects.length) throw new Error(`--project: the ${role.key} role sees every project, so it needs no --project`);
     const found = input.projects.length

@@ -27,6 +27,13 @@ The tester then signs in as the company's admin, project manager and site engine
 
    `CODE` is the company code: 2 to 40 lowercase letters, digits or dashes, starting with a letter, and not used by another company.
    `NAME="<company>"` is optional; without it the company is called "Test company qa1".
+   On any database other than the local one, give the testers' own phones as well, all three:
+
+   ```bash
+   make tester-setup CODE=qa1 ADMIN_PHONE="98111 00001" PM_PHONE="98111 00002" SITE_PHONE="98111 00003"
+   ```
+
+   Without them it stops before making anything and says the database is not the local one: its API may send codes by real SMS, and a made-up number may be a stranger's.
 3. Read what it prints, for example for `CODE=qa1` on the local database:
 
    ```text
@@ -48,7 +55,7 @@ The tester then signs in as the company's admin, project manager and site engine
    The project manager and site engineer are on no project yet: the admin creates one and adds them under Company settings, Users.
    ```
 
-   The phone numbers are +919, six digits worked out from the code, then 001 (admin), 002 (project manager) and 003 (site engineer), so the same code always gives the same numbers.
+   Without the three phones (local database only), the numbers are +919, six digits worked out from the code, then 001 (admin), 002 (project manager) and 003 (site engineer), so the same code always gives the same numbers.
    The emails are admin@qa1.test, pm@qa1.test and site@qa1.test; locally every email goes to Mailpit at http://localhost:8035.
    Write the three numbers down.
 4. Open the web app (http://localhost:5180 when running locally).
@@ -64,8 +71,9 @@ The tester then signs in as the company's admin, project manager and site engine
 
 Do not use the "Demo users:" row on the local sign-in screen: it fills in the users of the seeded demo company, not of your test company.
 
-The numbers `make tester-setup` makes up may belong to real people.
-On a server whose API sends real SMS, do not use it: make the company and its people one at a time with the testers' own phones instead.
+The numbers `make tester-setup` makes up may belong to real people, so it makes them up only for the local database.
+A phone number that a person of another company already has is refused by every target below and by `make tester-setup`, naming that person and their company: sign-in by phone would ask the real owner to choose a company, and let them into yours.
+If a made-up number is refused, give the three phones yourself.
 The same targets add one more user to a test company at any time:
 
 - `make test-company CODE=<code> NAME="<company>" ADMIN_NAME="<name>" ADMIN_EMAIL=<email> ADMIN_PHONE=<phone>` makes a test company with its first admin.
@@ -96,7 +104,8 @@ A phone number is an Indian mobile ("98111 00002") or + and the country code; pu
 - Under the code field, "Resend code in 30s" counts down, then turns into a "Resend code" link.
 - A code works for 5 minutes; after that, or once used, it says "This code has expired or was already used. Ask for a new code."
 - A number that belongs to no user still moves on to the code step, but no code box appears, and no code signs in.
-- If you use one phone number for users in several companies, the code step shows a "Company" list and "This phone number is used in more than one company. Choose the company."
+- A phone number used by users in several companies makes the code step show a "Company" list and "This phone number is used in more than one company. Choose the company."
+  The `make` targets refuse such a number, so this happens only when an admin adds a person under "Company settings" > "Users" with a phone another company has.
 - Email and password as the project manager or site engineer is refused: "Password sign-in is only for company admins. Sign in with a code sent to your phone."
 - A wrong email or password says "Email or password is incorrect".
 

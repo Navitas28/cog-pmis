@@ -39,13 +39,32 @@ export interface GuideLibrary {
   routes: HelpRouteMap;
 }
 
-/** GUIDES_DIR, or docs/guides in the repo the API runs from. */
-export function guidesDir(env: NodeJS.ProcessEnv = process.env): string {
+/** No guides at all: every guide and step answers 404 and every list is empty. */
+export const EMPTY_GUIDE_LIBRARY: GuideLibrary = Object.freeze({ guides: [], stepIds: [], routes: {} });
+
+/**
+ * Where the guides are: GUIDES_DIR when it is set, whether or not it exists (a configured folder that is missing is a
+ * mistake, and loadGuides says so); otherwise docs/guides in the repo the API runs from, when there is one. Null when
+ * neither is there, as in a deployment that ships only the built API.
+ */
+export function guidesDir(env: NodeJS.ProcessEnv = process.env, root: string | null = findRepoRoot()): string | null {
   const configured = env.GUIDES_DIR?.trim();
   if (configured) return path.resolve(configured);
-  const root = findRepoRoot();
-  if (!root) throw new Error("GUIDES_DIR is not set and the API does not run inside the repository, so there are no tester guides (ADR 0029)");
-  return path.join(root, "docs", "guides");
+  if (!root) return null;
+  const dir = path.join(root, "docs", "guides");
+  return fs.existsSync(dir) ? dir : null;
+}
+
+/**
+ * The guide library the API serves (ADR 0029). Guides that are there are checked strictly, and an invalid one stops
+ * the start. When no guides folder is found at all, `warn` is told and the library is empty: the help endpoints list
+ * nothing and answer 404 to any one guide, step or sample, and the rest of the API starts as usual.
+ */
+export function loadGuideLibrary(warn: (message: string) => void, env: NodeJS.ProcessEnv = process.env, root: string | null = findRepoRoot()): GuideLibrary {
+  const dir = guidesDir(env, root);
+  if (dir) return loadGuides(dir);
+  warn("No tester guides: GUIDES_DIR is not set and there is no docs/guides in a repository around the API, so the help module serves no guides or samples (ADR 0029)");
+  return EMPTY_GUIDE_LIBRARY;
 }
 
 /** Strips Markdown down to the words a reader sees, for search and excerpts. */

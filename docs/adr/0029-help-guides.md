@@ -36,6 +36,8 @@ Two choices are expensive to change once checklist progress is stored and routes
 
 ## Consequences
 
-- The API must ship with `docs/guides/` and the allowed sample files; the folder is configurable with `GUIDES_DIR` for deployments that place it elsewhere.
+- The API serves guides only when it ships with `docs/guides/` and the allowed sample files; the folder is configurable with `GUIDES_DIR` for deployments that place it elsewhere.
+- A deployment with no guides folder at all (no `GUIDES_DIR` and no `docs/guides/` in a repo around the API) still starts: the API logs a warning and serves an empty library, where the guide, search, route, sample and checklist lists are empty and any one guide, sample or step answers 404.
+  A `GUIDES_DIR` that is set but missing, or a guides folder with an invalid guide, still stops the start, so a broken guide keeps failing tests and CI.
 - Adding a step is one file from the template; the API's startup check tells the writer what is wrong.
 - Step ids are permanent once a tester has progress on them.

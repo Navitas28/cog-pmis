@@ -23,6 +23,7 @@ Two designs were open: a tester flag on the person, or a mark on the company.
   A tester signs in as the test company's admin, project manager or site engineer and sees what that role sees.
   The test company's admins act as test leads: they see every tester's checklist progress.
 - **Dummy users from the command line.** `npm run user:create` (or `make admin`, `make pm`, `make site-engineer`) adds a user with a role to an existing company, and `make tester-setup` makes a test company with one user per system role.
+  Both refuse a phone a person of another company already has, and `make tester-setup` makes up phone numbers only for the local database; elsewhere the testers' own phones must be given.
   Locally the development SMS adapter shows the one-time code on screen, so dummy users need no real phone.
 
 ## Alternatives rejected

@@ -3,13 +3,17 @@
 #
 # Variables are passed to the commands through the environment and quoted there, so names with spaces work:
 #   make pm COMPANY=cognecto NAME="Priya Menon" EMAIL=priya@cognecto.in PHONE="98111 00002" PROJECTS="TOWER-A TOWER-B"
+# A recipe reads a value someone typed only as "$$VAR" (the shell's quoted variable), never as $(VAR), which make
+# would paste into the shell text, where quotes, $ or ; in the value would run as shell.
+# Make itself still expands $( ) in values given on its command line; give a value with a $ in the environment
+# instead (NAME='...' make pm ...), where make leaves it as it is.
 #
 # Everything runs against the same database as the API: the repo-root .env (Supabase) when it exists, else local.
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-export CODE NAME ADMIN_NAME ADMIN_EMAIL ADMIN_PHONE COMPANY ROLE EMAIL PHONE PROJECTS
+export CODE NAME ADMIN_NAME ADMIN_EMAIL ADMIN_PHONE COMPANY ROLE EMAIL PHONE PROJECTS PM_PHONE SITE_PHONE
 
 COMPANY_USAGE = Usage: make $@ CODE=<code> NAME="<company>" ADMIN_NAME="<name>" ADMIN_EMAIL=<email> ADMIN_PHONE=<phone>
 USER_USAGE = Usage: make $@ COMPANY=<code> NAME="<name>" EMAIL=<email> PHONE=<phone> [PROJECTS="<project code> ..."]
@@ -17,12 +21,13 @@ USER_USAGE = Usage: make $@ COMPANY=<code> NAME="<name>" EMAIL=<email> PHONE=<ph
 # $(call require,VARS,usage): stops with a clear message when one of VARS is missing or empty.
 require = $(foreach v,$(1),$(if $(strip $($(v))),,$(error $(v) is missing. $(2))))
 
-# $(call create_user,role key): adds a person with that role. Only admins get a password, so ADMIN_PASSWORD is
-# dropped for every other role rather than refused.
+# $(create_user): adds a person with the role in ROLE (exported, set by make user ROLE=... or by the target). Only
+# admins get a password, so ADMIN_PASSWORD is dropped for every other role rather than refused.
 define create_user
 	$(call require,COMPANY NAME EMAIL PHONE,$(USER_USAGE))
 	@set -e; set --; for p in $$PROJECTS; do set -- "$$@" --project "$$p"; done; \
-	$(if $(filter admin,$(1)),,env -u ADMIN_PASSWORD) npm run --silent user:create -- --company "$$COMPANY" --role "$(1)" --name "$$NAME" --email "$$EMAIL" --phone "$$PHONE" "$$@"
+	if [ "$$ROLE" != admin ]; then unset ADMIN_PASSWORD; fi; \
+	npm run --silent user:create -- --company "$$COMPANY" --role "$$ROLE" --name "$$NAME" --email "$$EMAIL" --phone "$$PHONE" "$$@"
 endef
 
 .PHONY: help up install migrate seed dev test e2e check company test-company user admin pm site-engineer supervisor tester-setup
@@ -44,8 +49,11 @@ help:
 	@echo '  make company CODE=<code> NAME="<company>" ADMIN_NAME="<name>" ADMIN_EMAIL=<email> ADMIN_PHONE=<phone>'
 	@echo "                       A customer company with its first admin"
 	@echo "  make test-company ...  The same, marked as a test company (every user sees the Help module)"
-	@echo "  make tester-setup CODE=<code> [NAME=\"<company>\"]"
-	@echo "                       A test company with a dummy admin, project manager and site engineer"
+	@echo "  make tester-setup CODE=<code> [NAME=\"<company>\"] [ADMIN_PHONE=<phone> PM_PHONE=<phone> SITE_PHONE=<phone>]"
+	@echo "                       A test company with a dummy admin, project manager and site engineer."
+	@echo "                       On the local database the phones are made up from CODE unless given. On any other"
+	@echo "                       database the three phones must be given: a made-up number may be a stranger's, who"
+	@echo "                       would get the sign-in codes by SMS."
 	@echo ""
 	@echo "People (in an existing company)"
 	@echo '  make admin COMPANY=<code> NAME="<name>" EMAIL=<email> PHONE=<phone>'
@@ -92,26 +100,40 @@ test-company:
 	$(call require,CODE NAME ADMIN_NAME ADMIN_EMAIL ADMIN_PHONE,$(COMPANY_USAGE))
 	@npm run --silent tenant:create -- --code "$$CODE" --name "$$NAME" --admin-name "$$ADMIN_NAME" --admin-email "$$ADMIN_EMAIL" --admin-phone "$$ADMIN_PHONE" --test
 
-# One test company with one person per system role. Their phones are Indian mobiles derived from CODE (9, six digits
-# from a checksum of CODE, then 001, 002 and 003), so the same CODE always gives the same numbers. They are made-up
-# numbers that may belong to strangers: on a database whose API sends real SMS, give testers their own phones with
-# make test-company and make pm / site-engineer instead.
+# One test company with one person per system role. On the local database their phones are made-up Indian mobiles
+# derived from CODE (9, six digits from a checksum of CODE, then 001, 002 and 003), so the same CODE always gives the
+# same numbers, unless ADMIN_PHONE, PM_PHONE and SITE_PHONE are given. Made-up numbers may belong to strangers, who
+# would get the sign-in codes by SMS, so on any other database the three phones must be given, and the run stops
+# before it writes anything when they are not.
 tester-setup:
-	$(call require,CODE,Usage: make tester-setup CODE=<code> [NAME="<company>"])
+	$(call require,CODE,Usage: make tester-setup CODE=<code> [NAME="<company>"] [ADMIN_PHONE=<phone> PM_PHONE=<phone> SITE_PHONE=<phone>])
 	@set -e; \
-	base=$$(printf '%s' "$$CODE" | cksum | awk '{ printf "+919%06d", $$1 % 1000000 }'); \
+	npm run --silent build -w @pmis/shared; \
+	if [ -n "$$ADMIN_PHONE$$PM_PHONE$$SITE_PHONE" ]; then \
+	  if [ -z "$$ADMIN_PHONE" ] || [ -z "$$PM_PHONE" ] || [ -z "$$SITE_PHONE" ]; then \
+	    echo "Give all three phones, ADMIN_PHONE, PM_PHONE and SITE_PHONE, or (on the local database only) none of them." >&2; exit 1; \
+	  fi; \
+	  admin_phone="$$ADMIN_PHONE"; pm_phone="$$PM_PHONE"; site_phone="$$SITE_PHONE"; \
+	else \
+	  if ! where=$$(npm run --silent db:is-local -w @pmis/api); then \
+	    echo "The database is $$where, not the local one. Its API may send sign-in codes by real SMS, and made-up" >&2; \
+	    echo "phone numbers may be strangers'. Give the testers' own phones: ADMIN_PHONE=<phone> PM_PHONE=<phone> SITE_PHONE=<phone>." >&2; \
+	    exit 1; \
+	  fi; \
+	  base=$$(printf '%s' "$$CODE" | cksum | awk '{ printf "+919%06d", $$1 % 1000000 }'); \
+	  admin_phone="$${base}001"; pm_phone="$${base}002"; site_phone="$${base}003"; \
+	fi; \
 	company="$${NAME:-Test company $$CODE}"; \
 	domain=$$(printf '%s' "$$CODE" | tr 'A-Z' 'a-z').test; \
-	npm run --silent build -w @pmis/shared; \
 	echo "== Test company and its admin"; \
 	npm run --silent tenant:create -w @pmis/api -- --code "$$CODE" --name "$$company" \
-	  --admin-name "$$CODE Admin" --admin-email "admin@$$domain" --admin-phone "$${base}001" --test; \
+	  --admin-name "$$CODE Admin" --admin-email "admin@$$domain" --admin-phone "$$admin_phone" --test; \
 	echo "== Project manager"; \
 	env -u ADMIN_PASSWORD npm run --silent user:create -w @pmis/api -- --company "$$CODE" --role project_manager \
-	  --name "$$CODE Project Manager" --email "pm@$$domain" --phone "$${base}002"; \
+	  --name "$$CODE Project Manager" --email "pm@$$domain" --phone "$$pm_phone"; \
 	echo "== Site engineer"; \
 	env -u ADMIN_PASSWORD npm run --silent user:create -w @pmis/api -- --company "$$CODE" --role site_engineer \
-	  --name "$$CODE Site Engineer" --email "site@$$domain" --phone "$${base}003"; \
+	  --name "$$CODE Site Engineer" --email "site@$$domain" --phone "$$site_phone"; \
 	echo ""; \
 	echo "Sign in with one of the phone numbers above and \"Send code\"."; \
 	echo "Locally (npm run dev) the development SMS provider shows the code on screen."; \
@@ -121,15 +143,18 @@ tester-setup:
 
 user:
 	$(call require,ROLE,$(USER_USAGE) ROLE=<role key>)
-	$(call create_user,$(ROLE))
+	$(create_user)
 
+admin: override ROLE = admin
 admin:
-	$(call create_user,admin)
+	$(create_user)
 
+pm: override ROLE = project_manager
 pm:
-	$(call create_user,project_manager)
+	$(create_user)
 
+site-engineer: override ROLE = site_engineer
 site-engineer:
-	$(call create_user,site_engineer)
+	$(create_user)
 
 supervisor: site-engineer

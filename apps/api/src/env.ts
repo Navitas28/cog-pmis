@@ -36,32 +36,40 @@ function isRepoRoot(dir: string): boolean {
 
 /**
  * The repo root above `from` (this file by default), or null when there is none, as in a deployment that ships only
- * the built API. Found the same way as the .env: the first directory up whose package.json declares the workspaces.
+ * the built API: the first directory up whose package.json declares the workspaces. A git worktree inside another
+ * checkout (.claude/worktrees) has its own package.json, so it is its own root.
  */
 export function findRepoRoot(from: string = __dirname): string | null {
-  for (let dir = from; ; dir = path.dirname(dir)) {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     if (isRepoRoot(dir)) return dir;
     if (path.dirname(dir) === dir) return null;
   }
 }
 
 /**
- * Loads the repo-root .env once, without overriding variables already set (tests set their own).
- * Walks up from this file, so it works from src (tsx) and from dist (compiled), and stops at the repo root: a git
- * worktree inside another checkout (.claude/worktrees) never reads the outer checkout's .env and its database.
+ * The .env file loadEnv reads: the one in the repo root above `from`, or null when there is no repo root or the root
+ * has no .env. A .env anywhere else (apps/api/.env, an outer checkout around a worktree, a home directory above a
+ * deployment) is never read.
+ */
+export function repoEnvFile(from: string = __dirname): string | null {
+  const root = findRepoRoot(from);
+  if (!root) return null;
+  const file = path.join(root, ".env");
+  return fs.existsSync(file) ? file : null;
+}
+
+/**
+ * Loads the repo-root .env once, without overriding variables already set (tests set their own). The root is found
+ * from this file, so it works from src (tsx) and from dist (compiled).
  */
 export function loadEnv() {
   if (loaded) return;
   loaded = true;
-  for (let dir = __dirname; ; dir = path.dirname(dir)) {
-    const envFile = path.join(dir, ".env");
-    if (fs.existsSync(envFile)) {
-      const before = { ...process.env };
-      process.loadEnvFile(envFile);
-      Object.assign(process.env, before);
-      break;
-    }
-    if (isRepoRoot(dir) || path.dirname(dir) === dir) break;
+  const envFile = repoEnvFile();
+  if (envFile) {
+    const before = { ...process.env };
+    process.loadEnvFile(envFile);
+    Object.assign(process.env, before);
   }
   if (process.env.PMIS_LOCAL_DEV === "true") {
     for (const [key, value] of Object.entries(LOCAL_DEV_DEFAULTS)) process.env[key] ??= value;

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/client";
 import { createTenant, createUser, tenantInput, userInput } from "../src/db/onboarding";
 import { findRepoRoot } from "../src/env";
+import { loadGuideLibrary } from "../src/help/guides";
 import { createTestApp } from "./helpers";
 
 type Agent = ReturnType<typeof request.agent>;
@@ -238,6 +239,37 @@ describe("help module", () => {
 
       await pm.get("/api/v1/help/checklist/team").expect(403);
       await engineer.get("/api/v1/help/checklist/team").expect(403);
+    });
+  });
+
+  describe("without a guides folder", () => {
+    let bare: INestApplication;
+    let tester: Agent;
+    const warnings: string[] = [];
+
+    beforeAll(async () => {
+      bare = await createTestApp({ guides: loadGuideLibrary((m) => warnings.push(m), {}, null) });
+      tester = await loginByPhone(bare, "+919822300003");
+    });
+
+    afterAll(async () => {
+      await bare.close();
+    });
+
+    it("starts, with a warning, and lists nothing", async () => {
+      expect(warnings).toHaveLength(1);
+      expect((await tester.get("/api/v1/help/guides").expect(200)).body).toEqual([]);
+      expect((await tester.get("/api/v1/help/search").query({ q: "boq" }).expect(200)).body).toEqual([]);
+      expect((await tester.get("/api/v1/help/routes").expect(200)).body).toEqual({});
+      expect((await tester.get("/api/v1/help/samples").expect(200)).body).toEqual([]);
+      expect(((await tester.get("/api/v1/help/checklist").expect(200)).body as HelpChecklist).entries).toEqual([]);
+    });
+
+    it("answers 404 to any one guide, sample or step", async () => {
+      await tester.get("/api/v1/help/guides/README").expect(404);
+      await tester.get("/api/v1/help/guides/05-boq-import").expect(404);
+      await tester.get("/api/v1/help/samples/sample-building-boq.xlsx").expect(404);
+      await tester.put("/api/v1/help/checklist/05").send({ status: "passed" }).expect(404);
     });
   });
 });

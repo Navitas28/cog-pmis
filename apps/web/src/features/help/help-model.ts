@@ -83,9 +83,26 @@ export function stepsForRoute(map: HelpRouteMap | undefined, guides: readonly He
 export type GuideLink =
   | { kind: "guide"; slug: string; hash: string | null }
   | { kind: "anchor"; hash: string }
+  /** An http, https or mailto address: the only ones a guide may link outside the app. */
   | { kind: "external"; href: string }
   /** A file of the repository outside docs/guides (an ADR, the shortcuts): not served, so not a link. */
-  | { kind: "repo"; path: string };
+  | { kind: "repo"; path: string }
+  /** Any other scheme (javascript:, data:, vbscript:, file:...) or a protocol-relative //host: plain text, never a link. */
+  | { kind: "text" };
+
+/** The schemes a guide may link to outside the app; anything else with a scheme is never a link. */
+const EXTERNAL_LINK = /^(?:https?|mailto):/i;
+/** A scheme (RFC 3986), after the control characters and spaces a browser would drop from it. */
+const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/** A path segment of a link, decoded; a malformed escape stays as written rather than breaking the page. */
+function decodeSegment(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
 
 /** Folder of a guide inside the repository: step files live in docs/guides/walkthrough, the others in docs/guides. */
 function guideFolder(guide: Pick<HelpGuideSummary, "stepId">): string[] {
@@ -94,11 +111,16 @@ function guideFolder(guide: Pick<HelpGuideSummary, "stepId">): string[] {
 
 /**
  * Reads a relative link written in a guide (`05-boq-import.md`, `../known-gaps.md#boq`, `../../shortcuts.md`) as the
- * guide's own folder sees it. Guides become /help pages; anything else in the repository stays plain text.
+ * guide's own folder sees it. Guides become /help pages; anything else in the repository stays plain text. Only
+ * http, https and mailto leave the app; every other scheme is plain text, so this is the one place that keeps a
+ * `javascript:` link out of a guide page (GuideMarkdown hands it the raw href).
  * `knownSlugs`, when given, keeps a link to a guide that does not exist from becoming a dead page.
  */
 export function resolveGuideLink(href: string, from: Pick<HelpGuideSummary, "stepId">, knownSlugs?: ReadonlySet<string>): GuideLink {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) return { kind: "external", href };
+  if (EXTERNAL_LINK.test(href)) return { kind: "external", href };
+  // eslint-disable-next-line no-control-regex
+  const bare = href.replace(/[\u0000-\u0020\u007f]/g, "");
+  if (ANY_SCHEME.test(bare) || /^[/\\]{2}/.test(bare)) return { kind: "text" };
   if (href.startsWith("#")) return { kind: "anchor", hash: href.slice(1) };
   const hashAt = href.indexOf("#");
   const pathPart = hashAt < 0 ? href : href.slice(0, hashAt);
@@ -108,7 +130,7 @@ export function resolveGuideLink(href: string, from: Pick<HelpGuideSummary, "ste
   for (const part of pathPart.split("/")) {
     if (part === "" || part === ".") continue;
     if (part === "..") segments.pop();
-    else segments.push(decodeURIComponent(part));
+    else segments.push(decodeSegment(part));
   }
   const path = segments.join("/");
   const guide = /^docs\/guides\/(?:walkthrough\/)?([^/]+)\.md$/.exec(path);

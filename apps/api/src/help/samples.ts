@@ -57,11 +57,12 @@ export interface SampleFile {
 }
 
 /**
- * The allow-listed samples present in the repo the API runs from, each with the guides that name it. A deployment
- * without the repo serves none.
+ * The allow-listed samples present in the repo the API runs from, each with the guides that name it. None when the
+ * API does not run inside the repo, and none when there are no guides (the empty library of loadGuideLibrary), so
+ * the help module never serves samples without the guides that explain them.
  */
 export function loadSamples(library: GuideLibrary, root: string | null = findRepoRoot()): SampleFile[] {
-  if (!root) return [];
+  if (!root || library.guides.length === 0) return [];
   const out: SampleFile[] = [];
   for (const s of HELP_SAMPLES) {
     const file = path.join(root, s.repoPath);

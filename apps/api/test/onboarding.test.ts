@@ -107,4 +107,26 @@ describe("onboarding from the command line", () => {
       expect(() => userInput(["--company", "c", "--role", "admin"], {})).toThrow("Usage: npm run user:create");
     });
   });
+
+  describe("a phone another company has", () => {
+    it("is refused by tenant:create, naming the person and their company", async () => {
+      const args = tenantInput(["--code", "cli-phone-copy", "--name", "Copy Co", "--admin-name", "Copy", "--admin-email", "copy@cli.test", "--admin-phone", "+91 98111 22200"], {});
+      await expect(createTenant(db, args)).rejects.toThrow('--admin-phone: +919811122200 already belongs to Asha Verma in company "CLI Testers" (cli-testers).');
+      await expect(createTenant(db, args)).rejects.toThrow("Sign-in by phone would then ask that person to choose a company");
+      expect(await rows(`select count(*)::int as n from tenants where code = 'cli-phone-copy'`)).toEqual([{ n: 0 }]);
+    });
+
+    it("is refused by user:create, whatever the role, and nothing is written", async () => {
+      for (const role of ["admin", "site_engineer"]) {
+        const args = userInput(["--company", "cli-customer", "--role", role, "--name", "Copy", "--email", `copy-${role}@cli.test`, "--phone", "98111 22200"], {});
+        await expect(createUser(db, args)).rejects.toThrow('--phone: +919811122200 already belongs to Asha Verma in company "CLI Testers" (cli-testers).');
+      }
+      expect(await rows(`select count(*)::int as n from identities where phone = '+919811122200'`)).toEqual([{ n: 1 }]);
+    });
+
+    it("leaves the per-company message for a phone the same company has", async () => {
+      const args = userInput(["--company", "cli-testers", "--role", "site_engineer", "--name", "Copy", "--email", "copy-same@cli.test", "--phone", "98111 22200"], {});
+      await expect(createUser(db, args)).rejects.toThrow("Asha Verma already has this phone number.");
+    });
+  });
 });

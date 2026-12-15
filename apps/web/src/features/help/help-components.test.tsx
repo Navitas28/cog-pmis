@@ -130,6 +130,21 @@ describe("guide Markdown", () => {
     expect(html).toContain('id="what-you-should-see"');
     expect(html).toContain("<table");
   });
+
+  it("links only http, https and mailto outside the app, and shows any other scheme as text", async () => {
+    const links = "[web](https://example.com/x) [mail](mailto:qa@example.com) [xss](javascript:alert(1)) [data](data:text/html,hi) [vb](vbscript:msgbox) [proto](//evil.example/x)";
+    const html = await renderAt({
+      ui: () => <GuideMarkdown markdown={links} guide={{ stepId: "05" }} />,
+      path: "/help/$slug",
+      url: "/help/05-boq-import",
+      me: makeMe({ test: true }),
+    });
+    expect(html).toContain('href="https://example.com/x"');
+    expect(html).toContain('href="mailto:qa@example.com"');
+    expect(html).not.toMatch(/href="[^"]*(?:javascript|data:|vbscript|evil)/i);
+    expect(html).not.toMatch(/href=""/);
+    for (const text of ["xss", "data", "vb", "proto"]) expect(html).toContain(`<span>${text}</span>`);
+  });
 });
 
 describe("the checklist control", () => {

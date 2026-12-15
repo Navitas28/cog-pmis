@@ -4,7 +4,7 @@ import path from "node:path";
 import { HELP_STEP_SECTIONS } from "@pmis/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { findRepoRoot } from "../env";
-import { guidesDir, loadGuides } from "./guides";
+import { EMPTY_GUIDE_LIBRARY, guidesDir, loadGuideLibrary, loadGuides } from "./guides";
 import { HELP_SAMPLES, loadSamples } from "./samples";
 import { searchGuides } from "./search";
 
@@ -62,6 +62,50 @@ describe("the tester guides in docs/guides", () => {
   it("come from GUIDES_DIR when it is set", () => {
     expect(guidesDir({})).toBe(realDir);
     expect(guidesDir({ GUIDES_DIR: "/srv/guides" })).toBe(path.resolve("/srv/guides"));
+  });
+});
+
+describe("no guides folder", () => {
+  const warnings: string[] = [];
+  const warn = (m: string) => warnings.push(m);
+  let dir: string;
+
+  afterEach(() => {
+    warnings.length = 0;
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("outside a repo: a warning and an empty library, with no samples", () => {
+    expect(guidesDir({}, null)).toBeNull();
+    const library = loadGuideLibrary(warn, {}, null);
+    expect(library).toEqual(EMPTY_GUIDE_LIBRARY);
+    expect(library).toEqual({ guides: [], stepIds: [], routes: {} });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("GUIDES_DIR is not set");
+    expect(searchGuides(library, "boq")).toEqual([]);
+    expect(loadSamples(library, findRepoRoot())).toEqual([]);
+  });
+
+  it("in a repo without docs/guides: the same", () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pmis-noguides-"));
+    expect(guidesDir({}, dir)).toBeNull();
+    expect(loadGuideLibrary(warn, {}, dir)).toEqual(EMPTY_GUIDE_LIBRARY);
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("a GUIDES_DIR that is missing still stops the start", () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pmis-noguides-"));
+    const missing = path.join(dir, "guides");
+    expect(() => loadGuideLibrary(warn, { GUIDES_DIR: missing }, null)).toThrow(`Tester guides not found: ${path.join(missing, "walkthrough")}`);
+    expect(warnings).toEqual([]);
+  });
+
+  it("guides that are there are checked strictly", () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pmis-noguides-"));
+    fs.mkdirSync(path.join(dir, "docs", "guides", "walkthrough"), { recursive: true });
+    expect(() => loadGuideLibrary(warn, {}, dir)).toThrow("Invalid tester guides");
+    expect(loadGuideLibrary(warn, {}, findRepoRoot()).stepIds).toContain("05");
+    expect(warnings).toEqual([]);
   });
 });
 

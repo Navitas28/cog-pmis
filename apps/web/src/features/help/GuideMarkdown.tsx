@@ -67,12 +67,19 @@ export function GuideMarkdown({ markdown, guide, knownSlugs }: { markdown: strin
   );
   return (
     <div className="text-[0.9375rem] text-ink" data-testid="guide-markdown">
-      <Markdown remarkPlugins={[remarkGfm]} components={components}>
+      <Markdown remarkPlugins={[remarkGfm]} components={components} urlTransform={rawUrl}>
         {markdown}
       </Markdown>
     </div>
   );
 }
+
+/**
+ * Hands every URL to the components as written: the only URLs are link targets, which resolveGuideLink allow-lists
+ * (http, https, mailto, guides), and image sources, which are never used (an image shows its alt text). The default
+ * transform would blank an unsafe href, which would then read as a link to the guide's own folder.
+ */
+const rawUrl = (url: string) => url;
 
 const linkClass = "font-medium text-brand-600 underline decoration-brand-200 underline-offset-2 hover:decoration-brand-600";
 
@@ -98,6 +105,8 @@ function GuideAnchor({ href, guide, knownSlugs, children }: { href: string; guid
           <ExternalLink className="size-3 self-center" aria-hidden />
         </a>
       );
+    case "text":
+      return <span>{children}</span>;
     case "repo":
       return (
         <span className="cursor-help underline decoration-slate-300 decoration-dotted underline-offset-2" title={`In the repository: ${link.path}`} data-repo-path={link.path}>

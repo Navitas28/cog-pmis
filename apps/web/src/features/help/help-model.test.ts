@@ -48,6 +48,32 @@ describe("resolveGuideLink", () => {
   it("keeps anchors on the page and web links as they are", () => {
     expect(resolveGuideLink("#checks", fromStep)).toEqual({ kind: "anchor", hash: "checks" });
     expect(resolveGuideLink("https://example.com/x", fromStep)).toEqual({ kind: "external", href: "https://example.com/x" });
+    expect(resolveGuideLink("http://localhost:8035", fromStep)).toEqual({ kind: "external", href: "http://localhost:8035" });
+    expect(resolveGuideLink("HTTPS://Example.com", fromStep)).toEqual({ kind: "external", href: "HTTPS://Example.com" });
+    expect(resolveGuideLink("mailto:qa@example.com", fromStep)).toEqual({ kind: "external", href: "mailto:qa@example.com" });
+  });
+
+  it("reads a malformed escape in a link as written", () => {
+    expect(resolveGuideLink("../../100%-done.md", fromStep)).toEqual({ kind: "repo", path: "docs/100%-done.md" });
+  });
+
+  it("never links any other scheme, however it is written", () => {
+    const hrefs = [
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      " javascript:alert(1)",
+      "java\tscript:alert(1)",
+      "java\nscript:alert(1)",
+      "\u0001javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "file:///etc/passwd",
+      "ftp://example.com",
+      "tel:+919811100001",
+      "//evil.example/x",
+      "\\\\evil.example/x",
+    ];
+    for (const href of hrefs) expect(resolveGuideLink(href, fromStep), href).toEqual({ kind: "text" });
   });
 });
 
