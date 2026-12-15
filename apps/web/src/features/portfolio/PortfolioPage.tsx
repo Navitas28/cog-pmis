@@ -214,7 +214,7 @@ function ProjectCard({ p, blockingGaps }: { p: HomeProject; blockingGaps: number
       </div>
       <div className="mt-6 flex items-end justify-between">
         <div>
-          <p className="text-sm text-muted">Progress</p>
+          <p className="text-sm text-muted">{L("progress")}</p>
           <p className="tabular text-[1.625rem] font-semibold leading-tight">{p.progressPercent.toFixed(1)}%</p>
         </div>
         <div className="text-center">

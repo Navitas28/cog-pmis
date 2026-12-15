@@ -16,7 +16,7 @@ import { api } from "@/lib/api";
 import { formatPercent } from "@/lib/format";
 import { observationTone } from "@/features/observations/observed";
 import { OpenIn3dLink } from "@/features/space/ui/OpenIn3dLink";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { LinearFeatureProps, LinearMap, ObservationRow } from "@/lib/types";
 import { progressColor } from "./progress-colors";
 import { Legend } from "./StackView";
@@ -109,7 +109,7 @@ export default function RoadMap({ projectId }: { projectId: string }) {
         <ObservationLegend tones={pinTones} />
         {stretches && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0 w-6 border-t-2 border-dashed" style={{ borderColor: AI_COLOR }} /> AI observed stretch
+            <span className="h-0 w-6 border-t-2 border-dashed" style={{ borderColor: AI_COLOR }} /> AI observed {inSentence(L("stretch"))}
           </span>
         )}
         <span className="inline-flex items-center gap-1.5">
@@ -285,7 +285,7 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
       const n = nearestOnLine(coords, p);
       if (n.offset / metresPerPixel(p[1], map.getZoom()) > 36) return setReadout(null);
       const ch = alignment.startChainage + (n.along / total) * span;
-      const off = n.offset < 1 ? "on the centreline" : `${Math.round(n.offset)} m ${sideOf(coords, p, n.along) === "left" ? "left (LHS)" : "right (RHS)"}`;
+      const off = n.offset < 1 ? "on the centreline" : `${Math.round(n.offset)} m ${sideOf(coords, p, n.along) === "left" ? `left (${L("lhs")})` : `right (${L("rhs")})`}`;
       setReadout(`${L("chainage")} ${formatChainage(Math.round(ch))} · ${off}`);
     };
     const bindings: [string, string, (e: MapLayerMouseEvent) => void][] = [
@@ -337,7 +337,7 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
               <div className="absolute right-0 mt-2 w-56 space-y-1 rounded-xl bg-white p-2 text-[0.8125rem] shadow-lg ring-1 ring-black/5" role="group" aria-label="Map layers">
                 {(
                   [
-                    ["progress", "Progress"],
+                    ["progress", L("progress")],
                     ["photos", `Photos (${counts.photos})`],
                     ["observations", `AI observations (${counts.observations})`],
                     ["km", "km posts"],
@@ -356,7 +356,7 @@ function RoadCanvas({ projectId, data, layer, photos, observations }: { projectI
           <div
             className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1 text-[0.8125rem] font-medium tabular-nums text-white shadow-lg"
             role="status"
-            aria-label="Chainage"
+            aria-label={L("chainage")}
           >
             {readout}
           </div>

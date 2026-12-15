@@ -27,8 +27,8 @@ Files: `docs/samples/sample-road-boq.xlsx` (the BOQ) and `e2e/fixtures/road-cent
 6. In row B2 "Wet mix macadam" click the "Assigned to locations" cell; in the drawer choose "Spread over many", "Under" "Package 1", "Spread over every" "Stretch", "Layer" "WMM", then click "Spread 45,000 Cum".
 7. Open "Progress" and click "Record progress update"; the drawer opens on "Chainage range".
    Choose "Work" "WMM: B2 Wet mix macadam" and record these one after another, each with "Save":
-   1. "From chainage" 0+000, "To chainage" 1+000, "Side" "Left (LHS)", "Change" "Done".
-   2. The same range with "Side" "Right (RHS)".
+   1. "From chainage" 0+000, "To chainage" 1+000, "Side" "LHS", "Change" "Done".
+   2. The same range with "Side" "RHS".
    3. The same range with "Side" "Both sides" again.
    4. 0+500 to 1+000, "Both sides", "Change" "Remove (correction)", with "Reason for the correction" "Failed density test".
    5. 2+000 to 3+000, "Both sides", "Done".
@@ -41,6 +41,7 @@ Files: `docs/samples/sample-road-boq.xlsx` (the BOQ) and `e2e/fixtures/road-cent
 - After action 2 the tiles "Packages" 1, "Stretches", "Segments" and "Structures" 0, the "Chainage map" card and "Package 1" from 0+000 to 10+000.
 - After action 3 the toast "Split done" and four stretches named "0+000 to 2+500" to "7+500 to 10+000", coded P1-ST1 to P1-ST4, drawn to scale in the "Chainage map".
 - After action 4 the culvert shows as "at 3+850" and as a diamond on the "Structures" line of the chainage map.
+  "Package 1" keeps its scissors.
 - After action 6 the toast "Spread over 4 stretches": 11,250 Cum of WMM on each stretch, split by chainage length.
 - In action 7, entries 1 and 2 add 2,250 Cum each to P1-ST1, entry 3 is refused with "This range is already reported as done", entry 4 takes 2,250 Cum off again, and entry 5 saves "2 entries" (P1-ST1 and P1-ST2, 2,250 Cum each).
 - The "Latest updates" list keeps every entry; the removal carries the badge "Range correction" and its reason.
@@ -52,10 +53,14 @@ Files: `docs/samples/sample-road-boq.xlsx` (the BOQ) and `e2e/fixtures/road-cent
 - In "BOQ", item B2 reads "Done" 15% (6,750 of 45,000 Cum): one side counts half the stretch, and the repeated range added nothing.
 - P1-ST1 is 40% done (0+000 to 0+500 both sides, 2+000 to 2+500 both sides) and P1-ST2 20%.
 - A stretch cannot be added outside its parent's range: "Chainage range must lie inside the parent's range".
+- The scissors on "Package 1" a second time open "Split Package 1" with the note "Package 1 already has stretches over its chainage. Delete them first to split it again." and "Split" disabled; the culvert at a point does not count.
+- "Add package" asks for "From chainage" and "To chainage" ("Optional"), not "At chainage"; a package added with 10+000 to 15+000 shows "10+000 to 15+000", gets its own bar on the "Packages" line of the chainage map and the scissors.
+  The same start and end is refused with "End chainage must be greater than start chainage"; a structure added inside a package asks for "At chainage" instead.
+- Packages, stretches and structures on the chainage have no "Duplicate" button: a copy would lie over the same chainage.
 - A removal without a reason is refused, and removing a range that is not done is refused with "Nothing is reported as done over this range".
 - A range over chainage with no WMM assigned is refused with "Nothing of this item is assigned over that chainage range".
 - The alignment is refused when its length is far from the project's chainage length; "Difference" turns red and "Save alignment" stays disabled.
-- Labels follow the road pack: "Package", "Stretch", "Segment", "Structure", "Chainage", the layers "Subgrade", "GSB", "WMM", "DBM", "BC", and "Employer" for the customer.
+- Labels follow the road pack: "Package", "Stretch", "Segment", "Structure", "Chainage", the layers "Subgrade", "GSB", "WMM", "DBM", "BC", the sides "Both sides", "LHS" and "RHS", and "Employer" for the customer.
 - A site engineer given access to the project can record progress over a range but cannot split, add or import.
 
 ## Why

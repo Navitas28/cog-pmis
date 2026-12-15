@@ -12,7 +12,6 @@ import type { AllocationRow, LocationRow } from "@/lib/types";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, photoProblem, uploadPhotos } from "@/lib/uploads";
 import { spaceKeys } from "@/features/space/hooks/useSpace";
 
-const SIDE_LABEL: Record<Side, string> = { both: "Both sides", lhs: "Left (LHS)", rhs: "Right (RHS)" };
 const isLinear = (a: AllocationRow) => a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage);
 
 type Row = { stage: string; quantity: string };
@@ -197,7 +196,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
 
           {mode === "range" ? (
             <>
-              <Field label="Work" hint={`${L("layer")} and BOQ item laid along the ${inSentence(L("chainage"))}`}>
+              <Field label="Work" hint={`${L("layer")} and ${L("boq_item")} laid along the ${inSentence(L("chainage"))}`}>
                 <Select value={work} onChange={(e) => setWork(e.target.value)} required>
                   <option value="">Choose</option>
                   {linearWork.map(([k, w]) => (
@@ -221,7 +220,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                   <Select value={side} onChange={(e) => setSide(e.target.value as Side)}>
                     {SIDES.map((s) => (
                       <option key={s} value={s}>
-                        {SIDE_LABEL[s]}
+                        {L(s)}
                       </option>
                     ))}
                   </Select>

@@ -181,7 +181,7 @@ function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: Pro
               <StatTile tone="blue" label="Planned by today" value={planned === null ? "-" : `${planned.toFixed(1)}%`} sub={curve && !curve.baseline ? "No baseline yet" : "From the active baseline"} />
             </>
           )}
-          <StatTile tone="mint" label="Progress" value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
+          <StatTile tone="mint" label={L("progress")} value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
           {/* The projected finish first, as on the schedule and cash forecast screens; the planned finish under it. */}
           {forecast.isPending || projectedFinish ? (
             <StatTile
@@ -230,7 +230,7 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
       <Card>
         <CardHeader
           title="Map"
-          subtitle={hasLine ? `Progress along the alignment by ${inSentence(L("layer"))}. Click a stretch or photo for detail; hover the road for the ${inSentence(L("chainage"))}.` : undefined}
+          subtitle={hasLine ? `${L("progress")} along the ${inSentence(L("alignment"))} by ${inSentence(L("layer"))}. Click a ${inSentence(L("stretch"))} or photo for detail; hover the road for the ${inSentence(L("chainage"))}.` : undefined}
           actions={canEdit && a && hasLine ? <PillAction onClick={() => setImporting(true)}>Replace alignment</PillAction> : undefined}
         />
         <CardBody>

@@ -76,7 +76,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
                 onChange={setMode}
                 options={[
                   { value: "spread", label: "Spread over many" },
-                  { value: "single", label: "One location" },
+                  { value: "single", label: `One ${inSentence(L("location"))}` },
                 ]}
               />
               <div className="mt-4">
@@ -114,7 +114,7 @@ export function AllocationDrawer({ project, item, onClose, onChanged }: { projec
                   </div>
                   <button
                     className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-bad disabled:opacity-30"
-                    title={Number(a.doneQuantity) > 0 ? "Progress reported, cannot remove" : "Remove"}
+                    title={Number(a.doneQuantity) > 0 ? `${L("progress")} reported, cannot remove` : "Remove"}
                     disabled={Number(a.doneQuantity) > 0 || remove.isPending}
                     onClick={() => remove.mutate(a.id)}
                     aria-label="Remove assignment"
@@ -174,9 +174,9 @@ function SpreadForm({ project, locations, remaining, unit, itemId, defaultLayer,
       <Field label="Under">
         <TreeSelect value={parentId} onChange={setParentId} options={parents.map((p) => ({ value: p.id, label: p.name, depth: p.depth }))} />
       </Field>
-      <Field label="Spread over every" hint={pack.layers.length ? "Split by chainage length" : "Split equally"}>
+      <Field label="Spread over every" hint={pack.layers.length ? `Split by ${inSentence(L("chainage"))} length` : "Split equally"}>
         <Select value={effectiveType} onChange={(e) => setNodeType(e.target.value)} disabled={!descendantTypes.length}>
-          {descendantTypes.length === 0 && <option>No locations inside</option>}
+          {descendantTypes.length === 0 && <option>No {inSentence(L("location", "many"))} inside</option>}
           {descendantTypes.map((t) => (
             <option key={t} value={t}>
               {L(t)}
@@ -254,10 +254,10 @@ function SingleForm({ project, locations, remaining, itemId, defaultLayer, onDon
           </Field>
           {node?.fromChainage !== null && node?.fromChainage !== node?.toChainage && (
             <div className="grid grid-cols-2 gap-4">
-              <Field label="From chainage" hint={`Default ${formatChainage(Number(node?.fromChainage))}`}>
+              <Field label={`From ${inSentence(L("chainage"))}`} hint={`Default ${formatChainage(Number(node?.fromChainage))}`}>
                 <Input value={from} onChange={(e) => setFrom(e.target.value)} placeholder={formatChainage(Number(node?.fromChainage))} />
               </Field>
-              <Field label="To chainage" hint={`Default ${formatChainage(Number(node?.toChainage))}`}>
+              <Field label={`To ${inSentence(L("chainage"))}`} hint={`Default ${formatChainage(Number(node?.toChainage))}`}>
                 <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder={formatChainage(Number(node?.toChainage))} />
               </Field>
             </div>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { IMPORT_MAX_BYTES, type ProjectImportView, type VerticalKey } from "@pmis/shared";
+import { getPack, IMPORT_MAX_BYTES, type ProjectImportView, type VerticalKey } from "@pmis/shared";
 import { Building2, Check, FileText, Route as RoadIcon, UploadCloud, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { Page } from "@/components/Page";
@@ -14,22 +14,47 @@ import { SCHEDULE_EXTENSIONS } from "@/features/project-import/words";
 
 type Start = "blank" | "file";
 
-const TYPES: { key: VerticalKey; icon: typeof Building2; title: string; body: string; bullets: string[] }[] = [
+type Label = ReturnType<typeof useLabels>;
+
+/** What each project type sets up, in the words of its vertical pack (read inside a LabelScope of that vertical). */
+const TYPES: { key: VerticalKey; icon: typeof Building2; title: string; body: string; bullets: (L: Label) => string[] }[] = [
   {
     key: "building",
     icon: Building2,
     title: "Building",
     body: "Residential, commercial or institutional buildings.",
-    bullets: ["Locations as a tree: site, building, tower, floor, unit", "Progress by stage, for example slab cast", "3D floor view"],
+    bullets: (L) => [
+      `${L("location", "many")} as a tree: ${["site", "building", "tower", "floor", "unit"].map((k) => inSentence(L(k))).join(", ")}`,
+      `${L("progress")} by ${inSentence(L("stage"))}, for example ${inSentence(L("slab_cast"))}`,
+      `3D ${inSentence(L("floor"))} view`,
+    ],
   },
   {
     key: "road",
     icon: RoadIcon,
     title: "Road",
     body: "Highways, expressways, widening and rural roads.",
-    bullets: ["Locations along chainage (km), split into packages and stretches", "Progress by layer over a km range", "Map view along the alignment"],
+    bullets: (L) => [
+      `${L("location", "many")} along ${inSentence(L("chainage"))} (km), split into ${inSentence(L("package", "many"))} and ${inSentence(L("stretch", "many"))}`,
+      `${L("progress")} by ${inSentence(L("layer"))} over a km range`,
+      `Map view along the ${inSentence(L("alignment"))}`,
+    ],
   },
 ];
+
+function TypeBullets({ bullets }: { bullets: (L: Label) => string[] }) {
+  const L = useLabels();
+  return (
+    <ul className="mt-4 space-y-1.5 text-sm text-ink">
+      {bullets(L).map((b) => (
+        <li key={b} className="flex gap-2">
+          <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
+          {b}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function NewProjectPage() {
   const [vertical, setVertical] = useState<VerticalKey | null>(null);
@@ -58,14 +83,9 @@ export function NewProjectPage() {
               </div>
               <p className="text-lg font-semibold">{t.title}</p>
               <p className="mt-1 text-[0.9375rem] text-muted">{t.body}</p>
-              <ul className="mt-4 space-y-1.5 text-sm text-ink">
-                {t.bullets.map((b) => (
-                  <li key={b} className="flex gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                    {b}
-                  </li>
-                ))}
-              </ul>
+              <LabelScope vertical={t.key}>
+                <TypeBullets bullets={t.bullets} />
+              </LabelScope>
             </button>
           ))}
         </CardBody>
@@ -287,7 +307,7 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
             </Field>
           )}
           {start === "file" && form.customer !== "__new" ? null : vertical === "road" && start === "blank" ? (
-            <Field label="Length (km)" hint="Creates the alignment and Package 1 covering the full length" error={errors.lengthM}>
+            <Field label="Length (km)" hint={`Creates the ${inSentence(L("alignment"))} and ${L(getPack(vertical).rootNodeType)} 1 covering the full length`} error={errors.lengthM}>
               <Input type="number" min="0" step="0.001" value={form.lengthKm} onChange={set("lengthKm")} placeholder="24" />
             </Field>
           ) : (

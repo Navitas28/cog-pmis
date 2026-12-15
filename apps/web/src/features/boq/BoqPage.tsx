@@ -279,7 +279,7 @@ export function BoqPage() {
           }
           const v = state.percent;
           return (
-            <button className="flex w-full items-center gap-2 text-left" onClick={() => setAllocItem(p.data!)} title="Assign to locations">
+            <button className="flex w-full items-center gap-2 text-left" onClick={() => setAllocItem(p.data!)} title={`Assign to ${inSentence(L("location", "many"))}`}>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-100">
                 <span className="block h-full rounded-full bg-brand-600" style={{ width: `${v}%` }} />
               </span>

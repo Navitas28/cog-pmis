@@ -25,7 +25,7 @@ export function AddItemModal({ projectId, parent, categories, onClose, onDone }:
         rate: f.rate === "" ? null : Number(f.rate),
       }),
     onSuccess: async () => {
-      toast("ok", parent ? "Sub-item added" : "Item added");
+      toast("ok", parent ? `${L("sub_item")} added` : "Item added");
       await onDone();
       onClose();
     },
@@ -39,7 +39,7 @@ export function AddItemModal({ projectId, parent, categories, onClose, onDone }:
     <Modal
       open
       onClose={onClose}
-      title={parent ? `Add sub-item under ${parent.code}` : "Add item"}
+      title={parent ? `Add ${inSentence(L("sub_item"))} under ${parent.code}` : "Add item"}
       subtitle={parent?.isLeaf ? `${parent.code} becomes a group; its quantity and rate move to sub-items.` : undefined}
       footer={
         <>

@@ -90,7 +90,7 @@ export function PeriodsPage() {
   return (
     <Page
       title={L("period_review")}
-      subtitle="Plan from the baseline, target set by the project manager, achieved from progress updates. Weighted by value."
+      subtitle={`Plan from the ${inSentence(L("baseline"))}, ${inSentence(L("target"))} set by the ${inSentence(L("project_manager"))}, achieved from ${inSentence(L("progress_entry", "many"))}. Weighted by value.`}
       actions={
         <>
           {data.periods.length > 0 && (

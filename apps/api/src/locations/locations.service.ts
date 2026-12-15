@@ -1,8 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { formatChainage, type GapRuleKey, getPack } from "@pmis/shared";
+import { formatChainage, type GapRuleKey, getPack, inSentence } from "@pmis/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
+import type { DbOrTx } from "../imports/adapter";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, locationNodes } from "../db/schema";
@@ -86,11 +88,22 @@ export class LocationsService {
       throw new BadRequestException(`Top-level locations must be of type "${pack.rootNodeType}"`);
     }
 
-    if (typeDef.linear) {
-      if (input.fromChainage === undefined || input.toChainage === undefined) throw new BadRequestException("Chainage range is required");
-      if (input.toChainage <= input.fromChainage) throw new BadRequestException("End chainage must be greater than start chainage");
+    // Linear types need a chainage range; a package may have one, a structure sits at one point (NodeTypeDef.chainage).
+    const hasFrom = input.fromChainage !== undefined;
+    const hasTo = input.toChainage !== undefined;
+    const placed = hasFrom || hasTo;
+    if (typeDef.linear && !placed) throw new BadRequestException("Chainage range is required");
+    if (placed) {
+      const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+      const chainage = inSentence(label("chainage"));
+      const typeLabel = inSentence(label(input.nodeType));
+      if (!typeDef.linear && !typeDef.chainage) throw new BadRequestException(`A ${typeLabel} has no ${chainage}`);
+      if (!hasFrom || !hasTo) throw new BadRequestException(`Give both the start and the end ${chainage}`);
+      if (typeDef.chainage === "point") {
+        if (input.toChainage !== input.fromChainage) throw new BadRequestException(`A ${typeLabel} sits at one ${chainage}: give the same start and end`);
+      } else if (input.toChainage! <= input.fromChainage!) throw new BadRequestException("End chainage must be greater than start chainage");
       if (parent?.fromChainage != null && parent.toChainage != null) {
-        if (input.fromChainage < Number(parent.fromChainage) || input.toChainage > Number(parent.toChainage)) {
+        if (input.fromChainage! < Number(parent.fromChainage) || input.toChainage! > Number(parent.toChainage)) {
           throw new BadRequestException("Chainage range must lie inside the parent's range");
         }
       }
@@ -98,11 +111,13 @@ export class LocationsService {
 
     const id = newId();
     const siblings = await this.db.execute(
-      sql`select count(*)::int as n from location_nodes where project_id = ${projectId} and parent_id is not distinct from ${input.parentId ?? null}`,
+      sql`select count(*)::int as n from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and parent_id is not distinct from ${input.parentId ?? null}`,
     );
     const sort = Number(siblings.rows[0]?.n ?? 0) + 1;
-    const code = input.code?.trim() || (await this.nextCode(projectId, parent?.code ?? null, typeDef.codePrefix));
-    const alignment = typeDef.linear ? await this.db.query.alignments.findFirst({ where: eq(alignments.projectId, projectId) }) : undefined;
+    const code = input.code?.trim() || (await this.nextCode(ctx, projectId, parent?.code ?? null, typeDef.codePrefix));
+    const alignment = placed
+      ? await this.db.query.alignments.findFirst({ where: and(eq(alignments.projectId, projectId), eq(alignments.tenantId, ctx.tenantId)), orderBy: asc(alignments.name) })
+      : undefined;
 
     try {
       const [row] = await this.db
@@ -118,9 +133,9 @@ export class LocationsService {
           path: childPath(parent?.path, id),
           sort,
           alignmentId: alignment?.id ?? null,
-          fromChainage: input.fromChainage !== undefined ? String(input.fromChainage) : null,
-          toChainage: input.toChainage !== undefined ? String(input.toChainage) : null,
-          side: typeDef.linear ? input.side ?? "both" : null,
+          fromChainage: placed ? String(input.fromChainage) : null,
+          toChainage: placed ? String(input.toChainage) : null,
+          side: placed ? input.side ?? "both" : null,
         })
         .returning();
       await this.audit.record(ctx, { action: "create", entityType: "location_node", entityId: id, after: row });
@@ -137,7 +152,7 @@ export class LocationsService {
     const [row] = await this.db
       .update(locationNodes)
       .set({ ...(input.name ? { name: input.name.trim() } : {}), ...(input.code ? { code: input.code.trim() } : {}) })
-      .where(eq(locationNodes.id, nodeId))
+      .where(and(eq(locationNodes.id, nodeId), eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)))
       .returning();
     await this.audit.record(ctx, { action: "update", entityType: "location_node", entityId: nodeId, before: node, after: row });
     return row;
@@ -147,11 +162,11 @@ export class LocationsService {
     await this.access.get(ctx, projectId);
     const node = await this.getNode(ctx, projectId, nodeId);
     const used = await this.db.execute(sql`
-      select count(*)::int as n from allocations a join location_nodes n on n.id = a.location_node_id
-      where n.project_id = ${projectId} and n.path <@ ${node.path}::ltree
+      select count(*)::int as n from allocations a join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
+      where a.tenant_id = ${ctx.tenantId} and n.project_id = ${projectId} and n.path <@ ${node.path}::ltree
     `);
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("This location or one below it has BOQ quantities assigned. Remove those first.");
-    await this.db.execute(sql`delete from location_nodes where project_id = ${projectId} and path <@ ${node.path}::ltree`);
+    await this.db.execute(sql`delete from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and path <@ ${node.path}::ltree`);
     await this.audit.record(ctx, { action: "delete", entityType: "location_node", entityId: nodeId, before: node });
   }
 
@@ -163,11 +178,11 @@ export class LocationsService {
     await this.access.get(ctx, projectId);
     if (!Number.isInteger(times) || times < 1 || times > 100) throw new BadRequestException("Copies must be between 1 and 100");
     const node = await this.getNode(ctx, projectId, nodeId);
-    const subtree = await this.db.select().from(locationNodes).where(sql`${locationNodes.projectId} = ${projectId} and ${locationNodes.path} <@ ${node.path}::ltree`).orderBy(asc(locationNodes.path));
+    const subtree = await this.db.select().from(locationNodes).where(sql`${locationNodes.tenantId} = ${ctx.tenantId} and ${locationNodes.projectId} = ${projectId} and ${locationNodes.path} <@ ${node.path}::ltree`).orderBy(asc(locationNodes.path));
     const parent = node.parentId ? await this.getNode(ctx, projectId, node.parentId) : null;
 
-    const siblingNames = await this.db.execute(sql`select name, code from location_nodes where project_id = ${projectId} and parent_id is not distinct from ${node.parentId}`);
-    const existingCodes = new Set((await this.db.execute(sql`select code from location_nodes where project_id = ${projectId}`)).rows.map((r: Record<string, unknown>) => String(r.code)));
+    const siblingNames = await this.db.execute(sql`select name, code from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and parent_id is not distinct from ${node.parentId}`);
+    const existingCodes = await this.codes(ctx, projectId);
     const numMatch = /^(.*?)(\d+)$/.exec(node.name);
     let maxNum = numMatch ? Number(numMatch[2]) : 0;
     if (numMatch) {
@@ -230,7 +245,11 @@ export class LocationsService {
     return { created };
   }
 
-  /** Splits a linear node's range into equal child nodes, for example a 12 km package into 4 km stretches. */
+  /**
+   * Splits a node's chainage range into equal child nodes, for example a 12 km package into 4 km stretches. A node
+   * that already has children over a range is refused: a second split would lay a second set of stretches over the
+   * first, and one chainage would then sit in two locations. Children at a point (structures) do not stand in the way.
+   */
   async splitLinear(ctx: RequestContext, projectId: string, nodeId: string, input: { childType: string; lengthM: number }) {
     const project = await this.access.get(ctx, projectId);
     const node = await this.getNode(ctx, projectId, nodeId);
@@ -246,39 +265,51 @@ export class LocationsService {
     if (!childType?.linear || !parentType?.children.includes(input.childType)) {
       throw new BadRequestException(`A ${node.nodeType} cannot be split into ${input.childType}`);
     }
-    const existingCodes = new Set((await this.db.execute(sql`select code from location_nodes where project_id = ${projectId}`)).rows.map((r: Record<string, unknown>) => String(r.code)));
-    const rows: (typeof locationNodes.$inferInsert)[] = [];
-    let seq = 1;
-    for (let i = 0; i < count; i++) {
-      const a = from + i * input.lengthM;
-      const b = Math.min(to, a + input.lengthM);
-      let code = `${node.code}-${childType.codePrefix}${seq}`;
-      while (existingCodes.has(code)) code = `${node.code}-${childType.codePrefix}${++seq}`;
-      existingCodes.add(code);
-      seq++;
-      const id = newId();
-      rows.push({
-        id,
-        tenantId: ctx.tenantId,
-        projectId,
-        parentId: node.id,
-        nodeType: input.childType,
-        code,
-        name: `${formatChainage(a)} to ${formatChainage(b)}`,
-        path: childPath(node.path, id),
-        sort: i + 1,
-        alignmentId: node.alignmentId,
-        fromChainage: String(a),
-        toChainage: String(b),
-        side: node.side ?? "both",
-      });
-    }
-    await this.db.transaction(async (tx) => {
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    const rows = await this.db.transaction(async (tx) => {
+      // The node locked: two splits sent at once (a double click) cannot both find it without children.
+      await tx.execute(sql`select id from location_nodes where id = ${node.id} and tenant_id = ${ctx.tenantId} for update`);
+      const ranged = await tx.execute(sql`
+        select node_type from location_nodes
+        where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and parent_id = ${node.id} and to_chainage > from_chainage
+        limit 1
+      `);
+      const existing = (ranged.rows[0] as { node_type: string } | undefined)?.node_type;
+      if (existing) {
+        throw new ConflictException(`${node.name} already has ${inSentence(label(existing, "many"))} over its ${inSentence(label("chainage"))}. Delete them first to split it again.`);
+      }
+      const existingCodes = await this.codes(ctx, projectId, tx);
+      const rows: (typeof locationNodes.$inferInsert)[] = [];
+      let seq = 1;
+      for (let i = 0; i < count; i++) {
+        const a = from + i * input.lengthM;
+        const b = Math.min(to, a + input.lengthM);
+        let code = `${node.code}-${childType.codePrefix}${seq}`;
+        while (existingCodes.has(code)) code = `${node.code}-${childType.codePrefix}${++seq}`;
+        existingCodes.add(code);
+        seq++;
+        const id = newId();
+        rows.push({
+          id,
+          tenantId: ctx.tenantId,
+          projectId,
+          parentId: node.id,
+          nodeType: input.childType,
+          code,
+          name: `${formatChainage(a)} to ${formatChainage(b)}`,
+          path: childPath(node.path, id),
+          sort: i + 1,
+          alignmentId: node.alignmentId,
+          fromChainage: String(a),
+          toChainage: String(b),
+          side: node.side ?? "both",
+        });
+      }
       await tx.insert(locationNodes).values(rows);
       await this.audit.record(ctx, { action: "split", entityType: "location_node", entityId: nodeId, after: { childType: input.childType, lengthM: input.lengthM, count } }, tx);
+      return rows;
     });
-    const created = rows;
-    return { created: created.map((c) => c!.id) };
+    return { created: rows.map((c) => c.id!) };
   }
 
   async getNode(ctx: RequestContext, projectId: string, nodeId: string) {
@@ -289,9 +320,14 @@ export class LocationsService {
     return node;
   }
 
-  private async nextCode(projectId: string, parentCode: string | null, prefix: string) {
-    const res = await this.db.execute(sql`select code from location_nodes where project_id = ${projectId}`);
-    const codes = new Set(res.rows.map((r: Record<string, unknown>) => String(r.code)));
+  /** The codes used in the project. */
+  private async codes(ctx: RequestContext, projectId: string, db: DbOrTx = this.db) {
+    const res = await db.execute(sql`select code from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId}`);
+    return new Set(res.rows.map((r: Record<string, unknown>) => String(r.code)));
+  }
+
+  private async nextCode(ctx: RequestContext, projectId: string, parentCode: string | null, prefix: string) {
+    const codes = await this.codes(ctx, projectId);
     for (let i = 1; ; i++) {
       const c = parentCode ? `${parentCode}-${prefix}${i}` : `${prefix}${i}`;
       if (!codes.has(c)) return c;

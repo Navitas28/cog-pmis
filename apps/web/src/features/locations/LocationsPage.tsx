@@ -69,9 +69,9 @@ export function LocationsPage() {
 
       {isRoad && rows.some((r) => r.fromChainage !== null) && (
         <Card>
-          <CardHeader title="Chainage map" subtitle="Each bar is drawn to scale along the road" />
+          <CardHeader title={`${L("chainage")} map`} subtitle="Each bar is drawn to scale along the road" />
           <CardBody>
-            <ChainageStrip rows={rows} />
+            <ChainageStrip rows={rows} pack={pack} />
           </CardBody>
         </Card>
       )}
@@ -105,7 +105,7 @@ export function LocationsPage() {
         </CardBody>
       </Card>
 
-      {dialog && <LocationDialog dialog={dialog} pack={pack} projectId={projectId} onClose={() => setDialog(null)} />}
+      {dialog && <LocationDialog dialog={dialog} rows={rows} pack={pack} projectId={projectId} onClose={() => setDialog(null)} />}
     </Page>
   );
 }
@@ -176,7 +176,8 @@ function LocationTree({ rows, pack, gap, onAction }: { rows: LocationRow[]; pack
           <div className="flex w-40 justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             {canCreate && typeDef && typeDef.children.length > 0 && <IconBtn title="Add inside" onClick={() => onAction({ kind: "add", parent: r })} icon={Plus} />}
             {canCreate && r.fromChainage !== null && r.fromChainage !== r.toChainage && typeDef?.children.some((c) => pack.nodeTypes.find((t) => t.key === c)?.linear) && <IconBtn title="Split by length" onClick={() => onAction({ kind: "split", node: r })} icon={Scissors} />}
-            {canCreate && !typeDef?.linear && <IconBtn title="Duplicate" onClick={() => onAction({ kind: "duplicate", node: r })} icon={Copy} />}
+            {/* A copy of a node on the chainage would lie over the same chainage, so only tree levels are duplicated. */}
+            {canCreate && !typeDef?.linear && r.fromChainage === null && <IconBtn title="Duplicate" onClick={() => onAction({ kind: "duplicate", node: r })} icon={Copy} />}
             {canEdit && <IconBtn title="Rename" onClick={() => onAction({ kind: "rename", node: r })} icon={Pencil} />}
             {canDelete && <IconBtn title="Delete" onClick={() => onAction({ kind: "delete", node: r })} icon={Trash2} danger />}
           </div>
@@ -198,8 +199,8 @@ function IconBtn({ title, onClick, icon: Icon, danger }: { title: string; onClic
   );
 }
 
-/** Packages, stretches and structures drawn to scale along the chainage. */
-function ChainageStrip({ rows }: { rows: LocationRow[] }) {
+/** Packages, stretches and structures drawn to scale along the chainage: a line per type over a range, one for the types at a point. */
+function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack }) {
   const L = useLabels();
   const linear = rows.filter((r) => r.fromChainage !== null);
   const min = Math.min(...linear.map((r) => Number(r.fromChainage)));
@@ -207,7 +208,8 @@ function ChainageStrip({ rows }: { rows: LocationRow[] }) {
   const span = Math.max(1, max - min);
   const pct = (m: number) => `${((m - min) / span) * 100}%`;
   const byType = (t: string) => linear.filter((r) => r.nodeType === t);
-  const ranged = ["package", "stretch", "segment"].filter((t) => byType(t).length);
+  const ranged = pack.nodeTypes.filter((t) => t.linear || t.chainage === "range").map((t) => t.key).filter((t) => byType(t).length);
+  const pointTypes = pack.nodeTypes.filter((t) => t.chainage === "point").map((t) => t.key);
   const points = linear.filter((r) => r.fromChainage === r.toChainage);
   // Round tick spacing (1, 2, 5, 10 km ...) so labels read 0+000, 2+000, 4+000.
   const rawStep = span / 6;
@@ -237,7 +239,7 @@ function ChainageStrip({ rows }: { rows: LocationRow[] }) {
       ))}
       {points.length > 0 && (
         <div className="flex items-center gap-4">
-          <span className="w-24 shrink-0 text-sm text-muted">{L("structure", "many")}</span>
+          <span className="w-24 shrink-0 text-sm text-muted">{listOf(pointTypes.map((t) => L(t, "many")))}</span>
           <div className="relative h-7 flex-1">
             <div className="absolute top-3 h-px w-full bg-line" />
             {points.map((r) => (
@@ -260,7 +262,7 @@ function ChainageStrip({ rows }: { rows: LocationRow[] }) {
   );
 }
 
-function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; pack: VerticalPack; projectId: string; onClose: () => void }) {
+function LocationDialog({ dialog, rows, pack, projectId, onClose }: { dialog: Dialog; rows: LocationRow[]; pack: VerticalPack; projectId: string; onClose: () => void }) {
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
@@ -284,15 +286,20 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
   const [times, setTimes] = useState("1");
   const [lengthKm, setLengthKm] = useState("4");
   const linearChild = node ? pack.nodeTypes.find((t) => t.key === node.nodeType)?.children.find((c) => pack.nodeTypes.find((t) => t.key === c)?.linear) : undefined;
+  // Linear types need a range, a package may take one, a structure sits at one point (NodeTypeDef.chainage).
+  const takes = typeDef?.linear ? "range" : pack.layers.length > 0 ? typeDef?.chainage : undefined;
+  const chainage = inSentence(L("chainage"));
+  // A node already split has children over a range; a second split would lay another set over them, so it is refused.
+  const splitInto = dialog.kind === "split" ? rows.find((r) => r.parentId === dialog.node.id && r.fromChainage !== null && r.fromChainage !== r.toChainage)?.nodeType : undefined;
 
   const mutation = useMutation({
     mutationFn: async () => {
       if (dialog.kind === "add") {
         const body: Record<string, unknown> = { parentId: dialog.parent?.id ?? null, nodeType, name };
-        if (typeDef?.linear) {
+        if (takes === "range" && (typeDef?.linear || from.trim() || to.trim())) {
           body.fromChainage = parseChainage(from);
           body.toChainage = parseChainage(to);
-        } else if (pack.layers.length && at) {
+        } else if (takes === "point" && at.trim()) {
           body.fromChainage = parseChainage(at);
           body.toChainage = parseChainage(at);
         }
@@ -348,7 +355,7 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant={dialog.kind === "delete" ? "danger" : "primary"} loading={mutation.isPending} onClick={submit}>
+          <Button variant={dialog.kind === "delete" ? "danger" : "primary"} loading={mutation.isPending} disabled={!!splitInto} onClick={submit}>
             {dialog.kind === "delete" ? "Delete" : dialog.kind === "add" ? "Add" : dialog.kind === "duplicate" ? "Create copies" : dialog.kind === "split" ? "Split" : "Save"}
           </Button>
         </>
@@ -371,18 +378,18 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
             <Field label="Name">
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${L(nodeType)} 1`} autoFocus required />
             </Field>
-            {typeDef?.linear && (
+            {takes === "range" && (
               <div className="grid grid-cols-2 gap-4">
-                <Field label="From chainage" hint="For example 12+350">
-                  <Input value={from} onChange={(e) => setFrom(e.target.value)} required />
+                <Field label={`From ${chainage}`} hint={typeDef?.linear ? "For example 12+350" : "Optional, for example 0+000"}>
+                  <Input value={from} onChange={(e) => setFrom(e.target.value)} required={typeDef?.linear} />
                 </Field>
-                <Field label="To chainage">
-                  <Input value={to} onChange={(e) => setTo(e.target.value)} required />
+                <Field label={`To ${chainage}`} hint={typeDef?.linear ? undefined : "Optional, for example 12+000"}>
+                  <Input value={to} onChange={(e) => setTo(e.target.value)} required={typeDef?.linear} />
                 </Field>
               </div>
             )}
-            {!typeDef?.linear && pack.layers.length > 0 && (
-              <Field label="At chainage" hint="Position of this structure, for example 3+850">
+            {takes === "point" && (
+              <Field label={`At ${chainage}`} hint={`Position of this ${inSentence(L(nodeType))}, for example 3+850`}>
                 <Input value={at} onChange={(e) => setAt(e.target.value)} />
               </Field>
             )}
@@ -398,7 +405,12 @@ function LocationDialog({ dialog, pack, projectId, onClose }: { dialog: Dialog; 
             <Input type="number" min={1} max={100} value={times} onChange={(e) => setTimes(e.target.value)} autoFocus />
           </Field>
         )}
-        {dialog.kind === "split" && (
+        {dialog.kind === "split" && splitInto && (
+          <p className="text-[0.9375rem] text-muted">
+            {dialog.node.name} already has {inSentence(L(splitInto, "many"))} over its {chainage}. Delete them first to split it again.
+          </p>
+        )}
+        {dialog.kind === "split" && !splitInto && (
           <Field label={`Length of each ${inSentence(L(linearChild ?? "segment"))} (km)`} hint={`Creates ${inSentence(L(linearChild ?? "segment", "many"))} from ${formatChainage(Number(dialog.node.fromChainage))} to ${formatChainage(Number(dialog.node.toChainage))}`}>
             <Input type="number" min={0.1} step={0.1} value={lengthKm} onChange={(e) => setLengthKm(e.target.value)} autoFocus />
           </Field>

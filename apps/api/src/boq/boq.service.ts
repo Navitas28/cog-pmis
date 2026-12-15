@@ -231,7 +231,7 @@ export class BoqService {
       throw new BadRequestException("This item has sub-items; edit the sub-items instead. Its totals are calculated.");
     }
     if (input.quantity !== undefined && input.quantity !== null) {
-      const res = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from allocations where boq_item_id = ${itemId}`);
+      const res = await this.db.execute(sql`select coalesce(sum(quantity), 0) as q from allocations where boq_item_id = ${itemId} and tenant_id = ${ctx.tenantId}`);
       const allocated = Number(res.rows[0]?.q ?? 0);
       if (input.quantity < allocated) throw new ConflictException(`Quantity cannot be less than the ${allocated} already assigned to locations`);
     }
@@ -244,7 +244,7 @@ export class BoqService {
     if (input.rate !== undefined) set.rate = num(input.rate);
     if (input.budgetQuantity !== undefined) set.budgetQuantity = num(input.budgetQuantity);
     if (input.budgetRate !== undefined) set.budgetRate = num(input.budgetRate);
-    const [row] = await this.db.update(boqItems).set(set).where(eq(boqItems.id, itemId)).returning();
+    const [row] = await this.db.update(boqItems).set(set).where(and(eq(boqItems.id, itemId), eq(boqItems.tenantId, ctx.tenantId))).returning();
     await this.audit.record(ctx, { action: "update", entityType: "boq_item", entityId: itemId, before: item, after: row });
     return row;
   }
@@ -260,11 +260,11 @@ export class BoqService {
     const parent = input.parentId ? await this.getItem(ctx, projectId, input.parentId) : null;
     if (parent?.status === "requested") throw new ConflictException(WAITING);
     if (parent?.isLeaf) {
-      const res = await this.db.execute(sql`select count(*)::int as n from allocations where boq_item_id = ${parent.id}`);
+      const res = await this.db.execute(sql`select count(*)::int as n from allocations where boq_item_id = ${parent.id} and tenant_id = ${ctx.tenantId}`);
       if (Number(res.rows[0]?.n) > 0) throw new ConflictException("This item has quantities assigned to locations, so it cannot get sub-items");
     }
-    const siblings = await this.db.select({ code: boqItems.code, sort: boqItems.sort }).from(boqItems).where(and(eq(boqItems.projectId, projectId), parent ? eq(boqItems.parentId, parent.id) : sql`${boqItems.parentId} is null`));
-    const all = await this.db.select({ code: boqItems.code }).from(boqItems).where(eq(boqItems.contractId, contract.id));
+    const siblings = await this.db.select({ code: boqItems.code, sort: boqItems.sort }).from(boqItems).where(and(eq(boqItems.tenantId, ctx.tenantId), eq(boqItems.projectId, projectId), parent ? eq(boqItems.parentId, parent.id) : sql`${boqItems.parentId} is null`));
+    const all = await this.db.select({ code: boqItems.code }).from(boqItems).where(and(eq(boqItems.tenantId, ctx.tenantId), eq(boqItems.contractId, contract.id)));
     const codes = new Set(all.map((a) => a.code));
     let code = input.code?.trim();
     if (!code) {
@@ -277,8 +277,8 @@ export class BoqService {
     const id = newId();
     const path = childPath(parent?.path, id);
     return this.db.transaction(async (tx) => {
-      if (parent?.isLeaf) await tx.update(boqItems).set({ isLeaf: false, quantity: null, rate: null, unit: null, budgetQuantity: null, budgetRate: null }).where(eq(boqItems.id, parent.id));
-      const maxSort = await tx.execute(sql`select coalesce(max(sort), 0) as m from boq_items where project_id = ${projectId}`);
+      if (parent?.isLeaf) await tx.update(boqItems).set({ isLeaf: false, quantity: null, rate: null, unit: null, budgetQuantity: null, budgetRate: null }).where(and(eq(boqItems.id, parent.id), eq(boqItems.tenantId, ctx.tenantId)));
+      const maxSort = await tx.execute(sql`select coalesce(max(sort), 0) as m from boq_items where tenant_id = ${ctx.tenantId} and project_id = ${projectId}`);
       const [row] = await tx
         .insert(boqItems)
         .values({
@@ -310,8 +310,8 @@ export class BoqService {
     await this.access.get(ctx, projectId);
     const item = await this.getItem(ctx, projectId, itemId);
     const used = await this.db.execute(sql`
-      select count(*)::int as n from allocations a join boq_items b on b.id = a.boq_item_id
-      where b.project_id = ${projectId} and b.path <@ ${item.path}::ltree
+      select count(*)::int as n from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
+      where a.tenant_id = ${ctx.tenantId} and b.project_id = ${projectId} and b.path <@ ${item.path}::ltree
     `);
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("This item or a sub-item has quantities assigned to locations. Remove those first.");
     if (item.status === "requested") throw new ConflictException(WAITING);
@@ -324,10 +324,10 @@ export class BoqService {
     `);
     if (Number(locked.rows[0]?.n) > 0) throw new ConflictException("This item has confirmed sub-items, so it cannot be deleted.");
     await this.db.transaction(async (tx) => {
-      await tx.execute(sql`delete from boq_items where project_id = ${projectId} and path <@ ${item.path}::ltree`);
+      await tx.execute(sql`delete from boq_items where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and path <@ ${item.path}::ltree`);
       if (item.parentId) {
-        const left = await tx.execute(sql`select count(*)::int as n from boq_items where parent_id = ${item.parentId}`);
-        if (Number(left.rows[0]?.n) === 0) await tx.update(boqItems).set({ isLeaf: true }).where(eq(boqItems.id, item.parentId));
+        const left = await tx.execute(sql`select count(*)::int as n from boq_items where tenant_id = ${ctx.tenantId} and parent_id = ${item.parentId}`);
+        if (Number(left.rows[0]?.n) === 0) await tx.update(boqItems).set({ isLeaf: true }).where(and(eq(boqItems.id, item.parentId), eq(boqItems.tenantId, ctx.tenantId)));
       }
       await this.audit.record(ctx, { action: "delete", entityType: "boq_item", entityId: itemId, before: item }, tx);
     });

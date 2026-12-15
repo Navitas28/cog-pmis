@@ -302,6 +302,8 @@ Rules:
   The node type defines allowed child types, display labels, icons, default KPIs and which attributes apply.
 - Example building chain: Site > Building > Tower > Floor > Unit > Room.
 - Example road chain: Package > Stretch > Segment, plus layers (see 8.2).
+  Stretches and segments always cover a chainage range; a package may cover one (a package made from a schedule file starts without), and a structure sits at one chainage.
+  Splitting a package by length is refused once it has stretches, so one chainage never lies in two stretches.
 - Ancestor and subtree queries ("everything under Tower 1") must be cheap.
   Store the materialised path or a closure structure, not only the parent pointer.
 
@@ -311,7 +313,8 @@ A tree alone cannot represent roads, pipelines or canals well.
 Linear nodes add:
 
 - **Alignment:** the reference line, with geometry from GIS.
-- **Linear range:** from-chainage, to-chainage, side (left, right, both, median).
+- **Linear range:** from-chainage, to-chainage, side: left (`lhs`), right (`rhs`) or both (`both`).
+  The median between the carriageways is part of the cross-section (18.2), not a side work is reported on.
 - **Layer:** for roads, pavement layers (subgrade, GSB, WMM, DBM, BC) are an attribute of the work, not extra tree levels.
   A segment carries allocations per layer.
 

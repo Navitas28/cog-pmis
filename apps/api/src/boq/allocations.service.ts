@@ -109,12 +109,14 @@ export class AllocationsService {
     const item = await this.boq.getItem(ctx, projectId, input.boqItemId);
     const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
     if (!item.isLeaf) throw new BadRequestException(itemRefusal(item, label));
-    const parent = await this.db.query.locationNodes.findFirst({ where: and(eq(locationNodes.id, input.parentNodeId), eq(locationNodes.projectId, projectId)) });
+    const parent = await this.db.query.locationNodes.findFirst({
+      where: and(eq(locationNodes.id, input.parentNodeId), eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)),
+    });
     if (!parent) throw new NotFoundException("Location not found");
     const targets = await this.db
       .select()
       .from(locationNodes)
-      .where(sql`${locationNodes.projectId} = ${projectId} and ${locationNodes.nodeType} = ${input.nodeType} and ${locationNodes.path} <@ ${parent.path}::ltree`)
+      .where(sql`${locationNodes.tenantId} = ${ctx.tenantId} and ${locationNodes.projectId} = ${projectId} and ${locationNodes.nodeType} = ${input.nodeType} and ${locationNodes.path} <@ ${parent.path}::ltree`)
       .orderBy(locationNodes.path);
     if (!targets.length) throw new BadRequestException(`No ${input.nodeType} locations under ${parent.name}`);
     if (input.layer && !getPack(project.vertical).layers.some((l) => l.key === input.layer)) throw new BadRequestException("Unknown layer");
@@ -159,7 +161,11 @@ export class AllocationsService {
     const done = await this.db.execute(sql`select coalesce(sum(quantity), 0)::text as q from progress_entries where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
     const belowDone = doneRefusal(String(input.quantity), String(done.rows[0]?.q ?? "0"));
     if (belowDone) throw new ConflictException(belowDone);
-    const [row] = await this.db.update(allocations).set({ quantity: String(input.quantity) }).where(eq(allocations.id, allocationId)).returning();
+    const [row] = await this.db
+      .update(allocations)
+      .set({ quantity: String(input.quantity) })
+      .where(and(eq(allocations.id, allocationId), eq(allocations.tenantId, ctx.tenantId)))
+      .returning();
     await this.audit.record(ctx, { action: "update", entityType: "allocation", entityId: allocationId, before: a, after: row });
     return row;
   }
@@ -175,7 +181,7 @@ export class AllocationsService {
     if (Number(reviewed.rows[0]?.n) > 0) throw new ConflictException("This is part of a closed period review, so it cannot be removed");
     const measured = await this.db.execute(sql`select count(*)::int as n from measurements where allocation_id = ${allocationId} and tenant_id = ${ctx.tenantId}`);
     if (Number(measured.rows[0]?.n) > 0) throw new ConflictException("Work has been measured here, so it cannot be removed");
-    await this.db.delete(allocations).where(eq(allocations.id, allocationId));
+    await this.db.delete(allocations).where(and(eq(allocations.id, allocationId), eq(allocations.tenantId, ctx.tenantId)));
     await this.audit.record(ctx, { action: "delete", entityType: "allocation", entityId: allocationId, before: a });
   }
 

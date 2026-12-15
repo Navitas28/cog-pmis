@@ -293,9 +293,9 @@ export class ScheduleService {
     await this.access.get(ctx, projectId);
     const res = await this.db.execute(sql`
       select b.id, b.name, b.active, b.frozen_at, i.name as frozen_by,
-             coalesce((select sum(planned_value) from baseline_activities ba where ba.baseline_id = b.id), 0)::text as planned_value,
-             (select min(planned_start) from baseline_activities ba where ba.baseline_id = b.id) as start,
-             (select max(planned_finish) from baseline_activities ba where ba.baseline_id = b.id) as finish
+             coalesce((select sum(planned_value) from baseline_activities ba where ba.baseline_id = b.id and ba.tenant_id = b.tenant_id), 0)::text as planned_value,
+             (select min(planned_start) from baseline_activities ba where ba.baseline_id = b.id and ba.tenant_id = b.tenant_id) as start,
+             (select max(planned_finish) from baseline_activities ba where ba.baseline_id = b.id and ba.tenant_id = b.tenant_id) as finish
       from baselines b left join identities i on i.id = b.frozen_by
       where b.project_id = ${projectId} and b.tenant_id = ${ctx.tenantId}
       order by b.frozen_at desc

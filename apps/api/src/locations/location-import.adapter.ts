@@ -61,8 +61,8 @@ export class LocationImportAdapter implements ImportAdapter {
   /**
    * The pack's rules on the tree as it would be after the import: a parent exists (in the project or the file), no
    * node sits under itself, every type fits under its parent's type (and a node's existing children under its new
-   * type), linear nodes have a chainage range inside their parent's. A failed row is not imported, so the rules run
-   * again without it until no further row fails.
+   * type), linear nodes have a chainage range inside their parent's, a package may have one and a structure a single
+   * point. A failed row is not imported, so the rules run again without it until no further row fails.
    */
   check(scope: ImportScope, rows: PlannedRow[], existing: ExistingRecord[]): void {
     const pack = scope.pack!;
@@ -115,6 +115,14 @@ export class LocationImportAdapter implements ImportAdapter {
           else if (parent?.fromChainage && parent.toChainage && (decimal.cmp(node.fromChainage, parent.fromChainage) < 0 || decimal.cmp(node.toChainage, parent.toChainage) > 0)) {
             fail(r, "fromChainage", `The ${chainage} range must lie inside ${parent.code}'s range.`);
           }
+        } else if (type?.chainage && (node.fromChainage !== null || node.toChainage !== null)) {
+          // A package may have a range, a structure sits at one point (NodeTypeDef.chainage).
+          if (node.fromChainage === null || node.toChainage === null) fail(r, node.fromChainage === null ? "fromChainage" : "toChainage", `Give both the start and the end ${chainage}.`);
+          else if (type.chainage === "point" && decimal.cmp(node.toChainage, node.fromChainage) !== 0) fail(r, "toChainage", `A ${typeLabel(node.nodeType)} sits at one ${chainage}: give the same start and end.`);
+          else if (type.chainage === "range" && decimal.cmp(node.toChainage, node.fromChainage) <= 0) fail(r, "toChainage", `The end ${chainage} must be greater than the start ${chainage}.`);
+          else if (parent?.fromChainage && parent.toChainage && (decimal.cmp(node.fromChainage, parent.fromChainage) < 0 || decimal.cmp(node.toChainage, parent.toChainage) > 0)) {
+            fail(r, "fromChainage", `The ${chainage} range must lie inside ${parent.code}'s range.`);
+          }
         } else if (node.fromChainage !== null || node.toChainage !== null || node.side !== null) {
           const field = node.fromChainage !== null ? "fromChainage" : node.toChainage !== null ? "toChainage" : "side";
           fail(r, field, `A ${typeLabel(node.nodeType)} has no ${chainage} range or side.`);
@@ -155,7 +163,8 @@ export class LocationImportAdapter implements ImportAdapter {
       if (r.action === "create") {
         const parent = text(v.parentCode) ? nodes.get(keyOf(v.parentCode))! : null;
         const id = newId();
-        const linear = !!types.get(String(v.nodeType))?.linear;
+        // A node along the chainage (linear, or a package or structure given a chainage) joins the alignment.
+        const placed = !!types.get(String(v.nodeType))?.linear || text(v.fromChainage) !== null;
         await tx.insert(locationNodes).values({
           id,
           tenantId,
@@ -166,10 +175,10 @@ export class LocationImportAdapter implements ImportAdapter {
           name: String(v.name),
           path: childPath(parent?.path, id),
           sort: await nextSort(parent?.id ?? null),
-          alignmentId: linear ? alignmentId : null,
+          alignmentId: placed ? alignmentId : null,
           fromChainage: text(v.fromChainage),
           toChainage: text(v.toChainage),
-          side: linear ? (text(v.side) ?? "both") : null,
+          side: placed ? (text(v.side) ?? "both") : null,
           attrs: customAttrs(v, {}),
         });
         r.recordId = id;

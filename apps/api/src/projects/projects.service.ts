@@ -119,7 +119,10 @@ export class ProjectsService {
         code: `${input.code.trim()}-MAIN`,
         name: "Main contract",
       });
-      if (input.vertical === "road" && input.lengthM) {
+      // A linear project created with its length gets the alignment and a first top-level location over all of it.
+      if (pack.nodeTypes.some((t) => t.linear) && input.lengthM) {
+        const { label } = await projectLabels(tx, ctx.tenantId, projectId);
+        const root = pack.nodeTypes.find((t) => t.key === pack.rootNodeType)!;
         const alignmentId = newId();
         await tx.insert(alignments).values({ id: alignmentId, tenantId: ctx.tenantId, projectId, name: "Centreline", endChainage: String(input.lengthM) });
         const rootId = newId();
@@ -128,8 +131,8 @@ export class ProjectsService {
           tenantId: ctx.tenantId,
           projectId,
           nodeType: pack.rootNodeType,
-          code: "P1",
-          name: "Package 1",
+          code: `${root.codePrefix}1`,
+          name: `${label(root.key)} 1`,
           path: childPath(null, rootId),
           alignmentId,
           fromChainage: "0",
@@ -214,7 +217,7 @@ export class ProjectsService {
    */
   async list(ctx: RequestContext): Promise<ProjectSummary[]> {
     const memberFilter =
-      ctx.access.allProjects ? sql`true` : sql`exists (select 1 from project_members pm where pm.project_id = p.id and pm.membership_id = ${ctx.membershipId})`;
+      ctx.access.allProjects ? sql`true` : sql`exists (select 1 from project_members pm where pm.project_id = p.id and pm.membership_id = ${ctx.membershipId} and pm.tenant_id = ${ctx.tenantId})`;
     const res = await this.db.execute(sql`
       with done as (
         select pe.allocation_id, sum(pe.quantity) as quantity from progress_entries pe where pe.tenant_id = ${ctx.tenantId} group by pe.allocation_id

@@ -14,6 +14,11 @@ export interface NodeTypeDef {
   children: string[];
   /** True when nodes of this type carry a chainage range instead of being a pure tree level. */
   linear?: boolean;
+  /**
+   * Where a node of a type that is not linear sits along the chainage, when it is given one: over a range (a package,
+   * which a schedule import may create without one) or at one point (a structure such as a culvert).
+   */
+  chainage?: "range" | "point";
   /** Short code prefix used when generating node codes, for example "T" for tower. */
   codePrefix: string;
   /** How schedule task names, WBS names and activity codes name a location of this type (project import, ADR 0026). */
@@ -158,10 +163,10 @@ export const ROAD_PACK: VerticalPack = {
   version: 1,
   rootNodeType: "package",
   nodeTypes: [
-    { key: "package", children: ["stretch", "structure"], codePrefix: "P" },
+    { key: "package", children: ["stretch", "structure"], chainage: "range", codePrefix: "P" },
     { key: "stretch", children: ["segment", "structure"], linear: true, codePrefix: "ST" },
     { key: "segment", children: [], linear: true, codePrefix: "SG" },
-    { key: "structure", children: [], codePrefix: "CS" },
+    { key: "structure", children: [], chainage: "point", codePrefix: "CS" },
   ],
   stages: {
     default: [

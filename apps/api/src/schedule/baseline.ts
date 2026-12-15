@@ -50,7 +50,7 @@ export async function freezeBaseline(
   await db.execute(sql`
     insert into baseline_activities (baseline_id, activity_id, tenant_id, planned_start, planned_finish, planned_value)
     select ${baseline!.id}, act.id, act.tenant_id, act.planned_start, act.planned_finish,
-           coalesce((select sum(ba.planned_value) from baseline_allocations ba where ba.baseline_id = ${baseline!.id} and ba.activity_id = act.id), 0)
+           coalesce((select sum(ba.planned_value) from baseline_allocations ba where ba.baseline_id = ${baseline!.id} and ba.activity_id = act.id and ba.tenant_id = act.tenant_id), 0)
     from activities act
     where act.project_id = ${projectId} and act.tenant_id = ${tenantId}
   `);

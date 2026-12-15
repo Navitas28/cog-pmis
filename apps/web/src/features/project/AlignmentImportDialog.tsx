@@ -190,7 +190,7 @@ export default function AlignmentImportDialog({ projectId, startChainage, endCha
               </div>
               {!fits && (
                 <p className={cn("text-[0.8125rem] text-bad")}>
-                  The line must be within {ALIGNMENT_LENGTH_TOLERANCE * 100}% of the {inSentence(L("chainage"))} length, or every stretch would land in the wrong place. Check that the file holds the
+                  The line must be within {ALIGNMENT_LENGTH_TOLERANCE * 100}% of the {inSentence(L("chainage"))} length, or every {inSentence(L("stretch"))} would land in the wrong place. Check that the file holds the
                   whole centreline and nothing else.
                 </p>
               )}

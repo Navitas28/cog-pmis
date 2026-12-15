@@ -240,7 +240,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
                   min={HEIGHT_LIMITS.min}
                   max={HEIGHT_LIMITS.max}
                   error={!checked?.ok ? checked?.errors.groundLevelHeightM : undefined}
-                  hint="Floor to floor, usually taller for lobbies and shops"
+                  hint={`${L("floor")} to ${inSentence(L("floor"))}, usually taller for lobbies and shops`}
                   onFocus={() => setFocus("ground")}
                   onBlur={() => setFocus(null)}
                 />

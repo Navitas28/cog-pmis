@@ -17,7 +17,7 @@ export class ProjectAccessService {
     if (!project) throw new NotFoundException("Project not found");
     if (!ctx.access.allProjects) {
       const member = await this.db.query.projectMembers.findFirst({
-        where: and(eq(projectMembers.projectId, projectId), eq(projectMembers.membershipId, ctx.membershipId ?? "")),
+        where: and(eq(projectMembers.projectId, projectId), eq(projectMembers.membershipId, ctx.membershipId ?? ""), eq(projectMembers.tenantId, ctx.tenantId)),
       });
       if (!member) throw new ForbiddenException("You are not a member of this project");
     }

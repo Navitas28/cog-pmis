@@ -167,7 +167,7 @@ export function SchedulePage() {
                 </div>
               )}
               {!active ? (
-                <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body="Freeze the schedule as a baseline to see the planned curve. Later changes to the schedule do not move a frozen baseline." />
+                <EmptyState icon={Lock} title={`No ${inSentence(L("baseline"))} yet`} body={`Freeze the ${inSentence(L("schedule"))} as a ${inSentence(L("baseline"))} to see the planned curve. Later changes to the ${inSentence(L("schedule"))} do not move a frozen ${inSentence(L("baseline"))}.`} />
               ) : shown.error ? (
                 <ErrorNote error={shown.error} />
               ) : !shown.data ? (
@@ -501,7 +501,7 @@ function FreezeDialog({ projectId, baselines, unlinked, onClose, onDone }: { pro
       open
       onClose={onClose}
       title={`Freeze ${inSentence(L("baseline"))}`}
-      subtitle="Planned progress, the planned S-curve and delay are measured against the active baseline."
+      subtitle={`Planned ${inSentence(L("progress"))}, the planned S-curve and delay are measured against the active ${inSentence(L("baseline"))}.`}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>

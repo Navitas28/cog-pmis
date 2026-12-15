@@ -17,7 +17,7 @@ export function SettingsTabs() {
     { to: "/settings/integrations", label: "Integrations" },
     { to: "/settings/approvals", label: "Approvals" },
     { to: "/settings/home", label: "Home screens" },
-    { to: "/settings/stages", label: `Progress ${inSentence(L("stage", "many"))}`, module: "settings" },
+    { to: "/settings/stages", label: `${L("progress")} ${inSentence(L("stage", "many"))}`, module: "settings" },
   ];
   return (
     <nav aria-label="Settings sections" className={segmentedTrack}>

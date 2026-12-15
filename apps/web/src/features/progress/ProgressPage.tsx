@@ -47,7 +47,7 @@ export function ProgressPage() {
 
   return (
     <Page
-      title="Progress"
+      title={L("progress")}
       subtitle={`Weighted by value, as of ${formatDate(data.asOf)}`}
       actions={
         can("progress", "create") && (
@@ -60,7 +60,7 @@ export function ProgressPage() {
       <DataGapBanner area="progress" />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label="Achieved" value={formatPercent(achievedPct)} sub={seesValue ? `${formatMoneyShort(achieved)} of ${formatMoneyShort(value)}` : "Share of all allocated work"} />
-        <StatTile tone="blue" label="Planned by today" value={formatPercent(plannedPct)} sub={data.hasPlan ? "From the active baseline" : "Freeze a baseline to compare"} />
+        <StatTile tone="blue" label="Planned by today" value={formatPercent(plannedPct)} sub={data.hasPlan ? `From the active ${inSentence(L("baseline"))}` : `Freeze a ${inSentence(L("baseline"))} to compare`} />
         <StatTile tone="mint" label="Ahead or behind" value={gap === null ? "-" : `${gap >= 0 ? "+" : ""}${gap.toFixed(1)} pts`} valueTone={gap === null ? undefined : gap < -5 ? "bad" : gap < 0 ? "warn" : "ok"} sub="Achieved minus planned" />
         <StatTile tone="peach" label="Latest update" value={formatDate(entries.data?.[0]?.workDate)} sub={entries.data?.[0] ? `${entries.data[0].author ?? ""} · ${entries.data[0].locationName}` : "No updates yet"} />
       </div>
@@ -76,7 +76,7 @@ export function ProgressPage() {
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
-          <CardHeader title={`Progress by ${inSentence(L("location"))}`} subtitle="Bar: achieved. Dark mark: planned by today. Click a row to see its updates." />
+          <CardHeader title={`${L("progress")} by ${inSentence(L("location"))}`} subtitle="Bar: achieved. Dark mark: planned by today. Click a row to see its updates." />
           <CardBody className="px-0 pb-2">
             {data.locations.length === 0 ? (
               <div className="px-7 pb-5">
@@ -188,7 +188,7 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
             size="sm"
             variant="ghost"
             className={cn("opacity-0 group-hover:opacity-100 focus:opacity-100", (r.percent === null || !onRecord) && "invisible")}
-            aria-label={`Record progress at ${r.name}`}
+            aria-label={`Record ${inSentence(L("progress"))} at ${r.name}`}
             onClick={(e) => {
               e.stopPropagation();
               onRecord?.(r);

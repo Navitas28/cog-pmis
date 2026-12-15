@@ -40,7 +40,7 @@ export function ActivityDetail({ activity: a, canLink, onLink, onClose }: { acti
         <Section title="Schedule">
           {/* A P6 activity's WBS column is its Activity ID: shown once. A P6 WBS summary shows its WBS code, not its key. */}
           {a.code !== a.sourceActivityId && <Fact label="WBS" value={a.code} />}
-          {a.sourceActivityId && <Fact label="Activity ID" value={a.sourceActivityId} />}
+          {a.sourceActivityId && <Fact label={`${L("activity")} ID`} value={a.sourceActivityId} />}
           {a.externalId && <Fact label="Unique ID" value={a.externalId} />}
           <Fact label="Planned" value={a.plannedStart ? `${formatDate(a.plannedStart)} - ${formatDate(a.plannedFinish)}` : "-"} />
           {a.projectedStart && <Fact label="Projected" value={`${formatDate(a.projectedStart)} - ${formatDate(a.projectedFinish)}`} />}
@@ -73,7 +73,7 @@ export function ActivityDetail({ activity: a, canLink, onLink, onClose }: { acti
         )}
 
         {codes.length > 0 && (
-          <Section title="Activity codes">
+          <Section title={`${L("activity")} codes`}>
             {codes.map((f) => (
               <Fact key={f.name} label={f.name} value={f.value} />
             ))}

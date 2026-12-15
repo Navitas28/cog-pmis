@@ -88,6 +88,39 @@ test("road: split package into stretches", async ({ page }) => {
   await page.getByLabel(/Length of each/).fill("2.5");
   await page.getByRole("button", { name: "Split", exact: true }).click();
   await expect(page.getByText("7+500 to 10+000", { exact: true }).first()).toBeVisible();
+
+  // A second split would lay another set of stretches over the first: the dialog says so and offers no split.
+  await pkg.hover();
+  await pkg.getByRole("button", { name: "Split by length" }).click();
+  const split = page.getByRole("dialog");
+  await expect(split.getByText("Package 1 already has stretches over its chainage. Delete them first to split it again.")).toBeVisible();
+  await expect(split.getByLabel(/Length of each/)).toHaveCount(0);
+  await expect(split.getByRole("button", { name: "Split", exact: true })).toBeDisabled();
+  await split.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("group", { name: /^\d+\+\d{3} to \d+\+\d{3}$/ })).toHaveCount(4);
+
+  // A package takes a chainage range, as the first one got from "Length (km)", and can then be split.
+  await page.getByRole("button", { name: "Add package" }).click();
+  const add = page.getByRole("dialog");
+  await expect(add.getByLabel("At chainage")).toHaveCount(0);
+  await add.getByLabel("Name", { exact: true }).fill("Package 2");
+  await add.getByLabel("From chainage").fill("10+000");
+  await add.getByLabel("To chainage").fill("15+000");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  const pkg2 = page.getByRole("group", { name: "Package 2", exact: true });
+  await expect(pkg2.getByText("10+000 to 15+000", { exact: true })).toBeVisible();
+  await pkg2.hover();
+  await expect(pkg2.getByRole("button", { name: "Split by length" })).toBeVisible();
+  // A copy would lie over the same chainage.
+  await expect(pkg2.getByRole("button", { name: "Duplicate" })).toHaveCount(0);
+
+  // A structure inside a package sits at one chainage.
+  await pkg2.getByRole("button", { name: "Add inside" }).click();
+  await page.getByLabel("Type").selectOption({ label: "Structure" });
+  await page.getByLabel("Name", { exact: true }).fill("Box culvert");
+  await page.getByLabel("At chainage").fill("12+200");
+  await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Box culvert", exact: true }).getByText("at 12+200", { exact: true })).toBeVisible();
   noErrors();
 });
 
