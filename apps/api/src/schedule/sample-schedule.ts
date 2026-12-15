@@ -3,7 +3,8 @@
  * demo flow (Main site > Block A > Tower 1 > Floor 1..5 for buildings; a 10 km road split into 2.5 km stretches).
  * Building: Excel with a title row, summary rows, day-first dates, MS Project style predecessors and link columns.
  * Road: MS Project XML with custom fields "Location" (Text1) and "BOQ items" (Text2).
- * Run `npx tsx src/schedule/sample-schedule.ts` to write them to docs/samples.
+ * Run `npx tsx src/schedule/sample-schedule.ts` to write them to docs/guides/files, where the tester guides
+ * and the e2e tests take them.
  */
 import ExcelJS from "exceljs";
 
@@ -153,7 +154,7 @@ if (require.main === module) {
   void (async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
-    const dir = path.join(__dirname, "../../../../docs/samples");
+    const dir = path.join(__dirname, "../../../../docs/guides/files");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "sample-building-schedule.xlsx"), await buildSampleBuildingSchedule());
     fs.writeFileSync(path.join(dir, "sample-road-schedule.xml"), buildSampleRoadScheduleXml());

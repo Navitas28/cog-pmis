@@ -136,7 +136,7 @@ describe("help module", () => {
       const samples = (await engineer.get("/api/v1/help/samples").expect(200)).body as HelpSample[];
       expect(samples.map((s) => s.name)).toEqual(["sample-building-boq.xlsx", "sample-building-schedule.xlsx", "sample-road-boq.xlsx", "sample-road-schedule.xml", "tower-block-schedule.xml", "road-centreline.kml"]);
       const boq = samples.find((s) => s.name === "sample-building-boq.xlsx")!;
-      expect(boq.sizeBytes).toBe(fs.statSync(path.join(root, "docs/samples/sample-building-boq.xlsx")).size);
+      expect(boq.sizeBytes).toBe(fs.statSync(path.join(root, "docs/guides/files/sample-building-boq.xlsx")).size);
       expect(boq.usedBy).toContain("05-boq-import");
     });
 
@@ -148,7 +148,7 @@ describe("help module", () => {
       });
       expect(res.status).toBe(200);
       expect(res.headers["content-disposition"]).toBe('attachment; filename="sample-building-boq.xlsx"');
-      expect(Buffer.compare(res.body as Buffer, fs.readFileSync(path.join(root, "docs/samples/sample-building-boq.xlsx")))).toBe(0);
+      expect(Buffer.compare(res.body as Buffer, fs.readFileSync(path.join(root, "docs/guides/files/sample-building-boq.xlsx")))).toBe(0);
       const xml = await engineer.get("/api/v1/help/samples/tower-block-schedule.xml").expect(200);
       expect(xml.headers["content-type"]).toContain("application/xml");
     });
@@ -166,7 +166,7 @@ describe("help module", () => {
         "%252e%252e%252fpackage.json",
         "..%5C..%5Cpackage.json",
         "%2Fetc%2Fpasswd",
-        encodeURIComponent(path.join(root, "docs/samples/sample-building-boq.xlsx")),
+        encodeURIComponent(path.join(root, "docs/guides/files/sample-building-boq.xlsx")),
         "sample-building-boq.xlsx%00.txt",
       ];
       for (const name of names) expect((await engineer.get(`/api/v1/help/samples/${name}`)).status, name).toBe(404);

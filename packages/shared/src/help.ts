@@ -71,7 +71,7 @@ export interface HelpSearchHit {
 export type HelpRouteMap = Record<string, HelpStepId[]>;
 
 export interface HelpSample {
-  /** File name in docs/samples, also its download key. */
+  /** File name in docs/guides/files, also its download key. */
   name: string;
   description: string;
   sizeBytes: number;

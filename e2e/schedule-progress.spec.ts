@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, watchConsole, uniqueCode } from "./helpers";
+import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, SAMPLES, watchConsole, uniqueCode } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
   // A whole journey (project, BOQ import, spreading, schedule import, baseline, progress with photos and their
@@ -115,7 +115,7 @@ test("road: remove a chainage range with a reason, and the map and quantity show
 
   await page.getByRole("link", { name: "Overview" }).click();
   await page.getByRole("button", { name: "Import alignment" }).click();
-  await page.getByLabel("Alignment file").setInputFiles(path.join(__dirname, "fixtures", "road-centreline.kml"));
+  await page.getByLabel("Alignment file").setInputFiles(path.join(SAMPLES, "road-centreline.kml"));
   await page.getByRole("dialog").getByRole("button", { name: "Save alignment" }).click();
   await expect(page.getByText(/^Alignment saved/)).toBeVisible();
 

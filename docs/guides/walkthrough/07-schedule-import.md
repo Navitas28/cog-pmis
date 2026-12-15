@@ -20,7 +20,7 @@ Start from the building project of [step 03](03-create-building-project.md) to [
 
 1. Open the project and click "Schedule" in the project menu.
 2. On the empty page ("No schedule yet"), click "Import schedule".
-3. In the wizard, click "Choose file" and pick `docs/samples/sample-building-schedule.xlsx`.
+3. In the wizard, click "Choose file" and pick `sample-building-schedule.xlsx`, downloaded from "Sample files" on this guide.
 4. On "2. Match columns", check that the file's columns are matched: "WBS", "Activity", "Planned start", "Planned finish", "Predecessors", "Owner", "Location" and "BOQ items".
 5. Click "Check rows".
 6. On "3. Check and import", read the tiles and the warnings box, then click "Import 21 rows".

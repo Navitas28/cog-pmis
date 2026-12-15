@@ -15,7 +15,7 @@ Prove that a road project is set up along its chainage, takes progress per layer
 
 The project manager from [step 00](00-tester-setup.md), signed in with phone and one-time code.
 The person who creates a project is added to it; other people get access under Company settings > "Users", in the "Projects" column.
-Files: `docs/samples/sample-road-boq.xlsx` (the BOQ) and `e2e/fixtures/road-centreline.kml` (the alignment), both in git.
+Files: `sample-road-boq.xlsx` (the BOQ) and `road-centreline.kml` (the alignment), from "Sample files" on this guide.
 
 ## Actions
 

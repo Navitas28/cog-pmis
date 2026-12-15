@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { login, oneAtATime, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { login, oneAtATime, tileValue, uniqueCode, SAMPLES, watchConsole } from "./helpers";
 
 /**
  * A new project from a schedule file (ADR 0026, domain model 20.5), the way a project manager does it: upload an MS
@@ -9,7 +9,7 @@ import { login, oneAtATime, tileValue, uniqueCode, watchConsole } from "./helper
  * refused while a draft BOQ item it created holds a rate set since, then revert it.
  * MS Project XML is read without the schedule converter, so this needs no Java.
  */
-const SCHEDULE = path.join(__dirname, "fixtures/tower-block-schedule.xml");
+const SCHEDULE = path.join(SAMPLES, "tower-block-schedule.xml");
 
 test("creates a project from a schedule file, then reverts it", async ({ page }) => {
   // The revert refused while a BOQ item the import created holds a rate set since.

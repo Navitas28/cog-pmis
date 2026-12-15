@@ -19,7 +19,7 @@ type Agent = Awaited<ReturnType<typeof loginAs>>;
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, "fixtures", name), "utf8")) as ScheduleDocument;
 const mppDoc = fixture("project-from-mpp.json");
 const p6Doc = fixture("schedule-p6-handwritten.json");
-const roadXml = readFileSync(path.join(__dirname, "../../../docs/samples/sample-road-schedule.xml"));
+const roadXml = readFileSync(path.join(__dirname, "../../../docs/guides/files/sample-road-schedule.xml"));
 const unique = Date.now().toString(36).toUpperCase();
 let codes = 0;
 const code = () => `PI-${unique}-${++codes}`;

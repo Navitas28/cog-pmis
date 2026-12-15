@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { floraBoq, towerBlockBoq } from "./boq-fixtures";
-import { boqExcel, login, needsConverter, oneAtATime, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { boqExcel, login, needsConverter, oneAtATime, tileValue, uniqueCode, SAMPLES, watchConsole } from "./helpers";
 
 /**
  * The customer journey of plan E1 (ADR 0026): a new project from the schedule file the customer already has, used
@@ -17,7 +17,7 @@ import { boqExcel, login, needsConverter, oneAtATime, tileValue, uniqueCode, wat
  */
 
 const MPP = path.join(__dirname, "../docs/samples/project.mpp");
-const TOWER_BLOCK_XML = path.join(__dirname, "fixtures/tower-block-schedule.xml");
+const TOWER_BLOCK_XML = path.join(SAMPLES, "tower-block-schedule.xml");
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/project-import/${name}.png`, fullPage: true });
 
 /** The banner of open data gaps on a page. */

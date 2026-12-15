@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { login, watchConsole, uniqueCode } from "./helpers";
+import { login, SAMPLES, watchConsole, uniqueCode } from "./helpers";
 
-const SAMPLES = path.join(__dirname, "../docs/samples");
+/** sample-tower-boq.xls, the messy layouts the BOQ import reads; it stays beside the customer files. */
+const DOCS_SAMPLES = path.join(__dirname, "../docs/samples");
 
 test("building: create project, build locations, import BOQ, assign quantities", async ({ page }) => {
   const noErrors = watchConsole(page);
@@ -154,7 +155,7 @@ test("building: tower-wise .xls BOQ places quantities at towers automatically", 
 
   await page.getByRole("link", { name: "BOQ", exact: true }).click();
   await page.getByRole("button", { name: "Import Excel" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-tower-boq.xls"));
+  await page.locator('input[type="file"]').setInputFiles(path.join(DOCS_SAMPLES, "sample-tower-boq.xls"));
   await expect(page.getByLabel("Sheet")).toHaveValue("BOQ");
   // Quantity columns per tower are matched to the locations by name.
   const perLocation = page.getByRole("region", { name: "Quantity per location" });

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import path from "node:path";
-import { login, newProject, uniqueCode, watchConsole } from "./helpers";
+import { login, newProject, uniqueCode, SAMPLES, watchConsole } from "./helpers";
 
 /** Waits until the map and its base map have loaded. */
 async function mapReady(map: Locator) {
@@ -34,7 +34,7 @@ test("road: import the centreline from KML, read chainage on the map, switch bas
 
   await page.getByRole("button", { name: "Import alignment" }).click();
   const dialog = page.getByRole("dialog");
-  await page.getByLabel("Alignment file").setInputFiles(path.join(__dirname, "fixtures", "road-centreline.kml"));
+  await page.getByLabel("Alignment file").setInputFiles(path.join(SAMPLES, "road-centreline.kml"));
   // The file holds two lines; the one closest to the 10 km chainage length is chosen.
   await expect(dialog.getByLabel("Line")).toHaveValue("1");
   await expect(dialog.getByText("Line length")).toBeVisible();
