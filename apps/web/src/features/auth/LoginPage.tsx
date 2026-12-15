@@ -6,6 +6,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState }
 import logoUrl from "@/assets/cognecto-logo.svg";
 import { PhoneCountrySelect, phonePlaceholder, useRememberedPhoneCountry } from "@/components/phone";
 import { Button, Select } from "@/components/ui";
+import { helpEnabledFor } from "@/features/help/hooks";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { Me } from "@/lib/types";
@@ -81,6 +82,18 @@ export function validateLoginSearch(s: Record<string, unknown>): { next?: string
   return typeof s.next === "string" && s.next.startsWith("/") && !s.next.startsWith("//") && !s.next.startsWith("/\\") ? { next: s.next } : {};
 }
 
+/**
+ * Where to go after signing in: `next`, unless it is a Help screen and the person's company is not a test company
+ * (ADR 0028). A browser left on Help by a tester keeps that path, and the next person to sign in there would land on
+ * "Help is not available" instead of their portfolio.
+ */
+export function landingAfterSignIn(next: string | undefined, me: Me): string {
+  if (!next) return "/";
+  const path = next.split(/[?#]/)[0] ?? next;
+  const isHelp = path === "/help" || path.startsWith("/help/");
+  return isHelp && !helpEnabledFor(me) ? "/" : next;
+}
+
 export function LoginPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -145,7 +158,8 @@ export function LoginPage() {
 
   async function signedIn(me: Me) {
     qc.setQueryData(meQueryKey, me);
-    if (next) router.history.push(next);
+    const to = landingAfterSignIn(next, me);
+    if (to !== "/") router.history.push(to);
     else await navigate({ to: "/" });
   }
 
