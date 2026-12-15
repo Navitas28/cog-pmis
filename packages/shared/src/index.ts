@@ -19,3 +19,4 @@ export * from "./gaps.js";
 export * from "./project-import.js";
 export * from "./boq-pairing.js";
 export * from "./space.js";
+export * from "./help.js";
