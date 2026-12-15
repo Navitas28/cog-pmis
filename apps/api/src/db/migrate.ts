@@ -1,9 +1,8 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import path from "node:path";
 import type { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import { bossOptions, JOBS_SCHEMA } from "../jobs/jobs-config";
-import { checkDatabaseConnection, createDb, directDatabaseUrl, isLocalDatabase, newPool, poolConfig } from "./client";
+import { checkDatabaseConnection, createDb, directDatabaseUrl, isLocalDatabase, newPool, packagePath, poolConfig } from "./client";
 
 /** Migrations run on the direct connection, one session for their DDL (ADR 0024). */
 const MIGRATION_URL = directDatabaseUrl();
@@ -71,7 +70,7 @@ async function installJobs(pool: Pool) {
 async function main() {
   await prepare();
   const { db, pool } = createDb(MIGRATION_URL, "direct");
-  await migrate(db, { migrationsFolder: path.join(__dirname, "../../drizzle") });
+  await migrate(db, { migrationsFolder: packagePath("drizzle") });
   await pool.query(ENABLE_RLS);
   await installJobs(pool);
   await pool.end();

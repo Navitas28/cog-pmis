@@ -21,7 +21,7 @@ The project manager.
 3. Click "Set the customer" and set one, as in [step 19](19-project-setup-and-data-gaps.md).
 4. Open "Running bills".
 5. Open "New project" and, under "Projects from schedule files", click "Revert" on the small project's import, then "Revert import".
-6. Upload `e2e/fixtures/tower-block-schedule.xml` once more as a third project with a new code, and click "Create project".
+6. Upload `tower-block-schedule.xml` (from "Sample files" on this guide) once more as a third project with a new code, and click "Create project".
 7. On its home, copy the address from the browser.
 8. Without changing anything in it, go back to "New project", click "Revert" on its import, then "Revert import".
 9. Open the copied address.

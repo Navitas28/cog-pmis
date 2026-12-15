@@ -3,7 +3,7 @@ import { resolveLabel, type SpaceTimeline } from "@pmis/shared";
 import path from "node:path";
 import { buildingModel, buildingNodeSummary, buildingTimeline, roadModel, roadNodeSummary, roadTimeline } from "../apps/web/src/features/space/fixtures";
 import { formatDate } from "../apps/web/src/lib/format";
-import { buildingTower, importBoq, login, newProject, pick, signInByPhone, spread, uniqueCode, watchConsole } from "./helpers";
+import { buildingTower, importBoq, login, newProject, pick, signInByPhone, spread, uniqueCode, SAMPLES, watchConsole } from "./helpers";
 import { canvasAtRest, lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
 
 /**
@@ -344,7 +344,7 @@ test.describe("road", () => {
     await page.getByRole("link", { name: "Overview" }).click();
     await page.getByRole("button", { name: "Import alignment" }).click();
     const dialog = page.getByRole("dialog");
-    await page.getByLabel("Alignment file").setInputFiles(path.join(__dirname, "fixtures", "road-centreline.kml"));
+    await page.getByLabel("Alignment file").setInputFiles(path.join(SAMPLES, "road-centreline.kml"));
     await expect(dialog.getByLabel("Line")).toHaveValue("1");
     await expect(dialog.locator(".pmis-map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
     await dialog.getByRole("button", { name: "Save alignment" }).click();

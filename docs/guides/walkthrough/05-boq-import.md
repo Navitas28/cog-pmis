@@ -22,7 +22,7 @@ The site engineer cannot import.
    The screen says "No BOQ yet".
 2. Click "Import Excel" (on a BOQ that already has items, the same wizard is under the "Excel" menu > "Import BOQ items").
    The wizard "Import BOQ items from Excel" opens on "Drop your Excel file here".
-3. Click "Choose file" and pick `docs/samples/sample-building-boq.xlsx` from the repository.
+3. Click "Choose file" and pick `sample-building-boq.xlsx`, downloaded from "Sample files" on this guide.
 4. On "2. Match columns", check the line above the columns: the sheet "BOQ" and "Headers on row 4", because the file has a title and a blank row above its headers.
 5. Check the matched columns: "Code" from "Item No.", "BOQ item" from "Description of Item", "Unit" from "Unit", "Quantity" from "Qty" and "Rate" from "Rate (Rs)".
    Look at "First rows of the file" below them.

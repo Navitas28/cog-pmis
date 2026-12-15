@@ -108,7 +108,8 @@ export async function pick(page: Page, name: string, option: string | RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
-export const SAMPLES = path.join(__dirname, "../docs/samples");
+/** The sample files the tester guides hand out (docs/guides/files), shared with these tests. */
+export const SAMPLES = path.join(__dirname, "../docs/guides/files");
 /** A tiny but real PNG (1x1 pixel), so the browser can show the thumbnail. */
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 

@@ -8,6 +8,7 @@ import { scheduleDocumentToActivityTable, scheduleSheets } from "../src/imports/
 import { ScheduleConverterClient } from "../src/imports/readers/schedule-converter.client";
 
 const samples = path.join(__dirname, "../../../docs/samples");
+const guideFiles = path.join(__dirname, "../../../docs/guides/files");
 const fixtures = path.join(__dirname, "fixtures");
 const live = !!process.env.SCHEDULE_CONVERTER_URL;
 
@@ -23,7 +24,7 @@ describe.skipIf(!live)("schedule converter service", () => {
   });
 
   it("converts the sample road schedule (MS Project XML) to the same activities as the API's own reader", async () => {
-    const bytes = readFileSync(path.join(samples, "sample-road-schedule.xml"));
+    const bytes = readFileSync(path.join(guideFiles, "sample-road-schedule.xml"));
     const doc = await client().convert(bytes, "sample-road-schedule.xml");
     const viaConverter = scheduleDocumentToActivityTable(doc);
     const own = (await new MsProjectReader().open(bytes, { maxRows: 10_000 })).table("Tasks");

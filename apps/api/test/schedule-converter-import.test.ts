@@ -13,7 +13,7 @@ type Activity = { wbs: string; name: string; plannedStart: string | null; planne
 
 const p6Sample = JSON.parse(readFileSync(path.join(__dirname, "fixtures/p6-sample.json"), "utf8")) as ScheduleDocument;
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/schedule-p6-handwritten.json"), "utf8")) as ScheduleDocument;
-const roadXml = readFileSync(path.join(__dirname, "../../../docs/samples/sample-road-schedule.xml"));
+const roadXml = readFileSync(path.join(__dirname, "../../../docs/guides/files/sample-road-schedule.xml"));
 const unique = Date.now().toString(36).toUpperCase();
 /** A different XER file each time. */
 let files = 0;

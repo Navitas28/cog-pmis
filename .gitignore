@@ -11,8 +11,7 @@ test-results/
 .DS_Store
 demo.mp4
 product-walkthrough/work/
-# Real customer files: keep out of git. Only the generated sample-*.xlsx files are committed.
+# Real customer files: keep out of git. Only the generated sample-tower-boq.xls is committed; the samples the guides
+# hand out live in docs/guides/files.
 docs/samples/*
-!docs/samples/sample-*.xlsx
-!docs/samples/sample-*.xls
-!docs/samples/sample-*.xml
+!docs/samples/sample-tower-boq.xls

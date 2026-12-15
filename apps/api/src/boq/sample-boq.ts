@@ -1,7 +1,8 @@
 /**
  * Builds sample BOQ workbooks shaped like real contractor files (title rows, merged title cells,
  * letter sub-items, multi-row descriptions, subtotals, unit spellings). Used by tests and for demos.
- * Run `npx tsx src/boq/sample-boq.ts` to write them to docs/samples.
+ * Run `npx tsx src/boq/sample-boq.ts` to write them: the building and road BOQs to docs/guides/files, where the tester
+ * guides and the e2e tests take them, and the tower BOQ to docs/samples.
  */
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
@@ -117,11 +118,13 @@ if (require.main === module) {
   void (async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
-    const dir = path.join(__dirname, "../../../../docs/samples");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "sample-building-boq.xlsx"), await buildSampleBoq("building"));
-    fs.writeFileSync(path.join(dir, "sample-road-boq.xlsx"), await buildSampleBoq("road"));
-    fs.writeFileSync(path.join(dir, "sample-tower-boq.xls"), buildSampleTowerBoq());
-    console.log(`Written to ${dir}`);
+    const guideFiles = path.join(__dirname, "../../../../docs/guides/files");
+    const samples = path.join(__dirname, "../../../../docs/samples");
+    fs.mkdirSync(guideFiles, { recursive: true });
+    fs.mkdirSync(samples, { recursive: true });
+    fs.writeFileSync(path.join(guideFiles, "sample-building-boq.xlsx"), await buildSampleBoq("building"));
+    fs.writeFileSync(path.join(guideFiles, "sample-road-boq.xlsx"), await buildSampleBoq("road"));
+    fs.writeFileSync(path.join(samples, "sample-tower-boq.xls"), buildSampleTowerBoq());
+    console.log(`Written to ${guideFiles} and ${samples}`);
   })();
 }

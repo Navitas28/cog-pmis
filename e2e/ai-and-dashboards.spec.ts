@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { importBoq, login, newProject, roadStretches, siteToday, spread, watchConsole, uniqueCode, pick } from "./helpers";
+import { importBoq, login, newProject, roadStretches, siteToday, spread, SAMPLES, watchConsole, uniqueCode, pick } from "./helpers";
 
 /**
  * Day 4 acceptance: Photon posts an observation that disagrees with site progress through the public API,
@@ -147,7 +147,7 @@ test("road: accepting range observations that disagree with the site adds and re
   await spread(page, "B2", "Package 1", "Stretch", "WMM");
   await page.getByRole("link", { name: "Overview" }).click();
   await page.getByRole("button", { name: "Import alignment" }).click();
-  await page.getByLabel("Alignment file").setInputFiles(path.join(__dirname, "fixtures", "road-centreline.kml"));
+  await page.getByLabel("Alignment file").setInputFiles(path.join(SAMPLES, "road-centreline.kml"));
   await page.getByRole("dialog").getByRole("button", { name: "Save alignment" }).click();
   await expect(page.getByText(/^Alignment saved/)).toBeVisible();
 

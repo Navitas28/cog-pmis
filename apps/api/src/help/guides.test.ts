@@ -5,7 +5,7 @@ import { HELP_STEP_SECTIONS } from "@pmis/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { findRepoRoot } from "../env";
 import { EMPTY_GUIDE_LIBRARY, guidesDir, loadGuideLibrary, loadGuides } from "./guides";
-import { HELP_SAMPLES, loadSamples } from "./samples";
+import { HELP_SAMPLES, loadSamples, SAMPLE_FOLDER } from "./samples";
 import { searchGuides } from "./search";
 
 const realDir = path.join(findRepoRoot()!, "docs", "guides");
@@ -63,6 +63,20 @@ describe("the tester guides in docs/guides", () => {
     expect(guidesDir({})).toBe(realDir);
     expect(guidesDir({ GUIDES_DIR: "/srv/guides" })).toBe(path.resolve("/srv/guides"));
   });
+
+  it("bring their sample files along to a GUIDES_DIR outside any repo, as in a deployment", () => {
+    const deployed = fs.mkdtempSync(path.join(os.tmpdir(), "pmis-deployed-guides-"));
+    try {
+      fs.cpSync(realDir, deployed, { recursive: true });
+      const copy = loadGuideLibrary(() => {}, { GUIDES_DIR: deployed }, null);
+      expect(copy.dir).toBe(deployed);
+      const samples = loadSamples(copy);
+      expect(samples.map((s) => s.name)).toEqual(HELP_SAMPLES.map((s) => s.name));
+      expect(samples.every((s) => s.path.startsWith(path.join(deployed, SAMPLE_FOLDER)))).toBe(true);
+    } finally {
+      fs.rmSync(deployed, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("no guides folder", () => {
@@ -79,11 +93,11 @@ describe("no guides folder", () => {
     expect(guidesDir({}, null)).toBeNull();
     const library = loadGuideLibrary(warn, {}, null);
     expect(library).toEqual(EMPTY_GUIDE_LIBRARY);
-    expect(library).toEqual({ guides: [], stepIds: [], routes: {} });
+    expect(library).toEqual({ dir: null, guides: [], stepIds: [], routes: {} });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("GUIDES_DIR is not set");
     expect(searchGuides(library, "boq")).toEqual([]);
-    expect(loadSamples(library, findRepoRoot())).toEqual([]);
+    expect(loadSamples(library)).toEqual([]);
   });
 
   it("in a repo without docs/guides: the same", () => {

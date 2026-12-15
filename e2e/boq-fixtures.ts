@@ -104,7 +104,7 @@ export function floraBoq() {
 }
 
 /**
- * A contract BOQ for e2e/fixtures/tower-block-schedule.xml, whose drafts are "Columns", "Slabs" and "Plaster" under
+ * A contract BOQ for docs/guides/files/tower-block-schedule.xml, whose drafts are "Columns", "Slabs" and "Plaster" under
  * "CONCRETE" and "FINISHES". "Columns in RCC M30" and "Slabs in RCC M25" pair by name; "Internal plastering 12 mm" shares too little
  * with "Plaster" and is paired by hand.
  */

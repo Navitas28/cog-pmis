@@ -24,9 +24,11 @@ Two choices are expensive to change once checklist progress is stored and routes
   Endpoints return the guide list, one guide as Markdown, a search over all guides, and the route-to-step map built from the `routes` fields.
   All of them are behind the test-company guard (ADR 0028).
   The web renders the Markdown; it holds no guide content.
-- **Sample files by allow-list.** The API serves only files named in an allow-list in code (`apps/api/src/help/samples.ts`), from `docs/samples/` and two end-to-end fixtures the guides use (`e2e/fixtures/tower-block-schedule.xml`, `e2e/fixtures/road-centreline.kml`).
+- **Sample files by allow-list.** The API serves only files named in an allow-list in code (`apps/api/src/help/samples.ts`), from the `files/` folder inside the guides folder (`docs/guides/files/`).
+  The samples live with the guides so that one folder ships both: a deployment copies the guides folder and sets `GUIDES_DIR`, and the guides never name a file the API cannot serve.
+  The end-to-end tests read the same files.
   A download is matched against the listed names exactly and never joined into a path, so no name can reach another file.
-  Real customer files there (gitignored) are never on the list.
+  Real customer files stay in `docs/samples/` (gitignored) and are never on the list.
 
 ## Alternatives rejected
 
@@ -36,7 +38,7 @@ Two choices are expensive to change once checklist progress is stored and routes
 
 ## Consequences
 
-- The API serves guides only when it ships with `docs/guides/` and the allowed sample files; the folder is configurable with `GUIDES_DIR` for deployments that place it elsewhere.
+- The API serves guides only when it ships with `docs/guides/`, which holds the allowed sample files in `files/`; the folder is configurable with `GUIDES_DIR` for deployments that place it elsewhere, as a built API outside the repo must.
 - A deployment with no guides folder at all (no `GUIDES_DIR` and no `docs/guides/` in a repo around the API) still starts: the API logs a warning and serves an empty library, where the guide, search, route, sample and checklist lists are empty and any one guide, sample or step answers 404.
   A `GUIDES_DIR` that is set but missing, or a guides folder with an invalid guide, still stops the start, so a broken guide keeps failing tests and CI.
 - Adding a step is one file from the template; the API's startup check tells the writer what is wrong.

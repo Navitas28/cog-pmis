@@ -32,6 +32,8 @@ export interface LoadedGuide extends HelpGuide {
 }
 
 export interface GuideLibrary {
+  /** The folder the guides were read from, with the sample files in its files/ folder; null when there are no guides. */
+  dir: string | null;
   /** Every guide in reading order: README, the steps in id order, the role guides, known gaps. */
   guides: LoadedGuide[];
   /** Current step ids in order: the rows of the test checklist. */
@@ -40,7 +42,7 @@ export interface GuideLibrary {
 }
 
 /** No guides at all: every guide and step answers 404 and every list is empty. */
-export const EMPTY_GUIDE_LIBRARY: GuideLibrary = Object.freeze({ guides: [], stepIds: [], routes: {} });
+export const EMPTY_GUIDE_LIBRARY: GuideLibrary = Object.freeze({ dir: null, guides: [], stepIds: [], routes: {} });
 
 /**
  * Where the guides are: GUIDES_DIR when it is set, whether or not it exists (a configured folder that is missing is a
@@ -194,7 +196,7 @@ export function loadGuides(dir: string): GuideLibrary {
 
   const routes: HelpRouteMap = {};
   for (const s of steps) for (const r of s.routes) if (!(routes[r] ??= []).includes(s.stepId!)) routes[r]!.push(s.stepId!);
-  return { guides: [readme!, ...steps, ...(others as LoadedGuide[])], stepIds: steps.map((s) => s.stepId!), routes };
+  return { dir, guides: [readme!, ...steps, ...(others as LoadedGuide[])], stepIds: steps.map((s) => s.stepId!), routes };
 }
 
 export const summary = (g: LoadedGuide): HelpGuideSummary => ({ slug: g.slug, title: g.title, track: g.track, stepId: g.stepId });
