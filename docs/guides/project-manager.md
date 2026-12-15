@@ -30,7 +30,7 @@ Sidebar, top:
 
 Sidebar, project picker ("Select a project"), then the project menu:
 
-- "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Cash forecast", "Item position", "Period reviews", "Settings".
+- "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Item position", "Cash forecast", "Period reviews", "Project settings" (grouped under "Plan", "Execution" and "Commercial").
   The project manager sees every item of this menu.
 
 Sidebar, bottom: "Company settings", read-only for this role.
@@ -40,7 +40,7 @@ It shows the tabs "General", "Parties", "Approvals", "Home screens" and "Progres
 ## What the project manager may do
 
 - See and work on the projects they are a member of; a project they create makes them a member.
-- Create projects ("New project" on the "Portfolio", including "Create from a schedule file"), and edit the project's "Settings" and customer.
+- Create projects ("New project" on the "Portfolio", including "Create from a schedule file"), and edit "Project settings" and customer.
 - Create, edit and delete locations, and build and edit the 3D model ("Edit model" on "3D view").
 - Create, edit, delete, import and export BOQ items and allocations; "Submit for approval" on the "BOQ".
 - Raise, edit and submit variations ("Raise variation" on "Variations").

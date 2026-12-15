@@ -26,8 +26,8 @@ test("project manager moves the close day: the next period ends on the 25th", as
   await login(page);
   await newProject(page, "Building", code, `E2E Settings ${code}`);
 
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Project settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Project settings", exact: true })).toBeVisible();
   const period = setting(page, "Period");
   await expect(period.getByText("Company setting", { exact: true })).toBeVisible();
   await period.getByLabel(/Use the company setting/).uncheck();
@@ -36,13 +36,13 @@ test("project manager moves the close day: the next period ends on the 25th", as
   await expect(period.getByText("Set here")).toBeVisible();
 
   await page.getByRole("link", { name: "Period reviews" }).click();
-  await expect(page.getByText("Monthly, closing on the 25th, as set in Settings.")).toBeVisible();
+  await expect(page.getByText("Monthly, closing on the 25th, as set in Project settings.")).toBeVisible();
   await page.getByLabel("Start from the period containing").fill("2026-11-15");
   await page.getByRole("button", { name: "Open first period" }).click();
   await expect(page.getByText("26 Oct to 25 Nov 2026 opened with targets proposed from the plan")).toBeVisible();
 
   // The settings screen shows when the next period runs.
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Project settings", exact: true }).click();
   await expect(page.getByText(/The next period is 26 Nov to 25 Dec 2026/)).toBeVisible();
   noErrors();
 });
@@ -54,7 +54,7 @@ test("project manager raises the AI variance flag on one project; the flag follo
   const toCheck = tileValue(page, "Locations to check");
   await expect(toCheck).not.toHaveText("0");
 
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Project settings", exact: true }).click();
   const flag = setting(page, "Variance flag");
   await flag.getByLabel(/Use the company setting/).uncheck();
   await flag.getByRole("spinbutton").fill("100");
@@ -69,7 +69,7 @@ test("project manager raises the AI variance flag on one project; the flag follo
   await expect(page.getByText("Reported and AI differ by 10 pts or more")).toBeVisible();
 
   // Put the building project back on the company setting.
-  await openProject(page, "Whitefield Residences", "Settings");
+  await openProject(page, "Whitefield Residences", "Project settings");
   await flag.getByLabel(/Use the company setting/).check();
   await save(page, "Project settings saved");
   await expect(flag.getByText("Company setting", { exact: true })).toBeVisible();
@@ -139,7 +139,7 @@ test("project manager sets month-first text dates; the schedule import reads the
   const file = { name: "us-dates.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await wb.xlsx.writeBuffer()) };
 
   await login(page);
-  await openProject(page, "Whitefield Residences", "Settings");
+  await openProject(page, "Whitefield Residences", "Project settings");
   const dates = setting(page, "Text dates");
   await dates.getByLabel(/Use the company setting/).uncheck();
   await dates.getByRole("tab", { name: /Month first/ }).click();
@@ -159,7 +159,7 @@ test("project manager sets month-first text dates; the schedule import reads the
   await expect(tileValue(page, "Errors")).toHaveText("0");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Project settings", exact: true }).click();
   await dates.getByLabel(/Use the company setting/).check();
   await save(page, "Project settings saved");
 
@@ -192,7 +192,7 @@ test("a setting saved by someone else while the form is open keeps the edits in 
     };
   };
   const nav = page.getByRole("navigation");
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await nav.getByRole("link", { name: "Project settings", exact: true }).click();
   const delayed = page.getByRole("group", { name: "Delayed", exact: true });
   const critical = page.getByRole("group", { name: "Critical", exact: true });
   await expect(delayed.getByText("Company setting", { exact: true })).toBeVisible();
@@ -204,7 +204,7 @@ test("a setting saved by someone else while the form is open keeps the edits in 
 
   // Back on the form, the cached settings show at once and the fresh ones arrive while this person is typing.
   const fresh = await holdSettings();
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await nav.getByRole("link", { name: "Project settings", exact: true }).click();
   await delayed.getByLabel(/Use the company setting/).uncheck();
   await delayed.getByLabel("statusDelayedPts").fill("12");
   await fresh();
@@ -222,7 +222,7 @@ test("a setting saved by someone else while the form is open keeps the edits in 
   await nav.getByRole("link", { name: "Locations", exact: true }).click();
   expect((await page.request.patch(`/api/v1/projects/${projectId}/settings`, { data: { set: { statusCriticalPts: 33 }, reset: [] } })).status()).toBe(200);
   const fresher = await holdSettings();
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await nav.getByRole("link", { name: "Project settings", exact: true }).click();
   await expect(critical.getByLabel("statusCriticalPts")).toHaveValue("31");
   await critical.getByLabel("statusCriticalPts").fill("40");
   await fresher();

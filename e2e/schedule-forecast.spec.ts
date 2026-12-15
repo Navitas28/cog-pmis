@@ -101,7 +101,7 @@ test("a project picks a company calendar; the forecast follows it", async ({ pag
     await pick(page, "Switch project", projectName);
     await page.getByRole("link", { name: "Schedule", exact: true }).click();
     const sixDay = await tileValue(page, "Projected finish").innerText();
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("link", { name: "Project settings", exact: true }).click();
     await setting("Calendar").getByLabel(/Use the company setting/).uncheck();
     await setting("Calendar").getByLabel("Calendar", { exact: true }).selectOption({ label: "Seven-day week" });
     await save("Project settings saved");
@@ -111,7 +111,7 @@ test("a project picks a company calendar; the forecast follows it", async ({ pag
     await expect(tileValue(page, "Projected finish")).not.toHaveText(sixDay);
 
     // Put the company calendars back: the project first, then the company list.
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("link", { name: "Project settings", exact: true }).click();
     await setting("Calendar").getByLabel(/Use the company setting/).check();
     await save("Project settings saved");
     await login(page, "admin@navkar.demo");

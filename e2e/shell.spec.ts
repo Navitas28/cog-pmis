@@ -30,6 +30,77 @@ test("sidebar collapses to an icon rail, keeps navigation working and remembers 
   noErrors();
 });
 
+test("project screens are grouped by stage of work, and the screen open shows as a fill, not an outline", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  const sidebar = page.getByRole("complementary", { name: "Main navigation" });
+  await page.getByRole("combobox", { name: "Switch project", exact: true }).click();
+  await page.getByRole("option").first().click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const nav = sidebar.getByRole("navigation");
+
+  const groups = nav.getByRole("group");
+  await expect(groups).toHaveCount(3);
+  const names = (group: string) => nav.getByRole("group", { name: group }).getByRole("link").allTextContents();
+  expect(await names("Plan")).toEqual(["Locations", "3D view", "BOQ", "Variations", "Schedule"]);
+  expect(await names("Execution")).toEqual(["Progress", "AI observations", "Measurement book"]);
+  expect(await names("Commercial")).toEqual(["Running bills", "Item position", "Cash forecast"]);
+  // Overview above the groups, period reviews and project settings below them; company settings stays in the footer.
+  const all = await nav.getByRole("link").allTextContents();
+  expect(all.indexOf("Overview")).toBeLessThan(all.indexOf("Locations"));
+  expect(all.slice(-2)).toEqual(["Period reviews", "Project settings"]);
+  await expect(sidebar.getByRole("link", { name: "Company settings" })).toBeVisible();
+
+  // A mouse click leaves no focus outline on the screen it opens.
+  await nav.getByRole("link", { name: "Locations", exact: true }).click();
+  await expect(page).toHaveURL(/\/locations$/);
+  const active = nav.getByRole("link", { name: "Locations", exact: true });
+  await expect(active).toBeFocused();
+  const look = await active.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { outline: s.outlineStyle, shadow: s.boxShadow };
+  });
+  expect(look.outline).toBe("none");
+  expect(look.shadow).toBe("none");
+  await sidebar.screenshot({ path: test.info().outputPath("sidebar-groups.png") });
+  noErrors();
+});
+
+test("a project navigation group closes from its header, stays closed, and opens again for a screen in it", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  const nav = page.getByRole("complementary", { name: "Main navigation" }).getByRole("navigation");
+  await page.getByRole("combobox", { name: "Switch project", exact: true }).click();
+  await page.getByRole("option").first().click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const overview = page.url();
+
+  const header = nav.getByRole("button", { name: "Commercial" });
+  const bills = nav.getByRole("link", { name: "Running bills" });
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(bills).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Progress", exact: true })).toBeVisible();
+  await nav.screenshot({ path: test.info().outputPath("sidebar-group-closed.png") });
+
+  // Remembered across a reload.
+  await page.reload();
+  await expect(nav.getByRole("button", { name: "Commercial" })).toHaveAttribute("aria-expanded", "false");
+
+  // The icon rail shows every screen whatever the groups.
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(bills).toBeVisible();
+  await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await expect(bills).toHaveCount(0);
+
+  // Reaching a screen of the closed group by its address opens the group.
+  await page.goto(`${overview}/bills`);
+  await expect(nav.getByRole("button", { name: "Commercial" })).toHaveAttribute("aria-expanded", "true");
+  await expect(bills).toBeVisible();
+  noErrors();
+});
+
 test("on a short screen the project navigation scrolls above the footer and keeps the screen open in view", async ({ page }) => {
   const noErrors = watchConsole(page);
   await login(page);

@@ -81,6 +81,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Term | Meaning |
 |---|---|
 | Tenant | A client organisation that buys the product. The top-level data boundary. |
+| Project navigation group | A header in the sidebar that groups a project's screens by stage of work: Plan (locations, 3D view, BOQ, variations, schedule), Execution (progress, AI observations, measurement book) and Commercial (running bills, item position, cash forecast). Overview stays above the groups; period reviews and project settings stay below. A group with no screen the role can use is not shown. Labels: `nav_plan`, `nav_execution`, `nav_commercial`. |
+| Project settings | The settings screen of one project, labelled `project_settings` so it reads apart from company settings. |
 | Setting | A configurable value such as a threshold, the review period or the variance reason list. Each has a built-in default that a tenant can override, and a project can override the tenant (ADR 0010). |
 | Date order | How an import reads a date written as text with numbers only (03/04/2026): day first or month first. A setting (`scheduleDateOrder`), used by every import of a project. |
 | Demo tenant | A tenant flagged for demonstrations. Only demo tenants get demo tools such as the Photon simulator, and their sign-in codes are shown on the login screen instead of sent by SMS; the flag is set by the seed or by hand in the database, never through the API. |

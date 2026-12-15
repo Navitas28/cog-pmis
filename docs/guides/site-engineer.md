@@ -31,7 +31,7 @@ Sidebar, top:
 
 Sidebar, project picker ("Select a project"), then the project menu:
 
-- "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Item position", "Period reviews", "Settings".
+- "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Item position", "Period reviews", "Project settings" (grouped under "Plan" and "Execution").
 - "Running bills" and "Cash forecast" are left out of the menu, because they are all money.
 
 Sidebar, bottom: "Company settings", read-only for this role, with the tabs "General", "Parties", "Approvals", "Home screens" and "Progress stages".
@@ -53,7 +53,7 @@ Sidebar, bottom: "Company settings", read-only for this role, with the tabs "Gen
 
 ## What the site engineer may not do
 
-- Create projects or change project "Settings" (the page says "Your role cannot change these.").
+- Create projects or change "Project settings" (the page says "Your role cannot change these.").
 - Add, edit, duplicate or delete locations, or build or edit the 3D model ("Edit model").
 - Create, edit, import or delete BOQ items or allocations, or "Submit for approval" on the BOQ.
   The "Assigned to locations" bar still opens the item's assignments, read-only.
