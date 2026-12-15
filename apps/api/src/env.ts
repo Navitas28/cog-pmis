@@ -25,9 +25,19 @@ const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   SCHEDULE_CONVERTER_URL: "http://localhost:9095",
 };
 
+/** The repo root: the directory whose package.json declares the npm workspaces. */
+function isRepoRoot(dir: string): boolean {
+  try {
+    return "workspaces" in JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Loads the repo-root .env once, without overriding variables already set (tests set their own).
- * Walks up from this file, so it works from src (tsx) and from dist (compiled).
+ * Walks up from this file, so it works from src (tsx) and from dist (compiled), and stops at the repo root: a git
+ * worktree inside another checkout (.claude/worktrees) never reads the outer checkout's .env and its database.
  */
 export function loadEnv() {
   if (loaded) return;
@@ -40,7 +50,7 @@ export function loadEnv() {
       Object.assign(process.env, before);
       break;
     }
-    if (path.dirname(dir) === dir) break;
+    if (isRepoRoot(dir) || path.dirname(dir) === dir) break;
   }
   if (process.env.PMIS_LOCAL_DEV === "true") {
     for (const [key, value] of Object.entries(LOCAL_DEV_DEFAULTS)) process.env[key] ??= value;

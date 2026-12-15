@@ -13,6 +13,7 @@
     "db:migrate": "npm run build -w @pmis/shared && npm run db:migrate -w @pmis/api",
     "db:seed": "npm run build -w @pmis/shared && npm run db:seed -w @pmis/api",
     "tenant:create": "npm run build -w @pmis/shared && npm run tenant:create -w @pmis/api --",
+    "user:create": "npm run build -w @pmis/shared && npm run user:create -w @pmis/api --",
     "db:reset": "npm run build -w @pmis/shared && npm run db:reset -w @pmis/api",
     "pretest": "npm run build -w @pmis/shared",
     "test": "npm test -w @pmis/shared && npm test -w @pmis/web && npm test -w @pmis/api",

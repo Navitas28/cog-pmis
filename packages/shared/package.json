@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/index.cjs",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/index.cjs --log-level=warning",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "schema:write": "tsx scripts/write-schedule-document-schema.ts"

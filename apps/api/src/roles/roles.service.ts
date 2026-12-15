@@ -20,6 +20,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
 import { accessOf, loadAccess } from "./access";
+import { insertMember } from "./members";
 
 export interface RoleView {
   key: string;
@@ -207,34 +208,8 @@ export class RolesService {
       await this.lockTenant(tx, ctx.tenantId);
       const caller = await this.callerAccess(tx, ctx);
       const role = await this.assignableRole(tx, ctx, caller, input.role);
-      const taken = await tx.execute(sql`
-        select i.name, i.email, i.phone, m.active from identities i left join memberships m on m.identity_id = i.id and m.tenant_id = i.home_tenant_id
-        where i.home_tenant_id = ${ctx.tenantId} and (i.email = ${input.email} or i.phone = ${input.phone})
-      `);
-      for (const t of taken.rows as { name: string; email: string; phone: string | null; active: boolean | null }[]) {
-        const what = t.phone === input.phone ? "phone number" : "email";
-        throw new ConflictException(t.active === false ? `${t.name} already has this ${what} and is inactive. Reactivate them instead.` : `${t.name} already has this ${what}.`);
-      }
       await this.refuseHiddenProjects(tx, ctx, caller, input.projectIds);
-      const party = await tx.execute(sql`select id from parties where tenant_id = ${ctx.tenantId} and 'own' = any(roles) order by created_at limit 1`);
-      const partyId = (party.rows[0] as { id: string } | undefined)?.id ?? null;
-      const identity = await tx.execute(sql`
-        insert into identities (home_tenant_id, email, phone, name) values (${ctx.tenantId}, ${input.email}, ${input.phone}, ${input.name}) returning id
-      `);
-      const identityId = (identity.rows[0] as { id: string }).id;
-      const membership = await tx.execute(sql`
-        insert into memberships (tenant_id, identity_id, party_id, role) values (${ctx.tenantId}, ${identityId}, ${partyId}, ${role.key}) returning id
-      `);
-      const id = (membership.rows[0] as { id: string }).id;
-      for (const projectId of new Set(input.projectIds)) {
-        await tx.execute(sql`insert into project_members (project_id, membership_id, tenant_id) values (${projectId}, ${id}, ${ctx.tenantId})`);
-      }
-      await this.audit.record(
-        ctx,
-        { action: "add_member", entityType: "membership", entityId: id, after: { name: input.name, email: input.email, phone: input.phone, role: role.key, projectIds: [...new Set(input.projectIds)] } },
-        tx,
-      );
-      return id;
+      return insertMember(tx, ctx.tenantId, { ...input, role: role.key }, { actorId: ctx.identityId, source: ctx.source });
     });
     return this.member(ctx, membershipId);
   }

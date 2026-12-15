@@ -14,7 +14,8 @@
     "db:reset": "tsx src/db/reset.ts && tsx src/db/migrate.ts && tsx src/db/seed/index.ts",
     "e2e:serve": "tsx test/e2e-stack.ts && nest build -p tsconfig.e2e.json && node dist-e2e/src/main.js",
     "media:backfill": "tsx src/media/backfill.ts",
-    "tenant:create": "tsx src/db/create-tenant.ts"
+    "tenant:create": "tsx src/db/create-tenant.ts",
+    "user:create": "tsx src/db/create-user.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

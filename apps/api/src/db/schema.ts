@@ -74,6 +74,11 @@ export const tenants = pgTable("tenants", {
     .default({}),
   /** Demo tenants get the demo-only tools, such as the Photon simulator. Set only by the seed or by hand, never through the API. */
   demo: boolean("demo").notNull().default(false),
+  /**
+   * Test companies are for testers, not customers: every user in one sees the Help module (ADR 0028). Set only by the
+   * command line (tenant:create --test) or by hand, never through the API.
+   */
+  test: boolean("test").notNull().default(false),
   /** Tenant overrides of the built-in settings (ADR 0010). Validated by settingsOverrides in @pmis/shared. */
   settings: jsonb("settings").$type<SettingsOverrides>().notNull().default({}),
   createdAt: createdAt(),

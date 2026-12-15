@@ -1,7 +1,7 @@
 # Help module plan
 
-Status: planned, not started.
-Written down now so the decisions are not lost; other work comes first (`roadmap.md`, `backlog-shortcuts.md`).
+Status: in progress on branch `help-module` (started 15 December 2026).
+Decisions: test companies (ADR 0028), one file per walkthrough step served by the API (ADR 0029).
 
 ## Purpose and audience
 
@@ -17,7 +17,7 @@ Markdown in git under `docs/guides/`, reviewed like code and later rendered by t
 
 ### Files
 
-- `docs/guides/walkthrough.md` - the customer walkthrough on a fresh company, one section per step.
+- `docs/guides/walkthrough/<id>-<slug>.md` - the customer walkthrough on a fresh company, one file per step, started from `docs/guides/_template.md` (ADR 0029).
 - `docs/guides/director.md`, `docs/guides/project-manager.md`, `docs/guides/site-engineer.md` - role guides: what each role does day to day, which screens it uses and what it may and may not do.
 - `docs/guides/known-gaps.md` - the gaps a tester will hit, each with its shortcut number and a link to `docs/shortcuts.md`, so a known gap is not reported as a bug.
 
@@ -39,7 +39,7 @@ As tested on a fresh company.
 Menu and button names match the screens in December 2026; check them again when the guide is written.
 
 - **0 - Tester setup and phone sign-in.**
-  A company made with `npm run tenant:create` (Phase 3 replaces this), the tester's phone number on a user, "Send code" and the one-time code, and the admin fallback "Company admin? Use email and password".
+  A test company made with `make tester-setup CODE=<code>` or `npm run tenant:create -- --test` (Phase 3 replaces this), people added with `npm run user:create`, the tester's phone number on a user, "Send code" and the one-time code, and the admin fallback "Company admin? Use email and password".
 - **1-2 - Director first look at an empty company.**
   The Portfolio home with no projects and its empty states, then Company settings and its sections (General, Users, Roles, Parties, Integrations, Approvals, Home screens, Progress stages) before any project exists.
 - **3 - Create a building project.**
@@ -85,7 +85,7 @@ Facts and rules live in ADR 0025 and ADR 0026, `docs/domain-model.md` section 20
 Read the final screen texts from the code or the screens when the guide is written; several changed during the hand test.
 
 - **17 - Fresh company and a project manager.**
-  A company made with `npm run tenant:create`, phone sign-in, the empty Portfolio.
+  A test company made with `npm run tenant:create -- --test` (or `make test-company`), phone sign-in, the empty Portfolio.
   Company settings > Users, "Add user" with the Project manager role.
   Project access is given on the Users page (the number in the Projects column), not in project settings.
   Check: the project manager sees only the projects they belong to.
@@ -213,15 +213,15 @@ Use Chrome on a laptop with a graphics chip; terrain and satellite need internet
 
 - **Tester-only visibility.**
   Only testers see Help; customer users never do, and the API refuses guide and checklist requests from anyone else.
-  Decide between an identity flag (a person is a tester in every company) and a permission on a role (tenant data, ADR 0019), and record it in an ADR.
+  Testers are the users of a company marked as a test company (ADR 0028).
 - **Sidebar Help with search** across all guides.
 - **Contextual `?` on each page**, opening the guide section for that page.
   The mapping from routes to guide sections lives in one place, so a renamed section breaks in one file.
 - **Sample files downloadable** from the guide that uses them (`docs/samples`).
   Never the real customer files (`project.mpp`, the Mantri Flora contract file); they stay gitignored and out of the app.
 - **Test checklist**: the walkthrough steps as a checklist with progress per tester, stored per company (tenant-scoped like every other table), and a test-lead view of every tester's progress.
-- **Open choice: content serving.**
-  Bundle the Markdown into the web build (simple, versioned with the screens) or serve it from the API (can be restricted to testers on the server, updated without a web build).
+- **Content serving.**
+  The API serves the guides from `docs/guides/` behind the test-company guard (ADR 0029).
 
 ## Phase 3 - Self-serve instead of developer-only steps
 
@@ -234,9 +234,13 @@ Use Chrome on a laptop with a graphics chip; terrain and satellite need internet
 
 ## Open questions
 
-Settle these when the work starts:
+Settled on 15 December 2026:
 
-- Tester flag design: identity flag or role permission (Phase 2).
+- Tester visibility: a test company mark, not a person flag or a role permission (ADR 0028).
+- Content serving: served from the API, one file per step (ADR 0029).
+
+Still open:
+
 - Platform admin design: how it signs in, what it may do, and how it is kept apart from tenant roles (Phase 3).
-- Content serving: bundled in the web build or served from the API (Phase 2).
+  Not part of the first round; `npm run tenant:create` and the Makefile stay the way companies are made.
 - Where problem reports go: proposed in-app only (Phase 3).

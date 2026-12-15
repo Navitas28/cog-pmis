@@ -27,13 +27,18 @@ Team: the product owner (human) and Claude (architect and developer).
 Run from the repo root.
 
 - `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, the local S3-compatible storage (SeaweedFS) on port 9010 and Mailpit, which catches all email (SMTP on 1035, inbox at http://localhost:8035). Tests use all three; the app uses this storage unless `S3_*` variables are set (ADR 0008), and `npm run dev` sends email to Mailpit (ADR 0020).
-- App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database. Tests always use the local `pmis_test` database (`TEST_DATABASE_NAME=pmis_test_<x>` gives a parallel checkout its own).
+- App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database; a git worktree reads only its own `.env`, never that of the checkout it sits in. Tests always use the local `pmis_test` database (`TEST_DATABASE_NAME=pmis_test_<x>` gives a parallel checkout its own).
   Remote databases are reached over verified TLS: Supabase against the pinned CA in `apps/api/certs`, any other host against `DATABASE_CA_CERT` (a PEM file path) or the system trust store.
   On Supabase, `DATABASE_URL` is the transaction pooler (port 6543) and `DIRECT_DATABASE_URL` the direct connection (or the session pooler, port 5432), used by pg-boss and `db:migrate` (ADR 0024). Pool sizes: `DATABASE_POOL_MAX`, `JOBS_POOL_MAX`. Never use named prepared statements.
 - `npm install` - install all workspaces.
 - `npm run db:migrate` - apply migrations and install or upgrade the pg-boss `pgboss` schema (the running API never changes it), on `DIRECT_DATABASE_URL` when set.
 - `npm run db:seed` - load demo data (one building project, one road project).
 - `npm run tenant:create -- --code <code> --name "<company>" --admin-name "<name>" --admin-email <email> --admin-phone <phone>` - onboard a new customer company with its first admin (no sign-up screen yet). `ADMIN_PASSWORD` in the environment also gives the admin email and password sign-in.
+  `--test` marks a test company, for testers: every user in it sees the Help module (ADR 0028). Only the command line sets the mark, never the API.
+- `npm run user:create -- --company <code> --role <role key> --name "<name>" --email <email> --phone <phone> [--project <project code>]...` - add a person to a company with the rules of Company settings, Users.
+  `ADMIN_PASSWORD` gives a password only with `--role admin`.
+- `make` - lists the Makefile shortcuts: the commands above (`make up`, `make migrate`, `make check` ...), `make company` and `make test-company`, `make admin`, `make pm`, `make site-engineer` (or `make supervisor`) and `make user ROLE=<key>` for people, and `make tester-setup CODE=<code>` for a test company with a dummy admin, project manager and site engineer.
+  Like the npm scripts they run against the repo-root `.env` database when it exists, else the local one.
 - `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.
