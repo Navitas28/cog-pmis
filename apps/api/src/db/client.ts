@@ -60,8 +60,8 @@ const SUPABASE_HOST = /\.supabase\.(com|co)$/;
 const SUPABASE_CA_FILE = "certs/supabase-root-2021.crt";
 const URL_TLS_PARAMS = ["ssl", "sslmode", "sslrootcert", "sslcert", "sslkey"];
 
-/** Finds a file shipped with the API package, from src (tsx) and from dist (compiled). */
-function packageFile(relative: string): string {
+/** Finds a file or folder shipped with the API package, from src (tsx) and from dist (compiled). */
+export function packagePath(relative: string): string {
   for (let dir = __dirname; ; dir = path.dirname(dir)) {
     const file = path.join(dir, relative);
     if (fs.existsSync(file)) return file;
@@ -81,7 +81,7 @@ function databaseCa(url: string, env: NodeJS.ProcessEnv): DatabaseCa {
     return { file: configured, setting: `DATABASE_CA_CERT (${configured})` };
   }
   if (SUPABASE_HOST.test(new URL(url).hostname)) {
-    const file = packageFile(SUPABASE_CA_FILE);
+    const file = packagePath(SUPABASE_CA_FILE);
     return { file, setting: `the pinned Supabase root CA (${file})` };
   }
   return { file: undefined, setting: "the system trust store" };
