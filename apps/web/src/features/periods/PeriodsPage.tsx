@@ -135,7 +135,7 @@ export function PeriodsPage() {
             <EmptyState
               icon={CalendarCheck}
               title={`No ${inSentence(L("period", "many"))} yet`}
-              body={`${describePeriodRule(data.rule)}, as set in Settings. Opening one proposes a ${inSentence(L("target"))} per ${inSentence(L("allocation"))} from the baseline plan.`}
+              body={`${describePeriodRule(data.rule)}, as set in ${L("project_settings")}. Opening one proposes a ${inSentence(L("target"))} per ${inSentence(L("allocation"))} from the baseline plan.`}
               action={
                 canOpen && (
                   <div className="flex flex-wrap items-end justify-center gap-3">

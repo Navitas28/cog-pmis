@@ -34,7 +34,8 @@ The site engineer may not.
 ## What you should see
 
 - The message "Project created. Next, set up its locations." and the project's "Locations" screen, empty, with "No locations yet".
-- The project in the sidebar's project switcher, and its menu: "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Cash forecast", "Item position", "Period reviews" and "Settings".
+- The project in the sidebar's project switcher, and its menu: "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Item position", "Cash forecast", "Period reviews" and "Project settings", with group headers "Plan", "Execution" and "Commercial".
+  Clicking a group header closes or opens that group; the sidebar remembers it.
 - "Overview" shows the project name as the title and the code, "Building" and "Customer:" with the customer's name under it.
 - Back on the "Portfolio", the "Projects" tile reads 1 and the project has a card with the "No plan" status.
 - After action 8, the "Users" list shows 1 in the "Projects" column of both people, and the message reads that the person "is on 1 project".
@@ -47,7 +48,7 @@ The site engineer may not.
 - Sign in as the project manager and as the site engineer: each sees the project only after action 8.
   Before it, their Portfolio says "No projects yet".
 - The site engineer has no "New project" button.
-- If you skip the customer, the project carries a blocking gap: "1 contract has no customer", shown as "Setup incomplete" beside the project name; set the customer under the project's "Settings" to clear it.
+- If you skip the customer, the project carries a blocking gap: "1 contract has no customer", shown as "Setup incomplete" beside the project name; set the customer under "Project settings" to clear it.
 
 ## Why
 

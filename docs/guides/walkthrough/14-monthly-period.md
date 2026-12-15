@@ -20,7 +20,7 @@ The period rule is a setting: "Monthly, closing on the last day" unless Company 
 ## Actions
 
 1. Open the project, then "Period reviews" in the project menu.
-   The empty state reads "No periods yet" with "Monthly, closing on the last day, as set in Settings."
+   The empty state reads "No periods yet" with "Monthly, closing on the last day, as set in Project settings."
 2. In "Start from the period containing", pick a day in last month (the field does not take a future day), then click "Open first period".
 3. Read the tiles and the table "Plan, target and achieved".
 4. Change the "Target" of one row to something realistic and click "Save 1 target"; "Undo" drops unsaved edits.

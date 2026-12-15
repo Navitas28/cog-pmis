@@ -203,7 +203,7 @@ test("project manager imports a Primavera P6 XER: BoQ Item UDFs wait as pending 
     await page.screenshot({ path: "test-results/schedule-import-calendar-choice.png" });
     await dialog.getByRole("button", { name: "Import 15 rows" }).click();
     await expect(page.getByText("Imported: 15 new, 0 updated.")).toBeVisible();
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("link", { name: "Project settings", exact: true }).click();
     const projectCalendar = page.getByRole("group", { name: "Calendar", exact: true });
     await expect(projectCalendar.getByLabel("Calendar", { exact: true }).locator("option:checked")).toHaveText("Six day week");
     await projectCalendar.getByLabel(/Use the company setting/).check();

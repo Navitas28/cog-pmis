@@ -68,7 +68,7 @@ test("project manager sets a curve for an item category in the project settings"
   await login(page);
   // The demo project back-loads finishes. Only read here: other specs change its settings side by side.
   await pick(page, "Switch project", "Whitefield Residences");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Project settings", exact: true }).click();
   const row = page.getByRole("group", { name: "Curve per category", exact: true });
   await expect(row.getByText("Set here")).toBeVisible();
   await expect(row.getByLabel("Category 1")).toHaveValue("finishes");
@@ -77,7 +77,7 @@ test("project manager sets a curve for an item category in the project settings"
   const code = uniqueCode("CAT");
   await page.getByRole("link", { name: "Portfolio" }).click();
   await newProject(page, "Building", code, `E2E Category curves ${code}`);
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Project settings", exact: true }).click();
   await expect(row.getByText("Company setting", { exact: true })).toBeVisible();
   await row.getByLabel(/Use the company setting/).uncheck();
   await row.getByRole("button", { name: "Add a category curve" }).click();

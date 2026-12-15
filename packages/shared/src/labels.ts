@@ -141,6 +141,12 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   progress: { one: "Progress", many: "Progress" },
   settings: { one: "Settings", many: "Settings" },
   company_settings: { one: "Company settings", many: "Company settings" },
+  project_settings: { one: "Project settings", many: "Project settings" },
+
+  // Project navigation groups
+  nav_plan: { one: "Plan", many: "Plan" },
+  nav_execution: { one: "Execution", many: "Execution" },
+  nav_commercial: { one: "Commercial", many: "Commercial" },
   integration: { one: "Integration", many: "Integrations" },
   contract_money: { one: "Contract rates and amounts", many: "Contract rates and amounts" },
   cost: { one: "Budget and cost", many: "Budget and cost" },

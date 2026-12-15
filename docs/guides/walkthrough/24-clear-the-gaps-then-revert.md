@@ -40,7 +40,7 @@ The project manager.
 ## Checks
 
 - The revert dialog says what a revert does before you confirm: the project is archived, and the locations, BOQ items, activities and baseline 1 it created are removed.
-- The import logs: "BOQ" > "Excel" > "Import log", and the project's "Settings" > "Imports" card > "Import log" (both open the same project import log); each step of a project import (locations, BOQ items, activities) is an ordinary batch there.
+- The import logs: "BOQ" > "Excel" > "Import log", and "Project settings" > "Imports" card > "Import log" (both open the same project import log); each step of a project import (locations, BOQ items, activities) is an ordinary batch there.
 
 ## Why
 

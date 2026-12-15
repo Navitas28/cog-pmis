@@ -22,7 +22,7 @@ The project manager; the admin for the Portfolio check.
 3. Open "BOQ", "Running bills", "Cash forecast", "Schedule" and "Progress" from the project menu, and read the banner on top of each.
 4. On "Running bills", hover the disabled "New bill"; on "BOQ", hover the disabled "Submit for approval".
 5. On the "Project setup" card, click "Add rates", then "Remove filter"; go back and click "Allocate the work", then "Allocate BOQ items".
-6. Click "Set the customer": on the project's "Settings", the "Customer" card reads "Not set".
+6. Click "Set the customer": on "Project settings", the "Customer" card reads "Not set".
    Pick "+ Add new customer", type a name and click "Save".
 7. Open the Portfolio, as the project manager and then as the admin.
 

@@ -29,7 +29,7 @@ Sidebar, top:
 
 Sidebar, project picker ("Select a project"), then the project menu:
 
-- "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Cash forecast", "Item position", "Period reviews", "Settings".
+- "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Item position", "Cash forecast", "Period reviews", "Project settings" (grouped under "Plan", "Execution" and "Commercial").
   The director sees every item of this menu.
 
 Sidebar, bottom:
@@ -43,7 +43,7 @@ The admin role always has every action on every module, every sensitive field an
 In practice:
 
 - See every project of the company without being added to it.
-- Create projects ("New project" on the "Portfolio"), and edit project details and project "Settings".
+- Create projects ("New project" on the "Portfolio"), and edit project details and "Project settings".
 - Create, edit and delete locations, BOQ items, allocations, variations, schedule activities, measurements and running bills, and import and export them.
 - Record progress, accept or reject AI observations, open and close periods and download both period reports.
 - Add users ("Add user" on Company settings > "Users"), deactivate them, change their role and choose their projects (the number in the "Projects" column).

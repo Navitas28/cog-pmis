@@ -131,7 +131,7 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
 
 - Schedule: imported programme, linked BOQ work, baseline frozen, planned S-curve.
   "Import schedule" takes Excel, MS Project (`.mpp`, `.mpx` or XML) and Primavera P6 (`.xer` or P6 XML) through the same import wizard as every other list (section 3a); importing the same file again shows every row as "No change", and the import log reverts a batch.
-- Cost loading curves: excavation is set front-loaded and finishes back-loaded (Settings, "Curve per category"), but the contract baseline was frozen linear.
+- Cost loading curves: excavation is set front-loaded and finishes back-loaded (Project settings, "Curve per category"), but the contract baseline was frozen linear.
   Freeze a revised baseline: the S-curve now follows the curves, and "Baseline shown" brings back the contract baseline unchanged.
   Open "Link work" on an activity to show the curve and, for work shared with another activity, the weight of each link.
 - Projected finish and delay: each activity's projected bar against its baseline bar, days late, slack, and the critical activities ("Critical" tab).
@@ -190,7 +190,7 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
   Write a comment there, type @ and pick a person: they get it on their bell and by email.
   "Make task" on a comment turns it into a task with a title, assignee and due date filled in.
   "Tasks" in the menu lists your tasks and everyone's, open or done, overdue only and by project; the seeded cube results task is overdue, and its assignee is reminded once a day until it is done.
-- Optional: Settings in the project menu.
+- Optional: Project settings in the project menu.
   Each threshold, the period and its close day (for example the 25th), and the reason list follow the company settings unless the project sets its own.
   A new close day applies from the next period; closed periods never change.
 

@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import {
   Building2,
+  ChevronDown,
   LayoutDashboard,
   LifeBuoy,
   ListTodo,
@@ -21,6 +22,7 @@ import {
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -39,7 +41,7 @@ import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
 import { Dropdown } from "./dropdown";
 import { useImmersive } from "./immersive";
-import { PROJECT_NAV } from "./project-nav";
+import { PROJECT_NAV, type ProjectNavItem } from "./project-nav";
 
 export function AppShell() {
   const { data: me } = useMe();
@@ -299,32 +301,80 @@ function ProjectNav({ projectId }: { projectId: string }) {
   const matchRoute = useMatchRoute();
   const L = useLabels();
   const { can, sees } = useAccess();
-  // Screens the role cannot use are left out (ADR 0019).
-  const items = PROJECT_NAV.filter(
-    (i) =>
-      (!i.module || can(i.module, "view")) && (!i.anyOf || i.anyOf.some(sees)),
-  );
+  const collapsed = useContext(SidebarContext);
+  const [closed, setGroupClosed] = useClosedNavGroups();
+  const isActive = (item: ProjectNavItem) =>
+    !!matchRoute({ to: item.to, params: { projectId }, fuzzy: item.fuzzy });
+  // Screens the role cannot use are left out (ADR 0019), and so is a group left empty.
+  const sections = PROJECT_NAV.map((s) => ({
+    ...s,
+    items: s.items.filter(
+      (i) =>
+        (!i.module || can(i.module, "view")) &&
+        (!i.anyOf || i.anyOf.some(sees)),
+    ),
+  })).filter((s) => s.items.length > 0);
+  // Opening a screen in a closed group, by its address or a link elsewhere, opens that group so the screen shows.
+  const activeGroup = sections.find((s) => s.items.some(isActive))?.labelKey;
+  useEffect(() => {
+    if (activeGroup && closed.has(activeGroup)) setGroupClosed(activeGroup, false);
+  }, [activeGroup, closed, setGroupClosed]);
   return (
-    <div className="mt-3 space-y-1">
-      {items.map((item) => (
-        <NavItem
-          key={item.to}
-          to={item.to}
-          params={{ projectId }}
-          active={
-            !!matchRoute({
-              to: item.to,
-              params: { projectId },
-              fuzzy: item.fuzzy,
-            })
-          }
-          icon={item.icon}
-        >
-          {item.labelKey
-            ? L(item.labelKey, item.labelForm ?? "many")
-            : item.label}
-        </NavItem>
-      ))}
+    <div className="mt-3">
+      {sections.map((section, index) => {
+        const key = section.labelKey;
+        // The icon rail has no headers to toggle, so it always shows every screen.
+        const open = !key || collapsed || !closed.has(key);
+        const listId = key ? `project-nav-${key}` : undefined;
+        return (
+          <div
+            key={key ?? `loose-${index}`}
+            role={key ? "group" : undefined}
+            aria-label={key ? L(key) : undefined}
+            className={cn(index > 0 && "mt-3")}
+          >
+            {key &&
+              (collapsed ? (
+                <div className="mx-2 mb-2 border-t border-line" />
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  onClick={() => setGroupClosed(key, open)}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  {L(key)}
+                  <ChevronDown
+                    aria-hidden
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      !open && "-rotate-90",
+                    )}
+                    strokeWidth={2}
+                  />
+                </button>
+              ))}
+            {open && (
+              <div id={listId} className="space-y-0.5">
+                {section.items.map((item) => (
+                  <NavItem
+                    key={item.to}
+                    to={item.to}
+                    params={{ projectId }}
+                    active={isActive(item)}
+                    icon={item.icon}
+                  >
+                    {item.labelKey
+                      ? L(item.labelKey, item.labelForm ?? "many")
+                      : item.label}
+                  </NavItem>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -395,6 +445,32 @@ function ScrollingNav({
 }
 
 const SIDEBAR_KEY = "pmis.sidebar.collapsed";
+const NAV_GROUPS_KEY = "pmis.sidebar.closedGroups";
+
+/** The project navigation groups closed by their header. Remembered per browser, the same for every project. */
+function useClosedNavGroups() {
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) ?? "[]");
+      return new Set(Array.isArray(stored) ? stored.filter((k) => typeof k === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify([...closed]));
+  }, [closed]);
+  const setGroupClosed = useCallback((key: string, isClosed: boolean) => {
+    setClosed((prev) => {
+      if (prev.has(key) === isClosed) return prev;
+      const next = new Set(prev);
+      if (isClosed) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  return [closed, setGroupClosed] as const;
+}
 
 /** Whether the sidebar shows as an icon rail. Remembered per browser. */
 function useSidebarCollapsed() {
@@ -435,7 +511,8 @@ function NavItem({
       params={params}
       title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-xl py-2 text-[0.9375rem]",
+        // Selected shows as the pastel fill; the outline is for keyboard focus only.
+        "flex items-center gap-3 rounded-xl py-1.5 text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
         collapsed ? "justify-center" : "px-3",
         active
           ? "bg-brand-50 font-medium text-brand-600"

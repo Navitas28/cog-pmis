@@ -48,7 +48,7 @@ export function ProjectSettingsPage() {
   const fix = useFixFilter("/settings");
   return (
     <Page
-      title={L("settings")}
+      title={L("project_settings")}
       subtitle={`${project.data?.name ?? ""}. Settings not set here follow the ${inSentence(L("tenant"))} settings.${canEdit ? "" : " Your role cannot change these."}`}
     >
       {project.data && <ProjectCustomerCard key={project.data.customerPartyId ?? "none"} projectId={projectId} customerPartyId={project.data.customerPartyId} canEdit={canEdit} focus={fix.rule === "contract_no_customer"} />}
