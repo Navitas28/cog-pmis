@@ -1,6 +1,15 @@
+# Build context of the schedule-converter image: the Dockerfile copies only pom.xml and src/main.
 target/
 .mvn/
 mvnw
 mvnw.cmd
 src/test/
 *.md
+.git
+.gitignore
+.idea
+.vscode
+**/.env
+**/.env.*
+**/*.log
+**/.DS_Store

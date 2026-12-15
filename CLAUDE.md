@@ -47,10 +47,14 @@ Run from the repo root.
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.
 - `npm run e2e` - Playwright end-to-end tests on their own stack: a fresh `pmis_e2e` database and the `pmis-files-e2e` bucket on the local Docker services, an API on port 3111 and a web server on 5190.
-  Needs only `docker compose up -d`; runs beside `npm run dev` and never touches Supabase or the production bucket.
+  Needs only `docker compose up -d`; runs beside `npm run dev` and never touches Supabase or the shared bucket.
   Set `E2E_BASE_URL` to run against a stack that is already running instead.
   For a parallel checkout set `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DATABASE` (ends in `_e2e`) and `E2E_BUCKET` (ends in `-e2e`).
 - `npm run check` - lint, typecheck and tests. Must pass before any commit.
+- The hosted development environment runs on Railway (ADR 0030): two services declared in `.railway/railway.ts` (`npm install --prefix .railway`, then `railway config plan` and `railway config apply`), secrets only in the Railway dashboard.
+  It shares the Supabase database and the bucket with local development, so a local `db:migrate`, `db:seed` or `db:reset` changes it too; run the local API with `JOBS_WORKERS=false` to leave its jobs alone.
+  Deploy runbook and variables: `docs/plans/docker-deployment.md`, sections 8 and 13.
+  There, scripts run compiled from the image through `railway ssh` (`node apps/api/dist/src/db/create-tenant.js ...`).
 
 ## Rules
 
