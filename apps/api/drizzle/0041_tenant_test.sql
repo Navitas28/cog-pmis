@@ -1,1 +1,0 @@
-ALTER TABLE "tenants" ADD COLUMN "test" boolean DEFAULT false NOT NULL;

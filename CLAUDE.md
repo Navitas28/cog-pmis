@@ -32,6 +32,7 @@ Run from the repo root.
   On Supabase, `DATABASE_URL` is the transaction pooler (port 6543) and `DIRECT_DATABASE_URL` the direct connection (or the session pooler, port 5432), used by pg-boss and `db:migrate` (ADR 0024). Pool sizes: `DATABASE_POOL_MAX`, `JOBS_POOL_MAX`. Never use named prepared statements.
 - `npm install` - install all workspaces.
 - `npm run db:migrate` - apply migrations and install or upgrade the pg-boss `pgboss` schema (the running API never changes it), on `DIRECT_DATABASE_URL` when set.
+  All migrations before 15 December 2026 were squashed into `0000_baseline.sql` (a schema dump, so its hand-written triggers are kept); a database migrated before then must be reset with `npm run db:reset`.
 - `npm run db:seed` - load demo data (one building project, one road project).
 - `npm run tenant:create -- --code <code> --name "<company>" --admin-name "<name>" --admin-email <email> --admin-phone <phone>` - onboard a new customer company with its first admin (no sign-up screen yet). `ADMIN_PASSWORD` in the environment also gives the admin email and password sign-in.
   `--test` marks a test company, for testers: every user in it sees the Help module (ADR 0028). Only the command line sets the mark, never the API.

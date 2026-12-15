@@ -256,7 +256,13 @@ describe("period review", () => {
     const row = (await review(road, closed.id)).rows[0]!;
     const res = await pm.delete(`/api/v1/projects/${road}/allocations/${row.allocationId}`);
     expect(res.status).toBe(409);
-    await expect(db.query(`delete from allocations where id = $1`, [row.allocationId])).rejects.toThrow(/period_snapshots/);
+    // The database refuses it too: a closed period's snapshots keep their allocation (other references, such as
+    // measurements, may refuse first, so the key itself is checked).
+    await expect(db.query(`delete from allocations where id = $1`, [row.allocationId])).rejects.toThrow(/violates foreign key constraint/);
+    const keys = await db.query(
+      `select confdeltype from pg_constraint where conrelid = 'period_snapshots'::regclass and confrelid = 'allocations'::regclass and contype = 'f'`,
+    );
+    expect(keys.rows.map((k) => k.confdeltype)).toEqual(["a"]);
   });
 
   it("keeps periods inside the tenant", async () => {

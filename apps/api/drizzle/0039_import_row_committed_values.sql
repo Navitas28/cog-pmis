@@ -1,1 +1,0 @@
-ALTER TABLE "import_batch_rows" ADD COLUMN "committed_values" jsonb;

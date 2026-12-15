@@ -1,1 +1,0 @@
-ALTER TABLE "projects" ADD COLUMN "timezone" text DEFAULT 'Asia/Kolkata' NOT NULL;
