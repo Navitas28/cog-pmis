@@ -1,0 +1,9 @@
+{
+  "name": "cog-pmis-railway",
+  "private": true,
+  "description": "Railway Infrastructure as Code for cog-pmis (.railway/railway.ts). Not a workspace and never in an image.",
+  "type": "module",
+  "devDependencies": {
+    "railway": "3.23.1"
+  }
+}

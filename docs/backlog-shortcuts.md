@@ -77,6 +77,44 @@ Decision: MapTiler account and key (or another licensed provider).
 Acceptance:
 - With the key set, the satellite base map loads from MapTiler and the attribution shows MapTiler.
 
+### A6. Production safety before the first customer
+
+**Must-have before the first customer.**
+Pays back 114, 115, 118, 119.
+
+- A `pg_advisory_lock` on a fixed key around the whole migration run, on the direct connection (114).
+- Security headers on everything the API serves (content security policy, `X-Content-Type-Options`, `Referrer-Policy`, frame protection, HSTS), and compression chosen after measuring transfer sizes (115).
+- The API refuses to start in production without `DATABASE_URL`, `S3_BUCKET` and the S3 credentials (118).
+- `keepAliveTimeout` 65 seconds and `headersTimeout` 66 seconds on the HTTP server (119).
+
+Acceptance:
+- Two migration runs started together: the second waits, then reports nothing to apply.
+- The served `index.html` has a CSP that blocks an inline script injected for the test, and the app, its maps and photo uploads still work.
+- With `NODE_ENV=production` and no `S3_BUCKET`, the API stops at start with a message naming the variable.
+- A load test through Railway's domain with idle gaps between requests shows no 502.
+
+### A7. Image upkeep and converter isolation
+
+Pays back 113, 116, 117, 120, 121, 122.
+
+- Node 24 in the images and for development before 2027-04-30 (116).
+- Renovate or Dependabot for base images and npm; a CI image build with SBOM, provenance and a vulnerability scan (120).
+- Memory measured under photo load; jemalloc only if it grows; sharp's extra builds removed once npm filters them (117).
+- The converter's container hardening restored on a platform that allows it, or an egress block on Railway when offered (113).
+- A production environment with its own Supabase project and bucket in Singapore (`ap-southeast-1`), next to the app in Railway's Singapore region (121).
+- An explicit `DATABASE_TLS=disable` opt-in for a Postgres on a private network without TLS, refused for Supabase hosts (122).
+
+Depends on the first deployment (ADR 0030).
+
+Decided 2026-12-15: the converter's weaker isolation on Railway (113) is accepted until customers who are not fully trusted are onboarded or a security review asks; then the converter moves to Fly.io machines or Cloud Run with a read-only root and network locks, called over HTTPS with a shared key.
+
+Acceptance:
+- The images build and pass the end-to-end run on Node 24.
+- A pull request bumping a base image digest is opened automatically, and the CI image build fails on a fixable critical finding.
+- The converter, run with the hardening flags, converts the sample `.mpp`, and a file that tries to write outside `/tmp` or open a socket fails.
+- In the production environment the app, database and bucket are all in Singapore, and none of them is shared with development.
+- With `DATABASE_TLS=disable` the API connects to a Postgres on a private host without TLS, and the same setting with a Supabase host stops the API at start.
+
 ## Phase B - Settings
 
 One settings model and one settings screen pay back several shortcuts.
@@ -613,4 +651,5 @@ Acceptance:
 | G5 | Which customer needs export, P6 depth or a native image, and whether two-way sync is wanted. |
 | H1 | DWG converter (ODA File Converter or LibreDWG), after a licence check. |
 | H2 | Which customer drives IFC import, and whether elements are drawn. |
-| All | Deployment target and region (API, database and S3 in one region). |
+| A7 | Decided 2026-12-15: the converter's weaker isolation on Railway (shortcut 113) is accepted until customers who are not fully trusted are onboarded or a security review asks. |
+| All | Deployment target decided: Railway (ADR 0030). Decided 2026-12-15: the Railway deployment is a hosted development environment that shares the existing Supabase project (Seoul) and bucket (Mumbai) with local development, with the cross-region latency accepted (shortcut 121); production with its own project and bucket in Singapore is in A7. |

@@ -11,7 +11,7 @@ The product also has no way to send email yet.
 
 ## Decision
 
-- **pg-boss in the API process.** `JobsModule` (`apps/api/src/jobs`) starts pg-boss with the Nest application and stops it on shutdown, giving jobs in progress 10 seconds to finish.
+- **pg-boss in the API process.** `JobsModule` (`apps/api/src/jobs`) starts pg-boss with the Nest application and stops it on shutdown, giving jobs in progress 8 seconds to finish, inside the 10 second stop grace of Docker and compose.
   Workers run inside the API; there is no separate worker process yet. Every API instance works jobs unless `JOBS_WORKERS=false`.
 - **The contract** other modules use, through the global `JobsService`:
   - `send(queue, payload, opts?)` queues a job and returns its id.

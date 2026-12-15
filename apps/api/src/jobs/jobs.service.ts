@@ -84,9 +84,12 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     if (!this.started) return;
     // A start that failed left nothing running.
     if (!(await this.started.then(() => true, () => false))) return;
-    // Jobs in progress get some seconds to finish; one cut off is retried by the next process (it is still active
-    // in the database until its expiry).
-    await this.boss.stop({ graceful: true, timeout: 10_000 });
+    // Jobs in progress get 8 seconds to finish, inside the 10 second stop grace of Docker and compose; one cut off
+    // is retried by the next process (it is still active in the database until its expiry).
+    this.log.log("Stopping job workers ...");
+    const begun = Date.now();
+    await this.boss.stop({ graceful: true, timeout: 8_000 });
+    this.log.log(`Job workers stopped in ${Date.now() - begun} ms`);
   }
 
   /** Queues `payload` on `queue` and returns the job id. The payload must not hold secrets (`assertNoSecrets`). */

@@ -1,0 +1,67 @@
+# Build context of the `app` image (Dockerfile at the repo root), see docs/plans/docker-deployment.md.
+# A deny list, so a new config file under apps/ or packages/ reaches the build without an edit.
+# Docker applies the patterns in order and the last match wins, so the re-inclusions come after their exclusions
+# and the "never" rules at the end apply everywhere, re-included folders too.
+
+# Dependencies, builds and caches: the image builds its own.
+**/node_modules
+**/dist
+**/dist-e2e
+**/coverage
+**/*.tsbuildinfo
+**/.vite
+**/.cache
+
+# Local state: never in a build context.
+storage/
+test-results/
+playwright-report/
+blob-report/
+
+# Tooling and repository metadata.
+.git
+.gitignore
+.gitattributes
+.github
+.claude
+.railway
+.vscode
+.idea
+Makefile
+docker-compose*.yml
+Dockerfile
+.dockerignore
+eslint.config.mjs
+infra/
+product-walkthrough/
+demo.mp4
+CLAUDE.md
+
+# The converter is its own image with its own context (services/schedule-converter).
+services/
+
+# Tests: neither built nor shipped. nest build would compile any *.test.ts under src into dist.
+e2e/
+playwright.config.ts
+apps/api/test/
+apps/web/src/test/
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+
+# Documentation, except the tester guides and their sample files (docs/guides/files) the help module serves
+# (ADR 0029). docs/samples holds real customer files and never enters the context.
+docs/**
+!docs/guides/**
+
+# Never, anywhere, including inside re-included folders: secrets, keys, logs and OS litter.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/.npmrc
+**/*.log
+**/.DS_Store
