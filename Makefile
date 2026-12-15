@@ -30,7 +30,7 @@ define create_user
 	npm run --silent user:create -- --company "$$COMPANY" --role "$$ROLE" --name "$$NAME" --email "$$EMAIL" --phone "$$PHONE" "$$@"
 endef
 
-.PHONY: help up install migrate seed dev test e2e check company test-company user admin pm site-engineer supervisor tester-setup
+.PHONY: help up install migrate seed dev test e2e check company test-company delete-company user admin pm site-engineer supervisor tester-setup
 
 help:
 	@echo "Cognecto PMIS - make targets"
@@ -54,6 +54,9 @@ help:
 	@echo "                       On the local database the phones are made up from CODE unless given. On any other"
 	@echo "                       database the three phones must be given: a made-up number may be a stranger's, who"
 	@echo "                       would get the sign-in codes by SMS."
+	@echo "  make delete-company CODE=<code>"
+	@echo "                       Deletes a company and everything it owns: projects, people, jobs and stored files."
+	@echo "                       Shows what it holds and asks for the code again. Cannot be undone."
 	@echo ""
 	@echo "People (in an existing company)"
 	@echo '  make admin COMPANY=<code> NAME="<name>" EMAIL=<email> PHONE=<phone>'
@@ -99,6 +102,11 @@ company:
 test-company:
 	$(call require,CODE NAME ADMIN_NAME ADMIN_EMAIL ADMIN_PHONE,$(COMPANY_USAGE))
 	@npm run --silent tenant:create -- --code "$$CODE" --name "$$NAME" --admin-name "$$ADMIN_NAME" --admin-email "$$ADMIN_EMAIL" --admin-phone "$$ADMIN_PHONE" --test
+
+# Deletes the company and everything it owns, after showing what it holds and asking for its code to be typed again.
+delete-company:
+	$(call require,CODE,Usage: make delete-company CODE=<code>)
+	@npm run --silent tenant:delete -- --code "$$CODE"
 
 # One test company with one person per system role. On the local database their phones are made-up Indian mobiles
 # derived from CODE (9, six digits from a checksum of CODE, then 001, 002 and 003), so the same CODE always gives the

@@ -16,6 +16,7 @@
     "media:backfill": "tsx src/media/backfill.ts",
     "tenant:create": "tsx src/db/create-tenant.ts",
     "user:create": "tsx src/db/create-user.ts",
+    "tenant:delete": "tsx src/db/delete-tenant.ts",
     "db:is-local": "tsx src/db/database-is-local.ts"
   },
   "dependencies": {

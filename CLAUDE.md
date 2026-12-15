@@ -36,9 +36,11 @@ Run from the repo root.
 - `npm run db:seed` - load demo data (one building project, one road project).
 - `npm run tenant:create -- --code <code> --name "<company>" --admin-name "<name>" --admin-email <email> --admin-phone <phone>` - onboard a new customer company with its first admin (no sign-up screen yet). `ADMIN_PASSWORD` in the environment also gives the admin email and password sign-in.
   `--test` marks a test company, for testers: every user in it sees the Help module (ADR 0028). Only the command line sets the mark, never the API.
+- `npm run tenant:delete -- --code <code>` - delete a company and everything it owns: every row with its `tenant_id`, its people (`identities`), their sign-in records, its pg-boss jobs and its files under `{tenantId}/` in storage.
+  Shows what the company holds and asks for the code to be typed again; `--yes` skips the question. Cannot be undone.
 - `npm run user:create -- --company <code> --role <role key> --name "<name>" --email <email> --phone <phone> [--project <project code>]...` - add a person to a company with the rules of Company settings, Users.
   `ADMIN_PASSWORD` gives a password only with `--role admin`.
-- `make` - lists the Makefile shortcuts: the commands above (`make up`, `make migrate`, `make check` ...), `make company` and `make test-company`, `make admin`, `make pm`, `make site-engineer` (or `make supervisor`) and `make user ROLE=<key>` for people, and `make tester-setup CODE=<code>` for a test company with a dummy admin, project manager and site engineer.
+- `make` - lists the Makefile shortcuts: the commands above (`make up`, `make migrate`, `make check` ...), `make company`, `make test-company` and `make delete-company`, `make admin`, `make pm`, `make site-engineer` (or `make supervisor`) and `make user ROLE=<key>` for people, and `make tester-setup CODE=<code>` for a test company with a dummy admin, project manager and site engineer.
   Like the npm scripts they run against the repo-root `.env` database when it exists, else the local one.
 - Tester guides: the API reads `docs/guides/` at startup (`GUIDES_DIR` points elsewhere) and refuses to start on an invalid guide, naming the file and the problem (ADR 0029).
 - `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
