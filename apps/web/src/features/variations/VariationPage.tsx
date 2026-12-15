@@ -34,6 +34,7 @@ export function VariationPage() {
   const { can, sees } = useAccess();
   const canSeeCost = sees("contract_money");
   const canEdit = can("variations", "edit");
+  const canDelete = can("variations", "delete");
   const v = useQuery({ queryKey: ["variation", variationId], queryFn: () => api.get<VariationDetail>(`/projects/${projectId}/variations/${variationId}`) });
   const boq = useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
   const approvals = useQuery({
@@ -74,18 +75,23 @@ export function VariationPage() {
       title={`${L("variation")} ${d.code}`}
       subtitle={d.title}
       actions={
-        canEdit &&
         draft && (
           <>
-            <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
-              <Trash2 className="size-4" /> Delete draft
-            </Button>
-            <Button onClick={() => setAdding(true)}>
-              <Plus className="size-4" /> Add line
-            </Button>
-            <Button variant="primary" disabled={d.lines.length === 0} onClick={() => setSubmitting(true)}>
-              <Send className="size-4" /> Submit for {inSentence(L("approval"))}
-            </Button>
+            {canDelete && (
+              <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+                <Trash2 className="size-4" /> Delete draft
+              </Button>
+            )}
+            {canEdit && (
+              <>
+                <Button onClick={() => setAdding(true)}>
+                  <Plus className="size-4" /> Add line
+                </Button>
+                <Button variant="primary" disabled={d.lines.length === 0} onClick={() => setSubmitting(true)}>
+                  <Send className="size-4" /> Submit for {inSentence(L("approval"))}
+                </Button>
+              </>
+            )}
           </>
         )
       }

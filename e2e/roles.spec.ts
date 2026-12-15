@@ -68,7 +68,8 @@ test("a planning engineer sees quantities but no rates or amounts, in screens, t
   await expect(page.getByText("Your projects")).toBeVisible();
   await expect(page.getByText("Contract value")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New project" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Company settings" })).toHaveCount(0);
+  // Company settings open read-only: the role views them but changes none.
+  await expect(page.getByRole("link", { name: "Company settings" })).toBeVisible();
   await page.screenshot({ path: "test-results/planner-portfolio.png", fullPage: true });
 
   await pick(page, "Switch project", "Whitefield Residences");

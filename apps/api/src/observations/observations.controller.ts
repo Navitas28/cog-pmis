@@ -6,7 +6,7 @@ import { parseInput } from "../common/errors";
 import { AdapterOnly, Ctx, DemoOnly, Permission, type RequestContext } from "../common/request-context";
 import { ObservationsService } from "./observations.service";
 
-/** Public adapter API for Photon (domain model 22). API keys only; admins may call it for support. */
+/** Public adapter API for Photon (domain model 22). API keys only: every signed-in session is refused, an admin's too. */
 @Controller("observations")
 export class PhotonController {
   constructor(private readonly observations: ObservationsService) {}

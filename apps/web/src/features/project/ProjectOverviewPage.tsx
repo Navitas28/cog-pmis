@@ -35,7 +35,9 @@ export function ProjectOverviewPage() {
   const p = projects.data?.find((x) => x.id === projectId);
   // Widgets in the company's layout order, with what only the home endpoint serves (ADR 0023).
   const home = useQuery({ queryKey: ["project-home", projectId], queryFn: () => api.get<ProjectHome>(`/projects/${projectId}/home`) });
-  const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`) });
+  // Each widget reads only what the role may view (ADR 0019): without it the widget or its figure is left out.
+  const seesProgress = useAccess().can("progress", "view");
+  const curve = useQuery({ queryKey: ["curve", projectId], queryFn: () => api.get<ProgressCurve>(`/projects/${projectId}/progress/curve`), enabled: seesProgress });
 
   return (
     <Page title={p?.name ?? L("project")} titleAside={<SetupIncompletePill badge={home.data ? setupBadge(home.data.setup, L) : null} />} subtitle={p ? `${p.code} · ${L(p.vertical)} · ${L("customer")}: ${p.customerName ?? "-"}` : undefined}>
@@ -79,7 +81,8 @@ function SetupIncompletePill({ badge }: { badge: { title: string } | null }) {
 function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary; home: ProjectHome; curve: ProgressCurve | undefined }) {
   const L = useLabels();
   const projectId = p.id;
-  const seesMoney = useAccess().sees("contract_money");
+  const { can, sees } = useAccess();
+  const seesMoney = sees("contract_money");
   const targets = useMemo(() => (home.targets ?? []).flatMap((t) => (t.targetPercent === null ? [] : [{ end: t.end, percent: t.targetPercent }])), [home.targets]);
   const node = (key: WidgetKey<"project">): ReactNode => {
     switch (key) {
@@ -88,7 +91,7 @@ function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary;
       case "status":
         return <StatusCard project={p} curve={curve} />;
       case "period":
-        return <ThisPeriodCard projectId={projectId} />;
+        return can("periods", "view") ? <ThisPeriodCard projectId={projectId} /> : null;
       case "my_tasks":
         return <MyTasksCard projectId={projectId} />;
       case "milestones":
@@ -96,7 +99,7 @@ function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary;
       case "hindrances":
         return home.hindrances ? <HindrancesCard projectId={projectId} hindrances={home.hindrances} /> : null;
       case "spatial":
-        return <SpatialCard projectId={projectId} vertical={p.vertical} />;
+        return can("progress", "view") && can("locations", "view") ? <SpatialCard projectId={projectId} vertical={p.vertical} /> : null;
       case "s_curve":
         return curve && curve.months.length > 0 ? (
           <Card>
@@ -149,10 +152,11 @@ function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: Pro
   const projectId = p.id;
   const planned = curve?.plannedPercentToDate ?? null;
   // The same figures the variations and schedule screens show, so the overview never disagrees with them.
-  const variations = useQuery({ queryKey: ["variations", projectId], queryFn: () => api.get<{ summary: ContractValues; variations: VariationSummaryRow[] }>(`/projects/${projectId}/variations`) });
-  const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`) });
+  const { can, sees } = useAccess();
+  const variations = useQuery({ queryKey: ["variations", projectId], queryFn: () => api.get<{ summary: ContractValues; variations: VariationSummaryRow[] }>(`/projects/${projectId}/variations`), enabled: can("variations", "view") });
+  const forecast = useQuery({ queryKey: ["forecast", projectId], queryFn: () => api.get<ScheduleForecast>(`/projects/${projectId}/schedule/forecast`), enabled: can("schedule", "view") });
   const contract = variations.data?.summary ?? null;
-  const seesMoney = useAccess().sees("contract_money");
+  const seesMoney = sees("contract_money");
   const projectedFinish = forecast.data?.projectedFinish ?? null;
   return (
     <Card>
@@ -183,11 +187,11 @@ function StatusCard({ project: p, curve }: { project: ProjectSummary; curve: Pro
           )}
           <StatTile tone="mint" label={L("progress")} value={`${p.progressPercent.toFixed(1)}%`} sub={planned !== null ? `Planned ${planned.toFixed(1)}% by today` : "Weighted by value"} />
           {/* The projected finish first, as on the schedule and cash forecast screens; the planned finish under it. */}
-          {forecast.isPending || projectedFinish ? (
+          {forecast.isLoading || projectedFinish ? (
             <StatTile
               tone="peach"
               label="Projected finish"
-              value={forecast.isPending ? "-" : formatDate(projectedFinish)}
+              value={forecast.isLoading ? "-" : formatDate(projectedFinish)}
               // Without a planned finish: the planned start, or that work has not started (never "Started -").
               sub={p.endDate ? `Planned finish ${formatDate(p.endDate)}` : p.startDate ? `Planned start ${formatDate(p.startDate)}` : p.progressPercent > 0 ? "No planned dates" : "Not started"}
             />

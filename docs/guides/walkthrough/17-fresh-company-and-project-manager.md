@@ -41,7 +41,7 @@ Run the whole project import track (this step to [step 24](24-clear-the-gaps-the
 - As the admin, the Portfolio has a "New project" button, the subtitle "Every project in the company" and the empty state "No projects yet".
 - On "Users", the admin's row reads "All" under "Projects", and the new project manager's row reads "0".
 - As the project manager, the Portfolio subtitle reads "Your projects" and the list is empty.
-- The project manager also has "New project", but no "Company settings" link; opened by address (`/settings`), the settings have no "Users" tab.
+- The project manager also has "New project", and "Company settings" opens read-only, with no "Users", "Roles" or "Integrations" tab.
 
 ## Checks
 

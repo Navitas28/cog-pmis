@@ -14,6 +14,7 @@ Prove that a measurement with dimensions, a typed quantity and a deduction adds 
 ## Role
 
 The admin measures and submits (the site engineer may do the same).
+A role without create on the measurement book, such as the "Planning engineer" of the demo company, reads it but has no "Record measurement".
 The project manager from [step 00](00-tester-setup.md) checks and approves, signed in on their own phone number.
 Start from the project of [step 10](10-people-and-boq-approval.md): confirmed BOQ, work assigned to "Floor 1", and progress recorded there in [step 08](08-progress.md).
 
@@ -53,6 +54,7 @@ Start from the project of [step 10](10-people-and-boq-approval.md): confirmed BO
 - If the project manager records and submits a measurement while they are the only project manager on the project, the admin is asked instead: the admin gets the task and can approve it, because an admin may decide any step, but never their own submission ([ADR 0011](../../adr/0011-approval-engine.md)).
   It is refused ("No one other than you can approve the step "Project manager" on this project. ...") only when nobody else, admin or project manager, could decide it.
 - After submitting, "Edit" and "Delete draft" are gone: only a draft changes.
+- On someone else's draft, "Edit" and "Submit for checking" need edit on the measurement book, and "Delete draft" needs delete: the project manager sees all three, the site engineer none.
 - A correction is a new measurement whose total is negative; "Save draft" stays disabled until the note has at least 3 characters, and the list shows its status as "Correction, draft" with the quantity in red.
 - A correction that takes off more than is approved at that place cannot be approved ("This correction takes more off than has been measured here, so it cannot be approved. Ask for changes instead.").
 - A rejected measurement stays in the list, marked "Kept as a record; it never counts as measured."

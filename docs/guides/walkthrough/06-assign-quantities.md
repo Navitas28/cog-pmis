@@ -13,7 +13,7 @@ Every BOQ item's quantity is placed at the locations where the work happens, whi
 ## Role
 
 The admin or the project manager of the project.
-The site engineer can see the assignments but not change them.
+The site engineer can see the assignments but not change them: assigning needs create on the BOQ, and removing needs delete.
 
 ## Actions
 
@@ -46,7 +46,8 @@ The site engineer can see the assignments but not change them.
   Once progress is recorded there ([step 08](08-progress.md)) the bin is greyed out with "Progress reported, cannot remove".
 - Deleting a floor that now holds quantities is refused on "Locations": "This location or one below it has BOQ quantities assigned. Remove those first."
 - "Revert" of the BOQ import ([step 05](05-boq-import.md)) is now refused with the reason, because the items are in use.
-- Sign in as the site engineer: they see the assignments, but cannot spread, assign or remove one; report it if the screen lets them try.
+- Sign in as the site engineer and click an item's bar in "Assigned to locations": the drawer reads "Where the quantity is assigned", with the "Assigned" box and "Current assignments" but no "Spread over many", "One location", "Spread", "Assign" or bin.
+  Hovering the bar says "See where it is assigned" instead of "Assign to locations".
 - After the BOQ is approved ([step 10](10-people-and-boq-approval.md)), assignments can still be added and removed, while editing a quantity or a rate opens "Raise variation" instead of saving ([step 13](13-variation-after-confirmation.md)).
 
 ## Why

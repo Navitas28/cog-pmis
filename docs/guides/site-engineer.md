@@ -34,7 +34,8 @@ Sidebar, project picker ("Select a project"), then the project menu:
 - "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Item position", "Period reviews", "Settings".
 - "Running bills" and "Cash forecast" are left out of the menu, because they are all money.
 
-There is no "Company settings" link in the sidebar for this role.
+Sidebar, bottom: "Company settings", read-only for this role, with the tabs "General", "Parties", "Approvals", "Home screens" and "Progress stages".
+"Users", "Roles" and "Integrations" are left out, because the role may not view them.
 
 ## What the site engineer may do
 
@@ -47,12 +48,15 @@ There is no "Company settings" link in the sidebar for this role.
 - Approve or reject BOQ confirmation, variations, measurements and running bills, but only when a workflow step on Company settings > "Approvals" names the site engineer role or the person; the default workflows name the project manager, so by default a site engineer is never asked.
 - Comment, mention people and "Make task" from a comment.
 - Change the status of tasks assigned to them and the details of tasks they created.
+  This includes a recovery action they own: "Mark done" or "Reopen" on it under "Recovery actions from the last review" on "Period reviews".
+- Read company settings: "General" defaults, "Parties", "Approvals" workflows, "Home screens" and "Progress stages".
 
 ## What the site engineer may not do
 
 - Create projects or change project "Settings" (the page says "Your role cannot change these.").
 - Add, edit, duplicate or delete locations, or build or edit the 3D model ("Edit model").
 - Create, edit, import or delete BOQ items or allocations, or "Submit for approval" on the BOQ.
+  The "Assigned to locations" bar still opens the item's assignments, read-only.
 - Raise or edit variations.
 - Import or edit the schedule, link work or "Freeze baseline".
 - Edit or delete another person's measurement draft.
@@ -60,7 +64,7 @@ There is no "Company settings" link in the sidebar for this role.
 - Open, edit or close periods, set targets or write the variance review; download the "Internal report".
 - Open running bills or the cash forecast.
 - Assign tasks to other people, or change other people's tasks.
-- Reach company settings, users, roles or API keys.
+- Change company settings, or reach users, roles or API keys.
 - Sign in with email and password; this role signs in with a phone code only ([ADR 0016](../adr/0016-phone-otp-login.md)).
 
 ## Fields the site engineer cannot see
@@ -112,7 +116,10 @@ Things the site engineer must not be able to do or see, and where to try them:
   On "Period reviews" there is no "Open first period" or "Open" for the next one, targets cannot be set, and a closed period offers only the "Customer report".
 - **See another project.**
   A project they are not a member of is missing from the "Portfolio" and the picker, and its direct link does not open it.
-- **Reach company settings.**
-  The sidebar has no "Company settings" link; `/settings/users` shows "Your role does not show the users." and `/settings/integrations` shows "Your role does not manage API keys."
+- **Change company settings, users or API keys.**
+  "Company settings" in the sidebar opens "General" with "Your role cannot change these." and no "Save settings"; there is no "Users", "Roles" or "Integrations" tab.
+  `/settings/users` shows "Your role does not show the users." and `/settings/integrations` shows "Your role does not manage API keys."
+- **Assign BOQ quantities.**
+  On "BOQ", click an item's bar under "Assigned to locations": the drawer reads "Where the quantity is assigned" and has no "Spread", "Assign" or bin.
 - **Sign in with a password.**
   "Company admin? Use email and password" with the site engineer's email must not sign them in.

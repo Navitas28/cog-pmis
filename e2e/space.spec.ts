@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { resolveLabel, type SpaceTimeline } from "@pmis/shared";
 import path from "node:path";
 import { buildingModel, buildingNodeSummary, buildingTimeline, roadModel, roadNodeSummary, roadTimeline } from "../apps/web/src/features/space/fixtures";
+import { formatDate } from "../apps/web/src/lib/format";
 import { buildingTower, importBoq, login, newProject, pick, signInByPhone, spread, uniqueCode, watchConsole } from "./helpers";
 import { canvasAtRest, lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
 
@@ -311,11 +312,11 @@ test.describe("road", () => {
     await slicer.getByRole("slider", { name: "Chainage" }).fill(String(gap.chainage));
     const layerRow = slicer.getByRole("row").filter({ has: page.getByRole("cell", { name: resolveLabel(gap.layer), exact: true }) });
     await scrubTo(page, timeline, lastMonthFrame(timeline).date);
-    await expect(slicer).toContainText(`As of ${lastMonthFrame(timeline).date}`);
+    await expect(slicer).toContainText(`As of ${formatDate(lastMonthFrame(timeline).date)}`);
     await expect(layerRow.getByText("Behind plan")).toHaveCount(2);
     await expect(layerRow).not.toContainText("Done");
     await scrubTo(page, timeline, timeline.today);
-    await expect(slicer).toContainText(`As of ${timeline.today}`);
+    await expect(slicer).toContainText(`As of ${formatDate(timeline.today)}`);
     await expect(layerRow.getByText("Done")).toHaveCount(2);
     await slicer.getByRole("button", { name: "Close section" }).click();
     await expect(slicer).toHaveCount(0);

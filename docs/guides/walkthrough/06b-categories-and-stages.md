@@ -13,7 +13,7 @@ A BOQ item's category picks the stages its progress is recorded by, and Company 
 ## Role
 
 The admin or the project manager of the project sets categories on the BOQ.
-Any role may read "Progress stages"; the admin opens it from the sidebar.
+Any role that may view company settings reads "Progress stages" from "Company settings" in the sidebar: the admin, the project manager and the site engineer.
 
 ## Actions
 
@@ -39,6 +39,7 @@ Any role may read "Progress stages"; the admin opens it from the sidebar.
 ## Checks
 
 - The stages and weights on "Progress stages" match [domain model](../../domain-model.md) section 9.2, and each list adds up to 100%.
+- Sign in as the project manager, click "Company settings" in the sidebar and open "Progress stages": the same lists, read-only.
 - The percentages in "Stage reached" are running totals of the weights, in stage order.
 - Hovering an empty "Category" cell says "No category: progress uses Started / Completed".
 - Hovering a group's "Category" cell says "New sub-items start with this category"; "Add sub-item" under that group fills in its category.

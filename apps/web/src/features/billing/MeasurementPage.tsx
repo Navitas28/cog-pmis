@@ -63,7 +63,11 @@ export function MeasurementPage() {
   if (m.error) return <ErrorNote error={m.error} />;
   const d = m.data!;
   const draft = d.status === "draft";
-  const canEdit = draft && can("measurements", "create") && (d.createdBy?.id === me?.identity?.id || can("measurements", "edit"));
+  // The author manages their own draft with create; edit and delete cover other people's (as the API checks).
+  const own = d.createdBy?.id === me?.identity?.id;
+  const mayChange = draft && can("measurements", "create");
+  const canEdit = mayChange && (own || can("measurements", "edit"));
+  const canDelete = mayChange && (own || can("measurements", "delete"));
   const history = approvals.data ?? [];
   const pending = history.find((a) => a.status === "pending") ?? null;
   const correction = Number(d.quantity) < 0;
@@ -76,11 +80,13 @@ export function MeasurementPage() {
       actions={
         <>
           <CommentsButton projectId={projectId} entityType="measurement" entityId={d.id} />
+          {canDelete && (
+            <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+              <Trash2 className="size-4" /> Delete draft
+            </Button>
+          )}
           {canEdit && (
             <>
-              <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
-                <Trash2 className="size-4" /> Delete draft
-              </Button>
               <Button onClick={() => setEditing(true)}>
                 <Pencil className="size-4" /> Edit
               </Button>

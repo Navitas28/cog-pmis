@@ -4,6 +4,7 @@ import { Plus, Ruler } from "lucide-react";
 import { useState } from "react";
 import { Page } from "@/components/Page";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, Segmented, StatTile } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate, formatQty } from "@/lib/format";
@@ -22,6 +23,7 @@ export function MeasurementsPage() {
     queryFn: () => api.get<Measurement[]>(`/projects/${projectId}/measurements`),
   });
   const navigate = useNavigate();
+  const canRecord = useAccess().can("measurements", "create");
   const [recording, setRecording] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -36,9 +38,11 @@ export function MeasurementsPage() {
       title={L("measurement_book")}
       subtitle={`Verified quantities with dimensions. Each ${inSentence(L("measurement"))} counts once someone other than the person who measured approves it.`}
       actions={
-        <Button variant="primary" onClick={() => setRecording(true)}>
-          <Plus className="size-4" /> Record {inSentence(L("measurement"))}
-        </Button>
+        canRecord && (
+          <Button variant="primary" onClick={() => setRecording(true)}>
+            <Plus className="size-4" /> Record {inSentence(L("measurement"))}
+          </Button>
+        )
       }
     >
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
@@ -71,7 +75,7 @@ export function MeasurementsPage() {
             <EmptyState
               icon={Ruler}
               title={`No ${inSentence(L("measurement", "many"))} here`}
-              body={`Record what was measured at a ${inSentence(L("location"))}, with dimensions, and submit it for checking.`}
+              body={canRecord ? `Record what was measured at a ${inSentence(L("location"))}, with dimensions, and submit it for checking.` : `${L("measurement", "many")} recorded by your team show here.`}
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">

@@ -64,7 +64,8 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
   await page.screenshot({ path: "test-results/schedule-import-check.png" });
   await first.getByRole("button", { name: "Import 3 rows" }).click();
   await expect(page.getByText("Imported: 3 new, 0 updated.")).toBeVisible();
-  await expect(page.getByText("Footings", { exact: true })).toBeVisible();
+  // The activity in the schedule table, not the wizard's preview row, which may still be on screen.
+  await expect(page.getByRole("button", { name: "Details of Footings" })).toBeVisible();
 
   // The footings take longer: one update, the rest unchanged.
   plan[5] = ["1.2", "Footings", "21-10-2026", "15-11-2026", null, "1.1FS+2d", null];

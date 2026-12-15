@@ -110,6 +110,9 @@ describe("AI observations", () => {
 
   it("does not take observations from a browser session or without a key", async () => {
     await pm.post("/api/v1/observations").send(obs()).expect(403);
+    // Not even an admin's: the intake and its feedback are for API keys only.
+    await admin.post("/api/v1/observations").send(obs()).expect(403);
+    await admin.get("/api/v1/observations/feedback").expect(403);
     await request(app.getHttpServer()).post("/api/v1/observations").send(obs()).expect(401);
   });
 

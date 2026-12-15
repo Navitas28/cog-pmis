@@ -440,7 +440,7 @@ export class PeriodsService {
 
   private async taskRows(ctx: RequestContext, where: ReturnType<typeof sql>) {
     const res = await this.db.execute(sql`
-      select t.id, t.title, t.status, t.due_date::text as due_date, t.entity_id, i.name as assignee_name
+      select t.id, t.title, t.status, t.due_date::text as due_date, t.entity_id, t.assignee_id, i.name as assignee_name
       from tasks t left join identities i on i.id = t.assignee_id
       where t.tenant_id = ${ctx.tenantId} and ${where}
       order by t.due_date nulls last, t.created_at
@@ -451,6 +451,8 @@ export class PeriodsService {
       status: String(r.status),
       dueDate: (r.due_date as string) ?? null,
       allocationId: (r.entity_id as string) ?? null,
+      // The owner marks their own recovery action done; others need edit on tasks (as the tasks API checks).
+      assigneeId: (r.assignee_id as string) ?? null,
       assigneeName: (r.assignee_name as string) ?? null,
     }));
   }

@@ -52,6 +52,7 @@ export function BillPage() {
   const project = useProject();
   const { can, sees } = useAccess();
   const canEdit = can("bills", "edit");
+  const canDelete = can("bills", "delete");
   const seesMoney = sees("contract_money");
   const bill = useQuery({
     queryKey: ["bill", billId],
@@ -178,13 +179,15 @@ export function BillPage() {
       actions={
         <>
           <CommentsButton projectId={projectId} entityType="running_bill" entityId={b.id} />
+          {draft && canDelete && (
+            <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+              <Trash2 className="size-4" /> Delete draft
+            </Button>
+          )}
           {canEdit && (
             <>
               {draft && (
                 <>
-                  <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
-                    <Trash2 className="size-4" /> Delete draft
-                  </Button>
                   <Button disabled={!claimsDirty || claimInvalid} loading={saveClaims.isPending} onClick={() => saveClaims.mutate()}>
                     <Save className="size-4" /> Save claims
                   </Button>

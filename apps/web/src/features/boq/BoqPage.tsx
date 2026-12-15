@@ -279,7 +279,7 @@ export function BoqPage() {
           }
           const v = state.percent;
           return (
-            <button className="flex w-full items-center gap-2 text-left" onClick={() => setAllocItem(p.data!)} title={`Assign to ${inSentence(L("location", "many"))}`}>
+            <button className="flex w-full items-center gap-2 text-left" onClick={() => setAllocItem(p.data!)} title={canCreate ? `Assign to ${inSentence(L("location", "many"))}` : "See where it is assigned"}>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-100">
                 <span className="block h-full rounded-full bg-brand-600" style={{ width: `${v}%` }} />
               </span>
@@ -325,7 +325,7 @@ export function BoqPage() {
       },
     );
     return cols;
-  }, [canEdit, canRaise, seesContract, seesCost, categories, defaultStages, L, fixRule]);
+  }, [canEdit, canCreate, canRaise, seesContract, seesCost, categories, defaultStages, L, fixRule]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;

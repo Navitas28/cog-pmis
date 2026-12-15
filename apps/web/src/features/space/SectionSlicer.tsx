@@ -2,6 +2,7 @@ import { type CrossSection, formatChainage, type SpaceLane, type TimelineFrame }
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useId, useMemo } from "react";
 import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import { FLOATING_SHADOW } from "./scene-utils";
 import { markerChainages, markerStep } from "./road/markers";
@@ -55,7 +56,7 @@ export function SectionSlicer({ crossSection, frame, startChainage, endChainage,
           <h2 className="text-[0.9375rem] font-semibold leading-tight text-ink">
             {L("section_cut")} at <span className="tabular text-brand-700">{formatChainage(chainage)}</span>
           </h2>
-          <p className="mt-0.5 text-xs text-muted">{frame ? `As of ${frame.date}` : "No progress loaded"}</p>
+          <p className="mt-0.5 text-xs text-muted">{frame ? `As of ${formatDate(frame.date)}` : "No progress loaded"}</p>
         </div>
         <div className="flex items-center rounded-full bg-brand-50 p-0.5">
           <button type="button" aria-label={`Back ${STEP_M} m`} onClick={() => onChainageChange(clamp(chainage - STEP_M))} className="grid size-7 place-items-center rounded-full text-brand-700 hover:bg-white">

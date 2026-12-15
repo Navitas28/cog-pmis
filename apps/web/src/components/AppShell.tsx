@@ -1,13 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
-import { Building2, LayoutDashboard, LifeBuoy, ListTodo, LogOut, Settings, PanelLeftClose, PanelLeftOpen, Route as RoadIcon, UserRound } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  Link,
+  Outlet,
+  useMatchRoute,
+  useNavigate,
+  useParams,
+} from "@tanstack/react-router";
+import {
+  Building2,
+  LayoutDashboard,
+  LifeBuoy,
+  ListTodo,
+  LogOut,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Route as RoadIcon,
+  UserRound,
+} from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
 import { useAccess, useLogout, useMe } from "@/features/auth/session";
 import { RecordThreadDrawer } from "@/features/collaboration/RecordThreadDrawer";
 import { GapConflictDialog } from "@/features/gaps";
 import { useHelpEnabled } from "@/features/help/hooks";
+import { useSettingsTabs } from "@/features/settings/SettingsTabs";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
@@ -19,12 +44,17 @@ import { PROJECT_NAV } from "./project-nav";
 export function AppShell() {
   const { data: me } = useMe();
   const { can } = useAccess();
+  // The company settings open on the first section the role may view (any of them shows the link).
+  const settingsHome = useSettingsTabs()[0];
   const roleLabel = useRoleLabel();
   const roleName = me ? roleLabel(me.role, me.access.role.name) : null;
   const logout = useLogout();
   const L = useLabels();
   const params = useParams({ strict: false }) as { projectId?: string };
-  const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
+  const projects = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => api.get<ProjectSummary[]>("/projects"),
+  });
   const current = projects.data?.find((p) => p.id === params.projectId);
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
@@ -38,16 +68,34 @@ export function AppShell() {
       <div className="flex h-full bg-canvas">
         <aside
           aria-label="Main navigation"
-          className={cn("flex shrink-0 flex-col border-r border-line bg-white transition-[width] duration-200", collapsed ? "w-[4.5rem]" : "w-[17.5rem]", immersive && "hidden")}
+          className={cn(
+            "flex shrink-0 flex-col border-r border-line bg-white transition-[width] duration-200",
+            collapsed ? "w-[4.5rem]" : "w-[17.5rem]",
+            immersive && "hidden",
+          )}
         >
-          <div className={cn("flex items-center pb-6 pt-7", collapsed ? "flex-col gap-4 px-3" : "gap-2 pl-7 pr-4")}>
-            <Link to="/" title={collapsed ? "Portfolio" : undefined} className={cn("min-w-0", collapsed ? "grid place-items-center" : "flex-1")}>
+          <div
+            className={cn(
+              "flex items-center pb-6 pt-7",
+              collapsed ? "flex-col gap-4 px-3" : "gap-2 pl-7 pr-4",
+            )}
+          >
+            <Link
+              to="/"
+              title={collapsed ? "Portfolio" : undefined}
+              className={cn(
+                "min-w-0",
+                collapsed ? "grid place-items-center" : "flex-1",
+              )}
+            >
               {collapsed ? (
                 <img src={markUrl} alt="Cognecto" className="size-7" />
               ) : (
                 <>
                   <img src={logoUrl} alt="Cognecto" className="h-6 w-auto" />
-                  <p className="mt-1.5 truncate text-xs text-muted">{me?.tenant?.name}</p>
+                  <p className="mt-1.5 truncate text-xs text-muted">
+                    {me?.tenant?.name}
+                  </p>
                 </>
               )}
             </Link>
@@ -59,54 +107,96 @@ export function AppShell() {
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink"
             >
-              {collapsed ? <PanelLeftOpen className="size-5" strokeWidth={1.75} /> : <PanelLeftClose className="size-5" strokeWidth={1.75} />}
+              {collapsed ? (
+                <PanelLeftOpen className="size-5" strokeWidth={1.75} />
+              ) : (
+                <PanelLeftClose className="size-5" strokeWidth={1.75} />
+              )}
             </button>
           </div>
 
           <SidebarContext.Provider value={collapsed}>
             <ScrollingNav className={collapsed ? "px-3" : "px-4"}>
               <div className="space-y-1">
-                <NavItem to="/" active={!!matchRoute({ to: "/" })} icon={LayoutDashboard}>
+                <NavItem
+                  to="/"
+                  active={!!matchRoute({ to: "/" })}
+                  icon={LayoutDashboard}
+                >
                   Portfolio
                 </NavItem>
                 {can("tasks", "view") && (
-                  <NavItem to="/tasks" active={!!matchRoute({ to: "/tasks" })} icon={ListTodo}>
+                  <NavItem
+                    to="/tasks"
+                    active={!!matchRoute({ to: "/tasks" })}
+                    icon={ListTodo}
+                  >
                     {L("task", "many")}
                   </NavItem>
                 )}
                 {/* Test companies only (ADR 0028). */}
                 {helpEnabled && (
-                  <NavItem to="/help" active={!!matchRoute({ to: "/help", fuzzy: true })} icon={LifeBuoy}>
+                  <NavItem
+                    to="/help"
+                    active={!!matchRoute({ to: "/help", fuzzy: true })}
+                    icon={LifeBuoy}
+                  >
                     Help
                   </NavItem>
                 )}
               </div>
 
-              {projects.data && projects.data.length > 0 &&
+              {projects.data &&
+                projects.data.length > 0 &&
                 (collapsed ? (
                   <button
                     type="button"
                     onClick={() => setCollapsed(false)}
-                    aria-label={current ? `${L("project")}: ${current.name}. Expand sidebar to switch` : `Expand sidebar to select a ${L("project").toLowerCase()}`}
-                    title={current?.name ?? `Select a ${L("project").toLowerCase()}`}
+                    aria-label={
+                      current
+                        ? `${L("project")}: ${current.name}. Expand sidebar to switch`
+                        : `Expand sidebar to select a ${L("project").toLowerCase()}`
+                    }
+                    title={
+                      current?.name ?? `Select a ${L("project").toLowerCase()}`
+                    }
                     className="mt-6 grid h-11 w-full place-items-center rounded-xl border border-line text-brand-600 hover:border-slate-300"
                   >
-                    {current ? <VerticalIcon vertical={current.vertical} className="size-5" /> : <Building2 className="size-5 text-slate-400" />}
+                    {current ? (
+                      <VerticalIcon
+                        vertical={current.vertical}
+                        className="size-5"
+                      />
+                    ) : (
+                      <Building2 className="size-5 text-slate-400" />
+                    )}
                   </button>
                 ) : (
                   <div className="mt-6 px-1">
-                    <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted">{L("project")}</p>
+                    <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                      {L("project")}
+                    </p>
                     <Dropdown
                       ariaLabel="Switch project"
                       size="lg"
                       placeholder={`Select a ${L("project").toLowerCase()}`}
                       value={current?.id ?? null}
-                      onChange={(id) => navigate({ to: "/projects/$projectId", params: { projectId: id } })}
+                      onChange={(id) =>
+                        navigate({
+                          to: "/projects/$projectId",
+                          params: { projectId: id },
+                        })
+                      }
                       options={projects.data.map((p) => ({
                         value: p.id,
                         label: p.name,
                         hint: [p.code, p.city].filter(Boolean).join(" · "),
-                        icon: <VerticalIcon vertical={p.vertical} className="size-4" />,
+                        icon: (
+                          <VerticalIcon
+                            vertical={p.vertical}
+                            className="size-4"
+                          />
+                        ),
                       }))}
                     />
                   </div>
@@ -120,22 +210,43 @@ export function AppShell() {
             </ScrollingNav>
           </SidebarContext.Provider>
 
-          <div className={cn("border-t border-line", collapsed ? "mx-3" : "mx-7")} />
+          <div
+            className={cn("border-t border-line", collapsed ? "mx-3" : "mx-7")}
+          />
           <div className={cn("space-y-1 py-4", collapsed ? "px-3" : "px-4")}>
-            {(can("settings", "edit") || can("users", "view") || can("integrations", "view")) && (
+            {settingsHome && (
               <SidebarContext.Provider value={collapsed}>
-                <NavItem to="/settings" active={!!matchRoute({ to: "/settings", fuzzy: true })} icon={Settings}>
+                <NavItem
+                  to={settingsHome.to}
+                  active={!!matchRoute({ to: "/settings", fuzzy: true })}
+                  icon={Settings}
+                >
                   {`${L("tenant")} settings`}
                 </NavItem>
               </SidebarContext.Provider>
             )}
             {/* Who is signed in, with log out beside the name, so the footer leaves the navigation room on a laptop screen. */}
-            <div className={cn("flex items-center", collapsed ? "flex-col gap-1" : "gap-1")}>
+            <div
+              className={cn(
+                "flex items-center",
+                collapsed ? "flex-col gap-1" : "gap-1",
+              )}
+            >
               <div
-                title={collapsed ? [me?.identity?.name, roleName].filter(Boolean).join(", ") : undefined}
-                className={cn("flex min-w-0 items-center gap-3 py-2 text-[0.9375rem] text-ink", collapsed ? "justify-center" : "flex-1 pl-3")}
+                title={
+                  collapsed
+                    ? [me?.identity?.name, roleName].filter(Boolean).join(", ")
+                    : undefined
+                }
+                className={cn(
+                  "flex min-w-0 items-center gap-3 py-2 text-[0.9375rem] text-ink",
+                  collapsed ? "justify-center" : "flex-1 pl-3",
+                )}
               >
-                <UserRound className="size-5 shrink-0 text-slate-500" strokeWidth={1.75} />
+                <UserRound
+                  className="size-5 shrink-0 text-slate-500"
+                  strokeWidth={1.75}
+                />
                 {!collapsed && (
                   <div className="min-w-0">
                     <p className="truncate">{me?.identity?.name}</p>
@@ -150,10 +261,15 @@ export function AppShell() {
                 title={collapsed ? "Log out" : undefined}
                 className={cn(
                   "flex shrink-0 items-center gap-1.5 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink",
-                  collapsed ? "h-10 w-full justify-center" : "h-9 px-2.5 text-[0.8125rem] font-medium",
+                  collapsed
+                    ? "h-10 w-full justify-center"
+                    : "h-9 px-2.5 text-[0.8125rem] font-medium",
                 )}
               >
-                <LogOut className={collapsed ? "size-5" : "size-4"} strokeWidth={1.75} />
+                <LogOut
+                  className={collapsed ? "size-5" : "size-4"}
+                  strokeWidth={1.75}
+                />
                 {!collapsed && "Log out"}
               </button>
             </div>
@@ -184,7 +300,10 @@ function ProjectNav({ projectId }: { projectId: string }) {
   const L = useLabels();
   const { can, sees } = useAccess();
   // Screens the role cannot use are left out (ADR 0019).
-  const items = PROJECT_NAV.filter((i) => (!i.module || can(i.module, "view")) && (!i.anyOf || i.anyOf.some(sees)));
+  const items = PROJECT_NAV.filter(
+    (i) =>
+      (!i.module || can(i.module, "view")) && (!i.anyOf || i.anyOf.some(sees)),
+  );
   return (
     <div className="mt-3 space-y-1">
       {items.map((item) => (
@@ -192,10 +311,18 @@ function ProjectNav({ projectId }: { projectId: string }) {
           key={item.to}
           to={item.to}
           params={{ projectId }}
-          active={!!matchRoute({ to: item.to, params: { projectId }, fuzzy: item.fuzzy })}
+          active={
+            !!matchRoute({
+              to: item.to,
+              params: { projectId },
+              fuzzy: item.fuzzy,
+            })
+          }
           icon={item.icon}
         >
-          {item.labelKey ? L(item.labelKey, item.labelForm ?? "many") : item.label}
+          {item.labelKey
+            ? L(item.labelKey, item.labelForm ?? "many")
+            : item.label}
         </NavItem>
       ))}
     </div>
@@ -207,15 +334,26 @@ function ProjectNav({ projectId }: { projectId: string }) {
  * edges show there is more above or below, so an item the edge cuts through fades out instead of looking clipped, and
  * the screen open is kept in view.
  */
-function ScrollingNav({ className, children }: { className: string; children: ReactNode }) {
+function ScrollingNav({
+  className,
+  children,
+}: {
+  className: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLElement>(null);
   const [edges, setEdges] = useState({ above: false, below: false });
   useEffect(() => {
     const nav = ref.current;
     if (!nav) return;
     const update = () => {
-      const next = { above: nav.scrollTop > 1, below: nav.scrollTop + nav.clientHeight < nav.scrollHeight - 1 };
-      setEdges((e) => (e.above === next.above && e.below === next.below ? e : next));
+      const next = {
+        above: nav.scrollTop > 1,
+        below: nav.scrollTop + nav.clientHeight < nav.scrollHeight - 1,
+      };
+      setEdges((e) =>
+        e.above === next.above && e.below === next.below ? e : next,
+      );
     };
     update();
     nav.addEventListener("scroll", update, { passive: true });
@@ -229,11 +367,29 @@ function ScrollingNav({ className, children }: { className: string; children: Re
   }, []);
   return (
     <div className="relative min-h-0 flex-1">
-      <nav ref={ref} className={cn("h-full scroll-py-4 overflow-y-auto overflow-x-hidden pb-3", className)}>
+      <nav
+        ref={ref}
+        className={cn(
+          "h-full scroll-py-4 overflow-y-auto overflow-x-hidden pb-3",
+          className,
+        )}
+      >
         <div>{children}</div>
       </nav>
-      <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white from-25% to-transparent transition-opacity", edges.above ? "opacity-100" : "opacity-0")} />
-      <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white from-30% to-transparent transition-opacity", edges.below ? "opacity-100" : "opacity-0")} />
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white from-25% to-transparent transition-opacity",
+          edges.above ? "opacity-100" : "opacity-0",
+        )}
+      />
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white from-30% to-transparent transition-opacity",
+          edges.below ? "opacity-100" : "opacity-0",
+        )}
+      />
     </div>
   );
 }
@@ -242,7 +398,9 @@ const SIDEBAR_KEY = "pmis.sidebar.collapsed";
 
 /** Whether the sidebar shows as an icon rail. Remembered per browser. */
 function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "1");
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(SIDEBAR_KEY) === "1",
+  );
   useEffect(() => {
     localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
   }, [collapsed]);
@@ -251,7 +409,19 @@ function useSidebarCollapsed() {
 
 const SidebarContext = createContext(false);
 
-function NavItem({ to, params, active, icon: Icon, children }: { to: string; params?: Record<string, string>; active: boolean; icon: typeof LayoutDashboard; children: ReactNode }) {
+function NavItem({
+  to,
+  params,
+  active,
+  icon: Icon,
+  children,
+}: {
+  to: string;
+  params?: Record<string, string>;
+  active: boolean;
+  icon: typeof LayoutDashboard;
+  children: ReactNode;
+}) {
   const collapsed = useContext(SidebarContext);
   const ref = useRef<HTMLAnchorElement>(null);
   // The screen open stays in view when the navigation scrolls (a short screen).
@@ -267,15 +437,33 @@ function NavItem({ to, params, active, icon: Icon, children }: { to: string; par
       className={cn(
         "flex items-center gap-3 rounded-xl py-2 text-[0.9375rem]",
         collapsed ? "justify-center" : "px-3",
-        active ? "bg-brand-50 font-medium text-brand-600" : "text-ink hover:bg-slate-50",
+        active
+          ? "bg-brand-50 font-medium text-brand-600"
+          : "text-ink hover:bg-slate-50",
       )}
     >
-      <Icon className={cn("size-5 shrink-0", active ? "text-brand-600" : "text-slate-500")} strokeWidth={1.75} />
+      <Icon
+        className={cn(
+          "size-5 shrink-0",
+          active ? "text-brand-600" : "text-slate-500",
+        )}
+        strokeWidth={1.75}
+      />
       <span className={cn("truncate", collapsed && "sr-only")}>{children}</span>
     </Link>
   );
 }
 
-export function VerticalIcon({ vertical, className }: { vertical: string; className?: string }) {
-  return vertical === "road" ? <RoadIcon className={className} /> : <Building2 className={className} />;
+export function VerticalIcon({
+  vertical,
+  className,
+}: {
+  vertical: string;
+  className?: string;
+}) {
+  return vertical === "road" ? (
+    <RoadIcon className={className} />
+  ) : (
+    <Building2 className={className} />
+  );
 }

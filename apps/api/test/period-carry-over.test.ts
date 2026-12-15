@@ -145,7 +145,7 @@ describe("period review: carried-over and unplanned work", () => {
     const saved = (await variance("Floor 1").expect(200)).body as { taskId: string };
     let row = rowAt(await review(), "Floor 1")!;
     expect(row).toMatchObject({ reason: "labour", recoveryAction: "Add a second shuttering gang", target: 124, targetSet: true });
-    expect(row.task).toMatchObject({ id: saved.taskId, status: "open", assigneeName: "Ravi Kumar" });
+    expect(row.task).toMatchObject({ id: saved.taskId, status: "open", assigneeId: ownerId, assigneeName: "Ravi Kumar" });
     // The owner has it in their tasks right away.
     const mine = (await site.get("/api/v1/tasks?scope=mine&status=open").expect(200)).body as { id: string }[];
     expect(mine.some((t) => t.id === saved.taskId)).toBe(true);

@@ -44,6 +44,8 @@ export function PeriodsPage() {
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
+  // Opening a period is create on periods; targets, reasons and closing are edit (as the API checks).
+  const canOpen = can("periods", "create");
   const canManage = can("periods", "edit");
   const list = useQuery({ queryKey: ["periods", projectId], queryFn: () => api.get<PeriodList>(`/projects/${projectId}/periods`) });
   const [chosen, setChosen] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export function PeriodsPage() {
               </p>
             </div>
           )}
-          {canManage && data.periods.length > 0 && data.next.canOpen && (
+          {canOpen && data.periods.length > 0 && data.next.canOpen && (
             <Button variant={closable ? "secondary" : "primary"} loading={open.isPending} onClick={() => open.mutate(undefined)}>
               <CalendarPlus className="size-4" /> Open {nextLabel}
             </Button>
@@ -135,7 +137,7 @@ export function PeriodsPage() {
               title={`No ${inSentence(L("period", "many"))} yet`}
               body={`${describePeriodRule(data.rule)}, as set in Settings. Opening one proposes a ${inSentence(L("target"))} per ${inSentence(L("allocation"))} from the baseline plan.`}
               action={
-                canManage && (
+                canOpen && (
                   <div className="flex flex-wrap items-end justify-center gap-3">
                     <Field label={`Start from the ${inSentence(L("period"))} containing`}>
                       <Input type="date" className="w-48" max={data.today} value={firstStart ?? data.today} onChange={(e) => setFirstStart(e.target.value)} />
@@ -267,7 +269,7 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
 
       {!isOpen && <ReportDownloads projectId={projectId} periodId={period.id} internal={seesMoney} />}
 
-      {review.carriedActions.length > 0 && <CarriedActions actions={review.carriedActions} canManage={canManage} today={today} onChanged={onChanged} />}
+      {review.carriedActions.length > 0 && <CarriedActions actions={review.carriedActions} today={today} onChanged={onChanged} />}
 
       <Card>
         <CardHeader
@@ -477,9 +479,13 @@ function TaskStatus({ task, today }: { task: TaskRef; today: string }) {
 }
 
 /** Recovery actions from the previous review, checked in this one. */
-function CarriedActions({ actions, canManage, today, onChanged }: { actions: TaskRef[]; canManage: boolean; today: string; onChanged: () => Promise<unknown> }) {
+function CarriedActions({ actions, today, onChanged }: { actions: TaskRef[]; today: string; onChanged: () => Promise<unknown> }) {
   const L = useLabels();
   const toast = useToast();
+  const { can } = useAccess();
+  const { data: me } = useMe();
+  // A recovery action is a task: its owner marks it done, anyone else needs edit on tasks (as the tasks API checks).
+  const mayMark = (a: TaskRef) => can("tasks", "edit") || (!!a.assigneeId && a.assigneeId === me?.identity?.id);
   const done = actions.filter((a) => a.status === "done").length;
   const mark = useMutation({
     mutationFn: (a: { id: string; status: "open" | "done" }) => api.patch(`/tasks/${a.id}`, { status: a.status }),
@@ -504,7 +510,7 @@ function CarriedActions({ actions, canManage, today, onChanged }: { actions: Tas
               </div>
               <div className="flex items-center gap-3">
                 <TaskStatus task={a} today={today} />
-                {canManage &&
+                {mayMark(a) &&
                   (a.status === "done" ? (
                     <Button size="sm" variant="ghost" onClick={() => mark.mutate({ id: a.id, status: "open" })}>
                       Reopen

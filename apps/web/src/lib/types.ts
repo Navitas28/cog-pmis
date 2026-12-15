@@ -527,6 +527,7 @@ export interface TaskRef {
   status: string;
   dueDate: string | null;
   allocationId: string | null;
+  assigneeId: string | null;
   assigneeName: string | null;
 }
 

@@ -56,8 +56,9 @@ Under "Company settings" (subtitle "Defaults for every project. A project can se
 - Nothing in the Portfolio side column links to a project that does not exist.
 - Each settings tab opens its own address (for example `/settings/roles`), and the browser Back button returns to the previous tab.
 - The "Approvals" cards say "The person who submits never approves."
-- Sign in as the project manager: no "Company settings" link in the sidebar.
-  Opening `/settings` by address shows the settings with "Your role cannot change these." at the end of the subtitle, and no "Users" or "Roles" tab.
+- Sign in as the project manager: "Company settings" is in the sidebar, with only the tabs "General", "Parties", "Approvals", "Home screens" and "Progress stages".
+  The subtitle ends in "Your role cannot change these.", there is no "Save settings", and no "Users", "Roles" or "Integrations" tab.
+  The site engineer sees the same tabs, read-only too.
 - Sign in as the site engineer: the Portfolio shows "On track" and "Behind plan" tiles instead of "Contract value" and "Work done (value)", and no money cards, because the role does not see money.
 
 ## Why
@@ -65,6 +66,7 @@ Under "Company settings" (subtitle "Defaults for every project. A project can se
 - The director is the company's admin: the admin role sees every project and every amount ([ADR 0019](../../adr/0019-roles-and-field-visibility.md)).
 - The Portfolio widgets and their order come from the company's home layout under "Home screens"; widgets about money appear only for roles that see money ([ADR 0023](../../adr/0023-home-widgets.md)).
 - Company settings are defaults every project follows unless the project sets its own ([ADR 0010](../../adr/0010-settings.md)).
+- The settings tabs follow the role: a tab shows when the role may view what it holds (view on settings, users, projects for "Parties", or integrations), and opens read-only without edit ([ADR 0019](../../adr/0019-roles-and-field-visibility.md)).
 - Approval workflows ship with one step per record kind until the company sets its own ([ADR 0011](../../adr/0011-approval-engine.md)).
 - The company itself is a party from the start, so customers and vendors added later sit beside it ([domain model](../../domain-model.md), section 6).
 - Screen words such as "Projects" and "Customer" come from labels and may differ in a company that renamed them ([ADR 0003](../../adr/0003-keys-and-labels.md)).

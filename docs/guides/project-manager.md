@@ -33,7 +33,9 @@ Sidebar, project picker ("Select a project"), then the project menu:
 - "Overview", "Locations", "3D view", "BOQ", "Variations", "Schedule", "Progress", "AI observations", "Measurement book", "Running bills", "Cash forecast", "Item position", "Period reviews", "Settings".
   The project manager sees every item of this menu.
 
-There is no "Company settings" link in the sidebar for this role: the project manager may only view company settings, and the link is shown to roles that edit settings or manage users or API keys.
+Sidebar, bottom: "Company settings", read-only for this role.
+It shows the tabs "General", "Parties", "Approvals", "Home screens" and "Progress stages"; "Users", "Roles" and "Integrations" are left out, because the role may not view them.
+"Progress stages" is where [step 06b](walkthrough/06b-categories-and-stages.md) reads the stage lists.
 
 ## What the project manager may do
 
@@ -92,9 +94,9 @@ Things the project manager must not be able to do, and where to try them:
 - **See another project.**
   As the director, create a project and do not add the project manager.
   As the project manager, it must be missing from the "Portfolio" and the project picker, and its direct link must not open it.
-- **Reach company settings.**
-  The sidebar has no "Company settings" link.
-  Opening `/settings/users` by address shows "Your role does not show the users.", and `/settings/integrations` shows "Your role does not manage API keys."
-  On `/settings`, `/settings/approvals` and `/settings/home` nothing can be saved.
+- **Change company settings, users or API keys.**
+  "Company settings" in the sidebar opens "General" with "Your role cannot change these." at the end of the subtitle and no "Save settings".
+  There is no "Users", "Roles" or "Integrations" tab; opening `/settings/users` by address shows "Your role does not show the users.", and `/settings/integrations` shows "Your role does not manage API keys."
+  On "General", "Approvals" and "Home screens" nothing can be saved.
 - **Approve their own submission.**
   "Submit for approval" on the "BOQ" with a second project manager on the project, then open the approval: the decision is refused with "You submitted this request, so someone else must decide it."

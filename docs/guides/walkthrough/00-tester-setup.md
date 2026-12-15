@@ -86,8 +86,8 @@ A phone number is an Indian mobile ("98111 00002") or + and the country code; pu
 - After signing in, the "Portfolio" screen.
 - At the bottom of the sidebar, your name with your role under it: "Admin", "Project manager" or "Site engineer".
 - As the admin, the subtitle "Every project in the company", a "New project" button and a "Company settings" link in the sidebar.
-- As the project manager, the subtitle "Your projects" and a "New project" button, but no "Company settings" link.
-- As the site engineer, the subtitle "Your projects", no "New project" button and no "Company settings" link.
+- As the project manager, the subtitle "Your projects", a "New project" button and a "Company settings" link that opens the settings read-only, without "Users", "Roles" or "Integrations".
+- As the site engineer, the subtitle "Your projects", no "New project" button and the same read-only "Company settings".
 
 ## Checks
 
