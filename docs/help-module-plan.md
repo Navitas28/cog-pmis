@@ -134,6 +134,74 @@ Read the final screen texts from the code or the screens when the guide is writt
   Where the logs are: BOQ > Excel > Import log, and Settings > Imports > Import log.
   Known gaps: shortcuts 83, 86 (P6 WBS keys and calendar-day durations), 90 to 100 (91 concrete pairing), backlog Phase G.
 
+### 3D project space track
+
+The 3D view of a project: every tower, floor and road layer drawn in place and coloured by the same progress, BOQ, schedule and AI figures as the other screens.
+Shapes come from the location tree and a few setup questions, never from CAD (shortcut 108).
+Run the building steps on a company with a building project whose tower and floors exist under Locations, BOQ items allocated to the floors and a schedule linked to them, but no 3D shapes yet; the road steps need a road project with an alignment.
+Steps 25 to 33 were hand-tested on 15 December 2026 on such a company ("Cognecto Heights": one tower, Floor 0 to Floor 9); steps 34 to 37 follow `docs/demo-script.md` section 6a and are not yet hand-tested.
+Facts and rules live in ADR 0027, `docs/domain-model.md` section 18.2 and its glossary, `docs/plans/3d-space-phase-a.md` ("Decisions taken during the build") and `docs/demo-script.md` section 6a; the guide links to them and does not copy them.
+Read the final screen texts from the code or the screens when the guide is written.
+Use Chrome on a laptop with a graphics chip; terrain and satellite need internet.
+"?" on the 3D view lists every keyboard shortcut.
+
+- **25 - Open the 3D view and the setup card.**
+  "3D view" in the project menu (also "Open in 3D" on the overview's "Floors by tower" card, a tower name in that card, and "Open in 3D" on the road map).
+  What you should see on a building with no shapes: the card "Build your model in 1 minute" opens by itself; with one tower it skips "Which tower?" and opens on the footprint step.
+  Check: a project of another company is never listed (each company sees only its own projects).
+- **26 - Draw the footprint.**
+  The map opens framed on the project's site boundary; without one it opens on the whole country, so zoom in to building scale first.
+  "Satellite" helps trace the roof.
+  Click each corner, then the first corner again (or double-click) to close; drag a corner to adjust, drag a midpoint to add one; Backspace undoes.
+  What you should see: Area in m², Perimeter in m and the corner count; "Continue" is enabled only once the outline is closed.
+- **27 - Floors and heights, then build.**
+  Choose the floor at ground level and the ground, typical and below-ground floor heights (prefilled 3.6 m, 3.0 m and 3.3 m); the 3D preview and the elevation drawing follow each answer.
+  "Save and build": the camera flies in to the new tower.
+  Checks: every floor sits on the one below with no gap, and the ground floor uses the ground height.
+  Why: the shapes are stored once per tower and floor (source `generated`) and rebuilt from the same answers by "Edit model".
+- **28 - Read the scene.**
+  Each floor is coloured by progress weighted by value, with a pill label per tower and floor; the legend under the colour switch says what each colour means, and an amber dot marks a floor more than the company's delayed threshold behind plan (5 points unless changed).
+  Camera: "3D Iso", "Top Plan", "South", "East" (keys 1 to 4); drag to orbit, scroll to zoom.
+  "Explode" (key E) pulls the floors apart; double-click a tower or floor to show it alone; Esc steps back.
+  Why some floor labels are missing: labels never overlap, so a lower-priority one hides; floors behind plan or with work done win; zoom in or explode to see the rest.
+  Why a tower's percentage can jump when one floor moves: the tower is weighted by value, so a floor holding most of the tower's BOQ value moves it most (on Cognecto Heights, one floor at 50% holding 57% of the value took the tower from 2% to 31%).
+- **29 - The floor panel.**
+  Click a floor: after a short pause (so a double-click can isolate instead) the floor glows, the breadcrumb shows its place in the tree and the panel slides in.
+  Tiles: "Reported" (value done of the value of the work), "Planned" by today, "Variance" in points and "AI estimate".
+  Tabs: "BOQ" (allocated items with counts), "Schedule" (linked activities, dates and delay), "Photon" (AI observations), "Tasks".
+  Check: the panel's figures match the BOQ, Schedule and Progress screens filtered to that floor.
+- **30 - Act from the panel.**
+  "Record progress" opens the usual drawer with the floor filled in; after saving, the floor's colour and the panel's figures change in place, and each saved row is a new progress entry with source `manual`.
+  "Comment" opens a thread on the floor (the address gains `thread=`); "Task" (or "Make task" on a comment) creates a task on the floor, linked to the comment it came from.
+  Check: the entry, the comment and the task show on the Progress page, the floor's comments and the Tasks page.
+- **31 - Colour modes.**
+  "Progress", "Variance" (ahead green, on plan lavender, behind amber), "Schedule" (not started, on track, delayed, done) and "AI vs reported" (floors without an observation show "No AI estimate").
+  Check: the legend changes with the mode and the colours follow it.
+- **32 - Time slider and replay.**
+  Drag the slider or press play (Space); the arrow keys step a month; "Achieved", "Planned" and "Gap" beside the slider follow it.
+  Past today the slider is hatched and says "Plan only": the plan moves on, work done stays as of today.
+  Check: work recorded today appears only once the slider reaches today.
+- **33 - Table, full screen and shareable link.**
+  Table (key T) lists every location with reported, planned, variance and AI as of the slider's date; full screen (key F) hides the menu; each Esc steps back one level.
+  Copy the address and open it in another tab or profile: it opens on the same floor, colour mode, date, camera view and explode.
+  Why "mode" or "view" may be missing from the address: the defaults ("Progress", "3D Iso", today) are left out to keep links short.
+  Check: browser Back steps through modes, views and selections, but slider drags do not fill the history.
+- **34 - Edit the model.**
+  "Edit model" (the pencil and ruler button) opens the same setup steps with the saved outline and heights filled in; change the typical height and "Save and build".
+  Check: the floors' stored heights change, and progress colours stay.
+- **35 - Road setup and scene.**
+  On a road with an alignment, "Edit model" opens the cross-section editor: carriageway, median and shoulder per side and each layer's thickness, drawn live ("True scale" or "Exaggerated").
+  A road with no alignment says so and links to the project map.
+  The scene: the pavement as a stack of layers (subgrade, GSB, WMM, DBM, BC) on the terrain, each coloured where it is laid, per side; heights are exaggerated so a 40 mm course shows on a long road.
+- **36 - Road tools.**
+  "Peel" (key E) lifts the layers apart; layer chips hide a layer, Alt-click shows one alone; "Section" (key S) opens a cut drawn to scale with each layer "Done", "Behind plan" or "Not started", LHS and RHS; "Fly along" (key G) flies down the road, Esc stops it; the terrain and satellite buttons change the ground.
+  On the seeded demo, a subgrade correction near 20+310 to 20+610 shows the stretch empty last month and relaid today (`docs/demo-script.md` section 6a).
+- **37 - Roles and tablet width.**
+  Sign in as a site engineer: tabs and figures a role may not see (money, schedule) show "Not available for your role", not an error.
+  At tablet width (about 1024 px) the panel, the slider and the tools stay usable without overlap.
+- Known gaps: shortcuts 103 to 111 (one cross-section per road, no structures, AI estimate not replayed by date, no documents tab, no zones under a floor, no CAD or BIM import, flat frame, no courtyards, sharp road bends), backlog Phase H.
+  Open polish from the build: the panel's "Planned by today" does not follow the slider; the road legend in Progress mode; busy amber outlines; floor labels hidden in exploded view (`docs/plans/3d-space-phase-a-finish.md`, end).
+
 ### Not wanted
 
 - One end-to-end test per guide step.
