@@ -43,17 +43,23 @@ const hasProjects = (a: ImportAnalysis) => a.reader === MULTI_PROJECT_READER && 
  * to be converted first (a schedule from MS Project or Primavera P6) is read in the background too: the upload step
  * follows the batch until it is read, then shows the columns.
  */
-export function ImportWizard({
-  entity,
-  projectId,
-  onClose,
-  onDone,
-}: {
+export function ImportWizard(props: WizardProps) {
+  // The files the entity's import reads, from the API's readers (Excel; schedules also MS Project and Primavera P6).
+  // The dialog opens once they are known, so its title ("... from Excel") and the file types read complete from the
+  // first frame; if the API cannot say, it opens without them and the API judges the file alone.
+  const formats = useQuery({ queryKey: ["import-formats", props.entity], queryFn: () => api.get<ImportFormatsView>(`/imports/formats/${props.entity}`), staleTime: Infinity });
+  if (formats.isPending) return null;
+  return <Wizard {...props} formats={formats.data ?? null} />;
+}
+
+interface WizardProps {
   entity: EntityKey;
   projectId: string | null;
   onClose: () => void;
   onDone: () => Promise<unknown> | void;
-}) {
+}
+
+function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & { formats: ImportFormatsView | null }) {
   const L = useLabels();
   const toast = useToast();
   const qc = useQueryClient();
@@ -80,11 +86,9 @@ export function ImportWizard({
   const [adoptCalendar, setAdoptCalendar] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const batchId = analysis?.batch.id ?? null;
-  // The files the entity's import reads, from the API's readers (Excel; schedules also MS Project and Primavera P6).
-  const formats = useQuery({ queryKey: ["import-formats", entity], queryFn: () => api.get<ImportFormatsView>(`/imports/formats/${entity}`), staleTime: Infinity });
-  const extensions = formats.data?.extensions ?? [];
-  const formatLabel = formats.data?.label ?? "";
-  const severalFormats = (formats.data?.names.length ?? 0) > 1;
+  const extensions = formats?.extensions ?? [];
+  const formatLabel = formats?.label ?? "";
+  const severalFormats = (formats?.names.length ?? 0) > 1;
 
   const batch = useQuery({
     queryKey: ["import-batch", batchId],
@@ -204,8 +208,8 @@ export function ImportWizard({
   const fileWord = severalFormats ? inSentence(withLabels(def.title, L)) : formatLabel;
   const pick = (f: File | undefined) => {
     if (!f) return;
-    // Until the formats are known the API judges the file alone.
-    if (formats.data && !extensions.some((e) => f.name.toLowerCase().endsWith(e))) return toast("error", `Choose ${aFile} (${extensionList}).`);
+    // When the formats are not known the API judges the file alone.
+    if (formats && !extensions.some((e) => f.name.toLowerCase().endsWith(e))) return toast("error", `Choose ${aFile} (${extensionList}).`);
     if (f.size > IMPORT_MAX_BYTES) return toast("error", `The file is larger than ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
     setFileName(f.name);
     upload.mutate(f);
@@ -304,9 +308,9 @@ export function ImportWizard({
           <div className="mb-5 grid size-16 place-items-center rounded-full bg-brand-100 text-brand-600">
             <UploadCloud className="size-7" />
           </div>
-          <p className="text-xl font-semibold">Drop your {fileWord} file here</p>
+          <p className="text-xl font-semibold">{fileWord ? `Drop your ${fileWord} file here` : "Drop your file here"}</p>
           <p className="mt-2 max-w-lg text-balance text-[0.9375rem] text-muted">
-            {severalFormats ? `${formatLabel} (${extensionList})` : extensionList}. Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
+            {extensions.length > 0 && `${severalFormats ? `${formatLabel} (${extensionList})` : extensionList}. `}Columns are matched by their headers, and rows to existing {many} by their {keyWords}, so a file can be imported again to update them. Nothing is saved until you confirm.
           </p>
           <input ref={input} type="file" accept={extensions.join(",")} className="hidden" aria-label="File to import" onChange={(e) => pick(e.target.files?.[0])} />
           {reading && (
