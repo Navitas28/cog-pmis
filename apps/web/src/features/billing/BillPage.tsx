@@ -16,7 +16,9 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatMoneyShort, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BillDetail, BillLine } from "@/lib/types";
-import { BILL_STATUS, money, placeOf, ReceiptModal, termsText, useBillName } from "./billing-ui";
+import type { ClientPayment } from "@/features/order/types";
+import { BILL_STATUS, money, placeOf, ReceiptModal, ReverseReceipt, termsText, UndoCertification, useBillName } from "./billing-ui";
+import { InvoiceCard, useBillInvoice } from "./InvoiceCard";
 
 interface Cert {
   quantity: string;
@@ -62,6 +64,8 @@ export function BillPage() {
     queryKey: ["approvals", projectId, "running_bill", billId],
     queryFn: () => api.get<ApprovalRequestRow[]>(`/projects/${projectId}/approvals?recordType=running_bill&recordId=${billId}`),
   });
+  // Only the latest bill's certification can be undone.
+  const all = useQuery({ queryKey: ["bills", projectId], queryFn: () => api.get<{ id: string }[]>(`/projects/${projectId}/bills`), enabled: seesMoney && can("bills", "delete") });
   const [claims, setClaims] = useState<Record<string, string>>({});
   const [certifying, setCertifying] = useState(false);
   const [cert, setCert] = useState<Record<string, Cert>>({});
@@ -69,6 +73,14 @@ export function BillPage() {
   const [reference, setReference] = useState("");
   const [receipt, setReceipt] = useState(false);
   const reasons = (project.data?.settings.certificationReasons ?? []).filter((r) => r.active);
+  const { invoice } = useBillInvoice(projectId, bill.data);
+  /** An issued invoice is what the customer pays against: net payable plus tax. */
+  const issued = invoice?.status === "issued" ? invoice : null;
+  const payments = useQuery({
+    queryKey: ["client-payments", projectId],
+    queryFn: () => api.get<ClientPayment[]>(`/projects/${projectId}/client-payments`),
+    enabled: !!issued && can("client_payments", "view"),
+  });
 
   const refresh = () => Promise.all(["bill", "bills", "approvals", "item-position", "portfolio", "cash-flow", "receipts"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const saveClaims = useMutation({
@@ -164,6 +176,16 @@ export function BillPage() {
   const terms = b.terms;
   const thisBill = certified ? b.thisBillCertified! : b.thisBillClaimed;
   const status = BILL_STATUS[b.status];
+  const due = issued?.outstanding ?? b.outstanding;
+  const unpaid = certified && decimal.cmp(due, "0") > 0;
+  /** A negative bill: money owed to the customer, deducted from later bills. */
+  const credit = certified && decimal.cmp(b.netPayable, "0") < 0;
+  const toDeduct = credit && decimal.cmp(due, "0") < 0 ? decimal.neg(due) : null;
+  const dueOn = issued?.dueDate ?? b.dueDate;
+  const payOnInvoice = !!issued && unpaid && can("client_payments", "create");
+  const payOnBill = certified && decimal.cmp(b.outstanding, "0") > 0 && can("bills", "create") && canEdit;
+  /** Money on the bill, and the tax paid on its invoice. */
+  const paid = issued && payments.data ? payments.data.filter((p) => p.invoiceId === issued.id || p.billNumber === b.number) : b.receipts;
   /** Certified and short-by columns: once there is a certification to show or record. */
   const showCert = certified || certifying;
 
@@ -203,12 +225,13 @@ export function BillPage() {
                   <BadgeCheck className="size-4" /> Record certification
                 </Button>
               )}
-              {certified && can("bills", "create") && decimal.cmp(b.outstanding, "0") > 0 && (
-                <Button variant="primary" onClick={() => setReceipt(true)}>
-                  <ReceiptIndianRupee className="size-4" /> Record receipt
-                </Button>
-              )}
             </>
+          )}
+          {certified && can("bills", "delete") && all.data?.[0]?.id === b.id && <UndoCertification projectId={projectId} billId={b.id} />}
+          {(payOnInvoice || payOnBill) && (
+            <Button variant="primary" onClick={() => setReceipt(true)}>
+              <ReceiptIndianRupee className="size-4" /> Record payment
+            </Button>
           )}
         </>
       }
@@ -237,7 +260,7 @@ export function BillPage() {
         <StatTile
           tone="lavender"
           label="Status"
-          value={STATUS_TILE[b.status]}
+          value={credit ? (toDeduct ? "Certified" : "Adjusted") : certified && !unpaid ? "Paid" : issued ? "Invoiced" : STATUS_TILE[b.status]}
           valueTone={certified ? "ok" : undefined}
           sub={
             certified
@@ -264,20 +287,24 @@ export function BillPage() {
           tone="peach"
           label="Deductions"
           value={formatMoneyShort(decimal.add(b.retention, b.advanceRecovery))}
-          sub={`${L("retention")} ${formatMoneyShort(b.retention)}${decimal.cmp(b.advanceRecovery, "0") ? `, advance ${formatMoneyShort(b.advanceRecovery)}` : ""}`}
+          sub={`${L("retention")} ${formatMoneyShort(b.retention)}${decimal.cmp(b.retentionReleased, "0") > 0 ? ` (${formatMoneyShort(b.retentionReleased)} received back)` : ""}${decimal.cmp(b.advanceRecovery, "0") ? `, advance ${formatMoneyShort(b.advanceRecovery)}` : ""}`}
         />
         <StatTile
           tone="lavender"
           label="Net payable"
           value={formatMoneyShort(b.netPayable)}
           sub={
-            certified
-              ? decimal.cmp(b.outstanding, "0") > 0
-                ? `${formatMoneyShort(b.outstanding)} due ${formatDate(b.dueDate)}`
+            credit
+              ? toDeduct
+                ? `${formatMoneyShort(toDeduct)} to deduct from the next bill`
+                : "Deducted from later bills"
+              : certified
+              ? unpaid
+                ? `${formatMoneyShort(due)}${issued ? " with tax" : ""} due ${formatDate(dueOn)}`
                 : "Received in full"
               : `Due ${terms.creditDays} days after certification`
           }
-          valueTone={certified && decimal.cmp(b.outstanding, "0") > 0 && b.dueDate !== null && b.dueDate < todayIso() ? "bad" : undefined}
+          valueTone={unpaid && dueOn !== null && dueOn < todayIso() ? "bad" : undefined}
         />
       </div>
 
@@ -431,6 +458,8 @@ export function BillPage() {
         </CardBody>
       </Card>
 
+      <InvoiceCard projectId={projectId} bill={b} />
+
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title={`${L("payment_terms")} of this bill`} subtitle="Copied from the contract when the bill was made." />
@@ -444,26 +473,30 @@ export function BillPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title={L("receipt", "many")} subtitle={certified ? `${money(b.received)} received of ${money(b.netPayable)} payable.` : "Receipts settle the bill once it is certified."} />
+          <CardHeader title="Payments" subtitle={credit ? `You owe the ${inSentence(L("customer"))} ${money(decimal.neg(b.netPayable))} on this bill. It is deducted from the next bills.` : certified ? `${money(issued?.received ?? b.received)} received of ${money(issued?.payable ?? b.netPayable)} payable${issued ? " including tax" : ""}.` : "Payments settle the bill once it is certified."} />
           <CardBody className="pt-1">
-            {b.receipts.length === 0 ? (
-              <p className="text-sm text-muted">Nothing received against this bill yet.</p>
+            {paid.length === 0 ? (
+              <p className="text-sm text-muted">{credit ? "Nothing deducted yet." : "Nothing received against this bill yet."}</p>
             ) : (
               <ul className="divide-y divide-line text-sm">
-                {b.receipts.map((r) => (
-                  <li key={r.id} className="flex items-baseline justify-between py-2.5">
+                {paid.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
                     <span>
                       {formatDate(r.receivedOn)}
                       {r.reference && <span className="ml-2 text-muted">{r.reference}</span>}
+                      {(r.reversalOf || r.setOffBillId) && <span className="block text-[0.8125rem] text-muted">{r.note}</span>}
                     </span>
-                    <span className="tabular font-medium">{money(r.amount)}</span>
+                    <span className="flex items-center gap-3">
+                      <span className={cn("tabular font-medium", r.reversed && "text-muted line-through")}>{money(r.amount)}</span>
+                      <ReverseReceipt projectId={projectId} entry={r} />
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
             {certified && (
-              <Badge tone={decimal.cmp(b.outstanding, "0") > 0 ? "warn" : "ok"} className="mt-3">
-                {decimal.cmp(b.outstanding, "0") > 0 ? `${money(b.outstanding)} outstanding` : "Received in full"}
+              <Badge tone={unpaid || toDeduct ? "warn" : "ok"} className="mt-3">
+                {credit ? (toDeduct ? `${money(toDeduct)} still to deduct` : "Deducted in full") : unpaid ? `${money(due)} outstanding` : "Received in full"}
               </Badge>
             )}
           </CardBody>
@@ -472,7 +505,7 @@ export function BillPage() {
 
       <ApprovalHistory requests={history} canSeeAmount />
 
-      {receipt && <ReceiptModal projectId={projectId} bill={b} onClose={() => setReceipt(false)} />}
+      {receipt && <ReceiptModal projectId={projectId} bill={b} invoice={payOnInvoice ? issued : undefined} onClose={() => setReceipt(false)} />}
     </Page>
   );
 }

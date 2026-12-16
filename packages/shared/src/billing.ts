@@ -175,3 +175,20 @@ export const receiptInput = z
   })
   .refine((r) => r.billId || (r.note ?? "").length >= 3, { message: "Say what a receipt without a bill is for, such as the mobilisation advance", path: ["note"] });
 export type ReceiptInput = z.infer<typeof receiptInput>;
+
+/** Why a recorded payment is taken back. */
+export const receiptReversalInput = z.object({ reason: z.string().trim().min(3, "Say why the payment is reversed").max(300) });
+export type ReceiptReversalInput = z.infer<typeof receiptReversalInput>;
+
+/** Why a recorded certification is undone. */
+export const billReopenInput = z.object({ reason: z.string().trim().min(3, "Say why the certification is undone").max(300) });
+export type BillReopenInput = z.infer<typeof billReopenInput>;
+
+/** Retention received back from the customer, as one amount over the bills it was held on. */
+export const retentionReleaseInput = z.object({
+  amount: moneyText.refine((a) => decimal.cmp(a, "0") > 0, "The amount must be more than 0"),
+  receivedOn: isoDate,
+  reference: z.string().trim().max(120).optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export type RetentionReleaseInput = z.infer<typeof retentionReleaseInput>;

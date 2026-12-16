@@ -8,12 +8,14 @@ import {
   type ClientProposalStatus,
   decimal,
   lineAmounts,
+  type PaymentTerms,
   type ProposalDecisionInput,
   taxOn,
 } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { ApprovalRegistry, type Tx } from "../approvals/approval-registry";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { dueDate } from "../billing/bill-math";
 import { AuditService } from "../common/audit.service";
 import { todayIn } from "../common/dates";
 import { InjectDb, type Db } from "../common/db.module";
@@ -21,6 +23,12 @@ import type { RequestContext } from "../common/request-context";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { type Conn, day, docApproval, docCode, findRow, iso, nextNumber, text } from "./common";
 import { checkItemsOfProject } from "./purchase-requests.service";
+
+/** An invoice is raised on or after its bill's certification, and not ahead of time. */
+function checkInvoiceDate(invoiceDate: string, certifiedOn: string, today: string) {
+  if (invoiceDate < certifiedOn) throw new BadRequestException(`The invoice cannot be dated before the bill was certified (${certifiedOn})`);
+  if (invoiceDate > today) throw new BadRequestException("The invoice date cannot be in the future");
+}
 
 export const CLIENT_PROPOSAL_RECORD = "client_proposal";
 export const CLIENT_ORDER_RECORD = "client_order";
@@ -114,9 +122,10 @@ export interface ClientPaymentView {
   invoiceId: string | null;
   invoiceCode: string | null;
   billNumber: number | null;
+  reversalOf: string | null;
+  reversed: boolean;
+  setOffBillId: string | null;
 }
-
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * Sell side around the running bills (domain model 13, ADR 0031): a proposal priced from BOQ items, the customer's order,
@@ -322,19 +331,21 @@ export class ClientBillingService implements OnModuleInit {
     await this.access.get(ctx, projectId);
     const res = await this.db.execute(sql`
       select b.id, b.number, b.certified_on, (b.certified_amount - b.previous_amount)::text as taxable, b.net_payable::text as net_payable
-      from running_bills b where b.tenant_id = ${ctx.tenantId} and b.project_id = ${projectId} and b.status = 'certified'
+      from running_bills b where b.tenant_id = ${ctx.tenantId} and b.project_id = ${projectId} and b.status = 'certified' and b.certified_amount > b.previous_amount
         and not exists (select 1 from client_invoices i where i.bill_id = b.id and i.tenant_id = b.tenant_id and i.status <> 'cancelled') order by b.number desc`);
     return (res.rows as Record<string, unknown>[]).map((r) => ({ id: String(r.id), number: Number(r.number), certifiedOn: day(r.certified_on), taxable: decimal.norm(String(r.taxable)), netPayable: decimal.norm(String(r.net_payable)) }));
   }
 
   async createInvoice(ctx: RequestContext, projectId: string, input: ClientInvoiceInput): Promise<ClientInvoiceView> {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
     const id = await this.db.transaction(async (tx) => {
       const bill = await this.billOf(tx, ctx, projectId, input.billId);
+      checkInvoiceDate(input.invoiceDate, bill.certifiedOn, todayIn(project.timezone));
       if (input.clientOrderId) await this.checkOrder(tx, ctx, projectId, input.clientOrderId, bill.taxable, null);
       const number = await nextNumber(tx, "client_invoices", ctx.tenantId, projectId);
       const tax = taxOn(bill.taxable, input.gstPercent);
-      const due = addDays(input.invoiceDate, Number((bill.terms as { creditDays?: number }).creditDays ?? 0));
+      // Credit days run from certification, as on the bill, however late the invoice is raised.
+      const due = dueDate(bill.certifiedOn, bill.terms);
       try {
         const res = await tx.execute(sql`
           insert into client_invoices (tenant_id, project_id, number, bill_id, client_order_id, invoice_date, due_date, taxable, gst_percent, gst, note, created_by)
@@ -352,11 +363,12 @@ export class ClientBillingService implements OnModuleInit {
   }
 
   async updateInvoice(ctx: RequestContext, projectId: string, id: string, input: ClientInvoiceInput): Promise<ClientInvoiceView> {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
     await this.db.transaction(async (tx) => {
       const row = await findRow(tx, "client_invoices", "Client invoice", ctx.tenantId, projectId, id, true);
       if (row.status !== "draft") throw new ConflictException("Only a draft invoice can be changed");
       if (String(row.bill_id) !== input.billId) throw new BadRequestException("An invoice stays on its bill");
+      checkInvoiceDate(input.invoiceDate, (await this.billOf(tx, ctx, projectId, input.billId)).certifiedOn, todayIn(project.timezone));
       const taxable = decimal.norm(String(row.taxable));
       if (input.clientOrderId) await this.checkOrder(tx, ctx, projectId, input.clientOrderId, taxable, id);
       const tax = taxOn(taxable, input.gstPercent);
@@ -394,8 +406,9 @@ export class ClientBillingService implements OnModuleInit {
     await this.db.transaction(async (tx) => {
       const row = await findRow(tx, "client_invoices", "Client invoice", ctx.tenantId, projectId, id, true);
       if (row.status !== "issued") throw new ConflictException("Only an issued invoice can be cancelled");
-      const paid = await tx.execute(sql`select count(*)::int as n from cash_transactions where client_invoice_id = ${id} and tenant_id = ${ctx.tenantId}`);
-      if ((paid.rows[0] as { n: number }).n) throw new ConflictException("Payments were recorded against this invoice");
+      // Payments that were all reversed leave nothing paid, so the invoice can go.
+      const paid = await tx.execute(sql`select coalesce(sum(amount), 0)::text as n from cash_transactions where client_invoice_id = ${id} and tenant_id = ${ctx.tenantId}`);
+      if (decimal.cmp(String((paid.rows[0] as { n: string }).n), "0") !== 0) throw new ConflictException("Payments were recorded against this invoice");
       await tx.execute(sql`update client_invoices set status = 'cancelled' where id = ${id} and tenant_id = ${ctx.tenantId}`);
       await this.audit.record(ctx, { action: "invoice_cancelled", entityType: CLIENT_INVOICE_RECORD, entityId: id }, tx);
     });
@@ -407,7 +420,8 @@ export class ClientBillingService implements OnModuleInit {
   async payments(ctx: RequestContext, projectId: string): Promise<ClientPaymentView[]> {
     await this.access.get(ctx, projectId);
     const res = await this.db.execute(sql`
-      select t.id, t.amount::text as amount, t.txn_date, t.reference, t.note, t.client_invoice_id, i.number as invoice_number, b.number as bill_number
+      select t.id, t.amount::text as amount, t.txn_date, t.reference, t.note, t.client_invoice_id, i.number as invoice_number, b.number as bill_number, t.reversal_of, t.set_off_bill_id,
+        exists (select 1 from cash_transactions r where r.reversal_of = t.id and r.tenant_id = t.tenant_id) as reversed
       from cash_transactions t left join client_invoices i on i.id = t.client_invoice_id and i.tenant_id = t.tenant_id left join running_bills b on b.id = t.bill_id and b.tenant_id = t.tenant_id
       where t.tenant_id = ${ctx.tenantId} and t.project_id = ${projectId} and t.direction = 'in' and t.basis = 'received' order by t.txn_date desc, t.created_at desc`);
     return (res.rows as Record<string, unknown>[]).map((r) => ({
@@ -419,6 +433,9 @@ export class ClientBillingService implements OnModuleInit {
       invoiceId: text(r.client_invoice_id),
       invoiceCode: r.invoice_number ? docCode("CI", Number(r.invoice_number)) : null,
       billNumber: r.bill_number ? Number(r.bill_number) : null,
+      reversalOf: text(r.reversal_of),
+      reversed: Boolean(r.reversed),
+      setOffBillId: text(r.set_off_bill_id),
     }));
   }
 
@@ -433,10 +450,11 @@ export class ClientBillingService implements OnModuleInit {
     await this.db.transaction(async (tx) => {
       const inv = await findRow(tx, "client_invoices", "Client invoice", ctx.tenantId, projectId, input.invoiceId, true);
       if (inv.status !== "issued") throw new ConflictException("Payments are recorded against an issued invoice");
-      const view = (await this.invoiceViews(tx, ctx.tenantId, projectId, input.invoiceId))[0]!;
-      if (decimal.cmp(input.amount, view.outstanding) > 0) throw new ConflictException(`Only ${decimal.round(view.outstanding, 2)} is outstanding on invoice ${view.code}`);
+      // The bill is locked before the outstanding is read, so a receipt recorded on the bill meanwhile is counted.
       const bill = await tx.execute(sql`select certified_on, net_payable::text as net_payable from running_bills where id = ${String(inv.bill_id)} and tenant_id = ${ctx.tenantId} for update`);
       const b = bill.rows[0] as { certified_on: unknown; net_payable: string };
+      const view = (await this.invoiceViews(tx, ctx.tenantId, projectId, input.invoiceId))[0]!;
+      if (decimal.cmp(input.amount, view.outstanding) > 0) throw new ConflictException(`Only ${decimal.round(view.outstanding, 2)} is outstanding on invoice ${view.code}`);
       if (input.receivedOn < day(b.certified_on)!) throw new BadRequestException(`The payment cannot be dated before the bill was certified (${day(b.certified_on)})`);
       const onBill = await tx.execute(sql`select coalesce(sum(amount), 0)::text as r from cash_transactions where bill_id = ${String(inv.bill_id)} and tenant_id = ${ctx.tenantId} and direction = 'in'`);
       const billLeft = decimal.sub(b.net_payable, String((onBill.rows[0] as { r: string }).r));
@@ -457,11 +475,12 @@ export class ClientBillingService implements OnModuleInit {
 
   private async billOf(tx: Tx, ctx: RequestContext, projectId: string, billId: string) {
     const res = await tx.execute(sql`
-      select status, (certified_amount - previous_amount)::text as taxable, terms from running_bills where id = ${billId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId} for update`);
-    const r = res.rows[0] as { status: string; taxable: string; terms: object } | undefined;
+      select status, certified_on, (certified_amount - previous_amount)::text as taxable, terms from running_bills where id = ${billId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId} for update`);
+    const r = res.rows[0] as { status: string; certified_on: unknown; taxable: string; terms: PaymentTerms } | undefined;
     if (!r) throw new BadRequestException("Bill not found in this project");
     if (r.status !== "certified") throw new ConflictException("An invoice is raised for a certified bill");
-    return { taxable: decimal.norm(r.taxable), terms: r.terms };
+    if (decimal.cmp(decimal.norm(r.taxable), "0") <= 0) throw new ConflictException("This bill certified nothing extra to invoice. A reduction needs a credit note, which is not issued here yet.");
+    return { taxable: decimal.norm(r.taxable), terms: r.terms, certifiedOn: day(r.certified_on)! };
   }
 
   /** An invoice may not take an order's invoiced value above the order's value. */
@@ -551,8 +570,10 @@ export class ClientBillingService implements OnModuleInit {
 
   private async invoiceViews(db: Conn, tenantId: string, projectId: string, onlyId?: string): Promise<ClientInvoiceView[]> {
     const res = await db.execute(sql`
-      select i.*, b.number as bill_number, b.net_payable::text as net_payable, o.number as order_number, u.name as creator_name,
-        coalesce((select sum(t.amount) from cash_transactions t where t.client_invoice_id = i.id and t.tenant_id = i.tenant_id), 0)::text as received
+      select i.*, b.number as bill_number, b.net_payable::text as net_payable, b.certified_on, b.terms, o.number as order_number, u.name as creator_name,
+        -- Paid on the invoice, or received on its bill (before or after the invoice was raised). Each cash record counts once.
+        coalesce((select sum(t.amount) from cash_transactions t where t.tenant_id = i.tenant_id and t.direction = 'in'
+                  and (t.client_invoice_id = i.id or (t.bill_id = i.bill_id and i.status <> 'cancelled'))), 0)::text as received
       from client_invoices i join running_bills b on b.id = i.bill_id and b.tenant_id = i.tenant_id left join client_orders o on o.id = i.client_order_id and o.tenant_id = i.tenant_id
       left join identities u on u.id = i.created_by
       where i.tenant_id = ${tenantId} and i.project_id = ${projectId} ${onlyId ? sql`and i.id = ${onlyId}` : sql``} order by i.number desc`);
@@ -570,7 +591,8 @@ export class ClientBillingService implements OnModuleInit {
         clientOrderId: text(r.client_order_id),
         orderCode: r.order_number ? docCode("CO", Number(r.order_number)) : null,
         invoiceDate: day(r.invoice_date)!,
-        dueDate: day(r.due_date),
+        // Read from the bill, so invoices dated before this rule show the same day as their bill.
+        dueDate: r.certified_on ? dueDate(day(r.certified_on)!, r.terms as PaymentTerms) : null,
         taxable,
         gstPercent: decimal.norm(String(r.gst_percent)),
         gst,

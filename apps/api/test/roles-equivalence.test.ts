@@ -135,6 +135,10 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
+  // Taking a wrong payment back (needs delete on running bills).
+  "BillsController.reverseReceipt": ["project_manager"],
+  "BillsController.reopen": ["project_manager"],
+  "BillsController.addRetentionRelease": ["project_manager"],
   // Order stage and client billing (ADR 0031): project managers do everything; the site engineer raises purchase
   // requests, records expenses and reads orders.
   "PurchaseRequestsController.list": "any",

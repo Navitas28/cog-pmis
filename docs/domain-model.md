@@ -219,7 +219,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Vendor payment | A request to pay part or all of an approved vendor invoice. Approved, then entered with the date and reference once paid; the entry is the money going out in the cash records. |
 | Other expense | A cost with no vendor order behind it (site expenses, travel, small purchases): recorded, approved, then entered as paid. |
 | Vendor scope | Per vendor, the BOQ items they are ordered for, with ordered quantity and amount against the item's budget. |
-| Client billing | The sell side around running bills: proposals for the client, client orders, client invoices and payments from the client (ADR 0031). |
+| Client billing | The sell side around running bills: the invoice and payments on each running bill's page, and optional proposals for the client and client orders (ADR 0031). |
 | Client proposal | A priced offer of BOQ items to the customer, approved inside the company, sent, then accepted or declined by the customer. Staff record what the customer decided; the customer does not sign in. |
 | Client order | The order the customer placed, recorded on the project's customer contract. Invoices count against its value. |
 | Client invoice | The tax invoice raised for one certified running bill: taxable value is what the bill certified this time, with tax added. The bill stays the claim; the invoice is what the customer pays against. |

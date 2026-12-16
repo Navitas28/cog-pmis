@@ -9,11 +9,13 @@ import {
   type PaymentTerms,
   paymentTerms as paymentTermsSchema,
   type ReceiptInput,
+  type RetentionReleaseInput,
 } from "@pmis/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Tx } from "../approvals/approval-registry";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AuditService } from "../common/audit.service";
+import { projectLabels } from "../common/labels";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { isUuid } from "../common/ids";
@@ -25,7 +27,7 @@ import { ScheduleForecastService } from "../schedule/forecast.service";
 import { SettingsService } from "../settings/settings.service";
 import { upstreamContract } from "../variations/variation-store";
 import { type ItemTerms, VariationsService } from "../variations/variations.service";
-import { billLineOrder, billTotals, defaultClaims, dueDate, type RetentionRelease, retentionReleases, valueOfQuantity } from "./bill-math";
+import { allocateRetention, billLineOrder, billTotals, defaultClaims, dueDate, type RetentionRelease, retentionReleases, valueOfQuantity } from "./bill-math";
 import { measuredQuantities, measuredWork } from "./measured";
 
 /** Record type key of a running bill in the approval engine. The record id is the bill id. */
@@ -43,6 +45,14 @@ export interface ReceiptView {
   reference: string | null;
   note: string | null;
   createdAt: string;
+  /** Set on the negative entry that takes a payment back. */
+  reversalOf: string | null;
+  /** True on a payment that was taken back. */
+  reversed: boolean;
+  /** Set on the entries that deduct a negative bill from a later one: the other bill of the pair. */
+  setOffBillId: string | null;
+  /** Set on retention received back: the bill it was held on. */
+  retentionBillId: string | null;
 }
 
 export interface BillSummary {
@@ -67,6 +77,8 @@ export interface BillSummary {
   thisBillClaimed: string;
   thisBillCertified: string | null;
   retention: string;
+  /** Of that retention, what has been received back. */
+  retentionReleased: string;
   advanceRecovery: string;
   netPayable: string;
   received: string;
@@ -419,7 +431,68 @@ export class BillsService {
         .set({ status: "certified", certifiedOn: input.certifiedOn, certificationReference: input.reference || null, certifiedAt: new Date() })
         .where(and(eq(runningBills.id, bill.id), eq(runningBills.tenantId, ctx.tenantId)));
       await recalcBill(tx, ctx.tenantId, bill.id);
+      await this.setOffCredits(tx, ctx, projectId, bill.id, input.certifiedOn);
       await this.audit.record(ctx, { action: "certify", entityType: "running_bill", entityId: bill.id, after: input }, tx);
+    });
+    return this.get(ctx, projectId, id);
+  }
+
+  /**
+   * Undoes a certification recorded by mistake: the latest bill goes back to claimed, to be certified again. Refused
+   * while anything rests on the certificate: a later bill, an invoice, or money received. Its set-offs are cancelled by
+   * opposite entries. What was certified before stays in the audit log.
+   */
+  async reopen(ctx: RequestContext, projectId: string, id: string, reason: string): Promise<BillView> {
+    await this.access.get(ctx, projectId);
+    await this.db.transaction(async (tx) => {
+      const bill = await findBill(tx, ctx.tenantId, projectId, id, true);
+      if (bill.status !== "certified") throw new ConflictException("Only a certified bill has a certification to undo");
+      const one = async (q: ReturnType<typeof sql>) => (await tx.execute(q)).rows[0] as { v: string } | undefined;
+      if (await one(sql`select number::text as v from running_bills where contract_id = ${bill.contractId} and tenant_id = ${ctx.tenantId} and number > ${bill.number} limit 1`)) {
+        throw new ConflictException("Only the latest bill's certification can be undone: a later bill is built on this one. Delete it first if it is a draft.");
+      }
+      if (await one(sql`select id::text as v from client_invoices where bill_id = ${bill.id} and tenant_id = ${ctx.tenantId} and status <> 'cancelled' limit 1`)) {
+        throw new ConflictException("This bill has an invoice. Delete the draft or cancel the issued invoice first.");
+      }
+      const paid = await one(sql`select coalesce(sum(amount), 0)::text as v from cash_transactions where bill_id = ${bill.id} and tenant_id = ${ctx.tenantId} and set_off_bill_id is null`);
+      if (decimal.cmp(paid!.v, "0") !== 0) throw new ConflictException("Money is recorded against this bill. Reverse those payments first.");
+      const released = await one(sql`select coalesce(sum(amount), 0)::text as v from cash_transactions where retention_bill_id = ${bill.id} and tenant_id = ${ctx.tenantId}`);
+      if (decimal.cmp(released!.v, "0") !== 0) throw new ConflictException("Retention of this bill has been received. Reverse that first.");
+
+      // Both sides of each set-off made with this certification, not already cancelled.
+      await tx.execute(sql`
+        insert into cash_transactions (tenant_id, project_id, direction, basis, amount, txn_date, note, bill_id, set_off_bill_id, reversal_of, created_by)
+        select c.tenant_id, c.project_id, c.direction, c.basis, -c.amount, c.txn_date, ${`Set-off cancelled: ${reason}`}, c.bill_id, c.set_off_bill_id, c.id, ${ctx.identityId}
+        from cash_transactions c
+        where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.set_off_bill_id is not null and c.reversal_of is null
+          and (c.bill_id = ${bill.id} or c.set_off_bill_id = ${bill.id})
+          and not exists (select 1 from cash_transactions r where r.reversal_of = c.id and r.tenant_id = c.tenant_id)`);
+
+      const before = await linesOf(tx, ctx.tenantId, bill.id);
+      await tx
+        .update(runningBillLines)
+        .set({ certifiedQuantity: null, certifiedAmount: null, reason: null, comment: null })
+        .where(and(eq(runningBillLines.billId, bill.id), eq(runningBillLines.tenantId, ctx.tenantId)));
+      await tx
+        .update(runningBills)
+        .set({ status: "claimed", certifiedOn: null, certificationReference: null, certifiedAt: null })
+        .where(and(eq(runningBills.id, bill.id), eq(runningBills.tenantId, ctx.tenantId)));
+      await recalcBill(tx, ctx.tenantId, bill.id);
+      await this.audit.record(
+        ctx,
+        {
+          action: "reopen_certification",
+          entityType: "running_bill",
+          entityId: bill.id,
+          before: {
+            certifiedOn: bill.certifiedOn,
+            certificationReference: bill.certificationReference,
+            lines: before.map((l) => ({ id: l.id, certifiedQuantity: l.certifiedQuantity, reason: l.reason, comment: l.comment })),
+          },
+          after: { reason },
+        },
+        tx,
+      );
     });
     return this.get(ctx, projectId, id);
   }
@@ -465,6 +538,80 @@ export class BillsService {
     return (await this.receiptsOf(this.db, ctx.tenantId, projectId)).find((r) => r.id === id)!;
   }
 
+  /**
+   * Takes a wrong payment back with a negative entry of the same date, so every total corrects itself and both stay on
+   * record. A payment recorded on an invoice in one go, split between the bill and the tax, is reversed as a whole.
+   */
+  async reverseReceipt(ctx: RequestContext, projectId: string, id: string, reason: string): Promise<ReceiptView[]> {
+    await this.access.get(ctx, projectId);
+    if (!isUuid(id)) throw new NotFoundException("Payment not found");
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(cashTransactions)
+        .where(and(eq(cashTransactions.id, id), eq(cashTransactions.projectId, projectId), eq(cashTransactions.tenantId, ctx.tenantId), eq(cashTransactions.direction, "in")))
+        .for("update");
+      if (!row) throw new NotFoundException("Payment not found");
+      if (row.setOffBillId) throw new ConflictException("This entry deducts one bill from another and is not a payment, so it cannot be reversed");
+      if (row.reversalOf) throw new ConflictException("This entry is itself a reversal. Record the payment again instead.");
+      // One payment's entries were written together: same invoice, same moment, same date and reference.
+      const together = row.retentionBillId
+        ? sql`(c.id = ${row.id} or (c.retention_bill_id is not null and c.created_at = (select created_at from cash_transactions where id = ${row.id}) and c.txn_date = ${row.txnDate} and c.reference is not distinct from ${row.reference}))`
+        : row.clientInvoiceId
+        ? sql`(c.id = ${row.id} or (c.client_invoice_id = ${row.clientInvoiceId} and c.created_at = (select created_at from cash_transactions where id = ${row.id}) and c.txn_date = ${row.txnDate} and c.reference is not distinct from ${row.reference}))`
+        : sql`c.id = ${row.id}`;
+      const res = await tx.execute(sql`
+        insert into cash_transactions (tenant_id, project_id, direction, basis, amount, txn_date, reference, note, bill_id, client_invoice_id, retention_bill_id, reversal_of, created_by)
+        select c.tenant_id, c.project_id, c.direction, c.basis, -c.amount, c.txn_date, c.reference, ${`Reversal: ${reason}`}, c.bill_id, c.client_invoice_id, c.retention_bill_id, c.id, ${ctx.identityId}
+        from cash_transactions c
+        where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.reversal_of is null and ${together}
+          and not exists (select 1 from cash_transactions r where r.reversal_of = c.id and r.tenant_id = c.tenant_id)
+        returning reversal_of`);
+      if (!res.rows.length) throw new ConflictException("This payment is already reversed");
+      await this.audit.record(ctx, { action: "reverse", entityType: "receipt", entityId: row.id, before: row, after: { reason, entries: res.rows.length } }, tx);
+    });
+    return this.receiptsOf(this.db, ctx.tenantId, projectId);
+  }
+
+  /**
+   * Records retention received back, as one amount spread over the certified bills it is held on (allocateRetention).
+   * Never more than is held on bills certified by that day.
+   */
+  async addRetentionRelease(ctx: RequestContext, projectId: string, input: RetentionReleaseInput): Promise<ReceiptView[]> {
+    const project = await this.access.get(ctx, projectId);
+    if (input.receivedOn > todayIn(project.timezone)) throw new BadRequestException("The receipt date cannot be in the future");
+    await this.db.transaction(async (tx) => {
+      const contract = await upstreamContract(tx, ctx.tenantId, projectId);
+      if (!contract) throw new ConflictException("This project has no customer contract");
+      // Locked, so two releases cannot both take the same retention.
+      await tx.execute(sql`select id from contracts where id = ${contract.id} and tenant_id = ${ctx.tenantId} for update`);
+      const res = await tx.execute(sql`
+        select b.id, b.retention_amount::text as retention, b.terms, b.certified_on <= ${input.receivedOn} as due,
+          coalesce((select sum(c.amount) from cash_transactions c where c.retention_bill_id = b.id and c.tenant_id = b.tenant_id), 0)::text as released
+        from running_bills b where b.tenant_id = ${ctx.tenantId} and b.contract_id = ${contract.id} and b.status = 'certified' order by b.number`);
+      const bills = (res.rows as { id: string; retention: string; terms: unknown; due: boolean; released: string }[])
+        .filter((r) => r.due)
+        .map((r) => ({ id: r.id, retention: decimal.norm(r.retention), released: decimal.norm(r.released), terms: paymentTermsSchema.parse(r.terms) }));
+      const held = decimal.sub(decimal.sum(bills.map((b) => b.retention)), decimal.sum(bills.map((b) => b.released)));
+      if (decimal.cmp(input.amount, held) > 0) throw new ConflictException(`Only ${decimal.round(held, 2)} of retention is held on bills certified by ${input.receivedOn}`);
+      const rows = allocateRetention(bills, input.amount).map((a) => ({
+        tenantId: ctx.tenantId,
+        projectId,
+        direction: "in",
+        basis: "received",
+        amount: a.amount,
+        txnDate: input.receivedOn,
+        reference: input.reference || null,
+        note: input.note || null,
+        retentionBillId: a.billId,
+        createdBy: ctx.identityId,
+      }));
+      await tx.insert(cashTransactions).values(rows);
+      await this.audit.record(ctx, { action: "create", entityType: "retention_release", entityId: contract.id, after: input }, tx);
+    });
+    return this.receiptsOf(this.db, ctx.tenantId, projectId);
+  }
+
   // ---------- Ledger for the cash forecast ----------
 
   /**
@@ -490,11 +637,39 @@ export class BillsService {
         receipts: receipts.filter((r) => r.billId === b.id),
         retentionReleases: b.status === "certified" ? retentionReleases(b.retention, b.terms, completionDate) : [],
       })),
-      otherReceipts: receipts.filter((r) => r.billId === null),
+      otherReceipts: receipts.filter((r) => r.billId === null && r.retentionBillId === null),
     };
   }
 
   // ---------- internals ----------
+
+  /**
+   * A negative bill is money owed to the customer. When a later bill is certified with something to pay, what is still
+   * owed is deducted from it, oldest first: an entry on each bill, adding up to nothing, so no money is counted.
+   */
+  private async setOffCredits(tx: Tx, ctx: RequestContext, projectId: string, billId: string, date: string) {
+    const bill = await findBill(tx, ctx.tenantId, projectId, billId);
+    let left = bill.netPayable;
+    if (decimal.cmp(left, "0") <= 0) return;
+    const res = await tx.execute(sql`
+      select b.id, b.number, (b.net_payable - coalesce((select sum(c.amount) from cash_transactions c where c.bill_id = b.id and c.tenant_id = b.tenant_id), 0))::text as outstanding
+      from running_bills b
+      where b.tenant_id = ${ctx.tenantId} and b.contract_id = ${bill.contractId} and b.status = 'certified' and b.net_payable < 0 and b.number < ${bill.number}
+      order by b.number`);
+    const L = await projectLabels(tx, ctx.tenantId, projectId);
+    const name = (number: number) => `${L.label("running_bill").toLowerCase()} ${number}`;
+    for (const credit of res.rows as { id: string; number: number; outstanding: string }[]) {
+      const owed = decimal.neg(decimal.norm(credit.outstanding));
+      if (decimal.cmp(owed, "0") <= 0 || decimal.cmp(left, "0") <= 0) continue;
+      const amount = decimal.cmp(owed, left) < 0 ? owed : left;
+      const entry = { tenantId: ctx.tenantId, projectId, direction: "in", basis: "received", txnDate: date, createdBy: ctx.identityId };
+      await tx.insert(cashTransactions).values([
+        { ...entry, amount: decimal.neg(amount), billId: credit.id, setOffBillId: bill.id, note: `Set-off: deducted on ${name(bill.number)}` },
+        { ...entry, amount, billId: bill.id, setOffBillId: credit.id, note: `Set-off: credit of ${name(credit.number)}` },
+      ]);
+      left = decimal.sub(left, amount);
+    }
+  }
 
   private async summaries(db: Conn, tenantId: string, projectId: string, billId?: string): Promise<BillSummary[]> {
     const [project] = await db.select({ timezone: projects.timezone }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId)));
@@ -506,11 +681,12 @@ export class BillsService {
         // Qualified by hand: drizzle writes the outer table's columns unqualified, which the subquery would capture.
         lineCount: sql<number>`(select count(*)::int from running_bill_lines l where l.bill_id = "running_bills"."id" and l.tenant_id = "running_bills"."tenant_id")`,
         received: sql<string>`(select coalesce(sum(c.amount), 0)::text from cash_transactions c where c.bill_id = "running_bills"."id" and c.tenant_id = "running_bills"."tenant_id")`,
+        released: sql<string>`(select coalesce(sum(c.amount), 0)::text from cash_transactions c where c.retention_bill_id = "running_bills"."id" and c.tenant_id = "running_bills"."tenant_id")`,
       })
       .from(runningBills)
       .where(and(eq(runningBills.projectId, projectId), eq(runningBills.tenantId, tenantId), billId ? eq(runningBills.id, billId) : undefined))
       .orderBy(desc(runningBills.number));
-    return rows.map(({ bill: b, lineCount, received }) => {
+    return rows.map(({ bill: b, lineCount, received, released }) => {
       const certified = b.status === "certified";
       const recv = decimal.norm(received);
       return {
@@ -530,6 +706,7 @@ export class BillsService {
         thisBillClaimed: decimal.sub(b.claimedAmount, b.previousAmount),
         thisBillCertified: b.certifiedAmount === null ? null : decimal.sub(b.certifiedAmount, b.previousAmount),
         retention: decimal.norm(b.retentionAmount),
+        retentionReleased: decimal.norm(released),
         advanceRecovery: decimal.norm(b.advanceRecovery),
         netPayable: decimal.norm(b.netPayable),
         received: recv,
@@ -553,7 +730,8 @@ export class BillsService {
         ),
       )
       .orderBy(cashTransactions.txnDate, cashTransactions.createdAt);
-    return rows.map((r) => ({ id: r.id, billId: r.billId, amount: decimal.norm(r.amount), receivedOn: r.txnDate, reference: r.reference, note: r.note, createdAt: iso(r.createdAt)! }));
+    const reversed = new Set(rows.map((r) => r.reversalOf));
+    return rows.map((r) => ({ id: r.id, billId: r.billId, amount: decimal.norm(r.amount), receivedOn: r.txnDate, reference: r.reference, note: r.note, createdAt: iso(r.createdAt)!, reversalOf: r.reversalOf, reversed: reversed.has(r.id), setOffBillId: r.setOffBillId, retentionBillId: r.retentionBillId }));
   }
 }
 

@@ -820,6 +820,8 @@ export interface BillSummary {
   thisBillClaimed: string;
   thisBillCertified: string | null;
   retention: string;
+  /** Of that retention, what has been received back. */
+  retentionReleased: string;
   advanceRecovery: string;
   netPayable: string;
   received: string;
@@ -859,6 +861,14 @@ export interface Receipt {
   reference: string | null;
   note: string | null;
   createdAt: string;
+  /** Set on the negative entry that takes a payment back. */
+  reversalOf: string | null;
+  /** True on a payment that was taken back. */
+  reversed: boolean;
+  /** Set on the entries that deduct a negative bill from a later one: the other bill of the pair. */
+  setOffBillId: string | null;
+  /** Set on retention received back: the bill it was held on. */
+  retentionBillId: string | null;
 }
 
 export interface BillDetail extends BillSummary {

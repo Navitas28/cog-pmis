@@ -913,10 +913,16 @@ export const cashTransactions = pgTable(
     clientInvoiceId: uuid("client_invoice_id").references((): AnyPgColumn => clientInvoices.id),
     vendorPaymentId: uuid("vendor_payment_id").references((): AnyPgColumn => vendorPayments.id),
     expenseId: uuid("expense_id").references((): AnyPgColumn => expenses.id),
+    /** The entry this one takes back: a wrong payment is reversed by a negative entry, never deleted. */
+    reversalOf: uuid("reversal_of").references((): AnyPgColumn => cashTransactions.id),
+    /** A set-off of a negative bill against a later one: two entries that cancel out, each naming the other bill. No money moves. */
+    setOffBillId: uuid("set_off_bill_id").references(() => runningBills.id),
+    /** Retention of this bill received back. Kept apart from bill_id: it settles no bill's net payable. */
+    retentionBillId: uuid("retention_bill_id").references(() => runningBills.id),
     createdBy: uuid("created_by").references(() => identities.id),
     createdAt: createdAt(),
   },
-  (t) => [index("cash_transactions_project_date").on(t.projectId, t.txnDate), index("cash_transactions_bill").on(t.billId)],
+  (t) => [index("cash_transactions_project_date").on(t.projectId, t.txnDate), index("cash_transactions_bill").on(t.billId), uniqueIndex("cash_transactions_reversal_of").on(t.reversalOf)],
 );
 
 

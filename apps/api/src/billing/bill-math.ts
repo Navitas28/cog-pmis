@@ -147,3 +147,35 @@ export function billLineOrder<T extends { code: string; fromChainage: string | n
       a.locationName.localeCompare(b.locationName, undefined, num),
   );
 }
+
+/** A bill's retention tranches less what was already received of it, which counts against the first tranches first. */
+export function retentionLeft(retention: string, released: string, terms: PaymentTerms, completion: string | null): RetentionRelease[] {
+  let back = released;
+  return retentionReleases(retention, terms, completion).map((r) => {
+    if (decimal.cmp(r.amount, "0") <= 0 || decimal.cmp(back, "0") <= 0) return r;
+    const take = decimal.cmp(back, r.amount) < 0 ? back : r.amount;
+    back = decimal.sub(back, take);
+    return { ...r, amount: decimal.sub(r.amount, take) };
+  });
+}
+
+/**
+ * Spreads an amount of retention received over the bills it is held on: every bill's first tranche (completion), oldest
+ * bill first, before any bill's next one, so what the forecast still expects falls due when it should.
+ */
+export function allocateRetention(bills: { id: string; retention: string; released: string; terms: PaymentTerms }[], amount: string): { billId: string; amount: string }[] {
+  const tranches = bills.map((b) => ({ id: b.id, left: retentionLeft(b.retention, b.released, b.terms, null).map((r) => r.amount) }));
+  const out = new Map<string, string>();
+  let left = amount;
+  const count = Math.max(0, ...tranches.map((t) => t.left.length));
+  for (let i = 0; i < count; i++) {
+    for (const t of tranches) {
+      const open = t.left[i];
+      if (open === undefined || decimal.cmp(open, "0") <= 0 || decimal.cmp(left, "0") <= 0) continue;
+      const take = decimal.cmp(left, open) < 0 ? left : open;
+      out.set(t.id, decimal.add(out.get(t.id) ?? "0", take));
+      left = decimal.sub(left, take);
+    }
+  }
+  return [...out].map(([billId, amount]) => ({ billId, amount }));
+}

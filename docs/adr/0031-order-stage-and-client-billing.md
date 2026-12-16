@@ -21,7 +21,13 @@ Our vendors do not bid in the product and do not sign in: the company negotiates
 - **Approvals through the engine** for purchase requests, vendor proposals, orders, invoices, payments, expenses and client proposals (ADR 0011), each with a module in the role editor.
 - **Money out is a cash record.** Entering a vendor payment or expense payment inserts a `cash_transactions` row (`out`, `paid`) linked to it, so the cash flow and money position read real payments.
 - **Client invoices come from certified bills.** One live invoice per bill, taxable value the bill's certified amount this time, tax added.
+  It is dated between the certification and today, and is due when its bill is: credit days run from certification (ADR 0013).
   Payment against the invoice settles the bill first and the tax after.
+  A receipt recorded on the running bill counts toward its invoice too, so the invoice never asks for money already received.
+  A wrong receipt is never edited or deleted: a negative entry pointing at it (`cash_transactions.reversal_of`, at most one per entry) takes it back, with a reason.
+  A negative bill is deducted from the next certified bills by a pair of entries adding up to nothing (`cash_transactions.set_off_bill_id`), so bill amounts stay as certified. It takes no invoice; credit notes are not issued yet.
+  Retention received back is one amount recorded on the project and spread over the certified bills it is held on, completion tranches first (`cash_transactions.retention_bill_id`); it settles no bill's net payable.
+  A certification recorded by mistake is undone only on the latest bill, with a reason, once it has no live invoice and no money against it; its set-offs are cancelled by opposite entries and the old certificate stays in the audit log (this relaxes ADR 0013, where certified was final).
   The running bill is not replaced.
 - **Money fields use existing sensitivity tags:** buy side `cost`, sell side `contract_money`; lines are redacted per field so site roles still see quantities.
 - **Numbers are per project** (PR-001, PO-001, VI-001), taken under an advisory lock.
@@ -29,5 +35,6 @@ Our vendors do not bid in the product and do not sign in: the company negotiates
 ## Consequences
 
 - Seventeen tables and three columns on `cash_transactions` (migration `0001_order_and_client_billing`).
-- Two project screens: Order and Client billing, with records opening in modals and linked from approvals, notifications and comments.
+- One project screen for the stage, Order, with records opening in modals and linked from approvals, notifications and comments.
+- Invoices and payments from the client are on each running bill's page (changed 16 December 2026: two billing screens confused users). Proposals and client orders stay as an optional screen off the menu, reached from the links to their records.
 - A vendor portal, inventory, bank files and tax breakups are left out on purpose; see shortcuts 123 to 130.

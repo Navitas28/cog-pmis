@@ -37,6 +37,7 @@ Bills are commercial records customers and auditors read years later, and the ca
   A rejected or returned submission goes back to draft, because nothing has left the company.
   Only one bill per contract is open at a time: the next bill starts once the previous one is certified, so up-to-previous is always a certified figure.
   Certification is recorded by a project manager; it is the customer's decision written down, not an approval, so it does not go through the engine.
+  A certification recorded by mistake can be undone on the latest bill (ADR 0031).
 - **Certification reasons** are a settings list (`certificationReasons`, ADR 0010) with the same rules as variance reasons: keys are fixed, labels editable, a reason used on any bill is retired rather than removed.
   Each reason may require a comment.
   Default (product owner, backlog C3): not jointly measured, quality issue or rework, exceeds approved quantity, rate under dispute, documents pending, and other (needs a comment).

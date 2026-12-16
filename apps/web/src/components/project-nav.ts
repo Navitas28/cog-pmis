@@ -1,5 +1,5 @@
 import type { ModuleKey, SensitivityTag } from "@pmis/shared";
-import { Box, History, Settings2, ChartSpline, CalendarRange, HandCoins, ShoppingCart, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2, TriangleAlert } from "lucide-react";
+import { Box, History, Settings2, ChartSpline, CalendarRange, ShoppingCart, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2, TriangleAlert } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -59,7 +59,6 @@ export const PROJECT_NAV: ProjectNavSection[] = [
     labelKey: "nav_procurement",
     items: [
       { to: "/projects/$projectId/order", labelKey: "order_stage", labelForm: "one", icon: ShoppingCart, module: "vendor_orders" },
-      { to: "/projects/$projectId/client-billing", labelKey: "client_billing", labelForm: "one", icon: HandCoins, module: "client_invoices", anyOf: ["contract_money"] },
     ],
   },
   {

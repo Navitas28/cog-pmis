@@ -276,4 +276,10 @@ export interface ClientPayment {
   invoiceId: string | null;
   invoiceCode: string | null;
   billNumber: number | null;
+  /** Set on the negative entry that takes a payment back. */
+  reversalOf: string | null;
+  /** True on a payment that was taken back. */
+  reversed: boolean;
+  /** Set on the entries that deduct a negative bill from a later one: the other bill of the pair. */
+  setOffBillId: string | null;
 }

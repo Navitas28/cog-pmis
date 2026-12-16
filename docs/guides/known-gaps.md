@@ -62,7 +62,6 @@ Step [24](walkthrough/24-clear-the-gaps-then-revert.md) also names shortcuts 83,
 - [Shortcut 50](../shortcuts.md): running bills carry no tax (GST) (step [12](walkthrough/12-running-bill.md)).
 - [Shortcut 52](../shortcuts.md): measurements have no photos, and a measured chainage range is not drawn on the road map (steps [11](walkthrough/11-measurement-book.md), [16](walkthrough/16-road-project.md)).
 - [Shortcut 53](../shortcuts.md): item-rate bills only, and one bill open at a time per contract (step [12](walkthrough/12-running-bill.md)).
-- [Shortcut 62](../shortcuts.md): retention releases are not recorded (step [12](walkthrough/12-running-bill.md)).
 
 ## Comments, tasks and notifications
 

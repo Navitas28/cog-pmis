@@ -3,8 +3,10 @@ import { decimal, formatChainage, measurementRowQuantity, paymentTerms as paymen
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
-import { Button, Field, Input, Select } from "@/components/ui";
+import { Badge, Button, Field, Input, Select } from "@/components/ui";
 import { textareaClass } from "@/features/approvals/approval-ui";
+import { useAccess } from "@/features/auth/session";
+import type { ClientInvoice } from "@/features/order/types";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -368,28 +370,28 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
 
 // ---------- Receipts ----------
 
-/** Records money received against a certified bill, or (without a bill) a mobilisation advance. */
-export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; bill?: BillSummary; onClose: () => void }) {
+/**
+ * Records money received against a certified bill, or (without a bill) a mobilisation advance. With the bill's issued
+ * invoice the payment goes against the invoice, which settles the bill first and the tax after (ADR 0031).
+ */
+export function ReceiptModal({ projectId, bill, invoice, onClose }: { projectId: string; bill?: BillSummary; invoice?: ClientInvoice; onClose: () => void }) {
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const billName = useBillName();
-  const [amount, setAmount] = useState(bill ? bill.outstanding : "");
+  const due = invoice?.outstanding ?? bill?.outstanding;
+  const [amount, setAmount] = useState(due ?? "");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [reference, setReference] = useState("");
   const [note, setNote] = useState(bill ? "" : "Mobilisation advance");
   const save = useMutation({
-    mutationFn: () =>
-      api.post(`/projects/${projectId}/receipts`, {
-        billId: bill?.id,
-        amount: amount.trim(),
-        receivedOn,
-        reference: reference.trim() || undefined,
-        note: note.trim() || undefined,
-      }),
+    mutationFn: () => {
+      const money = { amount: amount.trim(), receivedOn, reference: reference.trim() || undefined, note: note.trim() || undefined };
+      return invoice ? api.post(`/projects/${projectId}/client-payments`, { invoiceId: invoice.id, ...money }) : api.post(`/projects/${projectId}/receipts`, { billId: bill?.id, ...money });
+    },
     onSuccess: async () => {
-      toast("ok", `${L("receipt")} recorded`);
-      await Promise.all(["bills", "bill", "receipts", "portfolio", "cash-flow"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      toast("ok", bill ? "Payment recorded" : `${L("receipt")} recorded`);
+      await qc.invalidateQueries();
       onClose();
     },
     onError: (e) => toast("error", e.message),
@@ -398,9 +400,9 @@ export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; 
     <Modal
       open
       onClose={onClose}
-      title={bill ? `${L("receipt")} for ${inSentence(billName(bill))}` : `${L("receipt")} without a bill`}
+      title={bill ? `Payment for ${inSentence(billName(bill))}` : `${L("receipt")} without a bill`}
       subtitle={
-        bill ? `${formatMoney(bill.outstanding)} outstanding of ${formatMoney(bill.netPayable)} payable, due ${formatDate(bill.dueDate)}.` : "Such as a mobilisation advance. Say what it is for."
+        bill ? `${formatMoney(due!)} outstanding of ${formatMoney(invoice?.payable ?? bill.netPayable)} payable${invoice ? " including tax" : ""}, due ${formatDate(invoice?.dueDate ?? bill.dueDate)}.` : "Such as a mobilisation advance. Say what it is for."
       }
       footer={
         <>
@@ -408,7 +410,162 @@ export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; 
             Cancel
           </Button>
           <Button variant="primary" disabled={!amount.trim() || (!bill && note.trim().length < 3)} loading={save.isPending} onClick={() => save.mutate()}>
-            Record receipt
+            {bill ? "Record payment" : "Record receipt"}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        <Field label="Amount received">
+          <Input aria-label="Amount received" inputMode="decimal" className="text-right tabular" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </Field>
+        <Field label="Received on">
+          <Input type="date" aria-label="Received on" value={receivedOn} max={todayIso()} onChange={(e) => setReceivedOn(e.target.value)} />
+        </Field>
+        <Field label="Reference" hint="Bank reference (UTR) or cheque number">
+          <Input aria-label="Reference" value={reference} maxLength={invoice ? 80 : 120} onChange={(e) => setReference(e.target.value)} />
+        </Field>
+        <Field label="Note" hint={bill ? "Optional." : "Required."}>
+          <Input aria-label="Receipt note" value={note} maxLength={invoice ? 300 : 500} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Reversing a wrong payment ----------
+
+/** On a payment: takes it back with a reason. A reversed payment and its reversal only say what they are. */
+export function ReverseReceipt({ projectId, entry }: { projectId: string; entry: { id: string; amount: string | null; reversalOf: string | null; reversed: boolean; setOffBillId: string | null } }) {
+  const { can } = useAccess();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const reverse = useMutation({
+    mutationFn: () => api.post(`/projects/${projectId}/receipts/${entry.id}/reverse`, { reason: reason.trim() }),
+    onSuccess: async () => {
+      toast("ok", "Payment reversed");
+      await qc.invalidateQueries();
+      setAsking(false);
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  if (entry.reversed) return <Badge tone="neutral">Reversed</Badge>;
+  // A set-off is not a payment: there is nothing to take back.
+  if (entry.reversalOf || entry.setOffBillId || !can("bills", "delete")) return null;
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>
+        Reverse
+      </Button>
+      {asking && (
+        <Modal
+          open
+          onClose={() => setAsking(false)}
+          title="Reverse this payment"
+          subtitle={`${entry.amount === null ? "" : `${formatMoney(entry.amount)}. `}For an entry recorded by mistake. It stays on record with its reversal, and what is due goes back up. A payment split between bill and tax is reversed as a whole.`}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={reason.trim().length < 3} loading={reverse.isPending} onClick={() => reverse.mutate()}>
+                Reverse payment
+              </Button>
+            </>
+          }
+        >
+          <Field label="Reason">
+            <Input aria-label="Reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ---------- Undoing a certification ----------
+
+/** Puts the latest certified bill back to sent, with a reason, to be certified again. */
+export function UndoCertification({ projectId, billId }: { projectId: string; billId: string }) {
+  const L = useLabels();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const undo = useMutation({
+    mutationFn: () => api.post(`/projects/${projectId}/bills/${billId}/reopen`, { reason: reason.trim() }),
+    onSuccess: async () => {
+      toast("ok", "Certification undone");
+      await qc.invalidateQueries();
+      setAsking(false);
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  return (
+    <>
+      <Button variant="ghost" onClick={() => setAsking(true)}>
+        Undo certification
+      </Button>
+      {asking && (
+        <Modal
+          open
+          onClose={() => setAsking(false)}
+          title="Undo the certification"
+          subtitle={`For a certification recorded by mistake. The ${inSentence(L("running_bill"))} goes back to sent, to be certified again. Its invoice must be removed and its payments reversed first.`}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={reason.trim().length < 3} loading={undo.isPending} onClick={() => undo.mutate()}>
+                Undo certification
+              </Button>
+            </>
+          }
+        >
+          <Field label="Reason">
+            <Input aria-label="Reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ---------- Retention received back ----------
+
+/** Records retention paid back by the customer: one amount, spread over the bills it was held on. */
+export function RetentionModal({ projectId, held, onClose }: { projectId: string; held: string; onClose: () => void }) {
+  const L = useLabels();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [amount, setAmount] = useState(held);
+  const [receivedOn, setReceivedOn] = useState(todayIso());
+  const [reference, setReference] = useState("");
+  const save = useMutation({
+    mutationFn: () => api.post(`/projects/${projectId}/retention-releases`, { amount: amount.trim(), receivedOn, reference: reference.trim() || undefined }),
+    onSuccess: async () => {
+      toast("ok", `${L("retention")} recorded`);
+      await qc.invalidateQueries();
+      onClose();
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${L("retention")} received`}
+      subtitle={`${formatMoney(held)} is held. Enter what the ${inSentence(L("customer"))} paid back; it counts against the completion part first, oldest ${inSentence(L("running_bill"))} first.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={!amount.trim() || !receivedOn} loading={save.isPending} onClick={() => save.mutate()}>
+            Record
           </Button>
         </>
       }
@@ -422,9 +579,6 @@ export function ReceiptModal({ projectId, bill, onClose }: { projectId: string; 
         </Field>
         <Field label="Reference" hint="Bank reference (UTR) or cheque number">
           <Input aria-label="Reference" value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} />
-        </Field>
-        <Field label="Note" hint={bill ? "Optional." : "Required."}>
-          <Input aria-label="Receipt note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </div>
     </Modal>

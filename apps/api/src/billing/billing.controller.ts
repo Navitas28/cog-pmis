@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { approvalSubmitInput, billCertifyInput, billClaimsInput, billCreateInput, MEASUREMENT_STATUSES, measurementInput, paymentTerms, receiptInput } from "@pmis/shared";
+import { approvalSubmitInput, billCertifyInput, billClaimsInput, billCreateInput, billReopenInput, MEASUREMENT_STATUSES, measurementInput, paymentTerms, receiptInput, receiptReversalInput, retentionReleaseInput } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Redact } from "../common/redact";
@@ -133,6 +133,14 @@ export class BillsController {
     return this.bills.certify(ctx, projectId, id, parseInput(billCertifyInput, body));
   }
 
+  /** Undoing a record needs the delete action, as reversing a payment does. */
+  @Post("bills/:id/reopen")
+  @Permission("bills", "delete")
+  @Redact({ "": "bill", terms: "payment_terms", "lines[]": "bill_line", "receipts[]": "receipt" })
+  reopen(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.bills.reopen(ctx, projectId, id, parseInput(billReopenInput, body).reason);
+  }
+
   @Get("receipts")
   @Permission("bills", "view")
   @Redact({ "[]": "receipt" })
@@ -145,5 +153,20 @@ export class BillsController {
   @Redact({ "": "receipt" })
   addReceipt(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.bills.addReceipt(ctx, projectId, parseInput(receiptInput, body));
+  }
+
+  @Post("retention-releases")
+  @Permission("bills", "create")
+  @Redact({ "[]": "receipt" })
+  addRetentionRelease(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.bills.addRetentionRelease(ctx, projectId, parseInput(retentionReleaseInput, body));
+  }
+
+  /** Taking money back off the books needs the delete action, above the create that records it. */
+  @Post("receipts/:id/reverse")
+  @Permission("bills", "delete")
+  @Redact({ "[]": "receipt" })
+  reverseReceipt(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.bills.reverseReceipt(ctx, projectId, id, parseInput(receiptReversalInput, body).reason);
   }
 }

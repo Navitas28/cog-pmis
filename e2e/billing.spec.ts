@@ -99,22 +99,51 @@ test("records the customer's certification of the last bill, less than claimed o
   await pm.page.close();
 });
 
-test("a receipt against the certified bill lowers what is due and adds to what is received", async ({ browser }) => {
+test("a payment against the certified bill lowers what is due, and its invoice takes the rest with tax", async ({ browser }, info) => {
   const pm = await as(browser, "pm@navkar.demo");
   await pm.page.getByRole("link", { name: "Running bills", exact: true }).click();
   const dueBefore = await tileValue(pm.page, "Due from the customer").textContent();
   const receivedBefore = await tileValue(pm.page, "Received").textContent();
   await pm.page.getByRole("row", { name: /Certified/ }).first().getByRole("link").click();
-  await pm.page.getByRole("button", { name: "Record receipt" }).click();
+  await pm.page.getByRole("button", { name: "Record payment" }).click();
   const dialog = pm.page.getByRole("dialog");
   await dialog.getByLabel("Amount received").fill("1000000");
   await dialog.getByLabel("Reference").fill("UTR 778899");
-  await dialog.getByRole("button", { name: "Record receipt" }).click();
+  await dialog.getByRole("button", { name: "Record payment" }).click();
   await expect(pm.page.getByText("UTR 778899")).toBeVisible();
   await pm.page.getByRole("link", { name: "Running bills", exact: true }).click();
   await expect(tileValue(pm.page, "Due from the customer")).not.toHaveText(dueBefore!);
   await expect(tileValue(pm.page, "Received")).not.toHaveText(receivedBefore!);
   await expect(pm.page.getByRole("row", { name: /UTR 778899/ })).toBeVisible();
+
+  // The invoice is raised on the same bill page; what was already received counts, so only the rest is asked for.
+  await pm.page.getByRole("row", { name: /Certified/ }).first().getByRole("link").click();
+  await pm.page.getByRole("button", { name: "Raise invoice" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await pm.page.getByRole("button", { name: "Issue invoice" }).click();
+  await expect(tileValue(pm.page, "Status")).toHaveText("Invoiced");
+  const invoiced = pm.page.url();
+  // The list does not call the bill paid while the tax is due.
+  await pm.page.getByRole("link", { name: "Running bills", exact: true }).click();
+  await expect(pm.page.getByRole("row", { name: /Certified/ }).first()).not.toContainText("Paid");
+  await pm.page.goto(invoiced);
+  await expect(pm.page.getByText(/received of .* payable including tax/)).toBeVisible();
+  await pm.page.screenshot({ path: info.outputPath("bill-invoiced.png"), fullPage: true });
+  await pm.page.getByRole("button", { name: "Record payment" }).click();
+  await dialog.getByLabel("Reference").fill("UTR 990011");
+  await dialog.getByRole("button", { name: "Record payment" }).click();
+  await expect(tileValue(pm.page, "Status")).toHaveText("Paid");
+  await expect(pm.page.getByText("Received in full").first()).toBeVisible();
+  await expect(pm.page.getByRole("link", { name: "Client billing" })).toHaveCount(0);
+
+  // A wrong payment is reversed with a reason: both its parts, bill and tax, and the money is due again.
+  await pm.page.getByRole("listitem").filter({ hasText: "UTR 990011" }).first().getByRole("button", { name: "Reverse" }).click();
+  await dialog.getByLabel("Reason").fill("Entered against the wrong bill");
+  await dialog.getByRole("button", { name: "Reverse payment" }).click();
+  await expect(tileValue(pm.page, "Status")).toHaveText("Invoiced");
+  await expect(pm.page.getByText("Reversal: Entered against the wrong bill").first()).toBeVisible();
+  await pm.page.screenshot({ path: info.outputPath("payment-reversed.png"), fullPage: true });
+  await pm.page.screenshot({ path: info.outputPath("bill-paid.png"), fullPage: true });
   pm.noErrors();
   await pm.page.close();
 });
