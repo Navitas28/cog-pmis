@@ -301,7 +301,8 @@ export function BoqPage() {
       {
         headerName: "Status",
         field: "status",
-        width: 140,
+        // Wide enough for "Proposed", "NT" and a pending change such as "+450" side by side.
+        width: 180,
         cellRenderer: (p: ICellRendererParams<BoqRow>) => {
           const r = p.data!;
           const pending = Number(r.pendingQuantity);

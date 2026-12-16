@@ -336,7 +336,7 @@ export function BillPage() {
                   const label = `${l.itemCode} at ${placeOf(l)}`;
                   return (
                     <tr key={l.id} className={cn("border-t border-line", short && "bg-amber-50/50")} aria-label={label}>
-                      <td className="min-w-60 px-4 py-2.5">
+                      <td className={cn("px-4 py-2.5", certifying ? "min-w-48" : "min-w-60")}>
                         <span className="font-medium">{l.itemCode}</span> <span className="text-muted">{l.itemName}</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-muted">
