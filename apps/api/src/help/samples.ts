@@ -8,9 +8,9 @@ export const SAMPLE_FOLDER = "files";
 
 /**
  * The only files the help module serves (ADR 0029): samples committed to git in docs/guides/files, which the e2e
- * tests use too. Real customer files in docs/samples (project.mpp, the Mantri Flora contract BOQ,
- * sample-tower-boq.xls) are gitignored or not ours to hand out and are never on this list. The name is the file name
- * and the download key; a request is matched against these names exactly and never joined into a path.
+ * tests use too. Every one is invented, its project, places and people included. Files in docs/samples are gitignored
+ * customer files or not ours to hand out and are never on this list. The name is the file name and the download key;
+ * a request is matched against these names exactly and never joined into a path.
  */
 export const HELP_SAMPLES: readonly { name: string; description: string; contentType: string }[] = [
   {
@@ -37,6 +37,21 @@ export const HELP_SAMPLES: readonly { name: string; description: string; content
     name: "tower-block-schedule.xml",
     description: "A small tower block schedule in MS Project XML, for a new project made from a schedule file.",
     contentType: "application/xml",
+  },
+  {
+    name: "tamarind-grove-programme.xml",
+    description: "The MS Project programme of an invented project of two towers, for a new project made from a schedule file.",
+    contentType: "application/xml",
+  },
+  {
+    name: "tamarind-grove-contract-boq.xlsx",
+    description: "The contract BOQ of the same project, numbered its own way, for pairing with the draft BOQ items.",
+    contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  },
+  {
+    name: "neelvana-residency-p6.xer",
+    description: "A Primavera P6 schedule in XER, for a schedule import that needs the schedule converter.",
+    contentType: "application/octet-stream",
   },
   {
     name: "road-centreline.kml",

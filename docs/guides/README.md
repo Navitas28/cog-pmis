@@ -48,7 +48,7 @@ There is no step 02.
 
 A project made from a customer's schedule file, its data gaps, and a revert.
 Run this track on its own fresh company, made in step 17 with `make test-company`, so the counts in its steps hold.
-Steps 18 to 23 use customer files that are not in git (`project.mpp` and the contract BOQ in `docs/samples`); ask the team for them.
+Steps 18 to 23 use the invented files of an invented project, "Tamarind Grove": its MS Project programme `tamarind-grove-programme.xml` and its contract BOQ `tamarind-grove-contract-boq.xlsx`, with the Primavera P6 schedule `neelvana-residency-p6.xer` (all under "Sample files" on each step).
 
 | Step | Title |
 |---|---|

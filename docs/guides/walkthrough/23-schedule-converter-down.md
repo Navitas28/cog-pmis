@@ -17,7 +17,7 @@ The project manager, plus a terminal on the machine running the local stack.
 ## Actions
 
 1. In a terminal at the repo root, run `docker compose stop schedule-converter`.
-2. On the Portfolio, click "New project", pick "Building", choose "Create from a schedule file", choose `docs/samples/project.mpp`, fill a new name and code, and click "Upload and check".
+2. On the Portfolio, click "New project", pick "Building", choose "Create from a schedule file", choose `neelvana-residency-p6.xer` (from "Sample files" on this guide), fill a new name and code, and click "Upload and check".
 3. Watch the screen for a minute.
 4. Either wait for the retries to run out, or click "Choose another file".
 5. Back on "New project", choose "Create from a schedule file" with `tower-block-schedule.xml` (from "Sample files" on this guide), a new name and code, and click "Upload and check".
@@ -35,8 +35,8 @@ The project manager, plus a terminal on the machine running the local stack.
 
 ## Checks
 
-- On "New project", "Projects from schedule files" shows the discarded `.mpp` import gone, or marked "Failed" when the tries ran out.
-- After starting the converter again, an `.mpp` upload reads normally.
+- On "New project", "Projects from schedule files" shows the discarded `.xer` import gone, or marked "Failed" when the tries ran out.
+- After starting the converter again, a `.xer` upload reads normally.
 
 ## Why
 
