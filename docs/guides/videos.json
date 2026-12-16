@@ -1053,7 +1053,7 @@
       },
       "next": {
         "id": "4.4",
-        "title": "Activities link to work"
+        "title": "Link the work"
       },
       "guideStep": "20",
       "script": "e2e/videos/4.3-boq-pairing.video.ts",
@@ -1104,7 +1104,7 @@
       },
       "next": {
         "id": "4.5",
-        "title": "Import a Primavera schedule"
+        "title": "Primavera schedules"
       },
       "guideStep": "21",
       "script": "e2e/videos/4.4-activities-link.video.ts",
@@ -1308,7 +1308,7 @@
       },
       "next": {
         "id": "8.3",
-        "title": "Road progress by chainage"
+        "title": "Road progress"
       },
       "guideStep": "16",
       "script": "e2e/videos/8.2-road-boq.video.ts",
@@ -1404,7 +1404,7 @@
       ],
       "watchFirst": {
         "id": "8.3",
-        "title": "Road progress by chainage"
+        "title": "Road progress"
       },
       "next": {
         "id": "9.6",
