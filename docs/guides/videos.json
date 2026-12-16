@@ -565,10 +565,10 @@
         "Categories, their stages and stage weights are fixed for every company for now."
       ],
       "thumbCrop": {
-        "x": 0,
+        "x": 60,
         "y": 300,
-        "width": 1170,
-        "height": 1100
+        "width": 1050,
+        "height": 985
       },
       "contentHash": null,
       "videoHash": null,
@@ -612,10 +612,10 @@
       "topicHashtag": "SiteProgress",
       "goodToKnow": [],
       "thumbCrop": {
-        "x": 0,
+        "x": 60,
         "y": 300,
-        "width": 1170,
-        "height": 1100
+        "width": 1050,
+        "height": 985
       },
       "contentHash": null,
       "videoHash": null,
@@ -662,10 +662,10 @@
         "An observation of an activity alone, with no BOQ item and location, can only be rejected."
       ],
       "thumbCrop": {
-        "x": 0,
+        "x": 60,
         "y": 300,
-        "width": 1170,
-        "height": 1100
+        "width": 1050,
+        "height": 985
       },
       "contentHash": null,
       "videoHash": null,
@@ -713,10 +713,10 @@
         "Measurements do not take photos yet."
       ],
       "thumbCrop": {
-        "x": 0,
+        "x": 60,
         "y": 300,
-        "width": 1170,
-        "height": 1100
+        "width": 1050,
+        "height": 985
       },
       "contentHash": null,
       "videoHash": null,
