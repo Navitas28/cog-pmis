@@ -1257,7 +1257,7 @@
       },
       "next": {
         "id": "8.2",
-        "title": "Road BOQ by layer"
+        "title": "Road BOQ"
       },
       "guideStep": "16",
       "script": "e2e/videos/8.1-road-project.video.ts",
@@ -1354,7 +1354,7 @@
       ],
       "watchFirst": {
         "id": "8.2",
-        "title": "Road BOQ by layer"
+        "title": "Road BOQ"
       },
       "next": {
         "id": "8.4",

@@ -171,7 +171,7 @@ const ROAD_STEPS: Record<RoadState, (api: APIRequestContext, projectId: string) 
   async R1(api, projectId) {
     const pkg = (await locationsOf(api, projectId)).find((n) => n.nodeType === "package")!;
     await ok(await api.post(`/api/v1/projects/${projectId}/locations/${pkg.id}/split`, { data: { childType: "stretch", lengthM: 2500 } }), "Splitting the package");
-    await ok(await api.post(`/api/v1/projects/${projectId}/locations`, { data: { parentId: pkg.id, nodeType: "structure", name: "Box culvert", fromChainage: 3850 } }), "Adding the culvert");
+    await ok(await api.post(`/api/v1/projects/${projectId}/locations`, { data: { parentId: pkg.id, nodeType: "structure", name: "Box culvert", fromChainage: 3850, toChainage: 3850 } }), "Adding the culvert");
   },
   async R1b(api, projectId) {
     await importFile(api, projectId, "boq_item", await roadBoqFile());
