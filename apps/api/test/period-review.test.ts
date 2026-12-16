@@ -138,10 +138,15 @@ describe("period review", () => {
     const notDone = new Set(open_.rows.map((r) => r.id as string));
     const worked = closed.rows.filter((r) => r.achieved > 0);
     const row = worked.find((r) => notDone.has(r.allocationId)) ?? worked[0]!;
-    const late = notDone.has(row.allocationId) ? { quantity: 0.01 } : { quantity: -0.01 };
+    const more = notDone.has(row.allocationId);
     await pm
       .post(`/api/v1/projects/${building}/progress-entries`)
-      .send({ mode: "allocations", workDate: open.end, note: late.quantity < 0 ? "Late correction of the closed month" : undefined, entries: [{ allocationId: row.allocationId, ...late }] })
+      .send({
+        mode: "allocations",
+        workDate: open.end,
+        ...(more ? {} : { note: "Late correction of the closed month" }),
+        entries: [{ allocationId: row.allocationId, quantity: more ? 0.01 : -0.01 }],
+      })
       .expect(201);
     expect((await review(building, open.id)).rows.find((r) => r.allocationId === row.allocationId)!.achieved).toBe(row.achieved);
 

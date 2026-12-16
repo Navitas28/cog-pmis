@@ -234,6 +234,7 @@ export function defineVideo(video: VideoDefinition) {
 
     // 2. Start state, off camera.
     await page.addInitScript(CLICK_RING);
+    await page.addInitScript(NO_SPELLCHECK);
     await video.setup(page);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"')), "the Inter font is loaded").toBe(true);
@@ -325,6 +326,20 @@ const CLICK_RING = () => {
       ring.style.cssText = `position:fixed;left:${e.clientX - 22}px;top:${e.clientY - 22}px;width:44px;height:44px;border-radius:50%;pointer-events:none;z-index:2147483647;background:rgba(91,80,232,.18);box-shadow:0 0 0 3px rgba(91,80,232,.85);`;
       document.documentElement.append(ring);
       ring.animate([{ transform: "scale(.45)", opacity: 1 }, { transform: "scale(1)", opacity: 1, offset: 0.35 }, { transform: "scale(1.25)", opacity: 0 }], { duration: 750, easing: "ease-out" }).finished.then(() => ring.remove());
+    },
+    true,
+  );
+};
+
+/**
+ * No red spelling underlines under typed names ("Mayurika"): the browser's spell check is the viewer's own setting,
+ * not the product's, so every field is left unchecked in the recording. Runs in the page before its own scripts.
+ */
+const NO_SPELLCHECK = () => {
+  addEventListener(
+    "focusin",
+    (e) => {
+      if (e.target instanceof HTMLElement) e.target.spellcheck = false;
     },
     true,
   );

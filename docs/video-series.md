@@ -161,6 +161,7 @@ The recording script builds it through the API before recording, on the e2e stac
 The building states B0 to B9 are built by `tools/help-videos/states.ts` (`buildState("B3")`), each from the one before, for the sample company of `tools/help-videos/sample-company.ts` instead of SEED; B2c is B2 with categories set, the start of video 3.5, and B7m is B7 with measurement M-001 submitted, the start of video 6.1.
 In B7 the observations come from a camera AI system through the public API, with an API key the director made, never from the demo company's "Simulate Photon" button.
 SEED is the rich sample company (`createRichCompany()`).
+The states of playlists 4 and 8 are built the same way by `tools/help-videos/states-import.ts` (`buildImportState("M2")`, `buildRoadState("R2")`), with the invented files of `tools/help-videos/import-files.ts` (finding 1): M1c is M1 with its customer set, the start of video 4.3; R1b is R1 with the road BOQ, and R2p is R2 with the progress of video 8.3, the start of video 8.4.
 The API takes "today" from the real clock, so those videos are recorded on the real day, with the browser clock fixed at 10:30 that day in India, and the sample schedule is moved by whole weeks so it always starts 8 to 14 days before the recording day: the screens read the same on any day, only the dates move, and the narration reads no date or count of days.
 
 | State | What exists |
@@ -177,11 +178,11 @@ The API takes "today" from the real clock, so those videos are recorded on the r
 | B7 | B6 plus progress at Floor 1 and some observations received through the API. |
 | B8 | B7 plus one approved measurement, payment terms with 5 percent retention. |
 | B9 | B8 plus running bill 1 submitted. |
-| M1 | SEED plus a project created from the synthetic MS Project file, customer not set. |
-| M2 | M1 plus the synthetic contract BOQ imported with pairing. |
-| R0 | SEED plus a new empty 10 kilometre road project. |
-| R1 | R0 plus stretches every 2.5 kilometres, a box culvert and the road BOQ. |
-| R2 | R1 plus WMM spread over the stretches. |
+| M1 | SEED plus "Tamarind Grove", created from the invented MS Project file, customer not set. |
+| M2 | M1 with its customer, plus the invented contract BOQ imported with pairing. |
+| R0 | SEED plus a new empty 10 kilometre road project, "Hosakere Bypass". |
+| R1 | R0 plus stretches every 2.5 kilometres and a box culvert. |
+| R2 | R1 plus the road BOQ, and WMM spread over the stretches. |
 | R3 | R2 plus progress over a few ranges and the alignment imported. |
 | T0 | SEED plus a building project with a site boundary, a tower with floors, assigned work, a linked schedule and progress, and no 3D shapes. |
 

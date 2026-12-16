@@ -8,6 +8,7 @@ import { Button, Card, CardBody, CardHeader, Field, Input, Segmented, Select } f
 import { useToast } from "@/components/overlay";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { formatBytes } from "@/lib/format";
 import { LabelScope, inSentence, useLabels } from "@/lib/labels";
 import { PROJECT_IMPORTS_KEY, ProjectImportList } from "@/features/project-import/ProjectImportList";
 import { SCHEDULE_EXTENSIONS } from "@/features/project-import/words";
@@ -232,7 +233,7 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
                     {file ? (
                       <>
                         <p className="truncate font-medium">{file.name}</p>
-                        <p className="text-sm text-muted">{(file.size / 1024 / 1024).toLocaleString("en-IN", { maximumFractionDigits: 1 })} MB</p>
+                        <p className="text-sm text-muted">{formatBytes(file.size)}</p>
                       </>
                     ) : (
                       <>

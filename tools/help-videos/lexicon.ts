@@ -19,6 +19,9 @@ export const LEXICON: ReadonlyArray<readonly [RegExp, string]> = [
   [/₹\s?([\d.,]+)/g, "$1 rupees"],
   // A header that names its currency: "Rate (Rs)".
   [/\(Rs\)/g, "in rupees"],
+  // Chainage: "0+000" is "kilometre 0", "3+850" is "3 plus 850" (docs/video-series.md, section 7).
+  [/\b(\d+)\+000\b/g, "kilometre $1"],
+  [/\b(\d+)\+(\d{3})\b/g, "$1 plus $2"],
   // Item codes are read in parts: "1.1.a" is "one point one point a", never a decimal.
   [/\b(\d+)\.(\d+)\.([a-z])\b/g, "$1 point $2 point $3"],
   // Video numbers: "video 3.4" is "video three point four".
@@ -36,6 +39,15 @@ export const LEXICON: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bWBS\b/g, "W B S"],
   [/\bMPX\b/g, "M P X"],
   [/\bP6\b/g, "P six"],
+  [/\bXER\b/g, "X E R"],
+  // Road layers.
+  [/\bGSB\b/g, "G S B"],
+  [/\bWMM\b/g, "W M M"],
+  [/\bDBM\b/g, "D B M"],
+  [/\bBC\b/g, "B C"],
+  [/\bKML\b/g, "K M L"],
+  [/\bLHS\b/g, "left side"],
+  [/\bRHS\b/g, "right side"],
   // "Item No." would be read as the word "no".
   [/\bItem No\./g, "Item Number"],
 ];
