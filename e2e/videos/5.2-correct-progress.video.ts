@@ -92,7 +92,7 @@ defineVideo({
       await expect(page.getByRole("dialog", { name: "Photo viewer" })).toBeVisible();
     }),
     step("The viewer shows the photo with when it was taken, and where, read from the photo itself.", async ({ page }) => {
-      await point(page.getByRole("dialog", { name: "Photo viewer" }).getByText(/^Taken /));
+      await point(page.getByRole("dialog", { name: "Photo viewer" }).getByText(/Taken \d/));
     }),
     step("Tap the cross to close it.", async ({ page }) => {
       await page.getByRole("button", { name: "Close viewer" }).click();
