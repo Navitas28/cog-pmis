@@ -1046,7 +1046,7 @@
       },
       "next": {
         "id": "7.2",
-        "title": "Items behind target"
+        "title": "Behind target"
       },
       "guideStep": "14",
       "script": "e2e/videos/7.1-open-month-targets.video.ts",
@@ -1138,11 +1138,11 @@
       ],
       "watchFirst": {
         "id": "7.2",
-        "title": "Items behind target"
+        "title": "Behind target"
       },
       "next": {
         "id": "8.1",
-        "title": "Create a road project"
+        "title": "Road projects"
       },
       "guideStep": "14",
       "script": "e2e/videos/7.3-close-month-reports.video.ts",
