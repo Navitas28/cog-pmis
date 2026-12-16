@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif">
+  <!-- 20 s end card with YouTube end screen slots (docs/video-branding.md section 6). Video 3.3. -->
+  <defs>
+    <linearGradient id="cog" x1="0" y1="0" x2="1920" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1F60C0"/><stop offset="1" stop-color="#0D4493"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#fbfbfd"/>
+  <rect width="1920" height="12" fill="url(#cog)"/>
+  <!-- Title-safe area guide (5 percent), mockup only -->
+  <rect x="96" y="54" width="1728" height="972" fill="none" stroke="#e6e8ee" stroke-dasharray="4 6"/>
+
+  <svg x="96" y="72" width="300" height="58" viewBox="24.6 54.5 189 36.4">
+    <image href="logo/Group%20310.svg" width="250" height="150"/>
+  </svg>
+  <text x="1824" y="112" text-anchor="end" font-size="26" font-weight="600" fill="#616a7a">You finished 3.3 Import your BOQ from Excel</text>
+  <text x="96" y="228" font-size="56" font-weight="700" fill="#1f2430">Keep going</text>
+
+  <rect x="96" y="272" width="832" height="468" rx="24" fill="#eaf1fb" stroke="#c4d6f1" stroke-width="2"/>
+  <text x="512" y="500" text-anchor="middle" font-size="26" font-weight="600" fill="#114A9C" opacity="0.7">YouTube video element</text>
+  <text x="512" y="538" text-anchor="middle" font-size="20" fill="#616a7a" opacity="0.8">(set in Studio, centred in this tile)</text>
+  <text x="96" y="804" font-size="30" font-weight="600" fill="#1f2430">Next: 3.4 Categories</text>
+
+  <rect x="992" y="272" width="832" height="468" rx="24" fill="#eaf1fb" stroke="#c4d6f1" stroke-width="2"/>
+  <text x="1408" y="500" text-anchor="middle" font-size="26" font-weight="600" fill="#114A9C" opacity="0.7">YouTube playlist element</text>
+  <text x="1408" y="538" text-anchor="middle" font-size="20" fill="#616a7a" opacity="0.8">(set in Studio, centred in this tile)</text>
+  <text x="992" y="804" font-size="30" font-weight="600" fill="#1f2430">Playlist: Set up a building project</text>
+
+  <circle cx="172" cy="924" r="76" fill="#eaf1fb" stroke="#c4d6f1" stroke-width="2"/>
+  <text x="172" y="931" text-anchor="middle" font-size="18" font-weight="600" fill="#114A9C" opacity="0.8">Subscribe</text>
+  <text x="280" y="912" font-size="32" font-weight="600" fill="#1f2430">Subscribe to Cognecto for new videos</text>
+  <text x="280" y="962" font-size="26" fill="#616a7a">Contact the Cognecto team at info@cognecto.com</text>
+  <text x="1824" y="962" text-anchor="end" font-size="26" font-weight="600" fill="#114A9C">www.cognecto.com</text>
+</svg>

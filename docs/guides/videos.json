@@ -1,0 +1,79 @@
+{
+  "videos": [
+    {
+      "id": "3.3",
+      "slug": "import-boq",
+      "title": "Import your BOQ from Excel",
+      "thumbTitle": "Import your BOQ from Excel",
+      "playlist": 3,
+      "promise": "bring in your BOQ from Excel in its own layout, checked row by row",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "3.2",
+        "title": "Build the location tree"
+      },
+      "next": {
+        "id": "3.4",
+        "title": "Categories"
+      },
+      "guideStep": "05",
+      "script": "e2e/videos/3.3-import-boq.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "BOQ",
+        "bill of quantities",
+        "BOQ Excel import"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "Importing the same file again updates items by their code; it never makes duplicates.",
+        "An import can be undone from the Import log as long as nothing uses its items yet."
+      ],
+      "thumbCrop": {
+        "x": 305,
+        "y": 211,
+        "width": 677,
+        "height": 632
+      },
+      "contentHash": "ddc0ccc784efcefd",
+      "durationSeconds": 157.237,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Open the BOQ",
+          "start": 12.196
+        },
+        {
+          "title": "Choose your file",
+          "start": 25.442
+        },
+        {
+          "title": "Match the columns",
+          "start": 36.839
+        },
+        {
+          "title": "Check the rows",
+          "start": 58.943
+        },
+        {
+          "title": "Import and review",
+          "start": 97.158
+        }
+      ],
+      "youtubeId": null,
+      "status": "rendered"
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+<!doctype html>
+<!--
+  Every card drawn around a help video's screen recording (docs/video-branding.md, sections 3 to 8): the logo sting,
+  the title card, a lower third, the end card and the thumbnail. brand.ts opens this page, sets window.__CARD__ with
+  page.addInitScript, waits for data-ready, then steps the CSS animations frame by frame and screenshots each frame.
+  ffmpeg never draws text (the installed build has no drawtext), so every word of the branding is drawn here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Help video cards</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; }
+  body { font-family: "Inter Variable", Inter, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
+  .card { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  .abs { position: absolute; }
+  .logo { position: absolute; display: block; }
+  .nowrap { white-space: nowrap; }
+
+  /* Motion: every animation is paused and stepped by the renderer, so these only describe it. */
+  @keyframes rise24 { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  @keyframes rise16 { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .anim { animation-fill-mode: both; animation-play-state: paused; }
+
+  /* Logo sting (section 3). */
+  .sting { background: linear-gradient(135deg, var(--blue500), var(--blue700)); }
+  .sting .glow { position: absolute; left: 410px; top: -110px; width: 1100px; height: 1100px; border-radius: 50%;
+                 background: radial-gradient(closest-side, rgba(255,255,255,0.08), rgba(255,255,255,0)); }
+  .sting .pmis { position: absolute; left: 0; width: 1920px; top: 556px; text-align: center; font-size: 44px; font-weight: 600;
+                 letter-spacing: 0.3em; text-indent: 0.3em; color: #fff; line-height: 56px; }
+  .sting .bar { position: absolute; left: 900px; top: 640px; width: 120px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.6); }
+
+  /* Title card and end card (sections 4 and 6). */
+  .paper { background: var(--canvas); }
+  .topbar { position: absolute; left: 0; top: 0; width: 1920px; height: 12px; background: linear-gradient(135deg, var(--blue500), var(--blue700)); }
+  .meta { position: absolute; right: 96px; font-size: 26px; font-weight: 600; color: var(--muted); line-height: 32px; }
+  .pill { position: absolute; left: 96px; top: 288px; height: 56px; padding: 0 28px; border-radius: 28px; background: var(--soft);
+          color: var(--strong); font-size: 26px; font-weight: 600; line-height: 56px; }
+  .number { position: absolute; left: 90px; top: 340px; font-size: 160px; font-weight: 800; line-height: 200px; color: var(--strong); letter-spacing: -0.02em; }
+  .title { position: absolute; left: 96px; top: 540px; width: 1500px; font-size: 72px; font-weight: 700; line-height: 84px; letter-spacing: -0.015em; }
+  .promise { position: absolute; left: 96px; top: 740px; width: 1400px; font-size: 36px; font-weight: 400; line-height: 50px; color: var(--muted); }
+  .chips { position: absolute; left: 96px; top: 900px; display: flex; gap: 16px; }
+  .chip { height: 56px; padding: 0 24px; border-radius: 28px; background: #fff; border: 1px solid var(--line); font-size: 24px;
+          font-weight: 600; line-height: 54px; color: var(--ink); }
+  .chip span { color: var(--muted); font-weight: 500; }
+
+  .heading { position: absolute; left: 96px; top: 160px; font-size: 56px; font-weight: 700; line-height: 68px; letter-spacing: -0.01em; }
+  .slot { position: absolute; top: 272px; width: 832px; height: 468px; border-radius: 24px; background: var(--blue50); border: 2px solid var(--blue200); }
+  .slot-label { position: absolute; top: 772px; font-size: 30px; font-weight: 600; line-height: 40px; }
+  .subscribe { position: absolute; left: 96px; top: 848px; width: 152px; height: 152px; border-radius: 76px; background: var(--blue50); border: 2px solid var(--blue200);
+               display: grid; place-items: center; font-size: 18px; font-weight: 600; color: var(--blue600); }
+  /* What a slot links to, centred, so the card reads complete where YouTube draws no end screen (the app's player);
+     on YouTube the end screen element covers it. */
+  .slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+  .slot .big { font-size: 96px; font-weight: 800; line-height: 1; color: var(--strong); letter-spacing: -0.02em; }
+  .slot .small { font-size: 36px; font-weight: 600; line-height: 44px; color: var(--ink); max-width: 640px; }
+  .sub-line { position: absolute; left: 280px; top: 878px; font-size: 32px; font-weight: 600; line-height: 40px; }
+  .contact { position: absolute; left: 280px; top: 934px; font-size: 26px; font-weight: 400; line-height: 34px; color: var(--muted); }
+  .contact b { font-weight: 600; color: var(--blue600); }
+  .website { position: absolute; right: 96px; top: 934px; font-size: 26px; font-weight: 600; line-height: 34px; color: var(--blue600); }
+
+  /* Lower third (section 5): drawn on a transparent page and laid over the recording. */
+  .lower { position: absolute; left: 64px; top: 880px; height: 80px; max-width: 760px; display: flex; align-items: center; gap: 0;
+           padding: 0 28px 0 24px; border-radius: 16px; background: rgba(255,255,255,0.96); border: 1px solid var(--line);
+           box-shadow: 0 8px 24px rgba(31,36,48,0.12); }
+  .lower .mark { width: 36px; height: 40px; position: static; }
+  .lower .bar { width: 6px; height: 40px; border-radius: 3px; background: var(--strong); margin-left: 12px; }
+  .lower .count { margin-left: 16px; font-size: 22px; font-weight: 600; color: var(--muted); line-height: 40px; }
+  .lower .name { margin-left: 14px; font-size: 32px; font-weight: 600; line-height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Thumbnail (section 8), 1280 by 720. */
+  .thumb { width: 1280px; height: 720px; background: #fff; }
+  .thumb .band { position: absolute; left: 0; top: 0; width: 1280px; height: 16px; background: var(--strong); }
+  .thumb .badge { position: absolute; left: 56px; top: 72px; height: 84px; padding: 0 32px; border-radius: 42px; background: var(--strong);
+                  color: #fff; font-size: 52px; font-weight: 800; line-height: 84px; letter-spacing: -0.01em; }
+  .thumb .ttitle { position: absolute; left: 56px; top: 196px; width: 584px; font-size: 80px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+  .thumb .tplaylist { position: absolute; left: 56px; top: 542px; font-size: 30px; font-weight: 600; color: var(--strong); line-height: 38px; }
+  .thumb .panel { position: absolute; left: 680px; top: 72px; width: 552px; height: 520px; border-radius: 24px; background: var(--soft); padding: 24px; }
+  .thumb .shot { width: 100%; height: 100%; border-radius: 16px; overflow: hidden; background: #fff no-repeat; box-shadow: 0 12px 32px rgba(31,36,48,0.16); }
+</style>
+</head>
+<body>
+<script>
+(async () => {
+  const c = window.__CARD__;
+  const b = c.brand;
+  const v = c.video;
+  const pl = b.playlists[String(v.playlist)];
+  const root = document.documentElement.style;
+  for (const [k, val] of Object.entries(b.colours)) root.setProperty(`--${k}`, val);
+  root.setProperty("--strong", pl.strong);
+  root.setProperty("--soft", pl.soft);
+
+  const el = (tag, cls, text, parent = card) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    parent.append(e);
+    return e;
+  };
+  /** A logo file cropped to its artwork, so it is placed by its visible edges; the file itself is never edited. */
+  const logo = (which, x, y, w, h, parent = card) => {
+    const l = b.logos[which];
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", l.crop.join(" "));
+    svg.setAttribute("class", "logo");
+    Object.assign(svg.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+    img.setAttribute("href", c.logoBase + encodeURIComponent(l.file));
+    img.setAttribute("width", l.size[0]);
+    img.setAttribute("height", l.size[1]);
+    svg.append(img);
+    parent.append(svg);
+    return svg;
+  };
+  const animate = (e, name, ms, delay, easing = "cubic-bezier(0.33, 1, 0.68, 1)") => {
+    e.classList.add("anim");
+    e.style.animation = `${name} ${ms}ms ${easing} ${delay}ms both paused`;
+    return e;
+  };
+  const problems = [];
+  const lines = (e, lineHeight) => Math.round(e.getBoundingClientRect().height / lineHeight);
+
+  const card = el("div", "card", undefined, document.body);
+
+  if (c.card === "sting") {
+    card.classList.add("sting");
+    el("div", "glow");
+    animate(logo("horizontalWhite", 585, 368, 750, 144), "rise24", 700, 200);
+    animate(el("div", "pmis", "PMIS"), "fade", 500, 600);
+    const bar = animate(el("div", "bar"), "grow", 500, 800);
+    bar.style.transformOrigin = "center";
+  }
+
+  if (c.card === "title") {
+    card.classList.add("paper");
+    el("div", "topbar");
+    logo("horizontalBlue", 96, 76, 300, 58);
+    el("div", "meta nowrap", `Video ${v.id.split(".")[1]} of ${pl.videos} in this playlist`).style.top = "88px";
+    // The card cross-fades in over 400 ms; its own motion starts once it is in.
+    const base = 400;
+    const parts = [
+      el("div", "pill nowrap", `${v.playlist} ${pl.name}`),
+      el("div", "number nowrap", v.id),
+      el("div", "title", v.title),
+      el("div", "promise", `After this video you can ${v.promise}.`),
+    ];
+    const chips = el("div", "chips");
+    const chip = (label, value) => {
+      const ch = el("div", "chip nowrap", undefined, chips);
+      el("span", "", `${label} `, ch);
+      ch.append(value);
+    };
+    chip("For:", v.roles.join(", "));
+    if (v.watchFirst) chip("Watch first:", `${v.watchFirst.id} ${v.watchFirst.title}`);
+    parts.push(chips);
+    parts.forEach((p, i) => animate(p, "rise16", 300, base + i * 80));
+    await document.fonts.ready;
+    if (lines(parts[2], 84) > 2) problems.push(`The title needs more than 2 lines: "${v.title}"`);
+    if (lines(parts[3], 50) > 2) problems.push(`The promise needs more than 2 lines: "${v.promise}"`);
+  }
+
+  if (c.card === "lower") {
+    const panel = el("div", "lower");
+    logo("mark", 0, 0, 36, 40, panel).setAttribute("class", "mark");
+    el("div", "bar", undefined, panel);
+    el("div", "count nowrap", `${c.chapter.n}/${c.chapter.of}`, panel);
+    const name = el("div", "name", c.chapter.title, panel);
+    await document.fonts.ready;
+    if (name.scrollWidth > name.clientWidth) problems.push(`The chapter title does not fit the lower third: "${c.chapter.title}"`);
+  }
+
+  if (c.card === "end") {
+    card.classList.add("paper");
+    el("div", "topbar");
+    logo("horizontalBlue", 96, 72, 300, 58);
+    el("div", "meta nowrap", `You finished ${v.id} ${v.title}`).style.top = "84px";
+    el("div", "heading nowrap", "Keep going");
+    const parts = [];
+    const slotA = el("div", "slot");
+    slotA.style.left = "96px";
+    const slotB = el("div", "slot");
+    slotB.style.left = "992px";
+    const labelA = el("div", "slot-label nowrap", v.next ? `Next: ${v.next.id} ${v.next.title}` : "");
+    labelA.style.left = "96px";
+    const labelB = el("div", "slot-label nowrap", `Playlist: ${pl.name}`);
+    labelB.style.left = "992px";
+    if (v.next) {
+      el("div", "big", v.next.id, slotA);
+      el("div", "small", v.next.title, slotA);
+    }
+    el("div", "big", String(v.playlist), slotB);
+    el("div", "small", pl.name, slotB);
+    const sub = el("div", "subscribe", "Subscribe");
+    const subLine = el("div", "sub-line nowrap", `Subscribe to ${b.channel.name} for new videos`);
+    const contact = el("div", "contact nowrap");
+    contact.append("Contact the Cognecto team at ");
+    el("b", "", b.contact.email, contact);
+    const web = el("div", "website nowrap", b.contact.website);
+    parts.push(slotA, slotB, labelA, labelB, sub, subLine, contact, web);
+    // The card fades in over 500 ms; then its parts, 100 ms apart. Nothing moves after 1.5 s.
+    parts.forEach((p, i) => animate(p, "fade", 300, 500 + Math.min(i, 6) * 100, "ease-out"));
+    if (!b.contact.line.startsWith("Contact the Cognecto team at ")) problems.push("brand.json contact.line has changed: update the end card");
+  }
+
+  if (c.card === "thumb") {
+    card.classList.add("thumb");
+    el("div", "band");
+    el("div", "badge nowrap", v.id);
+    const title = el("div", "ttitle", v.thumbTitle);
+    el("div", "tplaylist nowrap", pl.name);
+    logo("horizontalBlue", 56, 616, 260, 50);
+    const panel = el("div", "panel");
+    const shot = el("div", "shot", undefined, panel);
+    // The crop fills the 504 by 472 inner box.
+    const k = v.thumbCrop, s = Math.max(504 / k.width, 472 / k.height);
+    shot.style.backgroundImage = `url("${c.poster.url}")`;
+    shot.style.backgroundSize = `${c.poster.width * s}px ${c.poster.height * s}px`;
+    shot.style.backgroundPosition = `${-k.x * s}px ${-k.y * s}px`;
+    await document.fonts.ready;
+    let size = 80;
+    const fits = () => title.scrollHeight <= Math.ceil(size * 1.1 * 3) + 1 && title.scrollWidth <= 584;
+    title.style.fontSize = `${size}px`;
+    while (!fits() && size > 64) { size -= 2; title.style.fontSize = `${size}px`; }
+    const words = v.thumbTitle.trim().split(/\s+/).length;
+    if (!fits() || words < 2 || words > 5) problems.push(`thumbTitle "${v.thumbTitle}" breaks the rules: 2 to 5 words, 3 lines at 64 px or more`);
+    await new Promise((resolve, reject) => { const i = new Image(); i.onload = resolve; i.onerror = () => reject(new Error("poster")); i.src = c.poster.url; });
+  }
+
+  // Every logo image decoded before the first frame.
+  await Promise.all([...document.querySelectorAll("image")].map((img) => new Promise((resolve) => {
+    const probe = new Image();
+    probe.onload = probe.onerror = resolve;
+    probe.src = img.getAttribute("href");
+  })));
+  await document.fonts.ready;
+  document.body.dataset.problems = JSON.stringify(problems);
+  document.body.dataset.ready = "true";
+})().catch((e) => { document.body.dataset.problems = JSON.stringify([String(e)]); document.body.dataset.ready = "true"; });
+</script>
+</body>
+</html>

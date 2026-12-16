@@ -1,7 +1,7 @@
 import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportFormatsView, type ImportRowsPage, type ImportUpload, isBlocking, isImportAnalysis } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, FolderKanban, Loader2, UploadCloud, XCircle } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { BoqPairingPanel } from "@/features/boq/BoqPairingPanel";
 import { Badge, Button, Field, Segmented, Select, StatTile } from "@/components/ui";
@@ -101,6 +101,20 @@ export function ImportWizard({
     placeholderData: (prev) => prev,
   });
   const issuesColumn = rows.data?.rows.some((r) => r.issues.length) ? ISSUES_COLUMN : NO_ISSUES_COLUMN;
+  // The rows box never shrinks while one check is shown: a filter with fewer rows would otherwise make the dialog
+  // shorter, and the centred dialog would jump under the pointer.
+  const rowsBox = useRef<HTMLDivElement>(null);
+  const [rowsBoxMin, setRowsBoxMin] = useState({ batchId: "", px: 0 });
+  const rowsShown = step === "check" && checked;
+  useLayoutEffect(() => {
+    const box = rowsBox.current;
+    if (!box) return;
+    const key = batchId ?? "";
+    // Resize observers report after layout and before paint, so the shorter dialog is never drawn.
+    const observer = new ResizeObserver(() => setRowsBoxMin((m) => (m.batchId !== key ? { batchId: key, px: box.offsetHeight } : box.offsetHeight > m.px ? { batchId: key, px: box.offsetHeight } : m)));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [batchId, rowsShown]);
 
   const finish = async (done: ImportBatchView) => {
     const c = done.counts;
@@ -571,7 +585,7 @@ export function ImportWizard({
               </span>
             )}
           </div>
-          <div className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
+          <div ref={rowsBox} style={rowsBoxMin.batchId === (batchId ?? "") && rowsBoxMin.px ? { minHeight: rowsBoxMin.px } : undefined} className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
             {/* The issues stay in view at the right edge only on a page of rows that has some. */}
             <table className="w-full text-sm" aria-label="Rows">
               <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[0.8125rem] text-muted">
