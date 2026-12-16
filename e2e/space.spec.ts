@@ -207,6 +207,25 @@ test.describe("building", () => {
     noErrors();
   });
 
+  test("edit model: a tower's footprint step shows the other towers, named in the map's legend", async ({ page }) => {
+    test.setTimeout(120_000);
+    const noErrors = watchConsole(page);
+    await login(page);
+    await pick(page, "Switch project", /^Whitefield Residences/);
+    await page.getByTitle("Open Tower 2 in 3D").click();
+    await waitForSpace(page);
+    await expect(panelHeading(page)).toHaveText("Tower 2");
+    await page.getByTestId("space-edit-model").click();
+    const setup = page.getByTestId("building-setup");
+    await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Closed outline");
+    await expect(setup.locator(".pmis-map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+    // Tower 1 is drawn for context, so Tower 2 is traced beside it; the legend says what the grey outline is.
+    await expect(setup.locator(".pmis-map")).toContainText("Other towers");
+    await setup.getByRole("button", { name: "Close setup" }).click();
+    await waitForSpace(page);
+    noErrors();
+  });
+
   test("a new building: the setup wizard draws the footprint, builds the model, and progress recorded from the panel colours the floor", async ({ page }) => {
     test.setTimeout(180_000);
     const noErrors = watchConsole(page);
