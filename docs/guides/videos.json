@@ -73,8 +73,15 @@
           "start": 97.157
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "tHGEIeYbQ28",
+        "videoHash": "2c281eb668b9a074",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "93fe8360330b7341",
+        "replaced": []
+      },
+      "status": "in-playlist"
     }
   ]
 }
