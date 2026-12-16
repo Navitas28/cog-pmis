@@ -328,12 +328,14 @@
         "user roles"
       ],
       "topicHashtag": "PMIS",
-      "goodToKnow": [],
+      "goodToKnow": [
+        "You can give a role only what your own role has; the Admin role always has everything and cannot change."
+      ],
       "thumbCrop": {
-        "x": 300,
-        "y": 180,
-        "width": 760,
-        "height": 700
+        "x": 435,
+        "y": 150,
+        "width": 1068,
+        "height": 1000
       },
       "contentHash": null,
       "videoHash": null,
