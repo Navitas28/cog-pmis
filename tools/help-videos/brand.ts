@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { isPreview } from "./preview";
 
 const ROOT = path.join(__dirname, "../..");
 const BRAND_DIR = path.join(__dirname, "brand");
@@ -133,7 +134,11 @@ export async function renderBranding(video: HelpVideo, chapters: string[], poste
       lowers.push(file);
     }
 
-    await openCard(page, brand, { card: "thumb", video, poster: { url: pathToFileURL(poster.file).href, width: poster.width, height: poster.height } }, { width: 1280, height: 720 });
+    // thumbCrop is in the pixels of a final recording (1.5 device pixels a CSS pixel); a draft records at 1.
+    const k = video.thumbCrop;
+    const r = isPreview() ? 1 / 1.5 : 1;
+    const thumbVideo = { ...video, thumbCrop: { x: Math.round(k.x * r), y: Math.round(k.y * r), width: Math.round(k.width * r), height: Math.round(k.height * r) } };
+    await openCard(page, brand, { card: "thumb", video: thumbVideo, poster: { url: pathToFileURL(poster.file).href, width: poster.width, height: poster.height } }, { width: 1280, height: 720 });
     await page.screenshot({ path: thumbnail, clip: { x: 0, y: 0, width: 1280, height: 720 } });
 
     const chime = path.join(dir, "chime.wav");

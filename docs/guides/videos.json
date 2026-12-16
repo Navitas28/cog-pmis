@@ -50,7 +50,7 @@
       "id": "1.1",
       "slug": "sign-in",
       "title": "Sign in with your phone and find your way around",
-      "thumbTitle": "Sign in and find your way",
+      "thumbTitle": "Sign in and get around",
       "playlist": 1,
       "promise": "sign in with your phone, pick a project, use the menu and sign out",
       "roles": [
@@ -85,10 +85,10 @@
         "The code is sent by SMS to the mobile number your admin entered."
       ],
       "thumbCrop": {
-        "x": 300,
-        "y": 180,
+        "x": 1170,
+        "y": 120,
         "width": 760,
-        "height": 700
+        "height": 712
       },
       "contentHash": null,
       "videoHash": null,
@@ -135,10 +135,10 @@
         "Amounts show only to roles that may see them; a site engineer sees no money tiles."
       ],
       "thumbCrop": {
-        "x": 300,
-        "y": 180,
-        "width": 760,
-        "height": 700
+        "x": 420,
+        "y": 300,
+        "width": 990,
+        "height": 900
       },
       "contentHash": null,
       "videoHash": null,
