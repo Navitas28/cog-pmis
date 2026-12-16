@@ -377,12 +377,14 @@
         "construction approvals"
       ],
       "topicHashtag": "PMIS",
-      "goodToKnow": [],
+      "goodToKnow": [
+        "The From amount column shows only to roles that see contract amounts; a record already submitted keeps the steps it started with."
+      ],
       "thumbCrop": {
-        "x": 300,
+        "x": 960,
         "y": 180,
-        "width": 760,
-        "height": 700
+        "width": 1035,
+        "height": 969
       },
       "contentHash": null,
       "videoHash": null,
