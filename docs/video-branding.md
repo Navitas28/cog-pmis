@@ -169,15 +169,16 @@ Shown at every chapter mark except the first, which the title card covers.
 
 | Element | Box or position | Style |
 |---|---|---|
-| Panel | 64, 880, auto width (at most 760), 80 | White at 96 percent, 1 px `line` border, radius 16, shadow 0 8 px 24 px of `ink` at 12 percent |
-| Mark (`Group 314.svg`, cropped) | 88, 900, 36, 40 | Blue mark |
-| Bar | 136, 900, 6, 40 | Playlist strong colour, fully rounded |
-| Count | after the bar, 16 px gap | "2/5", Inter 600, 22 px, `muted` |
-| Chapter title | after the count, 14 px gap | Inter 600, 32 px, `ink` |
+| Panel | 24, 996, auto width (at most 640), 56 | White at 96 percent, 1 px `line` border, radius 12, shadow 0 6 px 18 px of `ink` at 14 percent |
+| Mark (`Group 314.svg`, cropped) | after 16 px padding, 25 by 28 | Blue mark |
+| Bar | 10 px after the mark, 4 by 28 | Playlist strong colour, fully rounded |
+| Count | after the bar, 12 px gap | "2/5", Inter 600, 17 px, `muted` |
+| Chapter title | after the count, 10 px gap | Inter 600, 24 px, `ink` |
 
 Timing: slides in 24 px from the left and fades in over 250 ms, holds 3 s, fades out over 250 ms.
-The bottom edge sits at y 960, 120 px above the frame, so it stays clear of the YouTube player controls.
-YouTube draws captions over it in the middle of the frame for those 3 s; that is accepted, the captions stay readable.
+It sits low on the left, over the navigation's footer (the signed-in person) and, when a dialog is open, over the dialog's empty footer corner, so it covers no part of the screen the narration is about (changed 16 December 2026: the first, larger panel at y 880 to 960 covered the import dialog's rows).
+Its bottom edge is 28 px above the frame, inside the zone of YouTube's player controls; they show only while the viewer moves the pointer, and the panel is on screen for 3.5 s.
+YouTube's captions are drawn in the middle of the frame, clear of it.
 The text is the chapter name from the manifest, the same words as in the description and the VTT chapters.
 
 ### Phone width recordings (playlist 5)
@@ -374,7 +375,7 @@ All company names, people, projects and figures in this video are fictional.
 ```
 
 YouTube shows the first three hashtags above the title, so there are exactly three, the last one per video (`#BOQ`, `#RABill`, `#RoadConstruction` ...).
-Video links are known only after upload, so the publisher uploads all 48 first, then fills the links with `videos.update`.
+Video links are known only after upload, so a link is added once its video is up: the publisher fills the links of earlier videos with `videos.update` after each upload.
 
 ### Tags
 
@@ -399,32 +400,34 @@ Set through the API on each upload where it allows, and once in YouTube Studio, 
 
 | Setting | Value |
 |---|---|
-| Visibility | Private on upload; all 48 made public together on launch day |
+| Visibility | Always private on upload; the product owner makes each video public by hand in YouTube Studio (ADR 0031) |
 | Category | Education (`categoryId` 27) |
 | Video language, and title and description language | English (India), `en-IN` |
-| Captions | The pipeline's VTT uploaded with `captions.insert` as English (India), never auto captions; certification "This content has never aired on television in the U.S." |
+| Captions | The pipeline's VTT uploaded with `captions.insert` as "English" (`en-IN`), never auto captions; certification "This content has never aired on television in the U.S." |
 | Audience | Not made for kids (`selfDeclaredMadeForKids` false) |
 | Licence | Standard YouTube Licence |
 | Embeddable | Yes, the app embeds the player |
-| Notify subscribers | Only for 0.1 (`notifySubscribers=false` on the other 47), so subscribers get one notification, not 48 |
+| Notify subscribers | Only for 0.1 (`notifySubscribers=false` on the other 47), so subscribers get one notification, not 48; 0.1 is still uploaded private |
 | Comments | On, "Hold potentially inappropriate comments for review", sort by Top |
 | Altered or synthetic content | No: the voice is synthetic but imitates no real person and shows nothing that could be taken for real events; verify against YouTube's current policy before the first upload |
 | Paid promotion | No |
 | Thumbnail | `thumbnails.set` with the rendered JPEG; needs a verified channel |
-| End screen | Set in Studio: slot A the next video, slot B the playlist, subscribe on the circle |
+| End screen | Set in Studio from `out/videos/end-screens.md`: slot A the next video, slot B the playlist, subscribe on the circle |
 | Cards | Set in Studio: at the first use of a term, a card to the video that explains it (section 8 of video-series.md) |
 
 ### Uploading through the YouTube Data API
 
 The publisher uploads straight to YouTube; there is no copy in our bucket.
-Points to settle before the upload day, as far as we know them (check each in the Google Cloud console and the API documentation):
+How it works and what it costs (`npm run videos:publish`, docs/generate-video.md, decision 7):
 
-- Uploads from an API project that Google has not audited are locked to private, and they stay private.
-  The launch plan (private, then public on launch day) needs the project to pass YouTube's API compliance audit first, so apply early; the audit can take weeks.
-- Quota: an upload (`videos.insert`) costs 1,600 units of the default 10,000 a day; captions, thumbnail, playlist items and the link update add a few hundred more per video.
-  That is about 4 videos a day, so 48 take about 12 days, or ask for a quota increase in the same audit.
-- Uploads are resumable; the publisher records each returned video id in the manifest, so a stopped run carries on without uploading twice.
-- End screens, cards and pinning a comment are not in the API as far as we know, so the publisher writes a short checklist per video for Studio (end screen targets, card times and targets, the comment to pin).
+- Every upload is private, and the publisher never sets another visibility; the product owner makes videos public by hand.
+  No API compliance audit is asked for (decided 16 December 2026).
+  YouTube's policy restricts uploads from projects that have not been audited to private, so the first upload (3.3) checks that Studio still lets the product owner make it public.
+- Quota: the default 10,000 units a day; an upload (`videos.insert`) costs 1,600, captions 400, the thumbnail, the playlist item and each description update 50, so a video takes about 2,150 and about 4 go up a day; the 48 take about 12 days.
+  The upload workflow runs daily just after the quota resets at midnight Pacific time.
+- Uploads are resumable; the publisher records each step and the returned video id in the manifest at once, so a stopped run carries on without uploading twice.
+- Video links are known only after upload, so each description links only the videos already up, and the publisher updates earlier descriptions with `videos.update` as later videos arrive.
+- End screens, cards and pinning a comment are not in the API, so the publisher writes a checklist for Studio (`out/videos/end-screens.md`: Studio link, the next video for slot A, the playlist for slot B, Subscribe).
 - The app embeds private videos only for the signed-in channel owner, so test the embed with one unlisted video before launch day.
   Embed with `youtube-nocookie.com`, `rel=0` (related videos only from our channel), `cc_load_policy=1` and `cc_lang_pref=en`, and jump to a chapter with `start=`.
 
@@ -458,7 +461,7 @@ The logo is supplied (`~/Desktop/Cognecto/cogneto_logo/`, SVG, PNG and JPG); the
 2. Decided: the channel handle is `@cognecto-ai`; still needed, who can sign in to it (for the API consent and Studio).
 3. Decided: the contact line is "Contact the Cognecto team at info@cognecto.com", on the end card and in every description.
 4. Decided: the website is www.cognecto.com.
-5. The Google Cloud project to upload from, with the YouTube Data API enabled, and an early application for the API compliance audit and quota (section 10); without the audit the uploads stay private.
+5. Decided (16 December 2026): the Google Cloud project uploads without the API compliance audit, on the default quota (about 4 videos a day), always private; the product owner makes each video public in Studio (section 10).
 6. Confirmation that the channel is verified, so custom thumbnails work.
 7. Decided: the channel trailer and home page stay as they are.
 8. A listen to the chime, and approval of the mockups and the playlist colours.

@@ -44,8 +44,9 @@
         "width": 677,
         "height": 632
       },
-      "contentHash": "ddc0ccc784efcefd",
-      "durationSeconds": 157.237,
+      "contentHash": "ea52ee8e2583f091",
+      "videoHash": "2c281eb668b9a074",
+      "durationSeconds": 157.246,
       "chapters": [
         {
           "title": "Introduction",
@@ -57,22 +58,22 @@
         },
         {
           "title": "Choose your file",
-          "start": 25.442
+          "start": 25.433
         },
         {
           "title": "Match the columns",
-          "start": 36.839
+          "start": 36.833
         },
         {
           "title": "Check the rows",
-          "start": 58.943
+          "start": 58.939
         },
         {
           "title": "Import and review",
-          "start": 97.158
+          "start": 97.157
         }
       ],
-      "youtubeId": null,
+      "youtube": null,
       "status": "rendered"
     }
   ]

@@ -4,7 +4,9 @@
     "noEmit": true,
     "module": "esnext",
     "moduleResolution": "bundler",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    // The help-video tools' unit tests run on the shared package's Vitest (npm run test:tools); it is not hoisted.
+    "paths": { "vitest": ["../packages/shared/node_modules/vitest"] }
   },
   "include": ["**/*.ts", "../playwright.config.ts", "../playwright.videos.config.ts", "../tools/help-videos/**/*.ts"]
 }

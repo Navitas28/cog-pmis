@@ -108,7 +108,8 @@ defineVideo({
     step("Scroll right to see each item's amount and status. Every item starts as a draft.", async ({ page }) => {
       await point(page.getByRole("gridcell", { name: "Ordinary soil", exact: true }));
       await scrollRight(page.locator(".ag-grid-viewport"));
-      await expect(page.getByRole("gridcell", { name: "Draft" }).first()).toBeVisible();
+      // The rows moved under the pointer: point at what the line ends on, so the pointer covers no amount.
+      await point(page.getByRole("gridcell", { name: "Draft" }).nth(2));
     }),
     step("You can change it freely until the BOQ is approved. After that, changes go through a variation."),
     step("Made a mistake? Every import is kept in the Import log, in the Excel menu, and you can undo it from there.", async ({ page }) => {

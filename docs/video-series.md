@@ -557,7 +557,8 @@ Publish each path as its own YouTube playlist, so a person can be sent one link.
 ### End screens and cards
 
 - Every video ends on the 20 second end card of [video-branding.md](video-branding.md) section 6; YouTube end screens need the last 5 to 20 seconds and a video of at least 25 seconds.
-- End screen elements: the next video from section 4 and the role playlist.
+- End screen elements: the next video from section 4, the series playlist and Subscribe, set by hand in YouTube Studio from the publisher's checklist `out/videos/end-screens.md`; the API cannot set them.
+- Every description links the next video and the playlist once they are up, so the next step is clickable even before the end screen is set.
 - Info cards: at the point a term is first used, a card to the video that explains it (for example, "baseline" in 5.1 links to 3.7).
 
 ### What must never appear on screen
@@ -640,5 +641,6 @@ Each needs a short guide (or at least a checked list of screen texts) before its
 6. Branding is proposed in `docs/video-branding.md`; the product owner supplies the logo, and the videos go to the existing Cognecto YouTube channel.
 7. Site engineer videos (playlist 5) are recorded at phone width.
 8. All 48 videos are released together.
+   Updated 16 December 2026: they are uploaded private, about 4 a day, and the product owner makes them public by hand in YouTube Studio (ADR 0031).
 9. A new customer gets an account by contacting the Cognecto team at info@cognecto.com (www.cognecto.com); the introduction, video 1.1, every end card and every description say so.
 10. Comments are open, and the Cognecto team answers them.

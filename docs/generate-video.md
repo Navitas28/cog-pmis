@@ -37,13 +37,22 @@ Research done (three agents): codebase map, recording and sync best practice, vo
    Each video sets up its start state through the API before recording (3.3: a fresh empty building project "Neelvana Residency" for the customer "Neelvana Developers Pvt Ltd"), and fixes the clock with `page.clock.setFixedTime`.
    The seed and the end-to-end tests are unchanged.
    Recording runs against a production web build (`vite build` + `vite preview`), because the dev server shows the "Demo users:" row (`LoginPage.tsx:246`).
-7. **Hosting on YouTube (decided 16 December 2026, replaces S3):** videos are public, on the existing Cognecto YouTube channel, so there is no bucket storage and no own player.
-   `npm run videos:publish -- <id>` uploads through the YouTube Data API v3 (`videos.insert`) with title, description (chapters block from 00:00), tags, the VTT captions (`captions.insert`), the thumbnail (`thumbnails.set`) and the playlist (`playlistItems.insert`).
-   Auth: OAuth 2.0 for the channel's Google account, consented once on a laptop; the refresh token is a GitHub secret (`YOUTUBE_REFRESH_TOKEN`, with `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`). Service accounts cannot upload to YouTube.
-   Until the Google Cloud project passes the YouTube API audit, API uploads are locked to private; every video is uploaded private and the product owner makes them public on launch day, all 48 together.
-   Default quota is 10,000 units a day and an upload costs about 1,600, so about 6 uploads a day: the publish job queues and resumes across days until the audit raises the quota.
-   YouTube cannot replace the file of an existing video, so a re-render becomes a new video id: re-render only on real changes, and the publish job updates the manifest and playlist and unlists the old video.
-   A committed manifest `docs/guides/videos.json` (id, title, playlist, required permission, route list, content hash, YouTube id, duration, chapters) is the source of truth; it ships in the image with the guides.
+7. **Hosting on YouTube (decided 16 December 2026, replaces S3; ADR 0031):** the videos go on the existing Cognecto channel (`@cognecto-ai`), so there is no bucket storage and no own player.
+   The channel trailer and home page are not touched.
+   `npm run videos:publish -- <id>` (or `-- --next 4`) uploads through the YouTube Data API v3 with plain `fetch` (`tools/help-videos/publish.ts`, `youtube-api.ts`): a resumable `videos.insert` with title, description, tags, category Education (27), language `en-IN`, not made for kids; the VTT captions as "English" (`captions.insert`); the thumbnail (`thumbnails.set`); and the series playlist, found by its title or made private (`playlistItems.insert` at the video's place in the series).
+   Auth: OAuth 2.0 for the channel's Google account, consented once with `npm run videos:youtube-login`; the refresh token is in the repo-root `.env` and a GitHub secret (`YOUTUBE_REFRESH_TOKEN`, with `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET`). Service accounts cannot upload to YouTube.
+   The OAuth consent screen must be "In production": in "Testing", refresh tokens expire after 7 days.
+   **Uploads are always private.** The publisher never sets another visibility; the product owner watches each video on YouTube and makes it public by hand in YouTube Studio.
+   No API audit is asked for, so the default quota stands: 10,000 units a day, and a video takes about 2,150 (upload 1,600, captions 400, thumbnail 50, playlist 50, description updates 50 each), so about 4 videos a day.
+   YouTube's policy restricts uploads from API projects that have not been audited to private; the first upload (3.3) checks whether Studio still lets the product owner make it public, and if not the audit is needed after all.
+   **Resumable and never twice:** each step (uploaded, captions, thumbnail, in-playlist) goes into the manifest as soon as it is done, with the hash of the uploaded file; a rerun carries on, and a broken upload resumes from the bytes YouTube has.
+   When YouTube says the quota is used up, or today's units leave too little for the next video, the run stops at once with exit code 75 and never retries.
+   YouTube cannot replace the file of an existing video, so a re-render becomes a new video id: re-render only on real changes; the publisher uploads the new file, takes the old video out of the playlist, makes it unlisted if it was public, and fixes the links.
+   **Clickable next steps:** each description names the next video with its `youtu.be` link and gives the playlist link ("Next: 3.4 Categories https://youtu.be/...", "Playlist: https://www.youtube.com/playlist?list=..."), and the previous and first-to-watch videos the same way.
+   A link is added once its video is on YouTube: after every run the publisher updates the description of each uploaded video whose text has changed (`videos.update`), so uploading 3.4 fills the "Next" link of 3.3.
+   End screens cannot be set through the API, so they are set by hand in YouTube Studio from a checklist the publisher writes after each run, `out/videos/end-screens.md` (`npm run videos:end-screens` writes it again from the manifest): per video its Studio link, the specific next video for the left slot, the playlist for the right slot, the Subscribe element, and the tip to use "Import from video" so only the left slot changes.
+   Every description ends with "Contact the Cognecto team at info@cognecto.com" and the website www.cognecto.com.
+   A committed manifest `docs/guides/videos.json` (id, title, playlist, required permission, route list, content and video hashes, duration, chapters, YouTube id, playlist ids, publishing step) is the source of truth; it ships in the image with the guides.
    Rendering and publishing are separate commands, so a render never uploads by accident.
 8. **Visibility in the app:** new `HelpVideosController` at `/api/v1/help-videos`, not inside `HelpController` (its class-level `@TestCompanyOnly()` would 404 customers).
    `@SignedIn()`; each video declares the permission its task needs (step 05: `boq` `create`), and the list returns only videos the caller `can()` do (`packages/shared/src/access.ts:63`).
@@ -57,7 +66,7 @@ Research done (three agents): codebase map, recording and sync best practice, vo
 
 1. **Spike** (gate): Argo against step 05. Decide adopt or build. Record the result in the ADR.
 2. **Pipeline** in `tools/help-videos/` (or Argo config): recorder, step and mark log, voice engines (Google, Sarvam), lexicon, ffmpeg mux, VTT and chapters, poster, manifest writer.
-   Commands: `npm run videos:render -- 3.3` (or the walkthrough step, `-- 05`; local output in gitignored `out/videos/3.3-import-boq/`: `video.mp4`, `captions.vtt`, `chapters.json`, `thumbnail.png`, `youtube.json`, `marks.json`), `npm run videos:publish -- 3.3` (not built yet).
+   Commands: `npm run videos:render -- 3.3` (or the walkthrough step, `-- 05`; local output in gitignored `out/videos/3.3-import-boq/`: `video.mp4`, `captions.vtt`, `chapters.json`, `thumbnail.png`, `youtube.json`, `marks.json`, `render.json`), `npm run videos:publish -- 3.3` and `npm run videos:end-screens`.
    The branding around the recording (sting, title card, lower thirds, end card, thumbnail, chime) is drawn by `tools/help-videos/brand.ts` from `tools/help-videos/brand/cards.html` and `brand.json`, as docs/video-branding.md describes.
 3. **Inter font** loaded in the web app.
 4. **Pilot video script** `e2e/videos/3.3-import-boq.video.ts` (video 3.3, from step 05), reusing `e2e/helpers.ts` (`signInByPhone`, `importBoq` selectors) and the selectors of `e2e/project-setup.spec.ts:8-72`.
@@ -89,15 +98,21 @@ Research done (three agents): codebase map, recording and sync best practice, vo
 - E2E: player page loads the video, `readyState` reaches 2, seeking to a chapter works (Range from the bucket), captions track present.
 - `npm run check` and `npm run e2e` pass.
 
-## Rendering at scale
+## Rendering and uploading at scale
 
-- Final renders run on GitHub Actions (free for this public repository), one video per runner in parallel, on the same local Docker stack as `npm run e2e`; the laptop only renders 720p drafts with `--preview`.
-- The workflow runs only on manual dispatch or on `main`, never on pull requests from forks, because it holds the Google and YouTube secrets.
-- Raw frames are deleted right after encoding; finished files live only as workflow artifacts until published.
-- On pull requests the video scripts run without recording, as fast tests.
-
+- Final renders run on GitHub Actions (free for this public repository), `.github/workflows/help-videos-render.yml`: started by hand with the video numbers or "all", one video per runner in parallel, on the same local Docker stack as `npm run e2e` (Postgres with PostGIS, the S3 server and Mailpit; no schedule converter).
+- Rendered videos wait between render and upload as assets of a draft GitHub release named "help-videos-<date>", one `<id>-<slug>.<video hash>.tar` a video; a draft is never public.
+  Delete the draft releases by hand after launch.
+- `.github/workflows/help-videos-upload.yml` runs every day at 08:15 UTC, just after the quota resets at midnight Pacific time, and on demand: it takes the next 4 pending videos from the newest drafts (`videos:publish -- --next 4 --from-release`), uploads them private, and commits the manifest to the branch `help-videos-manifest` with a pull request to main (opened once, then updated).
+  It carries on from that branch, with main merged in, until the pull request is merged, so no day's YouTube state is lost.
+  Exit code 75 (quota used up) counts as success; the end screen checklist goes into the run's summary.
+- Both workflows run only on manual dispatch or the schedule, never on pull requests, because they hold the Google and YouTube secrets; each job has the least `permissions:` it needs, secrets reach only the steps that use them, and third-party actions are pinned to a full commit SHA.
+- Raw frames are deleted right after encoding.
+- On pull requests the video scripts run without recording, as fast tests (not built yet).
 ## Needed from the product owner
 
-- `GOOGLE_TTS_API_KEY` in repo-root `.env`: Google Cloud project with Text-to-Speech API enabled, billing on, key restricted to `texttospeech.googleapis.com`.
+- `GOOGLE_TTS_API_KEY` in repo-root `.env` and as a GitHub secret: Google Cloud project with Text-to-Speech API enabled, billing on, key restricted to `texttospeech.googleapis.com`.
 - Approval of the pilot video before rollout, then of the video catalogue (`docs/video-series.md`).
-- YouTube: enable the YouTube Data API v3 in the same Google Cloud project, create an OAuth client (Desktop app), sign in once with the Cognecto channel's account, and apply for the YouTube API audit.
+- YouTube: the YouTube Data API v3 enabled in the same Google Cloud project, an OAuth client (Desktop app) with its consent screen "In production", one sign-in with the Cognecto channel's account (`npm run videos:youtube-login`), and `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` as GitHub secrets.
+- GitHub: "Allow GitHub Actions to create and approve pull requests" on (Settings, Actions, General), so the upload workflow can open the manifest pull request.
+- After each upload: watch the private video, make it public in YouTube Studio when it is right, and set its end screen from `out/videos/end-screens.md` (or the upload run's summary).

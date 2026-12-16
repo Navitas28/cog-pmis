@@ -62,14 +62,15 @@
   .contact b { font-weight: 600; color: var(--blue600); }
   .website { position: absolute; right: 96px; top: 934px; font-size: 26px; font-weight: 600; line-height: 34px; color: var(--blue600); }
 
-  /* Lower third (section 5): drawn on a transparent page and laid over the recording. */
-  .lower { position: absolute; left: 64px; top: 880px; height: 80px; max-width: 760px; display: flex; align-items: center; gap: 0;
-           padding: 0 28px 0 24px; border-radius: 16px; background: rgba(255,255,255,0.96); border: 1px solid var(--line);
-           box-shadow: 0 8px 24px rgba(31,36,48,0.12); }
-  .lower .mark { width: 36px; height: 40px; position: static; }
-  .lower .bar { width: 6px; height: 40px; border-radius: 3px; background: var(--strong); margin-left: 12px; }
-  .lower .count { margin-left: 16px; font-size: 22px; font-weight: 600; color: var(--muted); line-height: 40px; }
-  .lower .name { margin-left: 14px; font-size: 32px; font-weight: 600; line-height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Lower third (section 5): drawn on a transparent page and laid over the recording. Compact and low on the left,
+     over the navigation's footer and a dialog's empty footer corner, so it covers no part of the screen being used. */
+  .lower { position: absolute; left: 24px; top: 996px; height: 56px; max-width: 640px; display: flex; align-items: center; gap: 0;
+           padding: 0 20px 0 16px; border-radius: 12px; background: rgba(255,255,255,0.96); border: 1px solid var(--line);
+           box-shadow: 0 6px 18px rgba(31,36,48,0.14); }
+  .lower .mark { width: 25px; height: 28px; position: static; }
+  .lower .bar { width: 4px; height: 28px; border-radius: 2px; background: var(--strong); margin-left: 10px; }
+  .lower .count { margin-left: 12px; font-size: 17px; font-weight: 600; color: var(--muted); line-height: 28px; }
+  .lower .name { margin-left: 10px; font-size: 24px; font-weight: 600; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Thumbnail (section 8), 1280 by 720. */
   .thumb { width: 1280px; height: 720px; background: #fff; }
@@ -165,7 +166,7 @@
 
   if (c.card === "lower") {
     const panel = el("div", "lower");
-    logo("mark", 0, 0, 36, 40, panel).setAttribute("class", "mark");
+    logo("mark", 0, 0, 25, 28, panel).setAttribute("class", "mark");
     el("div", "bar", undefined, panel);
     el("div", "count nowrap", `${c.chapter.n}/${c.chapter.of}`, panel);
     const name = el("div", "name", c.chapter.title, panel);

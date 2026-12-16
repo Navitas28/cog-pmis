@@ -20,13 +20,14 @@ const video = {
   goodToKnow: [],
   thumbCrop: { x: 0, y: 0, width: 10, height: 10 },
   contentHash: "abc",
+  videoHash: "def",
   durationSeconds: 60,
   chapters: [
     { title: "Introduction", start: 0 },
     { title: "Open the BOQ", start: 12 },
     { title: "Import", start: 30 },
   ],
-  youtubeId: null,
+  youtube: null,
   status: "rendered",
 };
 const issues = (v: unknown) => {
@@ -44,6 +45,14 @@ describe("help video manifest", () => {
     expect(issues({ ...video, chapters: video.chapters.slice(0, 2) })).toContain("YouTube needs at least three chapters");
     expect(issues({ ...video, chapters: [...video.chapters.slice(0, 2), { title: "Import", start: 15 }] })).toContain('Chapter "Open the BOQ" is shorter than 10 seconds');
     expect(issues({ ...video, durationSeconds: 35 })).toContain('Chapter "Import" is shorter than 10 seconds');
+  });
+
+  it("has a YouTube id once uploaded, and a video hash once rendered", () => {
+    expect(issues({ ...video, status: "captions" })).toContain("Video 3.3 is captions but has no YouTube id");
+    expect(issues({ ...video, videoHash: null })).toContain("Video 3.3 is rendered but has no video hash");
+    const youtube = { id: "dQw4w9WgXcQ", videoHash: "def", playlistId: "PL1", playlistItemId: null, metadataHash: null, replaced: [] };
+    expect(issues({ ...video, status: "in-playlist", youtube })).toEqual([]);
+    expect(issues({ ...video, status: "uploaded", youtube: { ...youtube, id: "not an id" } })).not.toEqual([]);
   });
 
   it("keeps a video in the playlist of its number", () => {

@@ -3,9 +3,34 @@ import { ACTIONS, MODULE_KEYS } from "./access.js";
 
 /**
  * The manifest of the customer help videos, `docs/guides/videos.json` (docs/generate-video.md, decision 7).
- * Written by hand for what a video is about, and by `npm run videos:render` for what a render produced (duration,
- * chapters, content hash, status). The publisher adds the YouTube id.
+ * Written by hand for what a video is about, by `npm run videos:render` for what a render produced (duration,
+ * chapters, hashes, status), and by `npm run videos:publish` for what is on YouTube.
  */
+
+/**
+ * Where a video is on its way to YouTube; each publishing step moves it one on, so a stopped run carries on where it
+ * stopped. "in-playlist" is the last step: the video is on the channel, private, with captions and thumbnail, in its
+ * playlist. Making it public is done by hand in YouTube Studio and is not recorded here.
+ */
+export const HELP_VIDEO_STATUSES = ["planned", "rendered", "uploaded", "captions", "thumbnail", "in-playlist"] as const;
+export type HelpVideoStatus = (typeof HELP_VIDEO_STATUSES)[number];
+
+/** What the publisher put on YouTube for a video. */
+export const helpVideoYoutubeSchema = z
+  .object({
+    /** The YouTube video id: https://youtu.be/<id>. */
+    id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+    /** The `videoHash` of the render that was uploaded; a new render with another hash is uploaded as a new video. */
+    videoHash: z.string().min(1),
+    /** The series playlist the video is in, and its entry there. */
+    playlistId: z.string().nullable(),
+    playlistItemId: z.string().nullable(),
+    /** Hash of the title, description and tags last set on YouTube: the description links to videos uploaded later. */
+    metadataHash: z.string().nullable(),
+    /** Earlier uploads this one replaced; they stay on the channel (public ones are made unlisted) so old links work. */
+    replaced: z.array(z.string()),
+  })
+  .strict();
 
 /** A video number, "playlist.video": "3.3". */
 export const helpVideoIdSchema = z.string().regex(/^\d{1,2}\.\d{1,2}$/, 'A video number is "playlist.video", for example "3.3"');
@@ -52,12 +77,14 @@ export const helpVideoSchema = z
     goodToKnow: z.array(z.string().min(1)).max(3),
     /** The thumbnail's screen detail: a crop of the poster frame, in recording pixels. */
     thumbCrop: z.object({ x: z.number().int().min(0), y: z.number().int().min(0), width: z.number().int().positive(), height: z.number().int().positive() }).strict(),
-    /** Written by the render. */
+    /** Written by the render: the hash of what it was made from, and the hash of the video file it made. */
     contentHash: z.string().nullable(),
+    videoHash: z.string().nullable(),
     durationSeconds: z.number().positive().nullable(),
     chapters: z.array(helpVideoChapterSchema),
-    youtubeId: z.string().nullable(),
-    status: z.enum(["planned", "rendered", "published"]),
+    /** Written by the publisher. */
+    youtube: helpVideoYoutubeSchema.nullable(),
+    status: z.enum(HELP_VIDEO_STATUSES),
   })
   .strict();
 
@@ -70,6 +97,9 @@ export const helpVideoManifestSchema = z
       if (seen.has(v.id)) ctx.addIssue({ code: "custom", path: ["videos", i, "id"], message: `Video ${v.id} is listed twice` });
       seen.add(v.id);
       if (Number(v.id.split(".")[0]) !== v.playlist) ctx.addIssue({ code: "custom", path: ["videos", i, "playlist"], message: `Video ${v.id} is not in playlist ${v.playlist}` });
+      const onYoutube = HELP_VIDEO_STATUSES.indexOf(v.status) >= HELP_VIDEO_STATUSES.indexOf("uploaded");
+      if (onYoutube && !v.youtube) ctx.addIssue({ code: "custom", path: ["videos", i, "youtube"], message: `Video ${v.id} is ${v.status} but has no YouTube id` });
+      if (v.status !== "planned" && !v.videoHash) ctx.addIssue({ code: "custom", path: ["videos", i, "videoHash"], message: `Video ${v.id} is ${v.status} but has no video hash` });
       // YouTube's chapter rules: from 00:00, at least three, each 10 seconds or longer.
       if (v.chapters.length) {
         if (v.chapters[0]!.start !== 0) ctx.addIssue({ code: "custom", path: ["videos", i, "chapters"], message: "The first chapter starts at 0" });
@@ -85,3 +115,4 @@ export const helpVideoManifestSchema = z
 export type HelpVideo = z.infer<typeof helpVideoSchema>;
 export type HelpVideoChapter = z.infer<typeof helpVideoChapterSchema>;
 export type HelpVideoManifest = z.infer<typeof helpVideoManifestSchema>;
+export type HelpVideoYoutube = z.infer<typeof helpVideoYoutubeSchema>;

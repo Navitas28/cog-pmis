@@ -1,51 +1,41 @@
 /**
  * `npm run videos:render -- 3.3` records and puts together the help video 3.3 of docs/guides/videos.json (the
  * walkthrough step works too: `-- 05`), into the gitignored `out/videos/3.3-import-boq/`:
- * `video.mp4` (1920x1080), `captions.vtt`, `chapters.json`, `thumbnail.png`, `youtube.json` and `marks.json`.
- * It then writes the render's duration, chapters and content hash into the manifest. Rendering never uploads anything;
- * publishing is a separate command.
+ * `video.mp4` (1920x1080), `captions.vtt`, `chapters.json`, `thumbnail.png`, `youtube.json`, `marks.json` and
+ * `render.json`. It then writes the render's duration, chapters and hashes into the manifest. Rendering never uploads
+ * anything; publishing is a separate command (publish.ts).
  *
  * Records on its own end-to-end stack (playwright.config.ts): a fresh `pmis_videos_e2e` database and the
  * `pmis-files-videos-e2e` bucket on the local Docker services, with an API and a web server on ports of their own,
  * so it runs beside `npm run dev` and `npm run e2e`. Never Supabase. E2E_BASE_URL records against a running stack.
  */
-import { type HelpVideo, helpVideoManifestSchema } from "@pmis/shared";
+import type { HelpVideo } from "@pmis/shared";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { copyFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BRAND_FILES, loadBrand, renderBranding } from "./brand";
 import { encode, readRecording, type Timeline } from "./encode";
+import { secret } from "./env";
+import { fileHash, type RenderFacts, readManifest, ROOT, withRender, writeManifest } from "./manifest";
 import { GoogleChirpVoice, narrate } from "./voice";
 import { introLine, outroLine, youtubeMetadata } from "./youtube";
 
-const ROOT = path.join(__dirname, "../..");
-const MANIFEST = path.join(ROOT, "docs/guides/videos.json");
-
-/** Only GOOGLE_TTS_API_KEY is read from the repo-root .env, and only when the environment does not set it. */
-function voiceKey() {
-  if (process.env.GOOGLE_TTS_API_KEY) return process.env.GOOGLE_TTS_API_KEY;
-  // A git worktree has no .env of its own: look in the main checkout too.
-  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
-  for (const env of [path.join(ROOT, ".env"), common ? path.join(path.dirname(common), ".env") : ""]) {
-    if (!env || !existsSync(env)) continue;
-    const line = readFileSync(env, "utf8")
-      .split("\n")
-      .find((l) => l.startsWith("GOOGLE_TTS_API_KEY="));
-    const key = line?.slice("GOOGLE_TTS_API_KEY=".length).trim().replace(/^["']|["']$/g, "");
-    if (key) return key;
-  }
-  return undefined;
-}
-
-function readManifest() {
-  return helpVideoManifestSchema.parse(JSON.parse(readFileSync(MANIFEST, "utf8")));
+/** What a render produced, as the manifest records it (render.json). */
+function renderFacts(video: HelpVideo, out: string, t: Timeline): RenderFacts {
+  return {
+    id: video.id,
+    contentHash: contentHash(video),
+    videoHash: fileHash(path.join(out, "video.mp4")),
+    durationSeconds: Math.round(t.durationMs) / 1000,
+    chapters: t.chapters.map((c) => ({ title: c.title, start: Math.round(c.startMs) / 1000 })),
+  };
 }
 
 /** What a render depends on, apart from the app itself: the script, the words and look around it. */
 function contentHash(video: HelpVideo) {
-  const { contentHash: _h, durationSeconds: _d, chapters: _c, youtubeId: _y, status: _s, ...about } = video;
+  const { contentHash: _h, videoHash: _v, durationSeconds: _d, chapters: _c, youtube: _y, status: _s, ...about } = video;
   const h = createHash("sha256").update(JSON.stringify(about));
   for (const f of [path.join(ROOT, video.script), path.join(__dirname, "lexicon.ts"), ...BRAND_FILES]) h.update(readFileSync(f));
   return h.digest("hex").slice(0, 16);
@@ -115,7 +105,8 @@ async function main() {
   const name = `${video.id}-${video.slug}`;
   const out = path.join(ROOT, "out/videos", name);
 
-  const key = voiceKey();
+  // Only GOOGLE_TTS_API_KEY is read from the repo-root .env, and only when the environment does not set it.
+  const key = secret("GOOGLE_TTS_API_KEY");
   if (!key) throw new Error("GOOGLE_TTS_API_KEY is not set in the environment or the repo-root .env");
 
   // Ports, database and bucket of the video stack, unless the caller moves them.
@@ -156,16 +147,11 @@ async function main() {
   const { problems, loud } = checks(out, t);
   problems.push(...yt.problems);
 
-  // The render's facts go into the manifest; the publisher adds the YouTube id.
-  const updated = {
-    videos: manifest.videos.map((v) =>
-      v.id === video.id
-        ? { ...v, contentHash: contentHash(video), durationSeconds: Math.round(t.durationMs) / 1000, chapters: t.chapters.map((c) => ({ title: c.title, start: Math.round(c.startMs) / 1000 })), status: v.youtubeId ? v.status : "rendered" }
-        : v,
-    ),
-  };
-  helpVideoManifestSchema.parse(updated);
-  await writeFile(MANIFEST, `${JSON.stringify(updated, null, 2)}\n`);
+  // The render's facts go into the manifest, and into render.json beside the video for a publisher elsewhere (the
+  // upload workflow gets the video from a draft release, not from this checkout). The publisher adds the YouTube state.
+  const facts = renderFacts(video, out, t);
+  await writeFile(path.join(out, "render.json"), `${JSON.stringify(facts, null, 2)}\n`);
+  writeManifest({ videos: manifest.videos.map((v) => (v.id === video.id ? withRender(v, facts) : v)) });
 
   const size = (f: string) => `${(statSync(path.join(out, f)).size / 1e6).toFixed(1)} MB`;
   const chars = t.lines.reduce((n, l) => n + l.spoken.length, 0);

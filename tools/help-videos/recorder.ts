@@ -89,9 +89,75 @@ export const outDir = (id: string) => path.join(process.env.HELP_VIDEO_OUT_ROOT 
 export const workDir = (id: string) => path.join(outDir(id), ".work");
 export const voiceCacheDir = () => path.join(process.env.HELP_VIDEO_OUT_ROOT ?? path.join(__dirname, "../../out/videos"), ".voice-cache");
 
-/** Points the cursor at an element, so the viewer sees what the line is about. */
+/**
+ * Points the cursor at an element, so the viewer sees what the line is about, and parks it just after the element's
+ * text: the arrow's tip sits 10 px right of the last character, halfway down the first line of text, so the arrow
+ * (which points up and left) never covers the words being read. An element without text gets the arrow just below it.
+ * The hover is a person's hover, never forced: when the spot lies outside the element, the nearest ancestor that
+ * holds it is hovered instead (a forced hover draws Playwright's cursor in the wrong place).
+ */
 export async function point(locator: Locator) {
-  await locator.hover();
+  await locator.scrollIntoViewIfNeeded();
+  const spot = await locator.evaluate(parkingSpot);
+  const target = spot.up ? locator.locator(`xpath=ancestor::*[${spot.up}]`) : locator;
+  await target.hover({ position: spot.position });
+}
+
+/**
+ * Where the cursor rests for `point` (runs in the page): how many levels up the element to hover, and the spot
+ * relative to that element's box.
+ */
+function parkingSpot(el: Element) {
+  const box = el.getBoundingClientRect();
+  let x: number;
+  let y: number;
+  if (el instanceof HTMLSelectElement || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    // A control's text is its value: measure it in the control's font.
+    const style = getComputedStyle(el);
+    const text = el instanceof HTMLSelectElement ? (el.selectedOptions[0]?.text ?? "") : el.value || el.placeholder;
+    const probe = document.createElement("span");
+    for (const p of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "fontStretch", "letterSpacing", "fontFeatureSettings"] as const) probe.style[p] = style[p];
+    Object.assign(probe.style, { position: "fixed", left: "-9999px", top: "0", whiteSpace: "pre" });
+    probe.textContent = text;
+    document.body.append(probe);
+    const end = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + probe.getBoundingClientRect().width;
+    probe.remove();
+    // Room between the text and the control's arrow: rest there; a snug control gets the arrow just below its text.
+    const room = end + 10 <= box.width - 28;
+    x = box.left + (room ? end + 10 : Math.min(end, box.width) - 6);
+    y = room ? box.top + box.height / 2 : box.bottom + 4;
+  } else {
+    // The rectangles of the element's visible words, line by line (not of its empty decoration elements).
+    const lines: DOMRect[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      lines.push(...[...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0));
+    }
+    if (lines.length) {
+      const top = Math.min(...lines.map((r) => r.top));
+      const first = lines.filter((r) => Math.abs(r.top - top) < 4);
+      // The last character of the first line, then 10 px of air; text cut off with an ellipsis ends at the box.
+      x = Math.min(box.right, Math.max(...first.map((r) => r.right))) + 10;
+      y = top + first[0]!.height / 2;
+    } else {
+      x = box.left + Math.min(box.width / 2, 24);
+      y = box.bottom + 6;
+    }
+  }
+  // The element itself, or the nearest ancestor that holds the spot and what is drawn there, so the hover's own
+  // check (that the pointer lands on the element) passes.
+  const hit = document.elementFromPoint(x, y);
+  let up = 0;
+  for (let at: Element | null = el; at && hit; at = at.parentElement, up++) {
+    const r = at.getBoundingClientRect();
+    if (at.contains(hit) && x > r.left + 1 && x < r.right - 1 && y > r.top + 1 && y < r.bottom - 1) {
+      return { up, position: { x: Math.round(x - r.left), y: Math.round(y - r.top) } };
+    }
+  }
+  return { up: 0, position: { x: Math.round(Math.min(x - box.left, box.width - 2)), y: Math.round(Math.min(y - box.top, box.height - 2)) } };
 }
 
 /** Scrolls an element to the middle of the screen smoothly, as a person would, and waits until the page is still. */
