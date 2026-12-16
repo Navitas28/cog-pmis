@@ -134,10 +134,18 @@ describe("period review", () => {
       [building],
     );
     const notDone = new Set(open_.rows.map((r) => r.id as string));
-    const row = closed.rows.find((r) => r.achieved > 0 && notDone.has(r.allocationId))!;
+    // Work reported in the period may be finished by now (the seed's history runs up to today, so late in a month it
+    // often is): a finished allocation takes a small correction instead of more work.
+    const worked = closed.rows.filter((r) => r.achieved > 0);
+    const row = worked.find((r) => notDone.has(r.allocationId)) ?? worked[0]!;
     await pm
       .post(`/api/v1/projects/${building}/progress-entries`)
-      .send({ mode: "allocations", workDate: open.end, entries: [{ allocationId: row.allocationId, quantity: 0.01 }] })
+      .send({
+        mode: "allocations",
+        workDate: open.end,
+        ...(notDone.has(row.allocationId) ? {} : { note: "Late correction" }),
+        entries: [{ allocationId: row.allocationId, quantity: notDone.has(row.allocationId) ? 0.01 : -0.01 }],
+      })
       .expect(201);
     expect((await review(building, open.id)).rows.find((r) => r.allocationId === row.allocationId)!.achieved).toBe(row.achieved);
 

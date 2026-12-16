@@ -9,7 +9,7 @@ import { expect, type Page } from "@playwright/test";
 import { TAMARIND } from "../../tools/help-videos/import-files";
 import { chapter, defineVideo, point, step } from "../../tools/help-videos/recorder";
 import { PEOPLE, signInOffCamera } from "../../tools/help-videos/sample-company";
-import { apiAs, boqOf, buildState, fixClock, ok } from "../../tools/help-videos/states";
+import { apiAs, boqOf, buildState, ok } from "../../tools/help-videos/states";
 import { importProject } from "../../tools/help-videos/states-import";
 
 const SECOND = { code: "TG-02", name: TAMARIND.name };
@@ -21,7 +21,6 @@ defineVideo({
   title: "Undo an import",
 
   async setup(page) {
-    await fixClock(page);
     const id = await buildState("B2");
     // The same programme imported twice; a rate typed since in the first one's BOQ.
     const api = await apiAs(PEOPLE.projectManager);
@@ -33,6 +32,9 @@ defineVideo({
     } finally {
       await api.dispose();
     }
+    // The Import log says how long ago each file came in: the page clock stops now, so the imports just made read
+    // "Just now" on any recording day and at any hour.
+    await page.clock.setFixedTime(new Date());
     await signInOffCamera(page, PEOPLE.projectManager);
     await page.goto(`/projects/${id}/boq`);
     await expect(page.getByRole("gridcell", { name: "1.1.a", exact: true })).toBeVisible();
