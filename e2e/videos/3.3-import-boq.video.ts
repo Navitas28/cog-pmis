@@ -10,7 +10,8 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chapter, defineVideo, point, scrollRight, scrollTo, step } from "../../tools/help-videos/recorder";
-import { createCompany, PEOPLE, signInOffCamera } from "../../tools/help-videos/sample-company";
+import { PEOPLE, signInOffCamera } from "../../tools/help-videos/sample-company";
+import { buildState } from "../../tools/help-videos/states";
 import { SAMPLES } from "../helpers";
 
 defineVideo({
@@ -20,14 +21,9 @@ defineVideo({
   async setup(page) {
     // Dates on screen read the same on every render.
     await page.clock.setFixedTime(new Date("2026-12-16T10:30:00+05:30"));
-    createCompany();
+    // The project of video 3.1 with the location tree of video 3.2, and no BOQ yet (B1).
+    const id = await buildState("B1");
     await signInOffCamera(page, PEOPLE.projectManager);
-    // A fresh, empty building project for the sample customer, as the project manager makes it.
-    const res = await page.request.post("/api/v1/projects", {
-      data: { code: "NR-T1", name: "Neelvana Residency", vertical: "building", newCustomerName: PEOPLE.customer, city: "Pune", startDate: "2026-11-02", endDate: "2028-03-31" },
-    });
-    expect(res.ok(), await res.text()).toBe(true);
-    const { id } = (await res.json()) as { id: string };
     await page.goto(`/projects/${id}`);
     await expect(page.getByRole("link", { name: "BOQ", exact: true })).toBeVisible();
     await page.mouse.move(683, 420);
