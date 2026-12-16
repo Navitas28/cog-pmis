@@ -1,0 +1,118 @@
+ERMHDR	20.12	2026-08-24	Project	planner	planner	dbxDatabaseNoName	Project Management	INR
+%T	UDFTYPE
+%F	udf_type_id	table_name	udf_type_name	udf_type_label	logical_data_type
+%R	9101	TASK	user_field_1	Location	FT_TEXT
+%R	9102	TASK	user_field_2	BOQ items	FT_TEXT
+%T	PROJECT
+%F	proj_id	proj_short_name	clndr_id	plan_start_date	scd_end_date	last_recalc_date
+%R	4401	NR-P6	98	2026-09-01 08:00	2027-01-14 17:00	2026-09-01 08:00
+%T	CALENDAR
+%F	clndr_id	default_flag	clndr_name	proj_id	clndr_type	day_hr_cnt	week_hr_cnt	clndr_data
+%R	98	Y	Site calendar - six day week		CA_Base	8	48	(0||CalendarData()((0||DaysOfWeek()((0||1()())(0||2()((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)())))(0||3()((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)())))(0||4()((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)())))(0||5()((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)())))(0||6()((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)())))(0||7()((0||0(f|12:00|s|08:00)())(0||1(f|17:00|s|13:00)())))))(0||Exceptions()((0||0(d|46297)())))))
+%T	PROJWBS
+%F	wbs_id	proj_id	seq_num	proj_node_flag	wbs_short_name	wbs_name	parent_wbs_id
+%R	5100	4401	0	Y	NR-P6	Neelvana Residency	
+%R	5101	4401	1	N	SUB	Substructure	5100
+%R	5102	4401	2	N	STR	Tower 1 structure	5100
+%R	5103	4401	3	N	BLK	Tower 1 blockwork and terrace	5100
+%T	ACTVTYPE
+%F	actv_code_type_id	actv_short_len	seq_num	actv_code_type	proj_id	actv_code_type_scope
+%R	811	2	1	Tower	4401	AS_Project
+%R	812	2	2	Floor	4401	AS_Project
+%T	TASK
+%F	task_id	proj_id	wbs_id	clndr_id	status_code	task_type	duration_type	task_code	task_name	remain_drtn_hr_cnt	target_drtn_hr_cnt	early_start_date	early_end_date	target_start_date	target_end_date
+%R	7000	4401	5101	98	TK_NotStart	TT_Mile	DT_FixedDrtn	A1000	Site mobilisation	0	0	2026-09-01 08:00	2026-09-01 08:00	2026-09-01 08:00	2026-09-01 08:00
+%R	7001	4401	5101	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1010	Excavation and filling	200	200	2026-09-01 08:00	2026-09-25 17:00	2026-09-01 08:00	2026-09-25 17:00
+%R	7002	4401	5101	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1020	PCC below footings	112	112	2026-09-04 08:00	2026-09-17 17:00	2026-09-04 08:00	2026-09-17 17:00
+%R	7003	4401	5102	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1030	Floor 1 slab	96	96	2026-10-13 08:00	2026-10-24 17:00	2026-10-13 08:00	2026-10-24 17:00
+%R	7004	4401	5102	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1040	Floor 2 slab	96	96	2026-10-27 08:00	2026-11-07 17:00	2026-10-27 08:00	2026-11-07 17:00
+%R	7005	4401	5102	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1050	Floor 3 slab	96	96	2026-11-10 08:00	2026-11-21 17:00	2026-11-10 08:00	2026-11-21 17:00
+%R	7006	4401	5102	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1060	Floor 4 slab	96	96	2026-11-24 08:00	2026-12-05 17:00	2026-11-24 08:00	2026-12-05 17:00
+%R	7007	4401	5102	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1070	Floor 5 slab	96	96	2026-12-08 08:00	2026-12-19 17:00	2026-12-08 08:00	2026-12-19 17:00
+%R	7008	4401	5103	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1080	Floor 1 blockwork	120	120	2026-11-03 08:00	2026-11-17 17:00	2026-11-03 08:00	2026-11-17 17:00
+%R	7009	4401	5103	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1090	Floor 2 blockwork	120	120	2026-11-17 08:00	2026-12-01 17:00	2026-11-17 08:00	2026-12-01 17:00
+%R	7010	4401	5103	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1100	Floor 3 blockwork	120	120	2026-12-01 08:00	2026-12-15 17:00	2026-12-01 08:00	2026-12-15 17:00
+%R	7011	4401	5103	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1110	Floor 4 blockwork	120	120	2026-12-15 08:00	2026-12-29 17:00	2026-12-15 08:00	2026-12-29 17:00
+%R	7012	4401	5103	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1120	Floor 5 blockwork	120	120	2026-12-29 08:00	2027-01-12 17:00	2026-12-29 08:00	2027-01-12 17:00
+%R	7013	4401	5103	98	TK_NotStart	TT_Task	DT_FixedDrtn	A1130	Terrace waterproofing	80	80	2027-01-05 08:00	2027-01-14 17:00	2027-01-05 08:00	2027-01-14 17:00
+%R	7014	4401	5102	98	TK_NotStart	TT_FinMile	DT_FixedDrtn	A1140	Structure complete	0	0	2026-12-20 08:00	2026-12-20 08:00	2026-12-20 08:00	2026-12-20 08:00
+%T	ACTVCODE
+%F	actv_code_id	parent_actv_code_id	actv_code_type_id	actv_code_name	short_name	seq_num
+%R	81101		811	Tower 1	1	1
+%R	81201		812	Floor 1	F1	1
+%R	81202		812	Floor 2	F2	2
+%R	81203		812	Floor 3	F3	3
+%R	81204		812	Floor 4	F4	4
+%R	81205		812	Floor 5	F5	5
+%T	TASKPRED
+%F	task_pred_id	task_id	pred_task_id	proj_id	pred_proj_id	pred_type	lag_hr_cnt
+%R	1	7001	7000	4401	4401	PR_FS	0
+%R	2	7002	7001	4401	4401	PR_SS	16
+%R	3	7003	7002	4401	4401	PR_FS	0
+%R	4	7004	7003	4401	4401	PR_FS	0
+%R	5	7005	7004	4401	4401	PR_FS	0
+%R	6	7006	7005	4401	4401	PR_FS	0
+%R	7	7007	7006	4401	4401	PR_FS	0
+%R	8	7008	7003	4401	4401	PR_FS	56
+%R	9	7009	7004	4401	4401	PR_FS	56
+%R	10	7009	7008	4401	4401	PR_FS	0
+%R	11	7010	7005	4401	4401	PR_FS	56
+%R	12	7010	7009	4401	4401	PR_FS	0
+%R	13	7011	7006	4401	4401	PR_FS	56
+%R	14	7011	7010	4401	4401	PR_FS	0
+%R	15	7012	7007	4401	4401	PR_FS	56
+%R	16	7012	7011	4401	4401	PR_FS	0
+%R	17	7013	7012	4401	4401	PR_SS	56
+%R	18	7014	7007	4401	4401	PR_FS	0
+%T	TASKACTV
+%F	task_id	actv_code_type_id	actv_code_id	proj_id
+%R	7003	811	81101	4401
+%R	7003	812	81201	4401
+%R	7004	811	81101	4401
+%R	7004	812	81202	4401
+%R	7005	811	81101	4401
+%R	7005	812	81203	4401
+%R	7006	811	81101	4401
+%R	7006	812	81204	4401
+%R	7007	811	81101	4401
+%R	7007	812	81205	4401
+%R	7008	811	81101	4401
+%R	7008	812	81201	4401
+%R	7009	811	81101	4401
+%R	7009	812	81202	4401
+%R	7010	811	81101	4401
+%R	7010	812	81203	4401
+%R	7011	811	81101	4401
+%R	7011	812	81204	4401
+%R	7012	811	81101	4401
+%R	7012	812	81205	4401
+%R	7013	811	81101	4401
+%T	UDFVALUE
+%F	udf_type_id	fk_id	proj_id	udf_text
+%R	9101	7001	4401	Block A
+%R	9102	7001	4401	1.1, 1.2
+%R	9101	7002	4401	Block A
+%R	9102	7002	4401	2.1
+%R	9101	7003	4401	Tower 1 > Floor 1
+%R	9102	7003	4401	2.2, 2.3
+%R	9101	7004	4401	Tower 1 > Floor 2
+%R	9102	7004	4401	2.2, 2.3
+%R	9101	7005	4401	Tower 1 > Floor 3
+%R	9102	7005	4401	2.2, 2.3
+%R	9101	7006	4401	Tower 1 > Floor 4
+%R	9102	7006	4401	2.2, 2.3
+%R	9101	7007	4401	Tower 1 > Floor 5
+%R	9102	7007	4401	2.2, 2.3
+%R	9101	7008	4401	Tower 1 > Floor 1
+%R	9102	7008	4401	3.1, 3.2
+%R	9101	7009	4401	Tower 1 > Floor 2
+%R	9102	7009	4401	3.1, 3.2
+%R	9101	7010	4401	Tower 1 > Floor 3
+%R	9102	7010	4401	3.1, 3.2
+%R	9101	7011	4401	Tower 1 > Floor 4
+%R	9102	7011	4401	3.1, 3.2
+%R	9101	7012	4401	Tower 1 > Floor 5
+%R	9102	7012	4401	3.1, 3.2
+%R	9101	7013	4401	Tower 1 > Floor 5
+%R	9102	7013	4401	5.1
+%E

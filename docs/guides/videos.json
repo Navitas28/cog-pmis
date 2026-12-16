@@ -932,6 +932,514 @@
       "chapters": [],
       "youtube": null,
       "status": "planned"
+    },
+    {
+      "id": "4.1",
+      "slug": "project-from-ms-project",
+      "title": "Create a project from your MS Project file",
+      "thumbTitle": "Project from MS Project",
+      "playlist": 4,
+      "promise": "turn your schedule file into a project with locations, draft BOQ items and activities",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "next": {
+        "id": "4.2",
+        "title": "The setup list"
+      },
+      "guideStep": "18",
+      "script": "e2e/videos/4.1-project-from-ms-project.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/new",
+        "/project-imports/$importId"
+      ],
+      "tags": [
+        "MS Project import",
+        "project from schedule",
+        "construction schedule"
+      ],
+      "topicHashtag": "MSProject",
+      "goodToKnow": [
+        "MS Project (.mpp, .xml, .mpx) and Primavera P6 (.xer, .xml) files are read.",
+        "Your file is never changed, and nothing is written back to it.",
+        "One project per import: a file with several projects asks which one."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "4.2",
+      "slug": "setup-list",
+      "title": "The setup list - fill in what your file did not have",
+      "thumbTitle": "The setup list",
+      "playlist": 4,
+      "promise": "read what is missing from a new project, what it blocks, and fix it from the links",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "4.1",
+        "title": "Create a project from MS Project"
+      },
+      "next": {
+        "id": "4.3",
+        "title": "Pair your contract BOQ"
+      },
+      "guideStep": "19",
+      "script": "e2e/videos/4.2-setup-list.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId",
+        "/projects/$projectId/settings"
+      ],
+      "tags": [
+        "project setup",
+        "missing data",
+        "project checklist"
+      ],
+      "topicHashtag": "ProjectSetup",
+      "goodToKnow": [
+        "Something left missing never creates a task or a reminder; it stays on the setup list until fixed."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "4.3",
+      "slug": "boq-pairing",
+      "title": "Import the contract BOQ and pair it with the draft items",
+      "thumbTitle": "Pair your contract BOQ",
+      "playlist": 4,
+      "promise": "bring in the contract rates and quantities without breaking the schedule's links",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "4.2",
+        "title": "The setup list"
+      },
+      "next": {
+        "id": "4.4",
+        "title": "Activities link to work"
+      },
+      "guideStep": "20",
+      "script": "e2e/videos/4.3-boq-pairing.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "BOQ import",
+        "contract BOQ",
+        "BOQ pairing"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "Pairing is one row to one draft item, by code, then by name; units and quantities are not compared.",
+        "Pairs are not remembered for the next file."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "4.4",
+      "slug": "activities-link",
+      "title": "Assign the work and watch activities link themselves",
+      "thumbTitle": "Activities link to work",
+      "playlist": 4,
+      "promise": "assign quantities so the activities waiting for work link to it",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "4.3",
+        "title": "Pair your contract BOQ"
+      },
+      "next": {
+        "id": "4.5",
+        "title": "Import a Primavera schedule"
+      },
+      "guideStep": "21",
+      "script": "e2e/videos/4.4-activities-link.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "BOQ allocation",
+        "schedule links",
+        "activity linking"
+      ],
+      "topicHashtag": "Schedule",
+      "goodToKnow": [
+        "An activity whose links you removed by hand links itself again to the next matching assignment."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "4.5",
+      "slug": "primavera-schedule",
+      "title": "Import a Primavera or MS Project schedule into a project",
+      "thumbTitle": "Import a P6 schedule",
+      "playlist": 4,
+      "promise": "import Primavera P6 or MS Project into a project, keep activity IDs and lags, and import updates again",
+      "roles": [
+        "Planner",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.6",
+        "title": "Import your schedule"
+      },
+      "next": {
+        "id": "4.6",
+        "title": "Undo an import"
+      },
+      "guideStep": "22",
+      "script": "e2e/videos/4.5-primavera-schedule.video.ts",
+      "permission": {
+        "module": "schedule",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "Primavera P6 import",
+        "XER import",
+        "MS Project import"
+      ],
+      "topicHashtag": "Primavera",
+      "goodToKnow": [
+        "Nothing is written back to MS Project or Primavera.",
+        "P6 baselines, steps, expenses and resource rates are not imported.",
+        "Durations are read in calendar days; lags in working days."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "4.6",
+      "slug": "undo-import",
+      "title": "Undo an import",
+      "thumbTitle": "Undo an import",
+      "playlist": 4,
+      "promise": "undo a wrong BOQ, schedule or project import from the Import log",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.3",
+        "title": "Import your BOQ from Excel"
+      },
+      "next": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "guideStep": "24",
+      "script": "e2e/videos/4.6-undo-import.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/imports",
+        "/projects/new"
+      ],
+      "tags": [
+        "undo import",
+        "import log",
+        "revert import"
+      ],
+      "topicHashtag": "Import",
+      "goodToKnow": [
+        "An undone project keeps its code: a new project cannot use it.",
+        "An import cannot be undone once anything it made was changed or used."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "8.1",
+      "slug": "road-project",
+      "title": "Create a road project and split it into stretches",
+      "thumbTitle": "Create a road project",
+      "playlist": 8,
+      "promise": "set up a road by its length, split it by chainage and add structures",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "next": {
+        "id": "8.2",
+        "title": "Road BOQ by layer"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.1-road-project.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/new",
+        "/projects/$projectId/locations"
+      ],
+      "tags": [
+        "road project",
+        "chainage",
+        "highway project management"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "Road items have no categories yet, so progress by location reports Started and Completed."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "8.2",
+      "slug": "road-boq",
+      "title": "Road BOQ - assign work by layer and stretch",
+      "thumbTitle": "Road BOQ by layer",
+      "playlist": 8,
+      "promise": "import the road BOQ and spread a layer over the stretches",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "8.1",
+        "title": "Create a road project"
+      },
+      "next": {
+        "id": "8.3",
+        "title": "Road progress by chainage"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.2-road-boq.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "road BOQ",
+        "WMM",
+        "road layers"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "An allocation import from Excel sets plain quantities, with no layer or chainage; spread road work on screen."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "8.3",
+      "slug": "road-progress",
+      "title": "Record road progress over a chainage range",
+      "thumbTitle": "Road progress by chainage",
+      "playlist": 8,
+      "promise": "report a layer done over a chainage range, per side, and correct a failed stretch",
+      "roles": [
+        "Site engineer",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "8.2",
+        "title": "Road BOQ by layer"
+      },
+      "next": {
+        "id": "8.4",
+        "title": "The road map"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.3-road-progress.video.ts",
+      "permission": {
+        "module": "progress",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/progress"
+      ],
+      "tags": [
+        "road progress",
+        "chainage progress",
+        "site progress"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "Chainage measured in the measurement book is not drawn on the map yet."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "8.4",
+      "slug": "road-map",
+      "title": "Import the alignment and read the road map",
+      "thumbTitle": "The road map",
+      "playlist": 8,
+      "promise": "put the road on the map and see each layer's progress along it",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "8.3",
+        "title": "Road progress by chainage"
+      },
+      "next": {
+        "id": "9.6",
+        "title": "Roads in 3D"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.4-road-map.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId"
+      ],
+      "tags": [
+        "road alignment",
+        "KML import",
+        "road progress map"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "The alignment comes from a KML, GPX or GeoJSON line."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 300,
+        "width": 800,
+        "height": 750
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
     }
   ]
 }

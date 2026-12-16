@@ -112,7 +112,7 @@ export async function apiAs(person: Person): Promise<APIRequestContext> {
   return api;
 }
 
-async function ok<T>(res: Awaited<ReturnType<APIRequestContext["post"]>>, what: string): Promise<T> {
+export async function ok<T>(res: Awaited<ReturnType<APIRequestContext["post"]>>, what: string): Promise<T> {
   if (!res.ok()) throw new Error(`${what}: ${res.status()} ${await res.text()}`);
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
@@ -124,7 +124,7 @@ interface Batch {
 }
 
 /** Uploads a file to the import engine, checks it with the suggested column matching and commits it, as the wizard does. */
-async function importFile(api: APIRequestContext, projectId: string, entity: string, file: string) {
+export async function importFile(api: APIRequestContext, projectId: string, entity: string, file: string) {
   const buffer = await readFile(file);
   const name = path.basename(file);
   const analysis = await ok<{ batch: { id: string }; sheet: string; headerRow: number; mapping: Record<string, number> }>(
@@ -146,20 +146,20 @@ async function importFile(api: APIRequestContext, projectId: string, entity: str
   if (done.status !== "committed") throw new Error(`${name} was not imported: ${done.status}`);
 }
 
-interface BoqItem {
+export interface BoqItem {
   id: string;
   code: string;
   quantity: string | null;
   isLeaf: boolean;
 }
-interface LocationNode {
+export interface LocationNode {
   id: string;
   name: string;
   nodeType: string;
 }
 
-const boqOf = async (api: APIRequestContext, projectId: string) => ok<BoqItem[]>(await api.get(`/api/v1/projects/${projectId}/boq`), "Reading the BOQ");
-const locationsOf = async (api: APIRequestContext, projectId: string) => ok<LocationNode[]>(await api.get(`/api/v1/projects/${projectId}/locations`), "Reading the locations");
+export const boqOf = async (api: APIRequestContext, projectId: string) => ok<BoqItem[]>(await api.get(`/api/v1/projects/${projectId}/boq`), "Reading the BOQ");
+export const locationsOf = async (api: APIRequestContext, projectId: string) => ok<LocationNode[]>(await api.get(`/api/v1/projects/${projectId}/locations`), "Reading the locations");
 
 /** One step of the chain: what turns the state before into `state`. */
 const STEPS: Record<StartState, (api: APIRequestContext, projectId: string) => Promise<void>> = {
