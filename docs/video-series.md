@@ -593,7 +593,7 @@ Publish each path as its own YouTube playlist, so a person can be sent one link.
 | Second tenant "Other Construction Co", "Other Co Warehouse" | `seed/index.ts:121-128` | Not visible to Navkar users | None; keep it out of any picker |
 | People: Anita Rao, Vikram Shetty, Ravi Kumar, Meera Iyer, Kavya Nair, Suresh Naik, Mahesh Gowda | seed | Common names, fine | Keep, with the fictional line |
 | Comment and task texts ("7-day cube results", "walk the 4th floor on Friday") | `seed/collaboration.ts` | Realistic and professional | Keep |
-| Sample BOQ titles ("BILL OF QUANTITIES - RESIDENTIAL TOWER, WHITEFIELD", "Rev 2") | `docs/guides/files` | Fine | Keep; rename the files for recording |
+| Sample file titles and people (Whitefield, SH-17, the seed's names) | `docs/guides/files` | A real place and a real highway on screen in the import wizard | Done: the generators (`sample-boq.ts`, `sample-schedule.ts`) write "Neelvana Residency, Tower 1" and "Hosakere Bypass" and the sample company's people; files are still renamed for recording |
 
 ## 9. Gaps
 

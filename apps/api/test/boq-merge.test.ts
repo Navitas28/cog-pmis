@@ -31,7 +31,7 @@ const mppDoc = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "project
 const unique = Date.now().toString(36).toUpperCase();
 
 /**
- * A BOQ sheet laid out like the customer's contract BOQ that matches project.mpp (Mantri Flora): a code split over two
+ * A BOQ sheet laid out like the customer's contract BOQ that matches project.mpp: a code split over two
  * columns ("EXV-" and "1"), lettered sub-items in the second column, quantities per tower, notes and subtotals. Its
  * codes are the contract's, never the schedule's outline numbers.
  */
@@ -129,7 +129,7 @@ describe("BOQ Excel merge into the draft items of a project import", () => {
     expect(drafts.get("1.1.1.1")).toMatchObject({ name: "upto 1.5 m depth", unit: null, quantity: null, rate: null });
     expect(drafts.get("1.1.1.1")!.gaps).toEqual(expect.arrayContaining(["boq_item_no_rate", "boq_item_no_quantity", "boq_item_no_unit"]));
 
-    const up = await pm.post(`/api/v1/projects/${projectId}/imports/boq_item`).attach("file", await floraBoq(), "Mantri Flora BOQ.xlsx").expect(201);
+    const up = await pm.post(`/api/v1/projects/${projectId}/imports/boq_item`).attach("file", await floraBoq(), "Contract BOQ.xlsx").expect(201);
     batchId = up.body.batch.id;
     const dry = await pm.post(`/api/v1/imports/batches/${batchId}/dry-run`).send({ sheet: up.body.sheet, headerRow: up.body.headerRow, mapping: up.body.mapping }).expect(200);
     // Before any pairing every row of the file is a new item: no code is the same.

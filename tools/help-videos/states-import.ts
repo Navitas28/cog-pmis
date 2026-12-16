@@ -15,10 +15,9 @@
  * The project manager builds every state, as on screen. Only invented files are used, never anything from docs/samples.
  */
 import type { APIRequestContext } from "@playwright/test";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ExcelJS from "exceljs";
 import { contractBoqFile, msProjectFile, TAMARIND } from "./import-files";
 import { createCompany, PEOPLE } from "./sample-company";
 import { apiAs, boqOf, importFile, locationsOf, ok } from "./states";
@@ -131,18 +130,10 @@ export const ROAD = {
   lengthKm: 10,
 } as const;
 
-/** The road BOQ sample under a name a customer would give it, its title naming this road. */
+/** The road BOQ sample, whose title names this road, under a name a customer would give it. */
 export async function roadBoqFile() {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(path.join(FILES, "sample-road-boq.xlsx"));
-  const sheet = wb.worksheets[0]!;
-  sheet.eachRow((row) =>
-    row.eachCell((cell) => {
-      if (typeof cell.value === "string" && cell.value.startsWith("BILL OF QUANTITIES")) cell.value = "BILL OF QUANTITIES - HOSAKERE BYPASS, KM 0 TO 10";
-    }),
-  );
   const file = path.join(await mkdtemp(path.join(tmpdir(), "help-video-")), "Hosakere Bypass BOQ Rev 1.xlsx");
-  await wb.xlsx.writeFile(file);
+  await copyFile(path.join(FILES, "sample-road-boq.xlsx"), file);
   return file;
 }
 

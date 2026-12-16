@@ -799,7 +799,7 @@
       },
       "next": {
         "id": "3.8",
-        "title": "BOQ approval"
+        "title": "Approve the BOQ"
       },
       "guideStep": "07",
       "script": "e2e/videos/3.7-freeze-baseline.video.ts",
