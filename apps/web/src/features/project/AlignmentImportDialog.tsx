@@ -133,7 +133,7 @@ export default function AlignmentImportDialog({ projectId, startChainage, endCha
         </>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[18rem_1fr]">
         <div className="space-y-4">
           <input
             ref={input}

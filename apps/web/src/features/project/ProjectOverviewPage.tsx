@@ -131,7 +131,7 @@ function OverviewWidgets({ project: p, home, curve }: { project: ProjectSummary;
     <>
       {rows.map((row) =>
         row[0]!.half ? (
-          <div key={row[0]!.key} className="grid gap-6 xl:grid-cols-2">
+          <div key={row[0]!.key} className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {row.map((w, i) => (
               <div key={w.key} className={cn("min-w-0 [&>*]:h-full", row.length % 2 === 1 && i === row.length - 1 && "xl:col-span-2")}>
                 {w.n}
@@ -269,7 +269,7 @@ function SpatialCard({ projectId, vertical }: { projectId: string; vertical: str
     );
   }
   return (
-    <div className="grid gap-6 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <Card>
         <CardHeader
           title={`${L(overview.level, "many")} by ${inSentence(L(overview.column))}`}

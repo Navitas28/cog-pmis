@@ -74,7 +74,7 @@ export function ProgressPage() {
         </Card>
       )}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader title={`${L("progress")} by ${inSentence(L("location"))}`} subtitle="Bar: achieved. Dark mark: planned by today. Click a row to see its updates." />
           <CardBody className="px-0 pb-2">
@@ -146,7 +146,7 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
           key={r.id}
           role="group"
           aria-label={r.name}
-          className={cn("group flex cursor-pointer items-center gap-3 border-b border-line px-7 py-2.5 last:border-b-0 hover:bg-slate-50", selectedId === r.id && "bg-brand-50 hover:bg-brand-50")}
+          className={cn("group flex cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 md:px-7 last:border-b-0 hover:bg-slate-50", selectedId === r.id && "bg-brand-50 hover:bg-brand-50")}
           onClick={() => onSelect(r)}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: r.depth * 20 }}>
@@ -175,19 +175,19 @@ function LocationProgressTree({ rows, selectedId, onSelect, onRecord }: { rows: 
             </span>
           </div>
           {r.percent !== null ? (
-            <div className="flex w-[16.25rem] shrink-0 items-center gap-3">
+            <div className="flex w-36 shrink-0 items-center gap-3 md:w-[16.25rem]">
               <ProgressBar value={r.percent} planned={r.plannedPercent ?? undefined} className="flex-1" />
               <span className={cn("tabular w-14 text-right text-sm font-medium", behind && "text-warn")} title={r.plannedPercent !== null ? `Planned ${r.plannedPercent.toFixed(1)}%` : undefined}>
                 {r.percent.toFixed(1)}%
               </span>
             </div>
           ) : (
-            <span className="w-[16.25rem] shrink-0 text-right text-[0.8125rem] text-muted">No work placed</span>
+            <span className="w-36 shrink-0 text-right text-[0.8125rem] text-muted md:w-[16.25rem]">No work placed</span>
           )}
           <Button
             size="sm"
             variant="ghost"
-            className={cn("opacity-0 group-hover:opacity-100 focus:opacity-100", (r.percent === null || !onRecord) && "invisible")}
+            className={cn("opacity-0 group-hover:opacity-100 focus:opacity-100 max-md:opacity-100", (r.percent === null || !onRecord) && "invisible")}
             aria-label={`Record ${inSentence(L("progress"))} at ${r.name}`}
             onClick={(e) => {
               e.stopPropagation();

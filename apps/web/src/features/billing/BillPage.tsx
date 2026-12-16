@@ -244,7 +244,7 @@ export function BillPage() {
               ? `On ${formatDate(b.certifiedOn)}${b.certificationReference ? `, ${b.certificationReference}` : ""}`
               : b.claimedOn
                 ? `${status.label} since ${formatDate(b.claimedOn)}`
-                : `${b.lineCount} lines`
+                : `${b.lineCount} ${b.lineCount === 1 ? "line" : "lines"}`
           }
         />
         <StatTile
@@ -431,7 +431,7 @@ export function BillPage() {
         </CardBody>
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title={`${L("payment_terms")} of this bill`} subtitle="Copied from the contract when the bill was made." />
           <CardBody className="space-y-3 pt-1 text-sm">
