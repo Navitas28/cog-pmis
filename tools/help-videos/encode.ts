@@ -260,10 +260,12 @@ export interface EncodeInput {
   brand: Branding;
   intro: Clip;
   outro: Clip;
+  /** A draft: 1280x720 at a fast preset, for checking a script before the real render. */
+  preview?: boolean;
 }
 
 /** Writes `video.mp4`, `captions.vtt` and `marks.json` into `out`, and returns the timeline. */
-export async function encode({ out, title, log, brand, intro, outro }: EncodeInput): Promise<Timeline> {
+export async function encode({ out, title, log, brand, intro, outro, preview = false }: EncodeInput): Promise<Timeline> {
   const work = path.join(out, ".work");
   const t = timeline(log, intro, outro, brand.lowers);
   const s = (ms: number) => (ms / 1000).toFixed(3);
@@ -310,7 +312,7 @@ export async function encode({ out, title, log, brand, intro, outro }: EncodeInp
     ...lowers,
     `[sting][title]xfade=transition=fade:duration=${s(TIMING.fadeMs)}:offset=${s(t.titleAtMs)}[st]`,
     `[st][r${n}]xfade=transition=fade:duration=${s(TIMING.fadeMs)}:offset=${s(t.recordingAtMs)}[str]`,
-    `[str][end]xfade=transition=fade:duration=${s(TIMING.endFadeMs)}:offset=${s(t.endAtMs)},${TO_VIDEO}[vout]`,
+    `[str][end]xfade=transition=fade:duration=${s(TIMING.endFadeMs)}:offset=${s(t.endAtMs)},${preview ? "scale=1280:720:flags=lanczos," : ""}${TO_VIDEO}[vout]`,
   ].join(";");
 
   const video = path.join(out, "video.mp4");
@@ -324,7 +326,7 @@ export async function encode({ out, title, log, brand, intro, outro }: EncodeInp
     "-i", meta,
     "-filter_complex", graph,
     "-map", "[vout]", "-map", `${audioInput}:a`, "-map_metadata", String(metaInput), "-map_chapters", String(metaInput),
-    ...X264, "-r", String(FPS), "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", s(t.durationMs), "-movflags", "+faststart", video,
+    ...(preview ? X264.map((a) => (a === "slow" ? "veryfast" : a === "18" ? "23" : a)) : X264), "-r", String(FPS), "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", s(t.durationMs), "-movflags", "+faststart", video,
   ]);
 
   await writeFile(path.join(out, "captions.vtt"), captionsOf(t.lines));

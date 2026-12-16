@@ -13,9 +13,12 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Clip, defaultVoice, narrate } from "./voice";
 
-/** CSS pixels of the recorded window, and the scale it is drawn at: 1366x768 at 1.5 gives 2049x1152 frames. */
+/**
+ * CSS pixels of the recorded window, and the scale it is drawn at: 1366x768 at 1.5 gives 2049x1152 frames. A draft
+ * render (`npm run videos:render -- 3.3 --preview`, HELP_VIDEO_PREVIEW=1) draws at scale 1, which is enough for 720p.
+ */
 export const VIEWPORT = { width: 1366, height: 768 };
-export const SCALE = 1.5;
+export const SCALE = process.env.HELP_VIDEO_PREVIEW === "1" ? 1 : 1.5;
 /** The pause after each line before the next step starts. */
 const PAUSE_MS = 400;
 /** A chapter starts with a pause in the voice while its lower third comes in (docs/video-branding.md, section 11). */

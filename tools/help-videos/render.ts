@@ -8,6 +8,9 @@
  * Records on its own end-to-end stack (playwright.config.ts): a fresh `pmis_videos_e2e` database and the
  * `pmis-files-videos-e2e` bucket on the local Docker services, with an API and a web server on ports of their own,
  * so it runs beside `npm run dev` and `npm run e2e`. Never Supabase. E2E_BASE_URL records against a running stack.
+ *
+ * `--preview` makes a quick draft for checking a script: recorded at scale 1, encoded at 1280x720 with a fast preset,
+ * and never written into the manifest.
  */
 import type { HelpVideo } from "@pmis/shared";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -64,13 +67,13 @@ function loudness(file: string) {
   return { lufs: Number(/I:\s+(-?[\d.]+) LUFS/.exec(summary)?.[1]), truePeak: Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(summary)?.[1]) };
 }
 
-function checks(out: string, t: Timeline) {
+function checks(out: string, t: Timeline, preview: boolean) {
   const problems: string[] = [];
   const video = path.join(out, "video.mp4");
   const p = probe(video);
   const v = p.streams.find((s) => s.codec_type === "video");
   const a = p.streams.find((s) => s.codec_type === "audio");
-  if (v?.codec_name !== "h264" || v.pix_fmt !== "yuv420p" || v.width !== 1920 || v.height !== 1080 || v.avg_frame_rate !== "30/1") problems.push(`video.mp4: video is ${JSON.stringify(v)}`);
+  if (v?.codec_name !== "h264" || v.pix_fmt !== "yuv420p" || v.width !== (preview ? 1280 : 1920) || v.height !== (preview ? 720 : 1080) || v.avg_frame_rate !== "30/1") problems.push(`video.mp4: video is ${JSON.stringify(v)}`);
   if (a?.codec_name !== "aac") problems.push("video.mp4: no AAC sound");
   if (p.chapters.length !== t.chapters.length) problems.push(`video.mp4: ${p.chapters.length} chapters, expected ${t.chapters.length}`);
   if (!moovFirst(video)) problems.push("video.mp4: moov atom is not at the start");
@@ -97,8 +100,10 @@ function checks(out: string, t: Timeline) {
 }
 
 async function main() {
-  const which = process.argv[2];
-  if (!which) throw new Error("Name the video: npm run videos:render -- 3.3");
+  const args = process.argv.slice(2);
+  const preview = args.includes("--preview");
+  const which = args.find((a) => !a.startsWith("--"));
+  if (!which) throw new Error("Name the video: npm run videos:render -- 3.3 [--preview]");
   const manifest = readManifest();
   const video = manifest.videos.find((v) => v.id === which || v.guideStep === which);
   if (!video) throw new Error(`No video ${which} in docs/guides/videos.json (use its number, such as 3.3, or its walkthrough step, such as 05)`);
@@ -117,6 +122,7 @@ async function main() {
     E2E_WEB_PORT: process.env.E2E_WEB_PORT ?? "5195",
     E2E_DATABASE: process.env.E2E_DATABASE ?? "pmis_videos_e2e",
     E2E_BUCKET: process.env.E2E_BUCKET ?? "pmis-files-videos-e2e",
+    HELP_VIDEO_PREVIEW: preview ? "1" : "",
   };
   const run = spawnSync(process.execPath, [require.resolve("@playwright/test/cli"), "test", "-c", "playwright.videos.config.ts", video.script], { cwd: ROOT, env, stdio: "inherit" });
   if (run.status !== 0) throw new Error(`Recording ${name} failed`);
@@ -133,9 +139,12 @@ async function main() {
   const poster = path.join(work, "poster.jpg");
   await copyFile(path.join(work, posterFrame.file), poster);
   const brand = loadBrand();
-  const branding = await renderBranding(video, log.chapters.map((c) => c.title), { file: poster, ...log.frameSize }, work, path.join(out, "thumbnail.png"));
+  // The thumbnail crop is in pixels of a full render; a draft's frames are smaller by the scale.
+  const k = preview ? 1 / 1.5 : 1;
+  const crop = { x: Math.round(video.thumbCrop.x * k), y: Math.round(video.thumbCrop.y * k), width: Math.round(video.thumbCrop.width * k), height: Math.round(video.thumbCrop.height * k) };
+  const branding = await renderBranding({ ...video, thumbCrop: crop }, log.chapters.map((c) => c.title), { file: poster, ...log.frameSize }, work, path.join(out, "thumbnail.png"));
 
-  const t = await encode({ out, title: `${video.title} | ${brand.product} ${video.id}`, log, brand: branding, intro, outro });
+  const t = await encode({ out, title: `${video.title} | ${brand.product} ${video.id}`, log, brand: branding, intro, outro, preview });
   // Raw frames go as soon as the video is made; the voice clips stay cached.
   for (const dir of ["frames", "brand/sting", "brand/title", "brand/end"]) rmSync(path.join(work, dir), { recursive: true, force: true });
 
@@ -144,18 +153,21 @@ async function main() {
   const yt = youtubeMetadata(video, brand, t.chapters);
   await writeFile(path.join(out, "youtube.json"), `${JSON.stringify(yt.metadata, null, 2)}\n`);
 
-  const { problems, loud } = checks(out, t);
+  const { problems, loud } = checks(out, t, preview);
   problems.push(...yt.problems);
 
   // The render's facts go into the manifest, and into render.json beside the video for a publisher elsewhere (the
   // upload workflow gets the video from a draft release, not from this checkout). The publisher adds the YouTube state.
-  const facts = renderFacts(video, out, t);
-  await writeFile(path.join(out, "render.json"), `${JSON.stringify(facts, null, 2)}\n`);
-  writeManifest({ videos: manifest.videos.map((v) => (v.id === video.id ? withRender(v, facts) : v)) });
+  // A draft is never published, so it leaves the manifest and render.json alone.
+  if (!preview) {
+    const facts = renderFacts(video, out, t);
+    await writeFile(path.join(out, "render.json"), `${JSON.stringify(facts, null, 2)}\n`);
+    writeManifest({ videos: manifest.videos.map((v) => (v.id === video.id ? withRender(v, facts) : v)) });
+  }
 
   const size = (f: string) => `${(statSync(path.join(out, f)).size / 1e6).toFixed(1)} MB`;
   const chars = t.lines.reduce((n, l) => n + l.spoken.length, 0);
-  console.log(`\n${name}: ${(t.durationMs / 1000).toFixed(1)} s, ${t.lines.length} lines, ${chars} characters spoken, ${loud.lufs} LUFS, true peak ${loud.truePeak} dBFS`);
+  console.log(`\n${name}${preview ? " (draft, 720p)" : ""}: ${(t.durationMs / 1000).toFixed(1)} s, ${t.lines.length} lines, ${chars} characters spoken, ${loud.lufs} LUFS, true peak ${loud.truePeak} dBFS`);
   console.log(`  ${out}/video.mp4 (${size("video.mp4")}), captions.vtt, chapters.json, thumbnail.png (${size("thumbnail.png")}), youtube.json, marks.json`);
   if (problems.length) throw new Error(`The video is not right:\n  ${problems.join("\n  ")}`);
 }

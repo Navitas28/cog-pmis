@@ -158,6 +158,8 @@ The source column names guide step ids and action numbers ("07 a1-8" is step 07,
 
 Each video names a start state.
 The recording script builds it through the API before recording, on the e2e stack, with the clock fixed.
+The building states B0 to B6 are built by `tools/help-videos/states.ts` (`buildState("B3")`), each from the one before, for the sample company of `tools/help-videos/sample-company.ts` instead of SEED; B2c is B2 with categories set, the start of video 3.5.
+The API takes "today" from the real clock, so those videos are recorded on the real day, with the browser clock fixed at 10:30 that day in India, and the sample schedule is moved by whole weeks so it always starts 8 to 14 days before the recording day: the screens read the same on any day, only the dates move, and the narration reads no date or count of days.
 
 | State | What exists |
 |---|---|

@@ -51,6 +51,7 @@ Run from the repo root.
   Set `E2E_BASE_URL` to run against a stack that is already running instead.
   For a parallel checkout set `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DATABASE` (ends in `_e2e`) and `E2E_BUCKET` (ends in `-e2e`).
 - `npm run videos:render -- <number>` - record and put together a customer help video of `docs/guides/videos.json` (`-- 3.3`, or its walkthrough step `-- 05`) into the gitignored `out/videos/<number>-<slug>/`, on its own end-to-end stack; needs `GOOGLE_TTS_API_KEY` and ffmpeg (ADR 0031, `docs/generate-video.md`).
+  `--preview` makes a quick 720p draft for checking a script, never written into the manifest.
 - `npm run videos:publish -- <number>...` or `-- --next <n>` - upload rendered help videos to the Cognecto YouTube channel, always private, with captions, thumbnail, playlist and description links.
   It is resumable, and stops with exit code 75 when the day's quota (about 4 videos) is used up; `--from-release` takes the videos from the draft releases of `.github/workflows/help-videos-render.yml`.
   Needs `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN`; `npm run videos:youtube-login` signs in to the channel once and writes the refresh token to the repo-root `.env`.
