@@ -164,6 +164,12 @@ test.describe("building", () => {
     await row.click();
     await expect(row).toHaveAttribute("aria-current", "true");
     await expect(panelHeading(page)).toHaveText("Floor 3");
+    // Sorted, the two towers' floors of the same name read apart by their tower.
+    await table.getByRole("button", { name: "Name", exact: true }).click();
+    const namesakes = table.getByRole("row").filter({ has: page.getByText("Floor 3", { exact: true }) });
+    await expect(namesakes).toHaveCount(2);
+    await expect(namesakes.nth(0)).toContainText("Tower 1");
+    await expect(namesakes.nth(1)).toContainText("Tower 2");
     noErrors();
   });
 

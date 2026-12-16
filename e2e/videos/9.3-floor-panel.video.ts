@@ -18,8 +18,8 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Selected 
 const tile = (page: Page, label: string) => panel(page).getByRole("region", { name: "Figures" }).getByRole("term").filter({ hasText: new RegExp(`^\\s*${label}\\s*$`) });
 /** A tile's value line. */
 const tileValue = (page: Page, label: string) => tile(page, label).locator("xpath=following-sibling::dd[1]");
-/** The progress drawer; it is found by its title text. */
-const drawer = (page: Page) => page.getByRole("dialog").filter({ hasText: "Record progress update" });
+/** The progress drawer, named by its title. */
+const drawer = (page: Page) => page.getByRole("dialog", { name: "Record progress update" });
 const tab = (page: Page, name: RegExp) => panel(page).getByRole("tablist", { name: "Sections" }).getByRole("tab", { name });
 
 /** The floor's label in the scene: there is a Floor 10 in each tower, so it is found by the floor's id. */
