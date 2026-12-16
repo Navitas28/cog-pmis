@@ -65,6 +65,14 @@ export function createCompany() {
 }
 
 /**
+ * Adds `person` to the company made by `createCompany()`, with the rules of Company settings, Users, and puts them on
+ * the projects with the given codes (the site engineer of playlist 5 joins the project of the building states).
+ */
+export function addPerson(person: Person, projectCodes: string[] = []) {
+  runApiScript("src/db/create-user.ts", ["--company", COMPANY.code, "--role", person.role, "--name", person.name, "--email", person.email, "--phone", person.phone, ...projectCodes.flatMap((c) => ["--project", c])]);
+}
+
+/**
  * The rich sample company: `createCompany()`, then its people, parties and two projects with history
  * (rich-company-data.ts).
  */

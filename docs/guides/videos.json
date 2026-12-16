@@ -932,6 +932,652 @@
       "chapters": [],
       "youtube": null,
       "status": "planned"
+    },
+    {
+      "id": "5.1",
+      "slug": "record-progress",
+      "title": "Record progress by stage or quantity, with photos",
+      "thumbTitle": "Record progress on site",
+      "playlist": 5,
+      "promise": "report today's work at a floor, by stage or by quantity, with photos",
+      "roles": [
+        "Site engineer",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "5.2",
+        "title": "Correct progress"
+      },
+      "guideStep": "08",
+      "script": "e2e/videos/5.1-record-progress.video.ts",
+      "permission": {
+        "module": "progress",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/progress"
+      ],
+      "tags": [
+        "site progress",
+        "progress update",
+        "construction progress app"
+      ],
+      "topicHashtag": "SiteProgress",
+      "goodToKnow": [
+        "Categories, their stages and stage weights are fixed for every company for now."
+      ],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "5.2",
+      "slug": "correct-progress",
+      "title": "Correct progress without losing history",
+      "thumbTitle": "Correct progress",
+      "playlist": 5,
+      "promise": "fix a wrong progress entry with a correction and a reason, and read a floor's history",
+      "roles": [
+        "Site engineer"
+      ],
+      "watchFirst": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "next": {
+        "id": "5.3",
+        "title": "AI observations"
+      },
+      "guideStep": "08",
+      "script": "e2e/videos/5.2-correct-progress.video.ts",
+      "permission": {
+        "module": "progress",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/progress"
+      ],
+      "tags": [
+        "progress correction",
+        "site progress",
+        "audit trail"
+      ],
+      "topicHashtag": "SiteProgress",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "5.3",
+      "slug": "ai-observations",
+      "title": "AI observations - accept or reject what the camera saw",
+      "thumbTitle": "Review camera AI",
+      "playlist": 5,
+      "promise": "review the progress a camera AI system estimated, and accept or reject each estimate",
+      "roles": [
+        "Site engineer",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "next": {
+        "id": "5.4",
+        "title": "Record a measurement"
+      },
+      "guideStep": "09",
+      "script": "e2e/videos/5.3-ai-observations.video.ts",
+      "permission": {
+        "module": "observations",
+        "action": "approve"
+      },
+      "routes": [
+        "/projects/$projectId/observations"
+      ],
+      "tags": [
+        "AI progress tracking",
+        "construction camera AI",
+        "Photon"
+      ],
+      "topicHashtag": "ConstructionAI",
+      "goodToKnow": [
+        "An observation of an activity alone, with no BOQ item and location, can only be rejected."
+      ],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "5.4",
+      "slug": "record-measurement",
+      "title": "Record a measurement in the measurement book",
+      "thumbTitle": "Measurement book",
+      "playlist": 5,
+      "promise": "measure work with dimensions and deductions, and send it for checking",
+      "roles": [
+        "Site engineer",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "next": {
+        "id": "6.1",
+        "title": "Check measurements"
+      },
+      "guideStep": "11",
+      "script": "e2e/videos/5.4-record-measurement.video.ts",
+      "permission": {
+        "module": "measurements",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/measurements",
+        "/projects/$projectId/measurements/$measurementId"
+      ],
+      "tags": [
+        "measurement book",
+        "MB",
+        "quantity measurement"
+      ],
+      "topicHashtag": "MeasurementBook",
+      "goodToKnow": [
+        "Measurements do not take photos yet."
+      ],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "6.1",
+      "slug": "check-measurements",
+      "title": "Check measurements and read Item position",
+      "thumbTitle": "Check measurements",
+      "playlist": 6,
+      "promise": "approve a measurement, and read scope, progress, measured and billed side by side",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "5.4",
+        "title": "Record a measurement"
+      },
+      "next": {
+        "id": "6.2",
+        "title": "Make a running bill"
+      },
+      "guideStep": "11",
+      "script": "e2e/videos/6.1-check-measurements.video.ts",
+      "permission": {
+        "module": "measurements",
+        "action": "approve"
+      },
+      "routes": [
+        "/projects/$projectId/measurements/$measurementId",
+        "/projects/$projectId/item-position"
+      ],
+      "tags": [
+        "measurement book",
+        "item position",
+        "quantity reconciliation"
+      ],
+      "topicHashtag": "MeasurementBook",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "6.2",
+      "slug": "make-running-bill",
+      "title": "Make a running bill from approved measurements",
+      "thumbTitle": "Make a running bill",
+      "playlist": 6,
+      "promise": "set payment terms with retention, and make a cumulative running bill from approved measurements",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "6.1",
+        "title": "Check measurements"
+      },
+      "next": {
+        "id": "6.3",
+        "title": "Bill approval and receipt"
+      },
+      "guideStep": "12",
+      "script": "e2e/videos/6.2-make-running-bill.video.ts",
+      "permission": {
+        "module": "bills",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/bills",
+        "/projects/$projectId/bills/$billId"
+      ],
+      "tags": [
+        "running bill",
+        "RA bill",
+        "contractor billing"
+      ],
+      "topicHashtag": "RABill",
+      "goodToKnow": [
+        "Running bills carry no GST yet.",
+        "One bill is open at a time, and bills are item-rate only."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "6.3",
+      "slug": "bill-certification-receipt",
+      "title": "Bill approval, certification and receipt",
+      "thumbTitle": "Certify and receive",
+      "playlist": 6,
+      "promise": "approve a bill, record what the customer certified, and the money received",
+      "roles": [
+        "Project manager",
+        "QS",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "6.2",
+        "title": "Make a running bill"
+      },
+      "next": {
+        "id": "6.4",
+        "title": "Raise a variation"
+      },
+      "guideStep": "12",
+      "script": "e2e/videos/6.3-bill-certification-receipt.video.ts",
+      "permission": {
+        "module": "bills",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/bills",
+        "/projects/$projectId/bills/$billId"
+      ],
+      "tags": [
+        "running bill",
+        "bill certification",
+        "payment receipt"
+      ],
+      "topicHashtag": "RABill",
+      "goodToKnow": [
+        "Running bills carry no GST yet.",
+        "Retention releases are not recorded yet."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "6.4",
+      "slug": "raise-variation",
+      "title": "Raise a variation on a confirmed BOQ",
+      "thumbTitle": "Raise a variation",
+      "playlist": 6,
+      "promise": "change a confirmed quantity or rate through a variation, and submit it for approval",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "3.8",
+        "title": "Get the BOQ approved"
+      },
+      "next": {
+        "id": "6.5",
+        "title": "Approve a variation"
+      },
+      "guideStep": "13",
+      "script": "e2e/videos/6.4-raise-variation.video.ts",
+      "permission": {
+        "module": "variations",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/projects/$projectId/variations",
+        "/projects/$projectId/variations/$variationId"
+      ],
+      "tags": [
+        "variation",
+        "change order",
+        "BOQ variation"
+      ],
+      "topicHashtag": "Variation",
+      "goodToKnow": [
+        "The list of variation reasons is fixed for now."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "6.5",
+      "slug": "approve-variation",
+      "title": "Approve a variation and read the revised contract value",
+      "thumbTitle": "Approve a variation",
+      "playlist": 6,
+      "promise": "approve a variation, and read the original, current and revised contract values",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "6.4",
+        "title": "Raise a variation"
+      },
+      "next": {
+        "id": "6.6",
+        "title": "Cash flow"
+      },
+      "guideStep": "13",
+      "script": "e2e/videos/6.5-approve-variation.video.ts",
+      "permission": {
+        "module": "variations",
+        "action": "approve"
+      },
+      "routes": [
+        "/projects/$projectId/variations",
+        "/projects/$projectId/variations/$variationId",
+        "/projects/$projectId/item-position"
+      ],
+      "tags": [
+        "variation approval",
+        "change order",
+        "revised contract value"
+      ],
+      "topicHashtag": "Variation",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "6.6",
+      "slug": "cash-flow-forecast",
+      "title": "Cash flow and the cash forecast",
+      "thumbTitle": "Cash flow forecast",
+      "playlist": 6,
+      "promise": "read when money is expected in, line by line, and what moves it",
+      "roles": [
+        "Director",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "6.3",
+        "title": "Bill approval and receipt"
+      },
+      "next": {
+        "id": "7.1",
+        "title": "Open the month"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/6.6-cash-flow-forecast.video.ts",
+      "permission": {
+        "module": "cash",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId",
+        "/projects/$projectId/cash-forecast"
+      ],
+      "tags": [
+        "cash flow",
+        "cash forecast",
+        "construction finance"
+      ],
+      "topicHashtag": "CashFlow",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "7.1",
+      "slug": "open-month-targets",
+      "title": "Open the month and set targets",
+      "thumbTitle": "Set monthly targets",
+      "playlist": 7,
+      "promise": "open a monthly period and commit to targets proposed from the plan",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.7",
+        "title": "Freeze the baseline"
+      },
+      "next": {
+        "id": "7.2",
+        "title": "Behind target"
+      },
+      "guideStep": "14",
+      "script": "e2e/videos/7.1-open-month-targets.video.ts",
+      "permission": {
+        "module": "periods",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/periods"
+      ],
+      "tags": [
+        "monthly review",
+        "progress targets",
+        "project planning"
+      ],
+      "topicHashtag": "MonthlyReview",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "7.2",
+      "slug": "behind-target-recovery",
+      "title": "Items behind target - reasons and recovery actions",
+      "thumbTitle": "Behind target",
+      "playlist": 7,
+      "promise": "record why work fell behind, and who will recover it by when",
+      "roles": [
+        "Project manager",
+        "Site engineer"
+      ],
+      "watchFirst": {
+        "id": "7.1",
+        "title": "Open the month"
+      },
+      "next": {
+        "id": "7.3",
+        "title": "Close the month"
+      },
+      "guideStep": "14",
+      "script": "e2e/videos/7.2-behind-target-recovery.video.ts",
+      "permission": {
+        "module": "periods",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/periods"
+      ],
+      "tags": [
+        "monthly review",
+        "delay reasons",
+        "recovery plan"
+      ],
+      "topicHashtag": "MonthlyReview",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "7.3",
+      "slug": "close-month-reports",
+      "title": "Close the month and download the reports",
+      "thumbTitle": "Close the month",
+      "playlist": 7,
+      "promise": "freeze the month, and share the customer report and the internal report",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "7.2",
+        "title": "Behind target"
+      },
+      "next": {
+        "id": "8.1",
+        "title": "Road projects"
+      },
+      "guideStep": "14",
+      "script": "e2e/videos/7.3-close-month-reports.video.ts",
+      "permission": {
+        "module": "periods",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/periods"
+      ],
+      "tags": [
+        "monthly report",
+        "progress report",
+        "period close"
+      ],
+      "topicHashtag": "MonthlyReview",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
     }
   ]
 }

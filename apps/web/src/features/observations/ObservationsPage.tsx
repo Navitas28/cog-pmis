@@ -260,11 +260,12 @@ function ObservationItem({ o, ai, canReview, onAccept, onReject }: { o: Observat
           )}
           {o.status === "accepted" && <p className="mt-1.5 text-[0.8125rem] text-muted">Accepted by {o.reviewer ?? "-"}</p>}
         </div>
-        <div className="flex shrink-0 items-center gap-5">
+        {/* On a phone the figures and buttons take a row of their own under the details, wrapping as they need. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3 max-md:w-full">
           <Figure label="Reported" value={o.reportedPercent === null ? "-" : formatPercent(o.reportedPercent)} />
           <Figure label="AI" value={formatPercent(o.estimatedPercent)} className="text-ai" />
           {isOpen && (
-            <span className="w-44 text-right">
+            <span className="md:w-44 md:text-right">
               {o.variance !== null && (
                 <Badge tone={aiVarianceTone(o.variance, ai)} className="tabular">
                   {aiVarianceText(o.variance, L("site_team", "short"))}

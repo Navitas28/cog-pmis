@@ -183,7 +183,7 @@ export function CardHeader({ title, subtitle, actions }: { title: ReactNode; sub
         <h2 className="text-xl font-semibold text-ink">{title}</h2>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 max-w-full shrink-0 items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -280,7 +280,8 @@ export const segmentedItem = (active: boolean) => cn("rounded-lg px-4 py-1.5 tex
 /** Pill segmented toggle with a filled violet active segment. */
 export function Segmented<T extends string>({ value, options, onChange, className }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={cn(segmentedTrack, className)} role="tablist">
+    // Too wide for a phone, the choices scroll inside the track instead of widening the page.
+    <div className={cn(segmentedTrack, "max-w-full overflow-x-auto", className)} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -288,7 +289,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={segmentedItem(o.value === value)}
+          className={cn(segmentedItem(o.value === value), "shrink-0 whitespace-nowrap")}
         >
           {o.label}
         </button>

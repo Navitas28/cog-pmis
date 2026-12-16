@@ -20,6 +20,13 @@ import { type Clip, defaultVoice, narrate } from "./voice";
  */
 export const VIEWPORT = { width: 1366, height: 768 };
 export const SCALE = isPreview() ? 1 : 1.5;
+/**
+ * A phone held upright, for the site engineer videos of playlist 5 (decided by the product owner): an iPhone-sized
+ * screen of 390x844 CSS pixels drawn at 3 device pixels each, framed in the middle of the 1920x1080 video
+ * (docs/video-branding.md, "Phone width recordings"). A draft draws it at 1.
+ */
+export const PHONE_VIEWPORT = { width: 390, height: 844 };
+export const PHONE_SCALE = isPreview() ? 1 : 3;
 /** The pause after each line before the next step starts. */
 const PAUSE_MS = 400;
 /** A chapter starts with a pause in the voice while its lower third comes in (docs/video-branding.md, section 11). */
@@ -57,6 +64,8 @@ export interface VideoDefinition {
   /** Brings the app to the first screen of the video, off camera: sign-in and start data. */
   setup: (page: Page) => Promise<void>;
   script: ScriptEntry[];
+  /** Recorded on a phone-sized screen (PHONE_VIEWPORT) and framed by the branding instead of filling the video. */
+  phone?: boolean;
 }
 
 /** One spoken step on the recorded timeline, in milliseconds from the first frame. */
@@ -81,6 +90,8 @@ export interface RecordingLog {
   /** Chapters in order, each from the start of its pause, in milliseconds from the first frame. */
   chapters: { title: string; startMs: number }[];
   frameSize: { width: number; height: number };
+  /** Recorded at phone width: the encoder frames the screen in the middle of the video (encode.ts). */
+  phone?: boolean;
   /** Frame files with their paint time in milliseconds from the first frame. */
   frames: { file: string; atMs: number }[];
   durationMs: number;
@@ -203,6 +214,10 @@ export async function scrollRight(box: Locator) {
  * the script is recorded.
  */
 export function defineVideo(video: VideoDefinition) {
+  const viewport = video.phone ? PHONE_VIEWPORT : VIEWPORT;
+  const scale = video.phone ? PHONE_SCALE : SCALE;
+  // The scale factor is a launch option, so a phone video gets a browser of its own (a worker-scoped option).
+  if (video.phone) test.use({ viewport, deviceScaleFactor: scale, launchOptions: { args: [`--force-device-scale-factor=${scale}`, "--force-color-profile=srgb"] } });
   test(video.id, async ({ page }) => {
     test.setTimeout(15 * 60_000);
     const work = workDir(video.id);
@@ -232,7 +247,7 @@ export function defineVideo(video: VideoDefinition) {
     let firstFrame: ((size: { width: number; height: number }) => void) | undefined;
     const firstFrameSize = new Promise<{ width: number; height: number }>((resolve) => (firstFrame = resolve));
     await page.screencast.start({
-      size: { width: Math.round(VIEWPORT.width * SCALE), height: Math.round(VIEWPORT.height * SCALE) },
+      size: { width: Math.round(viewport.width * scale), height: Math.round(viewport.height * scale) },
       quality: 90,
       onFrame: ({ data, timestamp }) => {
         const file = path.join(framesDir, `${String(frames.length).padStart(6, "0")}.jpg`);
@@ -244,8 +259,8 @@ export function defineVideo(video: VideoDefinition) {
 
     // Fail fast when frames come at CSS pixels: the text would be soft in the 1080p video.
     const size = await firstFrameSize;
-    if (size.width < VIEWPORT.width * SCALE - 2) {
-      throw new Error(`Screencast frames are ${size.width}x${size.height}, not device pixels: launch Chrome with --force-device-scale-factor=${SCALE}`);
+    if (size.width < viewport.width * scale - 2) {
+      throw new Error(`Screencast frames are ${size.width}x${size.height}, not device pixels: launch Chrome with --force-device-scale-factor=${scale}`);
     }
     const t0 = frames[0]!.ts;
     const now = () => Math.round(Date.now() - t0);
@@ -287,6 +302,7 @@ export function defineVideo(video: VideoDefinition) {
       title: video.title,
       chapters,
       frameSize: size,
+      phone: video.phone ?? false,
       frames: frames.map((f) => ({ file: path.relative(work, f.file), atMs: f.ts - t0 })),
       durationMs,
       posterMs: posterMs >= 0 ? posterMs : Math.round(durationMs / 2),

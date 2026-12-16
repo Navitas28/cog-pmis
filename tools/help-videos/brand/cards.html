@@ -72,6 +72,18 @@
   .lower .count { margin-left: 12px; font-size: 17px; font-weight: 600; color: var(--muted); line-height: 28px; }
   .lower .name { margin-left: 10px; font-size: 24px; font-weight: 600; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+  /* Phone width frame ("Phone width recordings" in section 5): the page around a phone-sized recording, with a
+     transparent hole where the screen shows through. The hole is the slot itself; its spread shadow paints the page. */
+  .slotframe { position: absolute; border-radius: 40px; }
+  .ptitle { position: absolute; left: 96px; width: 584px; font-size: 40px; font-weight: 700; line-height: 50px; letter-spacing: -0.01em; }
+  .pnumber { position: absolute; left: 92px; font-size: 112px; font-weight: 800; line-height: 120px; color: var(--strong); letter-spacing: -0.02em; }
+  .chapters { position: absolute; left: 96px; width: 584px; display: flex; flex-direction: column; gap: 10px; }
+  .chap { display: flex; align-items: center; gap: 16px; font-size: 26px; line-height: 36px; font-weight: 500; color: var(--muted); }
+  .chap .dot { width: 36px; height: 36px; border-radius: 18px; border: 2px solid var(--line); display: grid; place-items: center;
+               font-size: 17px; font-weight: 600; color: var(--muted); flex: none; background: #fff; }
+  .chap.now { color: var(--strong); font-weight: 700; }
+  .chap.now .dot { background: var(--strong); border-color: var(--strong); color: #fff; }
+
   /* Thumbnail (section 8), 1280 by 720. */
   .thumb { width: 1280px; height: 720px; background: #fff; }
   .thumb .band { position: absolute; left: 0; top: 0; width: 1280px; height: 16px; background: var(--strong); }
@@ -172,6 +184,29 @@
     const name = el("div", "name", c.chapter.title, panel);
     await document.fonts.ready;
     if (name.scrollWidth > name.clientWidth) problems.push(`The chapter title does not fit the lower third: "${c.chapter.title}"`);
+  }
+
+  if (c.card === "phone") {
+    const slot = c.slot;
+    const hole = el("div", "slotframe");
+    Object.assign(hole.style, { left: `${slot.x}px`, top: `${slot.y}px`, width: `${slot.width}px`, height: `${slot.height}px`,
+      boxShadow: `0 6px 18px rgba(31,36,48,0.14), 0 0 0 4000px ${b.colours.canvas}` });
+    el("div", "topbar");
+    el("div", "pill nowrap", `${v.playlist} ${pl.name}`).style.top = "150px";
+    el("div", "pnumber nowrap", v.id).style.top = "226px";
+    const title = el("div", "ptitle", v.title);
+    title.style.top = "362px";
+    await document.fonts.ready;
+    const list = el("div", "chapters");
+    list.style.top = `${362 + title.getBoundingClientRect().height + 52}px`;
+    c.chapters.forEach((name, i) => {
+      const row = el("div", `chap${i === c.chapter.n - 1 ? " now" : ""}`, undefined, list);
+      el("div", "dot", String(i + 1), row);
+      el("div", "", name, row);
+    });
+    logo("horizontalBlue", 1564, 908, 260, 50);
+    if (lines(title, 50) > 3) problems.push(`The title needs more than 3 lines beside the phone: "${v.title}"`);
+    if (list.getBoundingClientRect().bottom > 1026) problems.push("The chapter list runs below the title-safe area beside the phone");
   }
 
   if (c.card === "end") {
