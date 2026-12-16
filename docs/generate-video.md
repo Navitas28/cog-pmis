@@ -73,7 +73,7 @@ Research done (three agents): codebase map, recording and sync best practice, vo
 
 1. **Spike** (gate): Argo against step 05. Decide adopt or build. Record the result in the ADR.
 2. **Pipeline** in `tools/help-videos/` (or Argo config): recorder, step and mark log, voice engines (Google, Sarvam), lexicon, ffmpeg mux, VTT and chapters, poster, manifest writer.
-   Commands: `npm run videos:render -- 3.3` (or the walkthrough step, `-- 05`; local output in gitignored `out/videos/3.3-import-boq/`: `video.mp4`, `captions.vtt`, `chapters.json`, `thumbnail.png`, `youtube.json`, `marks.json`, `render.json`), `npm run videos:publish -- 3.3` and `npm run videos:end-screens`.
+   Commands: `npm run videos:render -- 3.3` (add `--preview` for a quick 720p draft that leaves the manifest alone; or the walkthrough step, `-- 05`; local output in gitignored `out/videos/3.3-import-boq/`: `video.mp4`, `captions.vtt`, `chapters.json`, `thumbnail.png`, `youtube.json`, `marks.json`, `render.json`), `npm run videos:publish -- 3.3` and `npm run videos:end-screens`.
    The branding around the recording (sting, title card, lower thirds, end card, thumbnail, chime) is drawn by `tools/help-videos/brand.ts` from `tools/help-videos/brand/cards.html` and `brand.json`, as docs/video-branding.md describes.
 3. **Inter font** loaded in the web app.
 4. **Pilot video script** `e2e/videos/3.3-import-boq.video.ts` (video 3.3, from step 05), reusing `e2e/helpers.ts` (`signInByPhone`, `importBoq` selectors) and the selectors of `e2e/project-setup.spec.ts:8-72`.

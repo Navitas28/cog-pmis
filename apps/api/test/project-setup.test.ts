@@ -115,6 +115,9 @@ describe("project setup: create, locations, BOQ import, allocation", () => {
       expect(over.body.message).toBe("Only 240 is left to assign for this item");
       const d = await pm.post(`/api/v1/projects/${projectId}/allocations/distribute`).send({ boqItemId: leafId, parentNodeId: towerId, nodeType: "floor" }).expect(201);
       expect(d.body.created).toBe(4);
+      // Listed in the order of the location tree, as the assignment drawer shows them.
+      const allocs = (await pm.get(`/api/v1/projects/${projectId}/allocations?boqItemId=${leafId}`).expect(200)).body as { locationName: string }[];
+      expect(allocs.map((a) => a.locationName)).toEqual(["Floor 1", "Floor 1", "Floor 2", "Floor 3", "Floor 4"]);
       const boq = (await pm.get(`/api/v1/projects/${projectId}/boq`)).body as { id: string; allocatedQuantity: string; quantity: string }[];
       const item = boq.find((i) => i.id === leafId)!;
       expect(Number(item.allocatedQuantity)).toBeCloseTo(Number(item.quantity), 3);
