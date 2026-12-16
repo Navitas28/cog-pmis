@@ -23,6 +23,10 @@ export const LEXICON: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(\d+)\.(\d+)\.([a-z])\b/g, "$1 point $2 point $3"],
   // Video numbers: "video 3.4" is "video three point four".
   [/\bvideo (\d+)\.(\d+)\b/g, "video $1 point $2"],
+  // Measurement and variation numbers: "M-001" is "M one", "V-002" is "V two".
+  [/\b([MV])-0*(\d+)\b/g, "$1 $2"],
+  // A running bill is also called an R A bill.
+  [/\bRA bill/g, "R A bill"],
   [/\bBOQs\b/g, "B O Qs"],
   [/\bBOQ\b/g, "B O Q"],
   [/\bQS\b/g, "Q S"],

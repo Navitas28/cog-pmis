@@ -289,25 +289,44 @@ export async function encode({ out, title, log, brand, intro, outro }: EncodeInp
   const program = await soundtrack(t, brand, work);
 
   const concat = (list: string) => ["-f", "concat", "-safe", "0", "-i", list];
-  const lowerInputs = t.lowerThirds.flatMap((l) => ["-loop", "1", "-framerate", String(FPS), "-t", s(TIMING.lowerThirdMs), "-i", l.file]);
   const firstLower = 4;
   const audioInput = firstLower + t.lowerThirds.length;
   const metaInput = audioInput + 1;
   const inMs = 250;
   const holdEnd = TIMING.lowerThirdMs - inMs;
+  // A phone width recording sits in its slot, and the page around it, with the chapter list, changes at each chapter
+  // (docs/video-branding.md, "Phone width recordings"); a full-screen recording gets a lower third at each chapter.
+  const k = outputSize().width / 1920;
+  const slot = brand.phone && { x: Math.round(brand.phone.x * k), y: Math.round(brand.phone.y * k), width: Math.round(brand.phone.width * k), height: Math.round(brand.phone.height * k) };
+  const windows = t.lowerThirds.map((l, i) => {
+    const at = i === 0 ? 0 : (l.atMs - t.recordingAtMs) / 1000;
+    const to = i + 1 < t.lowerThirds.length ? (t.lowerThirds[i + 1]!.atMs - t.recordingAtMs) / 1000 : log.durationMs / 1000;
+    return { at, to };
+  });
+  const lowerInputs = t.lowerThirds.flatMap((l, i) => ["-loop", "1", "-framerate", String(FPS), "-t", slot ? (windows[i]!.to - windows[i]!.at + 0.1).toFixed(3) : s(TIMING.lowerThirdMs), "-i", l.file]);
   // Lower thirds slide in 24 px from the left and fade in, hold, then fade out (docs/video-branding.md, section 5).
   const lowers = t.lowerThirds.map((l, i) => {
+    if (slot) {
+      const { at, to } = windows[i]!;
+      return [
+        `[${firstLower + i}:v]scale=${size()},format=rgba,setpts=PTS+${at.toFixed(3)}/TB[l${i}]`,
+        `[r${i}][l${i}]overlay=x=0:y=0:eof_action=pass:enable='between(t\\,${at.toFixed(3)}\\,${to.toFixed(3)})',format=gbrp[r${i + 1}]`,
+      ].join(";");
+    }
     const at = (l.atMs - t.recordingAtMs) / 1000;
     return [
       `[${firstLower + i}:v]scale=${size()},format=rgba,fade=t=in:st=0:d=${inMs / 1000}:alpha=1,fade=t=out:st=${holdEnd / 1000}:d=${inMs / 1000}:alpha=1,setpts=PTS+${at.toFixed(3)}/TB[l${i}]`,
       `[r${i}][l${i}]overlay=x='-24*max(0\\,1-(t-${at.toFixed(3)})/${inMs / 1000})':y=0:eval=frame:eof_action=pass:enable='between(t\\,${at.toFixed(3)}\\,${(at + TIMING.lowerThirdMs / 1000).toFixed(3)})',format=gbrp[r${i + 1}]`,
     ].join(";");
   });
+  const recording = slot
+    ? `[2:v]fps=${FPS},scale=${slot.width}:${slot.height}:flags=lanczos:in_range=pc,format=gbrp,setsar=1,pad=${size()}:${slot.x}:${slot.y}:color=0xfbfbfd,trim=0:${s(log.durationMs)}[r0]`
+    : `[2:v]fps=${FPS},scale=${size()}:flags=lanczos:in_range=pc,format=gbrp,setsar=1,trim=0:${s(log.durationMs)}[r0]`;
   const n = t.lowerThirds.length;
   const graph = [
     `[0:v]${rgb()}[sting]`,
     `[1:v]${rgb()}[title]`,
-    `[2:v]fps=${FPS},scale=${size()}:flags=lanczos:in_range=pc,format=gbrp,setsar=1,trim=0:${s(log.durationMs)}[r0]`,
+    recording,
     `[3:v]${rgb()}[end]`,
     ...lowers,
     `[sting][title]xfade=transition=fade:duration=${s(TIMING.fadeMs)}:offset=${s(t.titleAtMs)}[st]`,

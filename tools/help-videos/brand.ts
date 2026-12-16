@@ -53,9 +53,12 @@ function fontCss() {
 }
 
 interface CardInput {
-  card: "sting" | "title" | "lower" | "end" | "thumb";
+  card: "sting" | "title" | "lower" | "end" | "thumb" | "phone";
   video: HelpVideo;
   chapter?: { n: number; of: number; title: string };
+  /** The phone frame: every chapter, and where the phone screen shows. */
+  chapters?: string[];
+  slot?: Slot;
   poster?: { url: string; width: number; height: number };
 }
 
@@ -91,13 +94,35 @@ async function frames(page: Page, dir: string, count: number) {
   return files;
 }
 
+/** A box in the pixels of the 1920x1080 video. */
+export interface Slot {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where a phone width recording shows in the video (docs/video-branding.md, "Phone width recordings"): 936 px high
+ * from y 72, centred at x 960, as wide as the phone's shape gives.
+ */
+export function phoneSlot(frame: { width: number; height: number }): Slot {
+  const height = 936;
+  const width = 2 * Math.round((height * frame.width) / frame.height / 2);
+  return { x: 960 - width / 2, y: 72, width, height };
+}
+
 export interface Branding {
   sting: string[];
   /** Frames of the title card's motion; the last one is held. */
   title: string[];
   end: string[];
-  /** One transparent PNG per chapter of the recording. */
+  /**
+   * One transparent PNG per chapter of the recording: its lower third, or for a phone width recording the whole page
+   * around the phone with that chapter marked in the list (`phone` is then the phone screen's place).
+   */
   lowers: string[];
+  phone?: Slot;
   thumbnail: string;
   chime: string;
   quietChime: string;
@@ -107,7 +132,14 @@ export interface Branding {
  * Draws every card of `video` into `work`, and the thumbnail into `thumbnail`.
  * `chapters` are the chapters of the recording, which get a lower third each.
  */
-export async function renderBranding(video: HelpVideo, chapters: string[], poster: { file: string; width: number; height: number }, work: string, thumbnail: string): Promise<Branding> {
+export async function renderBranding(
+  video: HelpVideo,
+  chapters: string[],
+  poster: { file: string; width: number; height: number },
+  work: string,
+  thumbnail: string,
+  options: { phone?: boolean } = {},
+): Promise<Branding> {
   const brand = loadBrand();
   const dir = path.join(work, "brand");
   await rm(dir, { recursive: true, force: true });
@@ -127,16 +159,18 @@ export async function renderBranding(video: HelpVideo, chapters: string[], poste
     const end = await frames(page, path.join(dir, "end"), Math.ceil((TIMING.endInMs * FPS) / 1000) + 1);
 
     const lowers: string[] = [];
+    const slot = options.phone ? phoneSlot(poster) : undefined;
     for (const [i, title] of chapters.entries()) {
-      await openCard(page, brand, { card: "lower", video, chapter: { n: i + 1, of: chapters.length, title } }, full);
+      const chapter = { n: i + 1, of: chapters.length, title };
+      await openCard(page, brand, slot ? { card: "phone", video, chapter, chapters, slot } : { card: "lower", video, chapter }, full);
       const file = path.join(dir, `lower-${i + 1}.png`);
       await page.screenshot({ path: file, omitBackground: true });
       lowers.push(file);
     }
 
-    // thumbCrop is in the pixels of a final recording (1.5 device pixels a CSS pixel); a draft records at 1.
+    // thumbCrop is in the pixels of a final recording (1.5 device pixels a CSS pixel, 3 on a phone); a draft records at 1.
     const k = video.thumbCrop;
-    const r = isPreview() ? 1 / 1.5 : 1;
+    const r = isPreview() ? 1 / (options.phone ? 3 : 1.5) : 1;
     const thumbVideo = { ...video, thumbCrop: { x: Math.round(k.x * r), y: Math.round(k.y * r), width: Math.round(k.width * r), height: Math.round(k.height * r) } };
     await openCard(page, brand, { card: "thumb", video: thumbVideo, poster: { url: pathToFileURL(poster.file).href, width: poster.width, height: poster.height } }, { width: 1280, height: 720 });
     await page.screenshot({ path: thumbnail, clip: { x: 0, y: 0, width: 1280, height: 720 } });
@@ -145,7 +179,7 @@ export async function renderBranding(video: HelpVideo, chapters: string[], poste
     const quietChime = path.join(dir, "chime-quiet.wav");
     makeChime(chime, 1);
     makeChime(quietChime, 0.5);
-    return { sting, title, end, lowers, thumbnail, chime, quietChime };
+    return { sting, title, end, lowers, phone: slot, thumbnail, chime, quietChime };
   } finally {
     await browser.close();
   }

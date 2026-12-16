@@ -141,7 +141,7 @@ async function main() {
   const poster = path.join(work, "poster.jpg");
   await copyFile(path.join(work, posterFrame.file), poster);
   const brand = loadBrand();
-  const branding = await renderBranding(video, log.chapters.map((c) => c.title), { file: poster, ...log.frameSize }, work, path.join(out, "thumbnail.png"));
+  const branding = await renderBranding(video, log.chapters.map((c) => c.title), { file: poster, ...log.frameSize }, work, path.join(out, "thumbnail.png"), { phone: log.phone });
 
   const t = await encode({ out, title: `${video.title} | ${brand.product} ${video.id}`, log, brand: branding, intro, outro });
   // Raw frames go as soon as the video is made; the voice clips stay cached.
