@@ -445,6 +445,107 @@
       "status": "planned"
     },
     {
+      "id": "3.1",
+      "slug": "create-building-project",
+      "title": "Create a building project",
+      "thumbTitle": "Create a building project",
+      "playlist": 3,
+      "promise": "create a building project with its customer and dates",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "3.2",
+        "title": "Build the location tree"
+      },
+      "guideStep": "03",
+      "script": "e2e/videos/3.1-create-building-project.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/new"
+      ],
+      "tags": [
+        "new project",
+        "building project",
+        "construction project setup"
+      ],
+      "topicHashtag": "ProjectSetup",
+      "goodToKnow": [
+        "A customer's details cannot be edited on screen yet; you add a customer here or by Excel import.",
+        "The project type, building or road, cannot be changed after the project is created."
+      ],
+      "thumbCrop": {
+        "x": 405,
+        "y": 420,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "3.2",
+      "slug": "location-tree",
+      "title": "Build the location tree - site, building, towers and floors",
+      "thumbTitle": "Build the location tree",
+      "playlist": 3,
+      "promise": "lay out where the work happens, and copy typical floors in one go",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "next": {
+        "id": "3.3",
+        "title": "Import your BOQ"
+      },
+      "guideStep": "04",
+      "script": "e2e/videos/3.2-location-tree.video.ts",
+      "permission": {
+        "module": "locations",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/locations"
+      ],
+      "tags": [
+        "location tree",
+        "towers and floors",
+        "typical floors"
+      ],
+      "topicHashtag": "Locations",
+      "goodToKnow": [
+        "A role cannot be limited to part of the location tree, such as one tower.",
+        "For many changes at once, use Import Excel and the export on the Locations page."
+      ],
+      "thumbCrop": {
+        "x": 405,
+        "y": 195,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
       "id": "3.3",
       "slug": "import-boq",
       "title": "Import your BOQ from Excel",
@@ -526,6 +627,311 @@
         "replaced": []
       },
       "status": "in-playlist"
+    },
+    {
+      "id": "3.4",
+      "slug": "categories",
+      "title": "Categories - how each item's progress is reported",
+      "thumbTitle": "Set BOQ categories",
+      "playlist": 3,
+      "promise": "give items a category so the site reports progress by stage, such as shuttering or slab cast",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "3.3",
+        "title": "Import your BOQ from Excel"
+      },
+      "next": {
+        "id": "3.5",
+        "title": "Assign quantities"
+      },
+      "guideStep": "06b",
+      "script": "e2e/videos/3.4-categories.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/settings/stages"
+      ],
+      "tags": [
+        "BOQ category",
+        "progress stages",
+        "construction progress"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "The categories, their stages and weights are the same for every company and cannot be changed yet.",
+        "Road items always report Started and Completed."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 375,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "3.5",
+      "slug": "assign-quantities",
+      "title": "Assign BOQ quantities to floors and towers",
+      "thumbTitle": "Assign BOQ to floors",
+      "playlist": 3,
+      "promise": "place each item's quantity at the locations where it will be built",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.4",
+        "title": "Categories"
+      },
+      "next": {
+        "id": "3.6",
+        "title": "Import your schedule"
+      },
+      "guideStep": "06",
+      "script": "e2e/videos/3.5-assign-quantities.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "BOQ allocation",
+        "quantity per floor",
+        "BOQ locations"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "Quantities per location can also come from Excel, from the Excel menu, then Import allocations, before the BOQ is approved."
+      ],
+      "thumbCrop": {
+        "x": 1230,
+        "y": 225,
+        "width": 720,
+        "height": 675
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "3.6",
+      "slug": "import-schedule",
+      "title": "Import your schedule and link it to the BOQ",
+      "thumbTitle": "Import your schedule",
+      "playlist": 3,
+      "promise": "bring in your programme from Excel, MS Project or Primavera and link activities to work",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.5",
+        "title": "Assign BOQ quantities to locations"
+      },
+      "next": {
+        "id": "3.7",
+        "title": "Freeze the baseline"
+      },
+      "guideStep": "07",
+      "script": "e2e/videos/3.6-import-schedule.video.ts",
+      "permission": {
+        "module": "schedule",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "schedule import",
+        "MS Project import",
+        "Primavera P6 import"
+      ],
+      "topicHashtag": "Schedule",
+      "goodToKnow": [
+        "Nothing is written back to MS Project or Primavera.",
+        "Importing the same file again updates activities by their W B S code; it never makes duplicates.",
+        "A Duration column is read in calendar days."
+      ],
+      "thumbCrop": {
+        "x": 278,
+        "y": 345,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "3.7",
+      "slug": "freeze-baseline",
+      "title": "Freeze the baseline - delay, slack and the critical path",
+      "thumbTitle": "Freeze the baseline",
+      "playlist": 3,
+      "promise": "freeze the plan you measure against, and read delay, slack and critical activities",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.6",
+        "title": "Import your schedule"
+      },
+      "next": {
+        "id": "3.8",
+        "title": "BOQ approval"
+      },
+      "guideStep": "07",
+      "script": "e2e/videos/3.7-freeze-baseline.video.ts",
+      "permission": {
+        "module": "schedule",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "schedule baseline",
+        "critical path",
+        "project delay"
+      ],
+      "topicHashtag": "Schedule",
+      "goodToKnow": [
+        "Slack is counted in working days of the project calendar, and lags are always working days.",
+        "Planned value is spread over calendar days, so Sundays and holidays carry some planned value."
+      ],
+      "thumbCrop": {
+        "x": 405,
+        "y": 345,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "3.8",
+      "slug": "boq-approval",
+      "title": "Get the BOQ approved",
+      "thumbTitle": "Get the BOQ approved",
+      "playlist": 3,
+      "promise": "submit the BOQ, have it approved by another person, and see it confirmed",
+      "roles": [
+        "Project manager",
+        "QS",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "3.7",
+        "title": "Freeze the baseline"
+      },
+      "next": {
+        "id": "3.9",
+        "title": "Project settings"
+      },
+      "guideStep": "10",
+      "script": "e2e/videos/3.8-boq-approval.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/projects/$projectId/approvals/$requestId"
+      ],
+      "tags": [
+        "BOQ approval",
+        "approval workflow",
+        "confirmed BOQ"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "There is no withdraw, hold or delegate on a request yet.",
+        "Someone added to the project after you submit gets no task for the step already waiting."
+      ],
+      "thumbCrop": {
+        "x": 615,
+        "y": 240,
+        "width": 720,
+        "height": 675
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "3.9",
+      "slug": "project-settings",
+      "title": "Project settings - the rules of one project",
+      "thumbTitle": "Project settings",
+      "playlist": 3,
+      "promise": "set the review period, thresholds and the customer for one project",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.8",
+        "title": "Get the BOQ approved"
+      },
+      "next": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "guideStep": "19",
+      "script": "e2e/videos/3.9-project-settings.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/settings"
+      ],
+      "tags": [
+        "project settings",
+        "review period",
+        "project thresholds"
+      ],
+      "topicHashtag": "ProjectSetup",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 398,
+        "y": 375,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
     }
   ]
 }

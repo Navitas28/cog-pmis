@@ -26,6 +26,12 @@ export const LEXICON: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bBOQs\b/g, "B O Qs"],
   [/\bBOQ\b/g, "B O Q"],
   [/\bQS\b/g, "Q S"],
+  [/\bMS Project\b/g, "M S Project"],
+  [/\bRCC\b/g, "R C C"],
+  [/\bPCC\b/g, "P C C"],
+  [/\bWBS\b/g, "W B S"],
+  [/\bMPX\b/g, "M P X"],
+  [/\bP6\b/g, "P six"],
   // "Item No." would be read as the word "no".
   [/\bItem No\./g, "Item Number"],
 ];
