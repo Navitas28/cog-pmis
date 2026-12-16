@@ -909,10 +909,349 @@ export const cashTransactions = pgTable(
     note: text("note"),
     /** The running bill a receipt settles. */
     billId: uuid("bill_id").references(() => runningBills.id),
+    /** The client invoice a receipt pays, the vendor payment or the expense an outflow records (ADR 0031). */
+    clientInvoiceId: uuid("client_invoice_id").references((): AnyPgColumn => clientInvoices.id),
+    vendorPaymentId: uuid("vendor_payment_id").references((): AnyPgColumn => vendorPayments.id),
+    expenseId: uuid("expense_id").references((): AnyPgColumn => expenses.id),
     createdBy: uuid("created_by").references(() => identities.id),
     createdAt: createdAt(),
   },
   (t) => [index("cash_transactions_project_date").on(t.projectId, t.txnDate), index("cash_transactions_bill").on(t.billId)],
+);
+
+
+// ---------- Buy side: orders, invoices, payments, expenses (domain model 14 and 13, ADR 0031) ----------
+
+/** What site needs. Lines name a BOQ item or a cost code. Staff record vendors' documents; vendors never bid (ADR 0031). */
+export const purchaseRequests = pgTable(
+  "purchase_requests",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    /** Per project, from 1. */
+    number: integer("number").notNull(),
+    name: text("name").notNull(),
+    type: text("type").notNull().default("generic"),
+    /** draft, submitted, approved, rejected, cancelled. */
+    status: text("status").notNull().default("draft"),
+    dueDate: date("due_date"),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("purchase_requests_project_number").on(t.projectId, t.number)],
+);
+
+export const purchaseRequestLines = pgTable(
+  "purchase_request_lines",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => purchaseRequests.id, { onDelete: "cascade" }),
+    sort: integer("sort").notNull().default(0),
+    boqItemId: uuid("boq_item_id").references(() => boqItems.id),
+    costCode: text("cost_code"),
+    description: text("description").notNull(),
+    unit: text("unit"),
+    quantity: qty("quantity").notNull(),
+  },
+  (t) => [index("purchase_request_lines_request").on(t.requestId), check("purchase_request_lines_target", sql`boq_item_id is not null or cost_code is not null`)],
+);
+
+/** An offer a vendor sent, recorded by staff. One per record; there is no comparison or award (ADR 0031). */
+export const vendorProposals = pgTable(
+  "vendor_proposals",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    number: integer("number").notNull(),
+    partyId: uuid("party_id")
+      .notNull()
+      .references(() => parties.id),
+    requestId: uuid("request_id").references(() => purchaseRequests.id),
+    title: text("title").notNull(),
+    amount: money("amount").notNull(),
+    gstPercent: numeric("gst_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+    receivedOn: date("received_on").notNull(),
+    validUntil: date("valid_until"),
+    reference: text("reference"),
+    note: text("note"),
+    /** draft, submitted, approved, rejected. */
+    status: text("status").notNull().default("draft"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("vendor_proposals_project_number").on(t.projectId, t.number)],
+);
+
+/** An order to a vendor, on that vendor's downstream contract of the project. */
+export const vendorOrders = pgTable(
+  "vendor_orders",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    partyId: uuid("party_id")
+      .notNull()
+      .references(() => parties.id),
+    type: text("type").notNull().default("regular"),
+    /** draft, submitted, approved, sent, closed, cancelled. */
+    status: text("status").notNull().default("draft"),
+    issueDate: date("issue_date").notNull(),
+    dueDate: date("due_date"),
+    requestId: uuid("request_id").references(() => purchaseRequests.id),
+    proposalId: uuid("proposal_id").references(() => vendorProposals.id),
+    billingEntity: text("billing_entity"),
+    billingGstNumber: text("billing_gst_number"),
+    shippingAddress: text("shipping_address"),
+    contactName: text("contact_name"),
+    /** Days from invoice to payment; the cash forecast uses it for outflow. */
+    creditDays: integer("credit_days").notNull().default(30),
+    note: text("note"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("vendor_orders_project_number").on(t.projectId, t.number), index("vendor_orders_party").on(t.partyId)],
+);
+
+export const vendorOrderLines = pgTable(
+  "vendor_order_lines",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => vendorOrders.id, { onDelete: "cascade" }),
+    sort: integer("sort").notNull().default(0),
+    requestLineId: uuid("request_line_id").references(() => purchaseRequestLines.id),
+    boqItemId: uuid("boq_item_id").references(() => boqItems.id),
+    costCode: text("cost_code"),
+    description: text("description").notNull(),
+    unit: text("unit"),
+    quantity: qty("quantity").notNull(),
+    rate: money("rate").notNull(),
+    gstPercent: numeric("gst_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+  },
+  (t) => [index("vendor_order_lines_order").on(t.orderId), index("vendor_order_lines_item").on(t.boqItemId), check("vendor_order_lines_target", sql`boq_item_id is not null or cost_code is not null`)],
+);
+
+/** Goods received and work executed at an order line. Entries are added, never overwritten. */
+export const vendorOrderProgress = pgTable(
+  "vendor_order_progress",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => vendorOrderLines.id, { onDelete: "cascade" }),
+    /** received or executed. */
+    kind: text("kind").notNull(),
+    quantity: qty("quantity").notNull(),
+    recordedOn: date("recorded_on").notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("vendor_order_progress_line").on(t.lineId)],
+);
+
+/** A vendor's invoice or credit note against an order, from quantities of its lines. */
+export const vendorInvoices = pgTable(
+  "vendor_invoices",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => vendorOrders.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    /** invoice or credit_note. */
+    kind: text("kind").notNull().default("invoice"),
+    vendorInvoiceNumber: text("vendor_invoice_number").notNull(),
+    invoiceDate: date("invoice_date").notNull(),
+    dueDate: date("due_date"),
+    /** draft, submitted, approved, rejected, cancelled. */
+    status: text("status").notNull().default("draft"),
+    amount: money("amount").notNull().default("0"),
+    gst: money("gst").notNull().default("0"),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("vendor_invoices_project_number").on(t.projectId, t.number), index("vendor_invoices_order").on(t.orderId)],
+);
+
+export const vendorInvoiceLines = pgTable(
+  "vendor_invoice_lines",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => vendorInvoices.id, { onDelete: "cascade" }),
+    orderLineId: uuid("order_line_id")
+      .notNull()
+      .references(() => vendorOrderLines.id),
+    quantity: qty("quantity").notNull(),
+    rate: money("rate").notNull(),
+    gstPercent: numeric("gst_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+  },
+  (t) => [index("vendor_invoice_lines_invoice").on(t.invoiceId), index("vendor_invoice_lines_order_line").on(t.orderLineId)],
+);
+
+/** A request to pay an approved invoice, and the entry that records the money going out. */
+export const vendorPayments = pgTable(
+  "vendor_payments",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => vendorInvoices.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    amount: money("amount").notNull(),
+    /** draft, submitted, approved, paid, rejected, cancelled. */
+    status: text("status").notNull().default("draft"),
+    note: text("note"),
+    paidOn: date("paid_on"),
+    reference: text("reference"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("vendor_payments_project_number").on(t.projectId, t.number), index("vendor_payments_invoice").on(t.invoiceId)],
+);
+
+/** Cost with no order behind it, paid by the company. */
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    number: integer("number").notNull(),
+    category: text("category").notNull(),
+    partyId: uuid("party_id").references(() => parties.id),
+    description: text("description").notNull(),
+    amount: money("amount").notNull(),
+    expenseDate: date("expense_date").notNull(),
+    incurredBy: text("incurred_by"),
+    /** draft, submitted, approved, paid, rejected, cancelled. */
+    status: text("status").notNull().default("draft"),
+    paidOn: date("paid_on"),
+    reference: text("reference"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("expenses_project_number").on(t.projectId, t.number)],
+);
+
+// ---------- Sell side: proposals, orders and invoices around the running bills (ADR 0031) ----------
+
+/** A priced proposal to the customer from BOQ items. Approved inside the company, sent, then the customer's decision is recorded. */
+export const clientProposals = pgTable(
+  "client_proposals",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    /** draft, submitted, approved, sent, accepted, declined. */
+    status: text("status").notNull().default("draft"),
+    validUntil: date("valid_until"),
+    note: text("note"),
+    sentOn: date("sent_on"),
+    decidedOn: date("decided_on"),
+    decisionNote: text("decision_note"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("client_proposals_project_number").on(t.projectId, t.number)],
+);
+
+export const clientProposalLines = pgTable(
+  "client_proposal_lines",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    proposalId: uuid("proposal_id")
+      .notNull()
+      .references(() => clientProposals.id, { onDelete: "cascade" }),
+    sort: integer("sort").notNull().default(0),
+    boqItemId: uuid("boq_item_id")
+      .notNull()
+      .references(() => boqItems.id),
+    quantity: qty("quantity").notNull(),
+    rate: money("rate").notNull(),
+    gstPercent: numeric("gst_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+  },
+  (t) => [index("client_proposal_lines_proposal").on(t.proposalId)],
+);
+
+/** The customer's order, on the project's customer contract. */
+export const clientOrders = pgTable(
+  "client_orders",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    proposalId: uuid("proposal_id").references(() => clientProposals.id),
+    reference: text("reference").notNull(),
+    orderDate: date("order_date").notNull(),
+    amount: money("amount").notNull(),
+    note: text("note"),
+    /** active, closed, cancelled. */
+    status: text("status").notNull().default("active"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("client_orders_project_number").on(t.projectId, t.number)],
+);
+
+/** An invoice for one certified running bill: what that bill certified, plus tax. At most one live invoice per bill. */
+export const clientInvoices = pgTable(
+  "client_invoices",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    number: integer("number").notNull(),
+    billId: uuid("bill_id")
+      .notNull()
+      .references(() => runningBills.id),
+    clientOrderId: uuid("client_order_id").references(() => clientOrders.id),
+    invoiceDate: date("invoice_date").notNull(),
+    dueDate: date("due_date"),
+    taxable: money("taxable").notNull(),
+    gstPercent: numeric("gst_percent", { precision: 5, scale: 2 }).notNull().default("0"),
+    gst: money("gst").notNull(),
+    /** draft, issued, cancelled. */
+    status: text("status").notNull().default("draft"),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("client_invoices_project_number").on(t.projectId, t.number),
+    uniqueIndex("client_invoices_live_bill").on(t.billId).where(sql`status <> 'cancelled'`),
+  ],
 );
 
 // ---------- Period review ----------

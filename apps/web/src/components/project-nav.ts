@@ -1,5 +1,5 @@
 import type { ModuleKey, SensitivityTag } from "@pmis/shared";
-import { Box, History, Settings2, ChartSpline, CalendarRange, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2 } from "lucide-react";
+import { Box, History, Settings2, ChartSpline, CalendarRange, HandCoins, ShoppingCart, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2 } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -52,6 +52,13 @@ export const PROJECT_NAV: ProjectNavSection[] = [
       { to: "/projects/$projectId/bills", labelKey: "running_bill", icon: ReceiptIndianRupee, fuzzy: true, module: "bills", anyOf: ["contract_money"] },
       { to: "/projects/$projectId/item-position", labelKey: "item_position", icon: Table2, module: "boq" },
       { to: "/projects/$projectId/cash-forecast", labelKey: "cash_forecast", icon: ChartSpline, module: "cash", anyOf: ["contract_money", "cost"] },
+    ],
+  },
+  {
+    labelKey: "nav_procurement",
+    items: [
+      { to: "/projects/$projectId/order", labelKey: "order_stage", labelForm: "one", icon: ShoppingCart, module: "vendor_orders" },
+      { to: "/projects/$projectId/client-billing", labelKey: "client_billing", labelForm: "one", icon: HandCoins, module: "client_invoices", anyOf: ["contract_money"] },
     ],
   },
   {

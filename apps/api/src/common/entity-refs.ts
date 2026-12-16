@@ -34,6 +34,15 @@ const SOURCES: Record<EntityType | typeof APPROVAL_TASK_ENTITY, (tenantId: strin
   period: (t, ids) => sql`
     select p.id, p.project_id, to_char(p.start_date, 'DD Mon YYYY') || ' to ' || to_char(p.end_date, 'DD Mon YYYY') as name
     from periods p where p.tenant_id = ${t} and p.id in ${ids}`,
+  purchase_request: (t, ids) => sql`select r.id, r.project_id, 'PR-' || lpad(r.number::text, 3, '0') || ' ' || r.name as name from purchase_requests r where r.tenant_id = ${t} and r.id in ${ids}`,
+  vendor_proposal: (t, ids) => sql`select r.id, r.project_id, 'VP-' || lpad(r.number::text, 3, '0') || ' ' || r.title as name from vendor_proposals r where r.tenant_id = ${t} and r.id in ${ids}`,
+  vendor_order: (t, ids) => sql`select r.id, r.project_id, 'PO-' || lpad(r.number::text, 3, '0') as name from vendor_orders r where r.tenant_id = ${t} and r.id in ${ids}`,
+  vendor_invoice: (t, ids) => sql`select r.id, r.project_id, 'VI-' || lpad(r.number::text, 3, '0') || ' ' || r.vendor_invoice_number as name from vendor_invoices r where r.tenant_id = ${t} and r.id in ${ids}`,
+  vendor_payment: (t, ids) => sql`select r.id, r.project_id, 'VPAY-' || lpad(r.number::text, 3, '0') as name from vendor_payments r where r.tenant_id = ${t} and r.id in ${ids}`,
+  expense: (t, ids) => sql`select r.id, r.project_id, 'EX-' || lpad(r.number::text, 3, '0') || ' ' || r.description as name from expenses r where r.tenant_id = ${t} and r.id in ${ids}`,
+  client_proposal: (t, ids) => sql`select r.id, r.project_id, 'CP-' || lpad(r.number::text, 3, '0') || ' ' || r.title as name from client_proposals r where r.tenant_id = ${t} and r.id in ${ids}`,
+  client_order: (t, ids) => sql`select r.id, r.project_id, 'CO-' || lpad(r.number::text, 3, '0') || ' ' || r.reference as name from client_orders r where r.tenant_id = ${t} and r.id in ${ids}`,
+  client_invoice: (t, ids) => sql`select r.id, r.project_id, 'CI-' || lpad(r.number::text, 3, '0') as name from client_invoices r where r.tenant_id = ${t} and r.id in ${ids}`,
   task: (t, ids) => sql`select k.id, k.project_id, k.title as name from tasks k where k.tenant_id = ${t} and k.id in ${ids}`,
   [APPROVAL_TASK_ENTITY]: (t, ids) => sql`select r.id, r.project_id, r.title as name from approval_requests r where r.tenant_id = ${t} and r.id in ${ids}`,
 };

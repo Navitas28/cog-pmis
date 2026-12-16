@@ -11,6 +11,7 @@ import { systemRoleRows } from "../../roles/access";
 import { BUILDING_REVIEWS, seedBuilding } from "./building";
 import { seedPeriods } from "./history";
 import { seedBilling } from "./billing";
+import { seedProcurement } from "./procurement";
 import { seedCollaboration } from "./collaboration";
 import { ROAD_REVIEWS, seedRangeCorrection, seedRoad } from "./road";
 import { DEMO_PASSWORD, DEMO_USERS } from "./users";
@@ -110,6 +111,8 @@ async function main() {
     const billing = { tenantId, site: identityIds.site_engineer!, qs: identityIds.qs!, pm: identityIds.project_manager! };
     await seedBilling(tx, { ...billing, projectCode: "WFR-01", shortReason: { key: "not_jointly_measured", comment: "Customer's engineer was not on site for the joint measurement" }, correctionItemCode: "2.4" });
     await seedBilling(tx, { ...billing, projectCode: "SH17-W", shortReason: { key: "quality_rework", comment: "Camber correction needed on part of the stretch" }, correctionItemCode: "1.1" });
+    // Order stage and client billing (ADR 0031): after the bills they invoice.
+    await seedProcurement(tx, { tenantId, projectCode: "WFR-01", pm: identityIds.project_manager!, qs: identityIds.qs!, site: identityIds.site_engineer! });
     // Period history last, so the closed period's snapshot freezes measured quantities from the measurement book (C7).
     await seedPeriods(tx, buildingCtx, buildingId, BUILDING_REVIEWS);
     await seedPeriods(tx, roadCtx, roadId, ROAD_REVIEWS);

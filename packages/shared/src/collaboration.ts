@@ -21,6 +21,15 @@ export const ENTITY_TYPES = {
   measurement: { module: "measurements", labelKey: "measurement" },
   running_bill: { module: "bills", labelKey: "running_bill" },
   period: { module: "periods", labelKey: "period" },
+  purchase_request: { module: "purchase_requests", labelKey: "purchase_request" },
+  vendor_proposal: { module: "vendor_proposals", labelKey: "vendor_proposal" },
+  vendor_order: { module: "vendor_orders", labelKey: "vendor_order" },
+  vendor_invoice: { module: "vendor_invoices", labelKey: "vendor_invoice" },
+  vendor_payment: { module: "vendor_payments", labelKey: "vendor_payment" },
+  expense: { module: "expenses", labelKey: "expense" },
+  client_proposal: { module: "client_proposals", labelKey: "client_proposal" },
+  client_order: { module: "client_orders", labelKey: "client_order" },
+  client_invoice: { module: "client_invoices", labelKey: "client_invoice" },
   task: { module: "tasks", labelKey: "task" },
 } as const satisfies Record<string, { module: ModuleKey; labelKey: string }>;
 export type EntityType = keyof typeof ENTITY_TYPES;

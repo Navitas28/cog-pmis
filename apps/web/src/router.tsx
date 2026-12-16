@@ -33,6 +33,8 @@ import { VariationPage } from "@/features/variations/VariationPage";
 import { VariationsPage } from "@/features/variations/VariationsPage";
 import { BillPage } from "@/features/billing/BillPage";
 import { BillsPage } from "@/features/billing/BillsPage";
+import { ClientBillingPage, validateClientSearch } from "@/features/order/ClientBillingPage";
+import { OrderStagePage, validateOrderSearch } from "@/features/order/OrderStagePage";
 import { CashForecastPage } from "@/features/cashflow/CashForecastPage";
 import { MeasurementPage } from "@/features/billing/MeasurementPage";
 import { MeasurementsPage } from "@/features/billing/MeasurementsPage";
@@ -98,6 +100,8 @@ const variationsRoute = createRoute({ getParentRoute: () => projectRoute, path: 
 const variationRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations/$variationId", component: VariationPage });
 const measurementsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/measurements", component: MeasurementsPage });
 const measurementRoute = createRoute({ getParentRoute: () => projectRoute, path: "/measurements/$measurementId", component: MeasurementPage });
+const orderRoute = createRoute({ getParentRoute: () => projectRoute, path: "/order", component: OrderStagePage, validateSearch: validateOrderSearch });
+const clientBillingRoute = createRoute({ getParentRoute: () => projectRoute, path: "/client-billing", component: ClientBillingPage, validateSearch: validateClientSearch });
 const billsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/bills", component: BillsPage });
 const billRoute = createRoute({ getParentRoute: () => projectRoute, path: "/bills/$billId", component: BillPage });
 const cashForecastRoute = createRoute({ getParentRoute: () => projectRoute, path: "/cash-forecast", component: CashForecastPage });
@@ -121,7 +125,7 @@ const helpTeamRoute = createRoute({ getParentRoute: () => appRoute, path: "/help
 const guideRoute = createRoute({ getParentRoute: () => appRoute, path: "/help/$slug", component: GuidePage });
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, cashForecastRoute, projectImportsRoute, spaceRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, orderRoute, clientBillingRoute, cashForecastRoute, projectImportsRoute, spaceRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

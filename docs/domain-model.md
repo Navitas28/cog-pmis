@@ -212,6 +212,17 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Site team | The people on site who record progress; what they record is reported progress. Label key `site_team`, short form "Site" (as in "Site 31.5 pts below AI"). |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
+| Order stage | The buy side of a project: purchase requests, vendor proposals, vendor orders, vendor invoices, vendor payments, other expenses, vendor scope and the vendor progress report. One screen with a tab for each (ADR 0031). |
+| Vendor proposal | An offer a vendor sent for supply or work, recorded by staff and approved inside the company. It is a single offer. There is no bidding, invitation or comparison (ADR 0031). |
+| Vendor order | An order (purchase order or work order) placed with a vendor, on the vendor's downstream contract of the project. Approved, then sent; invoices and payments are made against it. |
+| Vendor invoice | An invoice or credit note the vendor issued against a sent order, recorded by staff. Billed quantity never exceeds the ordered quantity, and billing beyond what was received or executed is flagged (three-way match). |
+| Vendor payment | A request to pay part or all of an approved vendor invoice. Approved, then entered with the date and reference once paid; the entry is the money going out in the cash records. |
+| Other expense | A cost with no vendor order behind it (site expenses, travel, small purchases): recorded, approved, then entered as paid. |
+| Vendor scope | Per vendor, the BOQ items they are ordered for, with ordered quantity and amount against the item's budget. |
+| Client billing | The sell side around running bills: proposals for the client, client orders, client invoices and payments from the client (ADR 0031). |
+| Client proposal | A priced offer of BOQ items to the customer, approved inside the company, sent, then accepted or declined by the customer. Staff record what the customer decided; the customer does not sign in. |
+| Client order | The order the customer placed, recorded on the project's customer contract. Invoices count against its value. |
+| Client invoice | The tax invoice raised for one certified running bill: taxable value is what the bill certified this time, with tax added. The bill stays the claim; the invoice is what the customer pays against. |
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
 | Claimed quantity | The quantity the tenant asks the customer to pay for on a running bill line. |
 | Certified quantity | The quantity the customer accepts for payment on a running bill line. May be lower than claimed, with a reason. |
@@ -755,9 +766,11 @@ It lines up scope, work and money so gaps are visible on one row.
 
 - **Purchase request:** raised by site, linked to allocations or BOQ items.
 - **RFQ:** items, invited vendors, vendor portal for rates, live comparison, award.
+  Not built: vendors do not bid or sign in. Staff record the vendor's offer as a vendor proposal and approve it (ADR 0031).
 - **Order:** downstream contract (purchase order or work order).
   Work order lines link to upstream BOQ items; material and service lines link to a resource and a cost code (see [section 10.3](#103-budget)).
 - **Goods receipt (GRN):** quantities received against order lines.
+  Built minimally as received and executed quantity entries on order lines (append-only), enough for the three-way match (ADR 0031).
 - **Inventory:** stock per store (site or warehouse), with receipts, issues to allocations, transfers, damage and returns.
 - **Equipment** (needed for roads): equipment register, daily hours, fuel, idle and breakdown time, linked to activities.
   v1 keeps this simple: a daily log per equipment.
