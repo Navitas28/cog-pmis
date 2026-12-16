@@ -328,12 +328,14 @@
         "user roles"
       ],
       "topicHashtag": "PMIS",
-      "goodToKnow": [],
+      "goodToKnow": [
+        "You can give a role only what your own role has; the Admin role always has everything and cannot change."
+      ],
       "thumbCrop": {
-        "x": 300,
-        "y": 180,
-        "width": 760,
-        "height": 700
+        "x": 435,
+        "y": 150,
+        "width": 1068,
+        "height": 1000
       },
       "contentHash": null,
       "videoHash": null,
@@ -375,12 +377,14 @@
         "construction approvals"
       ],
       "topicHashtag": "PMIS",
-      "goodToKnow": [],
+      "goodToKnow": [
+        "The From amount column shows only to roles that see contract amounts; a record already submitted keeps the steps it started with."
+      ],
       "thumbCrop": {
-        "x": 300,
+        "x": 960,
         "y": 180,
-        "width": 760,
-        "height": 700
+        "width": 1035,
+        "height": 969
       },
       "contentHash": null,
       "videoHash": null,
@@ -424,12 +428,14 @@
         "customers and vendors"
       ],
       "topicHashtag": "PMIS",
-      "goodToKnow": [],
+      "goodToKnow": [
+        "A changed period applies from the next period opened; periods already opened keep their dates."
+      ],
       "thumbCrop": {
-        "x": 300,
-        "y": 180,
-        "width": 760,
-        "height": 700
+        "x": 968,
+        "y": 285,
+        "width": 810,
+        "height": 759
       },
       "contentHash": null,
       "videoHash": null,
