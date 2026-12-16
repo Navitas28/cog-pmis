@@ -14,7 +14,24 @@ export interface ViewerPhoto extends MediaSummary {
  * Full-screen photo viewer: preview image, previous and next with arrow keys, when and where it was taken,
  * and a download of the original.
  */
-export function PhotoViewer({ projectId, photos, index, onClose }: { projectId: string; photos: ViewerPhoto[]; index: number; onClose: () => void }) {
+/** `urlOf` serves photos that have their own endpoints, such as a snag's; else they are the project's. */
+export function PhotoViewer({
+  projectId,
+  photos,
+  index,
+  onClose,
+  urlOf,
+}: {
+  projectId: string;
+  photos: ViewerPhoto[];
+  index: number;
+  onClose: () => void;
+  urlOf?: (mediaId: string, variant: "thumb" | "preview" | "original") => string;
+}) {
+  const url = useCallback(
+    (mediaId: string, variant: "thumb" | "preview" | "original") => (urlOf ? urlOf(mediaId, variant) : mediaUrl(projectId, mediaId, variant)),
+    [projectId, urlOf],
+  );
   const [i, setI] = useState(index);
   const [loaded, setLoaded] = useState<string | null>(null);
   const p = photos[i]!;
@@ -34,9 +51,9 @@ export function PhotoViewer({ projectId, photos, index, onClose }: { projectId: 
   useEffect(() => {
     for (const d of [1, -1]) {
       const n = photos[(i + d + photos.length) % photos.length];
-      if (n && n.id !== p.id) new Image().src = mediaUrl(projectId, n.id, "preview");
+      if (n && n.id !== p.id) new Image().src = url(n.id, "preview");
     }
-  }, [i, p.id, photos, projectId]);
+  }, [i, p.id, photos, url]);
 
   return createPortal(
     <div
@@ -57,7 +74,7 @@ export function PhotoViewer({ projectId, photos, index, onClose }: { projectId: 
               {i + 1} / {photos.length}
             </span>
           )}
-          <a href={mediaUrl(projectId, p.id, "original")} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] hover:bg-white/10" aria-label="Download original">
+          <a href={url(p.id, "original")} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] hover:bg-white/10" aria-label="Download original">
             <Download className="size-4" /> Original
           </a>
           <button onClick={onClose} className="rounded-full p-2 hover:bg-white/10" aria-label="Close viewer">
@@ -67,10 +84,10 @@ export function PhotoViewer({ projectId, photos, index, onClose }: { projectId: 
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-16" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        {loaded !== p.id && <img src={mediaUrl(projectId, p.id, "thumb")} alt="" aria-hidden className="absolute max-h-full max-w-[calc(100%-8rem)] scale-100 object-contain blur-sm" />}
+        {loaded !== p.id && <img src={url(p.id, "thumb")} alt="" aria-hidden className="absolute max-h-full max-w-[calc(100%-8rem)] scale-100 object-contain blur-sm" />}
         <img
           key={p.id}
-          src={mediaUrl(projectId, p.id, "preview")}
+          src={url(p.id, "preview")}
           alt={p.fileName}
           onLoad={() => setLoaded(p.id)}
           className={cn("relative max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-opacity duration-200", loaded === p.id ? "opacity-100" : "opacity-0")}

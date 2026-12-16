@@ -1557,6 +1557,77 @@ export const importMappings = pgTable(
   (t) => [uniqueIndex("import_mappings_owner").on(t.tenantId, t.identityId, t.entity)],
 );
 
+// ---------- Snags (domain model 15.1, ADR 0032) ----------
+
+/**
+ * A defect to fix before handover. Numbered per project (SNG-001). open, then resolved (marked fixed, waiting to be
+ * checked), then closed by someone other than the person who resolved it. Every step is also a row of snag_events, so
+ * a second attempt never loses the first.
+ */
+export const snags = pgTable(
+  "snags",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    locationNodeId: uuid("location_node_id")
+      .notNull()
+      .references(() => locationNodes.id),
+    spot: text("spot"),
+    /** own or customer */
+    raisedFor: text("raised_for").notNull().default("own"),
+    boqItemId: uuid("boq_item_id").references(() => boqItems.id, { onDelete: "set null" }),
+    partyId: uuid("party_id").references(() => parties.id, { onDelete: "set null" }),
+    assigneeId: uuid("assignee_id").references(() => identities.id),
+    dueDate: date("due_date"),
+    /** open, resolved or closed */
+    status: text("status").notNull().default("open"),
+    /** fixed or not_applicable, of the latest resolution */
+    resolution: text("resolution"),
+    resolutionRemarks: text("resolution_remarks"),
+    resolvedBy: uuid("resolved_by").references(() => identities.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    closedBy: uuid("closed_by").references(() => identities.id),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** When it was last sent back or reopened; a new fix needs a photo taken into the system after this. */
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
+    /** The assignee's task to fix it, and the checker's task to check the fix. Both follow the snag, never by hand. */
+    fixTaskId: uuid("fix_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+    checkTaskId: uuid("check_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("snags_project_number").on(t.projectId, t.number),
+    index("snags_project_status").on(t.tenantId, t.projectId, t.status),
+    index("snags_location").on(t.locationNodeId),
+    check("snags_status", sql`${t.status} in ('open', 'resolved', 'closed')`),
+    check("snags_resolution", sql`${t.resolution} in ('fixed', 'not_applicable')`),
+    check("snags_raised_for", sql`${t.raisedFor} in ('own', 'customer')`),
+  ],
+);
+
+/** What happened to a snag, in order. Appended only. */
+export const snagEvents = pgTable(
+  "snag_events",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    snagId: uuid("snag_id")
+      .notNull()
+      .references(() => snags.id, { onDelete: "cascade" }),
+    /** SNAG_EVENT_KINDS in @pmis/shared. */
+    kind: text("kind").notNull(),
+    note: text("note"),
+    actorId: uuid("actor_id").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("snag_events_snag").on(t.tenantId, t.snagId, t.createdAt)],
+);
+
 // ---------- Collaboration and audit ----------
 
 /** A task (domain model 17, ADR 0022): on a project, usually about one record of it. Created through TasksService, which notifies the assignee. */

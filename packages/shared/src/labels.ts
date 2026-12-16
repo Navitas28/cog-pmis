@@ -46,6 +46,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   notification: { one: "Notification", many: "Notifications" },
   approval: { one: "Approval", many: "Approvals" },
   variation: { one: "Variation", many: "Variations" },
+  snag: { one: "Snag", many: "Snags" },
   running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },
   measurement_book: { one: "Measurement book", many: "Measurement book", short: "MB" },
   payment_terms: { one: "Payment terms", many: "Payment terms" },

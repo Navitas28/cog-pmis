@@ -52,6 +52,8 @@ export interface TaskRow {
   closedById: string | null;
   closedByName: string | null;
   lastRemindedAt: string | null;
+  /** The task is a snag's own: it closes and changes with the snag, never by hand (ADR 0032). */
+  fromSnag: boolean;
 }
 
 /** A task to create. Modules that create tasks (approvals, period review) and people both go through TasksService.create. */
@@ -79,6 +81,9 @@ export interface TaskChanges {
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v === null || v === undefined ? null : new Date(String(v)).toISOString());
 const labelKeyOf = (type: string | null) => (!type ? null : type === APPROVAL_TASK_ENTITY ? "approval" : isEntityType(type) ? ENTITY_TYPES[type].labelKey : null);
+
+/** Whether task `t` is the fix or check task of a snag. */
+const snagTask = sql`exists (select 1 from snags s where s.tenant_id = t.tenant_id and (s.fix_task_id = t.id or s.check_task_id = t.id))`;
 
 const isUniqueViolation = (e: unknown) => {
   const err = e as { code?: string; cause?: { code?: string } };
@@ -124,7 +129,8 @@ export class TasksService {
     const res = await this.db.execute(sql`
       select t.id, t.title, t.description, t.status, t.due_date::text as due_date, t.project_id, p.name as project_name, p.code as project_code, p.timezone,
              t.assignee_id, i.name as assignee_name, t.entity_type, t.entity_id, t.period_id, t.source_comment_id,
-             t.created_by, c.name as created_by_name, t.created_at, t.done_at, t.closed_by, x.name as closed_by_name, t.last_reminded_at
+             t.created_by, c.name as created_by_name, t.created_at, t.done_at, t.closed_by, x.name as closed_by_name, t.last_reminded_at,
+             ${snagTask} as from_snag
       from tasks t
       left join projects p on p.id = t.project_id and p.tenant_id = t.tenant_id
       left join identities i on i.id = t.assignee_id
@@ -175,6 +181,7 @@ export class TasksService {
         closedById: (r.closed_by as string) ?? null,
         closedByName: (r.closed_by_name as string) ?? null,
         lastRemindedAt: iso(r.last_reminded_at),
+        fromSnag: Boolean(r.from_snag),
       };
     });
   }
@@ -358,12 +365,13 @@ export class TasksService {
     if (!isUuid(taskId)) throw new NotFoundException("Task not found");
     await this.db.transaction(async (tx) => {
       const res = await tx.execute(sql`
-        select t.id, t.status, t.title, t.description, t.assignee_id, t.due_date::text as due_date, t.entity_type, t.period_id, t.project_id, t.created_by
+        select t.id, t.status, t.title, t.description, t.assignee_id, t.due_date::text as due_date, t.entity_type, t.period_id, t.project_id, t.created_by, ${snagTask} as from_snag
         from tasks t where t.id = ${taskId} and t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)} for update
       `);
       const t = res.rows[0] as Record<string, unknown> | undefined;
       if (!t) throw new NotFoundException("Task not found");
       if (t.entity_type === APPROVAL_TASK_ENTITY) throw new ConflictException("An approval task closes when the step is decided. Open the approval to decide it.");
+      if (t.from_snag) throw new ConflictException("This task follows its record: mark it fixed, close it or send it back there.");
       const mayEdit = can(ctx.access, "tasks", "edit");
       const { status, ...details } = input;
       const changes = Object.fromEntries(Object.entries(details).filter(([, v]) => v !== undefined)) as TaskChanges;

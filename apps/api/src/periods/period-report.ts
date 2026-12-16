@@ -4,11 +4,9 @@
  * Rendered with pdfmake in the API process, no browser. The same snapshot always gives the same bytes: the document
  * carries the close time as its creation date and nothing that depends on when it is generated.
  */
-import { createRequire } from "node:module";
-import path from "node:path";
-import pdfmake from "pdfmake";
 import { SENSITIVITY_TAGS, type SensitivityTag } from "@pmis/shared";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
+import { pdfmake } from "../common/pdf";
 import { clamp01, weightedPercent } from "./activity-figures";
 import type { ReviewStatus } from "./period-math";
 import type { ActivityFigures } from "./periods";
@@ -56,21 +54,6 @@ export interface PeriodReportModel {
   items: ReportItem[];
   activities: ActivityFigures[];
 }
-
-// ---------- fonts ----------
-
-const fontDir = path.join(path.dirname(createRequire(__filename).resolve("pdfmake/package.json")), "fonts", "Roboto");
-pdfmake.setFonts({
-  Roboto: {
-    normal: path.join(fontDir, "Roboto-Regular.ttf"),
-    bold: path.join(fontDir, "Roboto-Medium.ttf"),
-    italics: path.join(fontDir, "Roboto-Italic.ttf"),
-    bolditalics: path.join(fontDir, "Roboto-MediumItalic.ttf"),
-  },
-});
-// Reports embed nothing from outside: no URLs, and only the bundled font files from disk.
-pdfmake.setUrlAccessPolicy(() => false);
-pdfmake.setLocalAccessPolicy((p) => path.resolve(p).startsWith(fontDir));
 
 // ---------- formatting ----------
 

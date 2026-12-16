@@ -23,6 +23,7 @@ import { REDACT } from "../src/common/redact";
 const REVIEWED: Record<string, Record<string, string>> = {
   "ImportsController.rows": { total: "count of rows in the batch" },
   "ProjectHomeController.get": { "setup.total": "count of setup steps" },
+  "SnagsController.list": { "summary.total": "count of snags" },
   "HealthController.check": { "database.pool.total": "count of pooled database connections" },
   "PeriodsController.get": { "rows[].achieved": "quantity achieved in the period; its value is not returned per row" },
   "ObservationsController.sample": { received: "count of sample observations received" },

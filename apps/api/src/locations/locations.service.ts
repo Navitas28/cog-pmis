@@ -166,6 +166,14 @@ export class LocationsService {
       where a.tenant_id = ${ctx.tenantId} and n.project_id = ${projectId} and n.path <@ ${node.path}::ltree
     `);
     if (Number(used.rows[0]?.n) > 0) throw new ConflictException("This location or one below it has BOQ quantities assigned. Remove those first.");
+    const snagged = await this.db.execute(sql`
+      select count(*)::int as n from snags s join location_nodes n on n.id = s.location_node_id and n.tenant_id = s.tenant_id
+      where s.tenant_id = ${ctx.tenantId} and n.project_id = ${projectId} and n.path <@ ${node.path}::ltree
+    `);
+    if (Number(snagged.rows[0]?.n) > 0) {
+      const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+      throw new ConflictException(`This ${label("location").toLowerCase()} or one below it has ${label("snag", "many").toLowerCase()}. Move or delete those first.`);
+    }
     await this.db.execute(sql`delete from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and path <@ ${node.path}::ltree`);
     await this.audit.record(ctx, { action: "delete", entityType: "location_node", entityId: nodeId, before: node });
   }

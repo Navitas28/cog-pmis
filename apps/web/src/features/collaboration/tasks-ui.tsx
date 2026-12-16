@@ -53,15 +53,17 @@ export function useTaskRights(task: Task | undefined) {
   const editAny = can("tasks", "edit");
   const approval = task?.entityType === APPROVAL_TASK_ENTITY;
   const recovery = !!task?.periodId;
+  const snag = !!task?.fromSnag;
   return {
     myId,
     /** May give tasks to other people. */
     assignOthers: editAny,
-    details: !!task && !approval && !recovery && (editAny || task.createdById === myId),
+    details: !!task && !approval && !recovery && !snag && (editAny || task.createdById === myId),
     // A recovery action is still closed by its owner; only its details change in the period review.
-    status: !!task && !approval && (editAny || task.assigneeId === myId),
+    status: !!task && !approval && !snag && (editAny || task.assigneeId === myId),
     approval,
     recovery,
+    snag,
   };
 }
 
@@ -331,6 +333,14 @@ function TaskDetail({ task }: { task: Task }) {
           This {inSentence(L("task"))} closes with your decision.{" "}
           <Link to="/projects/$projectId/approvals/$requestId" params={{ projectId: task.projectId, requestId: task.entityId }} className="font-medium text-brand-600 hover:underline">
             Review
+          </Link>
+        </Note>
+      )}
+      {rights.snag && task.projectId && task.entityId && (
+        <Note>
+          This {inSentence(L("task"))} closes when the {inSentence(L("snag"))} is dealt with.{" "}
+          <Link to="/projects/$projectId/snags/$snagId" params={{ projectId: task.projectId, snagId: task.entityId }} className="font-medium text-brand-600 hover:underline">
+            Open
           </Link>
         </Note>
       )}

@@ -14,6 +14,7 @@ import { seedBilling } from "./billing";
 import { seedProcurement } from "./procurement";
 import { seedCollaboration } from "./collaboration";
 import { ROAD_REVIEWS, seedRangeCorrection, seedRoad } from "./road";
+import { seedSnags } from "./snags";
 import { DEMO_PASSWORD, DEMO_USERS } from "./users";
 import { seedDirectorApproval, seedVariations } from "./variations";
 
@@ -49,6 +50,7 @@ async function main() {
         progress: ["view"],
         observations: ["view"],
         measurements: ["view"],
+        snags: ["view"],
         periods: ["view", "export"],
         tasks: ["view"],
         settings: ["view"],
@@ -118,6 +120,7 @@ async function main() {
     await seedPeriods(tx, roadCtx, roadId, ROAD_REVIEWS);
     await seedCollaboration(tx, { tenantId, projectCode: "WFR-01", pm: identityIds.project_manager!, site: identityIds.site_engineer! });
     await seedRangeCorrection(tx, roadCtx, roadId);
+    await seedSnags(tx, { tenantId, raisedBy: identityIds.site_engineer!, checker: identityIds.project_manager! });
 
     // Second tenant, to prove tenant isolation.
     const otherTenant = newId();

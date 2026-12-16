@@ -15,6 +15,13 @@
       "when": 1797352373374,
       "tag": "0001_order_and_client_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797403964775,
+      "tag": "0002_snags",
+      "breakpoints": true
     }
   ]
 }

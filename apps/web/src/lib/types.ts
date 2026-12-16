@@ -602,6 +602,7 @@ export interface TaskRow {
   entityType: string | null;
   entityId: string | null;
   periodId: string | null;
+  fromSnag: boolean;
 }
 
 export interface HomeProject extends ProjectSummary {

@@ -234,7 +234,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Receivable | Net amount payable on certified bills that has not been received yet. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
-| Snag | A defect found near or after completion, assigned to a party for fixing. |
+| Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
+| Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
 | Adapter | An integration component that translates between an external system and the public API. |
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
@@ -785,8 +786,20 @@ Quality is continuous, not only a final snag stage.
   Configurable **gate:** the next stage cannot be reported until the inspection is approved (for example WMM after GSB).
 - **Test results:** lab and field tests (cube strength, compaction, bitumen content) with values, limits and pass or fail.
 - **NCR:** raised on failure, assigned to a party, closed with corrective action and evidence.
-- **Snag:** defect near or after completion, with location, photos, assigned party and maker-checker closure (before and after photos).
+- **Snag:** defect near or after completion, with location, photos, assigned party and maker-checker closure (before and after photos). See 15.1.
 - **Checklists (recce):** generic checklist instances from templates, used for surveys, handovers and audits.
+
+### 15.1 Snags (ADR 0032)
+
+- A snag belongs to one project and one location node, with a number per project (SNG-001), a title, an optional description and exact spot, and optionally the BOQ item it is in.
+- It is raised by the team, for itself or on behalf of the customer.
+- **Responsible:** a party that must fix it, and a team member (assignee) who follows it up. Both optional. An assignee gets a task, due on the expected date of closure.
+- **States:** open, fixed and to be checked, closed. Overdue means open and past the expected date of closure.
+- **Marking fixed** (the assignee, or a role with edit on snags) needs remarks and a photo of the fix, or remarks alone for "not a defect".
+- **Closing** (approve on snags) is never done by the person who recorded the fix. Sending it back, or reopening a closed one (reject on snags), needs a note and a new photo for the next fix.
+- Every step is kept in the snag's history.
+- **Report:** PDF with counts and, per snag, the photos of the defect beside the photos of the fix; or the list as Excel. Both can be limited to a status or a company.
+- Default roles: project managers do everything; site engineers raise, change and mark fixed, but do not close or delete.
 
 ## 16. Documents and drawings
 

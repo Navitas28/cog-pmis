@@ -58,6 +58,8 @@ export interface Task {
   closedById: string | null;
   closedByName: string | null;
   lastRemindedAt: string | null;
+  /** A snag's own task: it closes and changes with the snag. */
+  fromSnag: boolean;
 }
 
 export interface NotificationView {

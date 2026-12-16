@@ -194,7 +194,8 @@ export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 // ---------- Files and photos (ADR 0008) ----------
 
 /** Records that files can be attached to. */
-export const MEDIA_ENTITY_TYPES = ["progress_entry"] as const;
+/** `snag` holds photos of a defect, `snag_fix` photos of its fix; both point at the snag (ADR 0032). */
+export const MEDIA_ENTITY_TYPES = ["progress_entry", "snag", "snag_fix"] as const;
 export type MediaEntityType = (typeof MEDIA_ENTITY_TYPES)[number];
 export const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;

@@ -512,7 +512,7 @@ function NavItem({
       title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
         // Selected shows as the pastel fill; the outline is for keyboard focus only.
-        "flex items-center gap-3 rounded-xl py-1.5 text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+        "flex items-center gap-3 rounded-xl py-[0.3125rem] text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
         collapsed ? "justify-center" : "px-3",
         active
           ? "bg-brand-50 font-medium text-brand-600"
