@@ -266,10 +266,10 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
             </div>
           )}
           <Field label="Project name" error={errors.name}>
-            <Input value={form.name} onChange={set("name")} placeholder={vertical === "road" ? "NH-48 widening, km 0 to 30" : "Lakeview Residences"} autoFocus />
+            <Input value={form.name} onChange={set("name")} placeholder={getPack(vertical).exampleProject.name} autoFocus />
           </Field>
           <Field label="Project code" hint="Short unique code used in reports" error={errors.code}>
-            <Input value={form.code} onChange={set("code")} placeholder={vertical === "road" ? "NH48-W" : "LVR-01"} maxLength={30} />
+            <Input value={form.code} onChange={set("code")} placeholder={getPack(vertical).exampleProject.code} maxLength={30} />
           </Field>
           <Field label={L("customer")} error={errors.newCustomerName}>
             <Select value={form.customer} onChange={set("customer")}>

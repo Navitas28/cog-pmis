@@ -365,6 +365,7 @@ Contents:
 - Default schedule templates (WBS).
 - KPI definitions and dashboard layouts.
 - Labels and terminology.
+- An example project (`exampleProject`), an invented name and code shown as the example in the new project form; never a real project or place.
 - Document categories.
 
 Rules:
