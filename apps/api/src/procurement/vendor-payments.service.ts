@@ -9,6 +9,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { type Conn, day, docApproval, docCode, findRow, iso, nextNumber, text } from "./common";
+import { creditedInvoices } from "./vendor-invoices.service";
 
 export const VENDOR_PAYMENT_RECORD = "vendor_payment";
 export const EXPENSE_RECORD = "expense";
@@ -165,6 +166,7 @@ export class VendorPaymentsService implements OnModuleInit {
       const row = await findRow(tx, "vendor_payments", "Vendor payment", ctx.tenantId, projectId, id, true);
       if (row.status !== "approved") throw new ConflictException("Record the payment once the request is approved");
       const amount = decimal.norm(String(row.amount));
+      await this.checkOrder(tx, ctx.tenantId, String(row.invoice_id), amount);
       await tx.execute(sql`update vendor_payments set status = 'paid', paid_on = ${input.paidOn}, reference = ${input.reference || null} where id = ${id} and tenant_id = ${ctx.tenantId}`);
       await recordOutflow(tx, ctx, projectId, { vendorPaymentId: id }, amount, input.paidOn, input.reference || null, `Vendor payment ${docCode("VPAY", Number(row.number))}`);
       await this.audit.record(ctx, { action: "payment_recorded", entityType: VENDOR_PAYMENT_RECORD, entityId: id, after: { amount, paidOn: input.paidOn } }, tx);
@@ -172,19 +174,40 @@ export class VendorPaymentsService implements OnModuleInit {
     return this.get(ctx, projectId, id);
   }
 
-  /** The invoice is approved and the requests that count (not rejected or cancelled) stay within its total. */
+  /**
+   * At the moment money goes out, everything paid on the order stays within its approved invoices less credit notes: a
+   * credit note approved after the request was may have overtaken it.
+   */
+  private async checkOrder(tx: Tx, tenantId: string, invoiceId: string, amount: string) {
+    // The order is locked, so two payments cannot both take the same room.
+    const order = await tx.execute(sql`select id from vendor_orders where id = (select order_id from vendor_invoices where id = ${invoiceId} and tenant_id = ${tenantId}) and tenant_id = ${tenantId} for update`);
+    const orderId = String((order.rows[0] as { id: string }).id);
+    const res = await tx.execute(sql`
+      select coalesce(sum(case when i.kind = 'credit_note' then -1 else 1 end * (i.amount + i.gst)), 0)::text as owed,
+        (select coalesce(sum(p.amount), 0) from vendor_payments p join vendor_invoices x on x.id = p.invoice_id and x.tenant_id = p.tenant_id
+         where x.order_id = ${orderId} and p.tenant_id = ${tenantId} and p.status = 'paid')::text as paid
+      from vendor_invoices i where i.order_id = ${orderId} and i.tenant_id = ${tenantId} and i.status = 'approved'`);
+    const r = res.rows[0] as { owed: string; paid: string };
+    const left = decimal.sub(r.owed, r.paid);
+    if (decimal.cmp(amount, left) > 0) {
+      throw new ConflictException(`A credit note has reduced what is owed on this order: ${decimal.round(left, 2)} is left to pay. Cancel this request and raise a smaller one.`);
+    }
+  }
+
+  /** The invoice is approved and the requests that count (not rejected or cancelled) stay within its total less credit notes. */
   private async checkRoom(tx: Tx, tenantId: string, projectId: string, invoiceId: string, amount: string, exceptPayment: string | null) {
     const res = await tx.execute(sql`
-      select i.status, i.kind, (i.amount + i.gst)::text as total,
+      select i.status, i.kind, i.order_id, (i.amount + i.gst)::text as total,
         coalesce((select sum(p.amount) from vendor_payments p where p.invoice_id = i.id and p.tenant_id = i.tenant_id and p.status in ('draft', 'submitted', 'approved', 'paid')
                   ${exceptPayment ? sql`and p.id <> ${exceptPayment}` : sql``}), 0)::text as requested
       from vendor_invoices i where i.id = ${invoiceId} and i.tenant_id = ${tenantId} and i.project_id = ${projectId}`);
-    const r = res.rows[0] as { status: string; kind: string; total: string; requested: string } | undefined;
+    const r = res.rows[0] as { status: string; kind: string; order_id: string; total: string; requested: string } | undefined;
     if (!r) throw new BadRequestException("Invoice not found in this project");
     if (r.kind !== "invoice") throw new ConflictException("Credit notes are not paid; they reduce what is owed on the order");
     if (r.status !== "approved") throw new ConflictException("Pay an approved invoice");
-    const left = decimal.sub(r.total, r.requested);
-    if (decimal.cmp(amount, left) > 0) throw new ConflictException(`Only ${decimal.round(left, 2)} is left to pay on this invoice`);
+    const credited = (await creditedInvoices(tx, tenantId, r.order_id, exceptPayment)).get(invoiceId) ?? "0";
+    const left = decimal.sub(decimal.sub(r.total, r.requested), credited);
+    if (decimal.cmp(amount, left) > 0) throw new ConflictException(`Only ${decimal.round(left, 2)} is left to pay on this invoice${decimal.cmp(credited, "0") > 0 ? " after credit notes" : ""}`);
   }
 
   private async views(db: Conn, tenantId: string, projectId: string, onlyId?: string, invoiceId?: string): Promise<VendorPaymentView[]> {

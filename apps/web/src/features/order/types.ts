@@ -128,6 +128,8 @@ export interface VendorInvoice {
   gst: Money;
   total: Money;
   paid: Money;
+  /** Taken off by the order's approved credit notes. */
+  credited: Money;
   outstanding: Money;
   match: "matched" | "short";
   lines?: InvoiceLine[];

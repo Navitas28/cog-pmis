@@ -51,6 +51,8 @@ export interface VendorInvoiceView {
   total: string;
   /** Paid against it (payments entered). */
   paid: string;
+  /** Taken off this invoice by the order's approved credit notes (creditedInvoices). */
+  credited: string;
   outstanding: string;
   match: MatchStatus;
   createdBy: { id: string; name: string } | null;
@@ -59,6 +61,30 @@ export interface VendorInvoiceView {
 }
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * How an order's approved credit notes reduce what can be paid on its approved invoices: each invoice, oldest first,
+ * takes as much as it has not already been asked to pay. Credit beyond that waits for the next invoice of the order.
+ * `exceptPayment` leaves one payment request out of what was asked.
+ */
+export async function creditedInvoices(db: Conn, tenantId: string, orderId: string, exceptPayment: string | null = null): Promise<Map<string, string>> {
+  const res = await db.execute(sql`
+    select i.id, i.kind, (i.amount + i.gst)::text as total,
+      coalesce((select sum(p.amount) from vendor_payments p where p.invoice_id = i.id and p.tenant_id = i.tenant_id and p.status in ('draft', 'submitted', 'approved', 'paid')
+                ${exceptPayment ? sql`and p.id <> ${exceptPayment}` : sql``}), 0)::text as requested
+    from vendor_invoices i where i.tenant_id = ${tenantId} and i.order_id = ${orderId} and i.status = 'approved' order by i.number`);
+  const rows = res.rows as { id: string; kind: string; total: string; requested: string }[];
+  let left = decimal.sum(rows.filter((r) => r.kind === "credit_note").map((r) => r.total));
+  const out = new Map<string, string>();
+  for (const r of rows.filter((x) => x.kind === "invoice")) {
+    const room = decimal.sub(r.total, r.requested);
+    if (decimal.cmp(left, "0") <= 0 || decimal.cmp(room, "0") <= 0) continue;
+    const take = decimal.cmp(left, room) < 0 ? left : room;
+    out.set(r.id, take);
+    left = decimal.sub(left, take);
+  }
+  return out;
+}
 
 /**
  * Vendor invoices and credit notes (domain model 13, ADR 0031): quantities of an order's lines, billed once, never beyond
@@ -225,6 +251,8 @@ export class VendorInvoicesService implements OnModuleInit {
       select il.*, i.order_id from vendor_invoice_lines il join vendor_invoices i on i.id = il.invoice_id and i.tenant_id = il.tenant_id
       where il.tenant_id = ${tenantId} and i.project_id = ${projectId} ${onlyId ? sql`and i.id = ${onlyId}` : sql``} ${orderId ? sql`and i.order_id = ${orderId}` : sql``}`);
     const invLines = lineRes.rows as Record<string, unknown>[];
+    const credits = new Map<string, string>();
+    for (const order of new Set(rows.map((r) => String(r.order_id)))) for (const [invoice, amount] of await creditedInvoices(db, tenantId, order)) credits.set(invoice, amount);
     return Promise.all(
       rows.map(async (r) => {
         const olines = await orderLineViews(db, tenantId, projectId, String(r.order_id), String(r.id));
@@ -263,6 +291,7 @@ export class VendorInvoicesService implements OnModuleInit {
         const gst = decimal.norm(String(r.gst));
         const total = decimal.add(amount, gst);
         const paid = decimal.norm(String(r.paid));
+        const credited = credits.get(String(r.id)) ?? "0";
         return {
           id: String(r.id),
           number: Number(r.number),
@@ -281,7 +310,8 @@ export class VendorInvoicesService implements OnModuleInit {
           gst,
           total,
           paid,
-          outstanding: r.kind === "invoice" && r.status === "approved" ? decimal.sub(total, paid) : "0",
+          credited,
+          outstanding: r.kind === "invoice" && r.status === "approved" ? decimal.sub(decimal.sub(total, paid), credited) : "0",
           match: mine.some((l) => l.short) ? "short" : "matched",
           createdBy: r.created_by ? { id: String(r.created_by), name: String(r.creator_name) } : null,
           createdAt: iso(r.created_at)!,

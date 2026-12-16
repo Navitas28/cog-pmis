@@ -19,6 +19,7 @@ Our vendors do not bid in the product and do not sign in: the company negotiates
   Order lines point to a BOQ item or carry a cost code, and an order against a purchase request cannot exceed the approved quantity.
 - **Three-way match as a flag.** An invoice may not bill more than ordered; billing more than was received or executed marks the invoice `short` for the approver.
 - **Approvals through the engine** for purchase requests, vendor proposals, orders, invoices, payments, expenses and client proposals (ADR 0011), each with a module in the role editor.
+- **Credit notes reduce what is paid.** An order's approved credit notes come off its invoices, oldest first, as far as payment has not already been asked for; payment requests stay within the rest, and recording a payment checks again that the order is not overpaid.
 - **Money out is a cash record.** Entering a vendor payment or expense payment inserts a `cash_transactions` row (`out`, `paid`) linked to it, so the cash flow and money position read real payments.
 - **Client invoices come from certified bills.** One live invoice per bill, taxable value the bill's certified amount this time, tax added.
   It is dated between the certification and today, and is due when its bill is: credit days run from certification (ADR 0013).

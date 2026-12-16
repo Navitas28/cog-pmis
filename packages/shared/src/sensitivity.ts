@@ -45,7 +45,7 @@ export const SENSITIVE_FIELDS = {
   vendor_proposal: { amount: K, gstPercent: K, total: K },
   vendor_order: { amount: K, gst: K, total: K, invoiced: K, paid: K, outstanding: K },
   order_line: { rate: K, gstPercent: K, amount: K, gst: K, total: K },
-  vendor_invoice: { amount: K, gst: K, total: K, paid: K, outstanding: K },
+  vendor_invoice: { amount: K, gst: K, total: K, paid: K, credited: K, outstanding: K },
   invoice_line: { rate: K, gstPercent: K, amount: K, gst: K, total: K },
   vendor_payment: { amount: K },
   expense: { amount: K },
