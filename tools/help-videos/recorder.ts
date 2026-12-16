@@ -11,11 +11,15 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isPreview } from "./preview";
 import { type Clip, defaultVoice, narrate } from "./voice";
 
-/** CSS pixels of the recorded window, and the scale it is drawn at: 1366x768 at 1.5 gives 2049x1152 frames. */
+/**
+ * CSS pixels of the recorded window, and the scale it is drawn at: 1366x768 at 1.5 gives 2049x1152 frames. A draft
+ * (preview.ts) records at 1, which is plenty for 720p.
+ */
 export const VIEWPORT = { width: 1366, height: 768 };
-export const SCALE = 1.5;
+export const SCALE = isPreview() ? 1 : 1.5;
 /** The pause after each line before the next step starts. */
 const PAUSE_MS = 400;
 /** A chapter starts with a pause in the voice while its lower third comes in (docs/video-branding.md, section 11). */

@@ -5,6 +5,11 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    // The help videos' rich sample company (tools/help-videos/rich-company-data.ts) runs the API's seed builders.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    // Node's types of the API (the root holds an old transitive copy), for the same reason.
+    "typeRoots": ["../apps/api/node_modules/@types", "../node_modules/@types"],
     // The help-video tools' unit tests run on the shared package's Vitest (npm run test:tools); it is not hoisted.
     "paths": { "vitest": ["../packages/shared/node_modules/vitest"] }
   },

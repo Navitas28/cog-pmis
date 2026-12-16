@@ -255,7 +255,7 @@ export class YouTube {
 
   /** The custom thumbnail (thumbnails.set); the channel must be verified. */
   setThumbnail(videoId: string, png: Buffer) {
-    return this.call("thumbnails.set", "POST", `${UPLOAD}/thumbnails/set`, { query: { videoId, uploadType: "media" }, headers: { "Content-Type": "image/png" }, body: png });
+    return this.call("thumbnails.set", "POST", `${UPLOAD}/thumbnails/set`, { query: { videoId, uploadType: "media" }, headers: { "Content-Type": "image/png" }, body: new Uint8Array(png) });
   }
 }
 

@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Branding, FPS, TIMING } from "./brand";
+import { isPreview, outputSize } from "./preview";
 import type { RecordingLog } from "./recorder";
 import type { Clip } from "./voice";
 
@@ -247,11 +248,12 @@ async function soundtrack(t: Timeline, brand: Branding, work: string) {
   return program;
 }
 
-/** RGB at 1920 by 1080 and 30 frames a second, the form every part takes before they are joined. */
-const RGB = `fps=${FPS},scale=1920:1080:flags=lanczos,format=gbrp,setsar=1`;
+/** RGB at 1920 by 1080 (1280 by 720 for a draft) and 30 frames a second, the form every part takes before they are joined. */
+const size = () => `${outputSize().width}:${outputSize().height}`;
+const rgb = () => `fps=${FPS},scale=${size()}:flags=lanczos,format=gbrp,setsar=1`;
 /** Chrome paints full-range RGB; the MP4 is tagged BT.709 TV range so colours match in every player. */
 const TO_VIDEO = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
-const X264 = ["-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"];
+const x264 = () => ["-c:v", "libx264", "-crf", "18", "-preset", isPreview() ? "veryfast" : "slow", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"];
 
 export interface EncodeInput {
   out: string;
@@ -297,16 +299,16 @@ export async function encode({ out, title, log, brand, intro, outro }: EncodeInp
   const lowers = t.lowerThirds.map((l, i) => {
     const at = (l.atMs - t.recordingAtMs) / 1000;
     return [
-      `[${firstLower + i}:v]format=rgba,fade=t=in:st=0:d=${inMs / 1000}:alpha=1,fade=t=out:st=${holdEnd / 1000}:d=${inMs / 1000}:alpha=1,setpts=PTS+${at.toFixed(3)}/TB[l${i}]`,
+      `[${firstLower + i}:v]scale=${size()},format=rgba,fade=t=in:st=0:d=${inMs / 1000}:alpha=1,fade=t=out:st=${holdEnd / 1000}:d=${inMs / 1000}:alpha=1,setpts=PTS+${at.toFixed(3)}/TB[l${i}]`,
       `[r${i}][l${i}]overlay=x='-24*max(0\\,1-(t-${at.toFixed(3)})/${inMs / 1000})':y=0:eval=frame:eof_action=pass:enable='between(t\\,${at.toFixed(3)}\\,${(at + TIMING.lowerThirdMs / 1000).toFixed(3)})',format=gbrp[r${i + 1}]`,
     ].join(";");
   });
   const n = t.lowerThirds.length;
   const graph = [
-    `[0:v]${RGB}[sting]`,
-    `[1:v]${RGB}[title]`,
-    `[2:v]fps=${FPS},scale=1920:1080:flags=lanczos:in_range=pc,format=gbrp,setsar=1,trim=0:${s(log.durationMs)}[r0]`,
-    `[3:v]${RGB}[end]`,
+    `[0:v]${rgb()}[sting]`,
+    `[1:v]${rgb()}[title]`,
+    `[2:v]fps=${FPS},scale=${size()}:flags=lanczos:in_range=pc,format=gbrp,setsar=1,trim=0:${s(log.durationMs)}[r0]`,
+    `[3:v]${rgb()}[end]`,
     ...lowers,
     `[sting][title]xfade=transition=fade:duration=${s(TIMING.fadeMs)}:offset=${s(t.titleAtMs)}[st]`,
     `[st][r${n}]xfade=transition=fade:duration=${s(TIMING.fadeMs)}:offset=${s(t.recordingAtMs)}[str]`,
@@ -324,7 +326,7 @@ export async function encode({ out, title, log, brand, intro, outro }: EncodeInp
     "-i", meta,
     "-filter_complex", graph,
     "-map", "[vout]", "-map", `${audioInput}:a`, "-map_metadata", String(metaInput), "-map_chapters", String(metaInput),
-    ...X264, "-r", String(FPS), "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", s(t.durationMs), "-movflags", "+faststart", video,
+    ...x264(), "-r", String(FPS), "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", s(t.durationMs), "-movflags", "+faststart", video,
   ]);
 
   await writeFile(path.join(out, "captions.vtt"), captionsOf(t.lines));

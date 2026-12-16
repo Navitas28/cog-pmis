@@ -1,6 +1,444 @@
 {
   "videos": [
     {
+      "id": "0.1",
+      "slug": "introduction",
+      "title": "What it does and how this series works",
+      "thumbTitle": "What it does",
+      "playlist": 0,
+      "promise": "say what the product does, who does what in it, and which videos to watch",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": null,
+      "next": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/0.1-introduction.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/"
+      ],
+      "tags": [
+        "project management software",
+        "construction PMIS",
+        "contractor software"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "A new company gets its account from the Cognecto team: write to info@cognecto.com."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "1.1",
+      "slug": "sign-in",
+      "title": "Sign in with your phone and find your way around",
+      "thumbTitle": "Sign in and find your way",
+      "playlist": 1,
+      "promise": "sign in with your phone, pick a project, use the menu and sign out",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "0.1",
+        "title": "What it does and how this series works"
+      },
+      "next": {
+        "id": "1.2",
+        "title": "The Portfolio"
+      },
+      "guideStep": "00",
+      "script": "e2e/videos/1.1-sign-in.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/login",
+        "/"
+      ],
+      "tags": [
+        "sign in",
+        "one-time code",
+        "getting started"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "Your company admin adds you as a user first; there is no sign-up screen.",
+        "The code is sent by SMS to the mobile number your admin entered."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "1.2",
+      "slug": "portfolio",
+      "title": "The Portfolio - your company at a glance",
+      "thumbTitle": "Your company at a glance",
+      "playlist": 1,
+      "promise": "read every project's status, money position and what needs attention",
+      "roles": [
+        "Director",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "1.3",
+        "title": "The project Overview"
+      },
+      "guideStep": "01",
+      "script": "e2e/videos/1.2-portfolio.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/"
+      ],
+      "tags": [
+        "portfolio dashboard",
+        "construction dashboard",
+        "project status"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "Amounts show only to roles that may see them; a site engineer sees no money tiles."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "1.3",
+      "slug": "project-overview",
+      "title": "The project Overview - one project at a glance",
+      "thumbTitle": "One project at a glance",
+      "playlist": 1,
+      "promise": "read a project's status, S-curve, milestones, floors and cash flow",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "1.2",
+        "title": "The Portfolio"
+      },
+      "next": {
+        "id": "1.4",
+        "title": "Comments, mentions and tasks"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/1.3-project-overview.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId"
+      ],
+      "tags": [
+        "S-curve",
+        "project overview",
+        "construction progress"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "1.4",
+      "slug": "comments-and-tasks",
+      "title": "Comments, mentions and tasks - work together on a record",
+      "thumbTitle": "Comments and tasks",
+      "playlist": 1,
+      "promise": "comment on a record, mention someone, turn a comment into a task and close it",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "2.1",
+        "title": "Add your team"
+      },
+      "guideStep": "15",
+      "script": "e2e/videos/1.4-comments-and-tasks.video.ts",
+      "permission": {
+        "module": "tasks",
+        "action": "view"
+      },
+      "routes": [
+        "/tasks",
+        "/notifications"
+      ],
+      "tags": [
+        "comments",
+        "tasks",
+        "notifications"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "Notifications come in the app and by email; you choose which ones email you."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "2.1",
+      "slug": "add-your-team",
+      "title": "Add your team and give them their projects",
+      "thumbTitle": "Add your team",
+      "playlist": 2,
+      "promise": "add people with a role and choose which projects each one sees",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "2.2",
+        "title": "Roles"
+      },
+      "guideStep": "10",
+      "script": "e2e/videos/2.1-add-your-team.video.ts",
+      "permission": {
+        "module": "users",
+        "action": "create"
+      },
+      "routes": [
+        "/settings/users"
+      ],
+      "tags": [
+        "user management",
+        "roles",
+        "team"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "People sign in with a one-time code sent to their mobile, so they need no password."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "2.2",
+      "slug": "roles",
+      "title": "Roles - what each person may do and which amounts they see",
+      "thumbTitle": "Roles and amounts",
+      "playlist": 2,
+      "promise": "read the three built-in roles, make your own role, and hide money from it",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.1",
+        "title": "Add your team"
+      },
+      "next": {
+        "id": "2.3",
+        "title": "Approval workflows"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/2.2-roles.video.ts",
+      "permission": {
+        "module": "users",
+        "action": "edit"
+      },
+      "routes": [
+        "/settings/roles",
+        "/settings/roles/$roleKey"
+      ],
+      "tags": [
+        "roles and permissions",
+        "access control",
+        "user roles"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "2.3",
+      "slug": "approval-workflows",
+      "title": "Approval workflows - who approves what",
+      "thumbTitle": "Who approves what",
+      "playlist": 2,
+      "promise": "set who approves BOQ, variations, measurements and bills, with an extra step above an amount",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.2",
+        "title": "Roles"
+      },
+      "next": {
+        "id": "2.4",
+        "title": "Company defaults"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/2.3-approval-workflows.video.ts",
+      "permission": {
+        "module": "settings",
+        "action": "edit"
+      },
+      "routes": [
+        "/settings/approvals"
+      ],
+      "tags": [
+        "approval workflow",
+        "approvals",
+        "construction approvals"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "2.4",
+      "slug": "company-defaults",
+      "title": "Company defaults, home screens and parties",
+      "thumbTitle": "Company defaults",
+      "playlist": 2,
+      "promise": "set the defaults every project follows, arrange the home screens, and find your customers and vendors",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.3",
+        "title": "Approval workflows"
+      },
+      "next": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/2.4-company-defaults.video.ts",
+      "permission": {
+        "module": "settings",
+        "action": "edit"
+      },
+      "routes": [
+        "/settings",
+        "/settings/home",
+        "/settings/parties"
+      ],
+      "tags": [
+        "company settings",
+        "working calendar",
+        "customers and vendors"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
       "id": "3.3",
       "slug": "import-boq",
       "title": "Import your BOQ from Excel",

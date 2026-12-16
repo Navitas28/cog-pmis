@@ -5,6 +5,8 @@
  * `render.json`. It then writes the render's duration, chapters and hashes into the manifest. Rendering never uploads
  * anything; publishing is a separate command (publish.ts).
  *
+ * `-- 3.3 --preview` makes a quick 1280x720 draft into the same folder (preview.ts) and leaves the manifest alone.
+ *
  * Records on its own end-to-end stack (playwright.config.ts): a fresh `pmis_videos_e2e` database and the
  * `pmis-files-videos-e2e` bucket on the local Docker services, with an API and a web server on ports of their own,
  * so it runs beside `npm run dev` and `npm run e2e`. Never Supabase. E2E_BASE_URL records against a running stack.
@@ -19,6 +21,7 @@ import { BRAND_FILES, loadBrand, renderBranding } from "./brand";
 import { encode, readRecording, type Timeline } from "./encode";
 import { secret } from "./env";
 import { fileHash, type RenderFacts, readManifest, ROOT, withRender, writeManifest } from "./manifest";
+import { outputSize } from "./preview";
 import { GoogleChirpVoice, narrate } from "./voice";
 import { introLine, outroLine, youtubeMetadata } from "./youtube";
 
@@ -68,9 +71,10 @@ function checks(out: string, t: Timeline) {
   const problems: string[] = [];
   const video = path.join(out, "video.mp4");
   const p = probe(video);
+  const size = outputSize();
   const v = p.streams.find((s) => s.codec_type === "video");
   const a = p.streams.find((s) => s.codec_type === "audio");
-  if (v?.codec_name !== "h264" || v.pix_fmt !== "yuv420p" || v.width !== 1920 || v.height !== 1080 || v.avg_frame_rate !== "30/1") problems.push(`video.mp4: video is ${JSON.stringify(v)}`);
+  if (v?.codec_name !== "h264" || v.pix_fmt !== "yuv420p" || v.width !== size.width || v.height !== size.height || v.avg_frame_rate !== "30/1") problems.push(`video.mp4: video is ${JSON.stringify(v)}`);
   if (a?.codec_name !== "aac") problems.push("video.mp4: no AAC sound");
   if (p.chapters.length !== t.chapters.length) problems.push(`video.mp4: ${p.chapters.length} chapters, expected ${t.chapters.length}`);
   if (!moovFirst(video)) problems.push("video.mp4: moov atom is not at the start");
@@ -97,8 +101,12 @@ function checks(out: string, t: Timeline) {
 }
 
 async function main() {
-  const which = process.argv[2];
-  if (!which) throw new Error("Name the video: npm run videos:render -- 3.3");
+  const args = process.argv.slice(2);
+  const preview = args.includes("--preview");
+  const which = args.find((a) => !a.startsWith("--"));
+  if (!which) throw new Error("Name the video: npm run videos:render -- 3.3 (add --preview for a quick 720p draft)");
+  // Read by preview.ts in this process (encode) and in the recording's.
+  if (preview) process.env.HELP_VIDEO_PREVIEW = "1";
   const manifest = readManifest();
   const video = manifest.videos.find((v) => v.id === which || v.guideStep === which);
   if (!video) throw new Error(`No video ${which} in docs/guides/videos.json (use its number, such as 3.3, or its walkthrough step, such as 05)`);
@@ -149,13 +157,16 @@ async function main() {
 
   // The render's facts go into the manifest, and into render.json beside the video for a publisher elsewhere (the
   // upload workflow gets the video from a draft release, not from this checkout). The publisher adds the YouTube state.
-  const facts = renderFacts(video, out, t);
-  await writeFile(path.join(out, "render.json"), `${JSON.stringify(facts, null, 2)}\n`);
-  writeManifest({ videos: manifest.videos.map((v) => (v.id === video.id ? withRender(v, facts) : v)) });
+  // A draft is for checking the script only: it is never published, so it neither writes render.json nor the manifest.
+  if (!preview) {
+    const facts = renderFacts(video, out, t);
+    await writeFile(path.join(out, "render.json"), `${JSON.stringify(facts, null, 2)}\n`);
+    writeManifest({ videos: manifest.videos.map((v) => (v.id === video.id ? withRender(v, facts) : v)) });
+  }
 
   const size = (f: string) => `${(statSync(path.join(out, f)).size / 1e6).toFixed(1)} MB`;
   const chars = t.lines.reduce((n, l) => n + l.spoken.length, 0);
-  console.log(`\n${name}: ${(t.durationMs / 1000).toFixed(1)} s, ${t.lines.length} lines, ${chars} characters spoken, ${loud.lufs} LUFS, true peak ${loud.truePeak} dBFS`);
+  console.log(`\n${name}${preview ? " (720p draft)" : ""}: ${(t.durationMs / 1000).toFixed(1)} s, ${t.lines.length} lines, ${chars} characters spoken, ${loud.lufs} LUFS, true peak ${loud.truePeak} dBFS`);
   console.log(`  ${out}/video.mp4 (${size("video.mp4")}), captions.vtt, chapters.json, thumbnail.png (${size("thumbnail.png")}), youtube.json, marks.json`);
   if (problems.length) throw new Error(`The video is not right:\n  ${problems.join("\n  ")}`);
 }
