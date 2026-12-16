@@ -279,8 +279,8 @@ Recorded only with synthetic files (finding 1).
 | 9.2 | Read the building in 3D - colours, views and explode | Read progress, variance, schedule and AI by colour, and move around the model | All | 9.1 | SEED (Whitefield) | 28, 31 | 3:30 | Progress colours; Camera views; Explode and isolate; Four colour modes | 9.3 |
 | 9.3 | The floor panel - check and act on one floor | Open a floor's figures and record progress, comments and tasks from it | All | 9.2 | SEED (Whitefield) | 29, 30; 37 (one line) | 3:30 | Select a floor; The four tiles; The tabs; Record progress here; Comment and task | 9.4 |
 | 9.4 | Replay the job month by month, and share a view | Replay plan against work done, use the table and full screen, and share a link | PM, director | 9.2 | SEED (Whitefield) | 32, 33 | 3:00 | Play the timeline; Plan only after today; The table; Full screen; Share a link | 9.5 |
-| 9.5 | Change the 3D model | Correct the footprint or floor heights without losing progress | PM | 9.1 | SEED (Whitefield) | 34 (not hand-tested) | 1:30 | Edit model; Change a height; Save and build | 9.6 |
-| 9.6 | Roads in 3D - layers, section cut and fly along | Set the road's cross-section and see what is laid under the surface | PM, director | 8.4 | SEED (SH-17) | 35, 36 (not hand-tested); demo-script 6a | 4:00 | Set the cross-section; Peel the layers; Section cut; The failed compaction test; Fly along | 10.1 |
+| 9.5 | Change the 3D model | Correct the footprint or floor heights without losing progress | PM | 9.1 | SEED (Whitefield) | 34 (run by script, 17 December 2026) | 1:30 | Edit model; Change a height; Save and build | 9.6 |
+| 9.6 | Roads in 3D - layers, section cut and fly along | Set the road's cross-section and see what is laid under the surface | PM, director | 8.4 | SEED (SH-17) | 35, 36 (run by script, 17 December 2026); demo-script 6a | 4:00 | Set the cross-section; Peel the layers; Section cut; The failed compaction test; Fly along | 10.1 |
 
 ### Playlist 10 - Connect other systems (director)
 
@@ -631,6 +631,7 @@ Each needs a short guide (or at least a checked list of screen texts) before its
 11. Should the site engineer videos (playlist 5) be recorded at phone width, since that is how site staff will use them?
 12. Release plan: all 48 at once, or the core 27 first (section 4)?
 13. Videos 9.5 and 9.6 depend on steps 34 to 36, which are not hand-tested; can someone run them first?
+    Update 17 December 2026: steps 34 to 36 were run by script on the video stack and work as the guides say; their "What you should see" now lists what the run showed, still to be checked by hand.
 14. Should comments be open on the YouTube videos, and who answers them?
 
 ### Decisions by the product owner (16 December 2026)

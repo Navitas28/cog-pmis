@@ -26,7 +26,13 @@ The seeded demo road (SH-17 Widening, `pm@navkar.demo`) has the correction descr
 
 ## What you should see
 
-Not yet hand-tested; report any difference.
+Run by script, not yet by hand (17 December 2026); report any difference.
+
+- "Peel" lifts the layers apart; clicking it again puts them back.
+- A chip hides and shows its layer; an Alt-click leaves that layer alone, and its chip is then greyed out with the hint "<layer> is the only layer shown". Click the other chips to show them again.
+- "Section" opens the card "Section at <chainage>" with "As of <date>", the layer stack drawn to scale, and per layer its thickness in mm with a status for LHS and RHS; Esc or the cross closes it.
+- "Fly along" reads "Flying" and shows a chainage bar with "Stop"; Esc or "Stop" ends it.
+- The terrain and satellite buttons change the ground under the road.
 
 ## Checks
 

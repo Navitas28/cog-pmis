@@ -42,6 +42,8 @@ Research done (three agents): codebase map, recording and sync best practice, vo
    The seed's names in texts are renamed by the pairs in `tools/help-videos/sample-people.ts` (`RENAMES`), and the build fails if a word of the demo company (`FORBIDDEN`) is left in any of the company's rows, so a name added to the seed later cannot reach a video.
    Its history is dated from the day it is built, like the seed's, so these videos fix the page clock with `fixClockToday(page)` (10:30 in India, today) and their narration never reads figures that move with the date.
    The seed and the end-to-end tests are unchanged.
+   **3D videos (playlist 9):** `tools/help-videos/space.ts` gives Chrome leave to draw WebGL in software where there is no graphics chip (`spaceBrowser()`), builds start state T0 by taking the 3D shapes off the rich sample company's building (`withoutShapes()`), and waits for the camera to rest by the scene's labels (`sceneAtRest()`).
+   Never take screenshots during a recording: a canvas screenshot puts frames of another size into the screencast, and ffmpeg then stalls on the joined video.
    **Drafts:** `npm run videos:render -- 1.2 --preview` records at one device pixel per CSS pixel and encodes 1280x720 with a fast preset, for checking a script; it does not write `render.json` or the manifest.
    With `E2E_BASE_URL` set (and `E2E_DATABASE`, `E2E_BUCKET` of that stack) a draft records against a stack that is already running, and the sample company of the previous take is deleted first.
 7. **Hosting on YouTube (decided 16 December 2026, replaces S3; ADR 0031):** the videos go on the existing Cognecto channel (`@cognecto-ai`), so there is no bucket storage and no own player.

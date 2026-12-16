@@ -932,6 +932,353 @@
       "chapters": [],
       "youtube": null,
       "status": "planned"
+    },
+    {
+      "id": "9.1",
+      "slug": "build-3d-model",
+      "title": "Build a tower's 3D model in a minute",
+      "thumbTitle": "Build the 3D model",
+      "playlist": 9,
+      "promise": "trace a tower's footprint, set its floor heights and build its 3D model",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.5",
+        "title": "Assign BOQ quantities to floors and towers"
+      },
+      "next": {
+        "id": "9.2",
+        "title": "Read the building in 3D"
+      },
+      "guideStep": "26",
+      "script": "e2e/videos/9.1-build-3d-model.video.ts",
+      "permission": {
+        "module": "locations",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "3D building model",
+        "footprint",
+        "construction progress 3D"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "Shapes come from these questions; a CAD drawing or BIM model cannot be imported yet.",
+        "Every floor of a tower shares the same outline."
+      ],
+      "thumbCrop": {
+        "x": 520,
+        "y": 120,
+        "width": 900,
+        "height": 842
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "9.2",
+      "slug": "read-building-3d",
+      "title": "Read the building in 3D - colours, views and explode",
+      "thumbTitle": "Read the building in 3D",
+      "playlist": 9,
+      "promise": "read progress, variance, schedule and AI by colour, and move around the model",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "9.1",
+        "title": "Build a tower's 3D model in a minute"
+      },
+      "next": {
+        "id": "9.3",
+        "title": "The floor panel"
+      },
+      "guideStep": "28",
+      "script": "e2e/videos/9.2-read-building-3d.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "3D progress",
+        "variance",
+        "explode view"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "Colour is never the only signal: the table gives the same figures in words."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "9.3",
+      "slug": "floor-panel",
+      "title": "The floor panel - check and act on one floor",
+      "thumbTitle": "The floor panel",
+      "playlist": 9,
+      "promise": "open a floor's figures and record progress, comments and tasks from it",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "9.2",
+        "title": "Read the building in 3D"
+      },
+      "next": {
+        "id": "9.4",
+        "title": "Replay the job and share a view"
+      },
+      "guideStep": "29",
+      "script": "e2e/videos/9.3-floor-panel.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "floor progress",
+        "3D view",
+        "site progress"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "Each tab shows only what your role may see on the other screens."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "9.4",
+      "slug": "replay-and-share",
+      "title": "Replay the job month by month, and share a view",
+      "thumbTitle": "Replay and share",
+      "playlist": 9,
+      "promise": "replay plan against work done, use the table and full screen, and share a link",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "9.2",
+        "title": "Read the building in 3D"
+      },
+      "next": {
+        "id": "9.5",
+        "title": "Change the 3D model"
+      },
+      "guideStep": "32",
+      "script": "e2e/videos/9.4-replay-and-share.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "4D replay",
+        "progress timeline",
+        "share a view"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "The AI estimate is always the latest one, also when you replay a past month."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "9.5",
+      "slug": "change-3d-model",
+      "title": "Change the 3D model",
+      "thumbTitle": "Change the 3D model",
+      "playlist": 9,
+      "promise": "correct a tower's footprint or floor heights without losing its progress",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "9.1",
+        "title": "Build a tower's 3D model in a minute"
+      },
+      "next": {
+        "id": "9.6",
+        "title": "Roads in 3D"
+      },
+      "guideStep": "34",
+      "script": "e2e/videos/9.5-change-3d-model.video.ts",
+      "permission": {
+        "module": "locations",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "edit 3D model",
+        "floor height",
+        "footprint"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "An outline is one ring, so a courtyard cannot be drawn yet."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "9.6",
+      "slug": "roads-3d",
+      "title": "Roads in 3D - layers, section cut and fly along",
+      "thumbTitle": "Roads in 3D",
+      "playlist": 9,
+      "promise": "set a road's cross-section and see which layers are laid under the surface",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "8.4",
+        "title": "Import the alignment and read the road map"
+      },
+      "next": {
+        "id": "10.1",
+        "title": "Connect with an API key"
+      },
+      "guideStep": "36",
+      "script": "e2e/videos/9.6-roads-3d.video.ts",
+      "permission": {
+        "module": "locations",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "road 3D",
+        "pavement layers",
+        "section cut"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "One cross-section is used along the whole road.",
+        "Culverts and bridges are not drawn in 3D yet."
+      ],
+      "thumbCrop": {
+        "x": 480,
+        "y": 150,
+        "width": 1100,
+        "height": 1030
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
+    },
+    {
+      "id": "10.1",
+      "slug": "api-key",
+      "title": "Connect a camera AI system with an API key",
+      "thumbTitle": "Connect with an API key",
+      "playlist": 10,
+      "promise": "create an API key for Photon or another system, copy it once, see when it was last used, and revoke it",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.4",
+        "title": "Company defaults, home screens and parties"
+      },
+      "next": {
+        "id": "0.1",
+        "title": "Introduction"
+      },
+      "guideStep": "09",
+      "script": "e2e/videos/10.1-api-key.video.ts",
+      "permission": {
+        "module": "integrations",
+        "action": "create"
+      },
+      "routes": [
+        "/settings/integrations"
+      ],
+      "tags": [
+        "API key",
+        "camera AI",
+        "integration"
+      ],
+      "topicHashtag": "Integrations",
+      "goodToKnow": [
+        "Only the company admin role manages API keys unless you give the right to another role."
+      ],
+      "thumbCrop": {
+        "x": 575,
+        "y": 250,
+        "width": 900,
+        "height": 842
+      },
+      "contentHash": null,
+      "videoHash": null,
+      "durationSeconds": null,
+      "chapters": [],
+      "youtube": null,
+      "status": "planned"
     }
   ]
 }

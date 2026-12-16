@@ -27,7 +27,12 @@ For the "no alignment" check, a second road project without one.
 
 ## What you should see
 
-Not yet hand-tested; report any difference.
+Run by script, not yet by hand (17 December 2026); report any difference.
+
+- On a road with a cross-section, "Edit model" opens the card titled "Cross-section of <alignment name>, <length>, the same all along", with the saved widths and thicknesses.
+- The tiles read "Full width", "Pavement depth" and "Carriageway total", and the drawing switches between "True scale" and "Exaggerated" ("Depth x5").
+- After "Save and build", a message says "Cross-section saved" and the scene is drawn again.
+- On a road without an alignment, the card says "No alignment line yet: the model is drawn along it once it is imported." with the link "Import the alignment on the project map".
 
 ## Checks
 
