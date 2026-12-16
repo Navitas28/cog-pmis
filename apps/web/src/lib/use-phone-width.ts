@@ -8,7 +8,8 @@ const PHONE_QUERY = "(max-width: 767px)";
  * phone (the navigation menu, the measurement rows); a change of spacing alone is a Tailwind class instead.
  */
 export function usePhoneWidth() {
-  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  // Rendered on the server (tests), there is no screen: the wide layout.
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia(PHONE_QUERY).matches);
   useEffect(() => {
     const query = window.matchMedia(PHONE_QUERY);
     const update = () => setPhone(query.matches);
