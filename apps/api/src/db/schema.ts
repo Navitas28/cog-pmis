@@ -1931,3 +1931,24 @@ export const helpChecklistEntries = pgTable(
     check("help_checklist_entries_note", sql`${t.status} in ('not_started', 'passed') or ${t.note} is not null`),
   ],
 );
+
+/**
+ * One person's note for one day of a project (domain model 12.5, ADR 0033): today's work, blockers and tomorrow's plan,
+ * all optional, with photos attached through media_links. The report for a day lists every note of that day.
+ */
+export const dailyNotes = pgTable(
+  "daily_notes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    noteDate: date("note_date").notNull(),
+    todayWork: text("today_work"),
+    blockers: text("blockers"),
+    tomorrowPlan: text("tomorrow_plan"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("daily_notes_project_date_author").on(t.projectId, t.noteDate, t.createdBy), index("daily_notes_project_date").on(t.tenantId, t.projectId, t.noteDate)],
+);

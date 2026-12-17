@@ -661,6 +661,9 @@ Violations are flagged.
 - The DPR is generated from entries, inventory movements, manpower, equipment, hindrances and the daily log.
 - The site team only enters data.
   The system writes the report, branded per tenant.
+- **Built (ADR 0033):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
+  Schedule and Progress read the same entries, so an activity's figure in the report is its linked work's, never a second number.
+  Manpower, equipment and materials consumed are not built yet (shortcut 138).
 
 ### 12.6 Period review
 
