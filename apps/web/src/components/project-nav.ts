@@ -1,5 +1,5 @@
 import type { ModuleKey, SensitivityTag } from "@pmis/shared";
-import { Box, History, Settings2, ChartSpline, CalendarRange, ShoppingCart, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, ReceiptIndianRupee, Ruler, ScanEye, Table2, TriangleAlert } from "lucide-react";
+import { Box, History, Settings2, ChartSpline, CalendarRange, ShoppingCart, ClipboardCheck, FilePen, FileSpreadsheet, Gauge, type LucideIcon, MapPinned, PencilRuler, ReceiptIndianRupee, Ruler, ScanEye, Table2, TriangleAlert } from "lucide-react";
 
 export interface ProjectNavItem {
   to: string;
@@ -33,6 +33,7 @@ export const PROJECT_NAV: ProjectNavSection[] = [
     items: [
       { to: "/projects/$projectId/locations", labelKey: "location", icon: MapPinned, module: "locations" },
       { to: "/projects/$projectId/space", label: "3D view", icon: Box, module: "locations" },
+      { to: "/projects/$projectId/design", labelKey: "design", labelForm: "one", icon: PencilRuler, fuzzy: true, module: "design" },
       { to: "/projects/$projectId/boq", labelKey: "boq", labelForm: "one", icon: FileSpreadsheet, module: "boq" },
       { to: "/projects/$projectId/variations", labelKey: "variation", icon: FilePen, fuzzy: true, module: "variations" },
       { to: "/projects/$projectId/schedule", labelKey: "schedule", labelForm: "one", icon: CalendarRange, module: "schedule" },

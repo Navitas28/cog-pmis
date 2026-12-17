@@ -42,7 +42,7 @@ test("project screens are grouped by stage of work, and the screen open shows as
   const groups = nav.getByRole("group");
   await expect(groups).toHaveCount(4);
   const names = (group: string) => nav.getByRole("group", { name: group }).getByRole("link").allTextContents();
-  expect(await names("Plan")).toEqual(["Locations", "3D view", "BOQ", "Variations", "Schedule"]);
+  expect(await names("Plan")).toEqual(["Locations", "3D view", "Design", "BOQ", "Variations", "Schedule"]);
   expect(await names("Execution")).toEqual(["Progress", "AI observations", "Measurement book", "Snags"]);
   expect(await names("Commercial")).toEqual(["Running bills", "Item position", "Cash forecast"]);
   expect(await names("Procurement")).toEqual(["Order"]);

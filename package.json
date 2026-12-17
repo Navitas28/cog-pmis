@@ -12,6 +12,7 @@
     "db:generate": "npm run db:generate -w @pmis/api",
     "db:migrate": "npm run build -w @pmis/shared && npm run db:migrate -w @pmis/api",
     "db:seed": "npm run build -w @pmis/shared && npm run db:seed -w @pmis/api",
+    "db:seed:design": "npm run db:seed:design -w @pmis/api",
     "tenant:create": "npm run build -w @pmis/shared && npm run tenant:create -w @pmis/api --",
     "user:create": "npm run build -w @pmis/shared && npm run user:create -w @pmis/api --",
     "tenant:delete": "npm run build -w @pmis/shared && npm run tenant:delete -w @pmis/api --",

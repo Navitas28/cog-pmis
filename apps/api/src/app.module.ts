@@ -11,6 +11,7 @@ import { GapsModule } from "./gaps/gaps.module";
 import { ImportsModule } from "./imports/imports.module";
 import { MediaModule } from "./media/media.module";
 import { SnagsModule } from "./snags/snags.module";
+import { DesignModule } from "./design/design.module";
 import { SpaceModule } from "./space/space.module";
 import { SpatialModule } from "./spatial/spatial.module";
 import { LocationsModule } from "./locations/locations.module";
@@ -34,6 +35,6 @@ import { SettingsModule } from "./settings/settings.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, HelpModule, HealthModule],
+  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, DesignModule, HelpModule, HealthModule],
 })
 export class AppModule {}

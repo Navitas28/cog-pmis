@@ -31,6 +31,7 @@ export const ENTITY_TYPES = {
   client_order: { module: "client_orders", labelKey: "client_order" },
   client_invoice: { module: "client_invoices", labelKey: "client_invoice" },
   snag: { module: "snags", labelKey: "snag" },
+  design_file: { module: "design", labelKey: "design_file" },
   task: { module: "tasks", labelKey: "task" },
 } as const satisfies Record<string, { module: ModuleKey; labelKey: string }>;
 export type EntityType = keyof typeof ENTITY_TYPES;

@@ -241,6 +241,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Receivable | Net amount payable on certified bills that has not been received yet. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
+| Design file | A drawing or specification in a design folder: a chain of versions V1 to Vn, each with its own status (draft, reviewed, approved, rejected, client rejected), numbered DSG-001 per project (16.1). |
+| Design freeze | The whole design of a project locked once every file's latest version is approved; reopened only with a reason, and kept in the history (16.1). |
 | Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
 | Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
@@ -819,6 +821,20 @@ Quality is continuous, not only a final snag stage.
 - **Transmittal:** a record of documents sent to or received from a party, with date and acknowledgement.
 - **Correspondence:** formal letters logged with reference numbers and linked entities.
 - CAD and GIS files are documents too, with extra spatial processing (see [section 18](#18-spatial-viewer)).
+
+### 16.1 Design files (ADR 0035)
+
+The design side of a project, as RDash shows it: folder tabs, files with versions and a review status, and a freeze.
+
+- **Folders:** a tab per kind of file, each with sub-folders one level deep. Only an empty folder is deleted.
+- **File:** name, free-text type (suggestions: drawing, CAD file, layout, specification ...), folder, and a number DSG-001 per project. Its content and status are in its versions; the file shows its latest version's status.
+- **Version:** an uploaded revision, V1 to Vn, from an allowlist of file types up to 100 MB. A new version can be uploaded at any time until the design is frozen; earlier versions keep their status and cannot be decided any more.
+- **Statuses of a version:** draft, then optionally reviewed, then approved or rejected; an approved version can be marked client rejected, with a reason. Rejected and client rejected need a reason and give the uploader a rework task.
+- **Maker-checker:** nobody reviews, approves or rejects a version they uploaded. A new version gives a reviewer (someone who can approve, the project manager first) a task.
+- **Design freeze:** needs at least one file and every file's latest version approved. Frozen, nothing is uploaded, decided, moved or deleted. Reopening needs a reason; every freeze and reopening is kept.
+- **Design status of the project:** design pending (no files), design review, design frozen. Derived, not stored.
+- **Rights:** module `design` (view, create uploads, edit renames and moves, delete, approve marks reviewed, approves and records a customer rejection, reject) and module `design_freeze` (edit freezes and reopens). Default roles: project managers do everything, site engineers only look.
+- Comments with mentions are on the file (ADR 0022).
 
 ## 17. Collaboration and workflow
 

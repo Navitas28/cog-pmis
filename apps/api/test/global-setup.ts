@@ -17,6 +17,7 @@ export default async function setup() {
   // A crash may lose the last commits of a throwaway database, never its consistency.
   await admin.query(`alter database "${name}" set synchronous_commit = off`);
   await admin.end();
-  const env = { ...process.env, DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${name}` };
+  // The seed writes design files to storage: into the bucket the tests read (vitest.config.mts), not the development one.
+  const env = { ...process.env, DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${name}`, S3_ENDPOINT: "http://localhost:9010", S3_BUCKET: "pmis-files-test" };
   execSync("npx tsx src/db/migrate.ts && npx tsx src/db/seed/index.ts", { cwd: `${__dirname}/..`, env, stdio: "pipe" });
 }
