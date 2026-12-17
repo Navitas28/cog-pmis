@@ -17,6 +17,7 @@
       },
       "guideStep": null,
       "script": "e2e/videos/0.1-introduction.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "projects",
         "action": "view"
@@ -2107,6 +2108,7 @@
       },
       "guideStep": "26",
       "script": "e2e/videos/9.1-build-3d-model.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "locations",
         "action": "edit"
@@ -2157,6 +2159,7 @@
       },
       "guideStep": "28",
       "script": "e2e/videos/9.2-read-building-3d.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "projects",
         "action": "view"
@@ -2206,6 +2209,7 @@
       },
       "guideStep": "29",
       "script": "e2e/videos/9.3-floor-panel.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "projects",
         "action": "view"
@@ -2256,6 +2260,7 @@
       },
       "guideStep": "32",
       "script": "e2e/videos/9.4-replay-and-share.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "projects",
         "action": "view"
@@ -2305,6 +2310,7 @@
       },
       "guideStep": "34",
       "script": "e2e/videos/9.5-change-3d-model.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "locations",
         "action": "edit"
@@ -2355,6 +2361,7 @@
       },
       "guideStep": "36",
       "script": "e2e/videos/9.6-roads-3d.video.ts",
+      "needsGpu": true,
       "permission": {
         "module": "locations",
         "action": "edit"

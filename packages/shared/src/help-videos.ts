@@ -65,6 +65,11 @@ export const helpVideoSchema = z
     guideStep: z.string().regex(/^\d{2}[a-z]?$/).nullable(),
     /** The recording script, from the repository root. */
     script: z.string().regex(/^e2e\/videos\/.+\.video\.ts$/),
+    /**
+     * True when the video shows the 3D view: WebGL drawn in software is too slow for a smooth recording, so it is
+     * rendered on a machine with a graphics chip, never by the render workflow (whose runners have none).
+     */
+    needsGpu: z.literal(true).optional(),
     /** The permission its task needs: the app lists the video only to people who can do the task. */
     permission: z.object({ module: z.enum(MODULE_KEYS), action: z.enum(ACTIONS) }).strict(),
     /** App routes the video shows, for the play button in the page header. */

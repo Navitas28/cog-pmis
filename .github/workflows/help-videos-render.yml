@@ -29,6 +29,7 @@ jobs:
       contents: write
     outputs:
       videos: ${{ steps.pick.outputs.videos }}
+      converter: ${{ steps.pick.outputs.converter }}
       release: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,18 +44,26 @@ jobs:
           set -euo pipefail
           manifest=docs/guides/videos.json
           if [ "$VIDEOS" = "all" ]; then
-            # Every video with a recording script.
-            ids=$(jq -r '.videos[] | "\(.id) \(.script)"' "$manifest" | while read -r id script; do if [ -f "$script" ]; then echo "$id"; fi; done | jq -R . | jq -cs .)
+            # Every video with a recording script, except those of the 3D view (needsGpu): the runners have no graphics
+            # chip, and WebGL drawn in software is too slow to record. Those are rendered on a Mac (docs/generate-video.md).
+            ids=$(jq -r '.videos[] | select(.needsGpu != true) | "\(.id) \(.script)"' "$manifest" | while read -r id script; do if [ -f "$script" ]; then echo "$id"; fi; done | jq -R . | jq -cs .)
+            skipped=$(jq -r '[.videos[] | select(.needsGpu == true) | .id] | join(" ")' "$manifest")
+            if [ -n "$skipped" ]; then echo "Not rendered here, they need a graphics chip: $skipped" >> "$GITHUB_STEP_SUMMARY"; fi
           else
             read -ra wanted <<< "$VIDEOS"
             for id in "${wanted[@]}"; do
               if ! [[ "$id" =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]]; then echo "::error::Not a video number: $id"; exit 1; fi
               if ! jq -e --arg id "$id" '.videos[] | select(.id == $id)' "$manifest" > /dev/null; then echo "::error::No video $id in $manifest"; exit 1; fi
+              if jq -e --arg id "$id" '.videos[] | select(.id == $id and .needsGpu == true)' "$manifest" > /dev/null; then
+                echo "::error::Video $id shows the 3D view and needs a graphics chip, which the runners do not have: render it on a Mac with npm run videos:render -- $id"; exit 1
+              fi
             done
             ids=$(printf '%s\n' "${wanted[@]}" | jq -R . | jq -cs .)
           fi
           if [ "$ids" = "[]" ]; then echo "::error::No video to render"; exit 1; fi
           echo "videos=$ids" >> "$GITHUB_OUTPUT"
+          # The import videos read schedule files through the schedule converter (the same test as the render job's).
+          echo "converter=$(jq -r 'any(.[]; startswith("4.") or . == "3.6")' <<< "$ids")" >> "$GITHUB_OUTPUT"
 
       - name: Make the draft release, if today's is not there yet
         id: release
@@ -70,9 +79,45 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+  # The schedule converter's image, built once for every import video: seven parallel Maven builds fail now and then
+  # on a refused download from Maven Central.
+  converter:
+    name: Build the schedule converter
+    needs: plan
+    if: needs.plan.outputs.converter == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: |
+          set -euo pipefail
+          # Maven Central refuses a download now and then; a second or third build gets it.
+          for attempt in 1 2 3; do
+            if docker compose build schedule-converter; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::The schedule converter build failed (attempt $attempt of 3); trying again in 30 s"
+            sleep 30
+          done
+          docker save pmis-schedule-converter:local | gzip -1 > schedule-converter.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: schedule-converter
+          path: schedule-converter.tar.gz
+          retention-days: 1
+          compression-level: 0
+
   render:
     name: Render ${{ matrix.video }}
-    needs: plan
+    needs: [plan, converter]
+    # Also when no import video was picked and the converter job was skipped.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.converter.result != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -107,15 +152,32 @@ jobs:
         run: docker compose up -d --wait db s3 mailpit
 
       # Schedule files (MS Project, Primavera) are read by the schedule converter (ADR 0025); only the import videos need it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: startsWith(matrix.video, '4.') || matrix.video == '3.6'
+        with:
+          name: schedule-converter
+
       - name: Start the schedule converter
         if: startsWith(matrix.video, '4.') || matrix.video == '3.6'
-        run: docker compose up -d --wait schedule-converter
+        run: |
+          set -euo pipefail
+          gunzip -c schedule-converter.tar.gz | docker load
+          docker compose up -d --wait --no-build schedule-converter
 
       - name: Render
         env:
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
           VIDEO: ${{ matrix.video }}
         run: npm run videos:render -- "$VIDEO"
+
+      # The failed recording's screenshot, trace and page snapshot, to see what went wrong.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: failed-${{ matrix.video }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Attach to the draft release
         env:

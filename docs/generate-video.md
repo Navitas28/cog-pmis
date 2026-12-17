@@ -111,7 +111,12 @@ Research done (three agents): codebase map, recording and sync best practice, vo
 
 ## Rendering and uploading at scale
 
-- Final renders run on GitHub Actions (free for this public repository), `.github/workflows/help-videos-render.yml`: started by hand with the video numbers or "all", one video per runner in parallel, on the same local Docker stack as `npm run e2e` (Postgres with PostGIS, the S3 server and Mailpit; no schedule converter).
+- Final renders run on GitHub Actions (free for this public repository), `.github/workflows/help-videos-render.yml`: started by hand with the video numbers or "all", one video per runner in parallel, on the same local Docker stack as `npm run e2e` (Postgres with PostGIS, the S3 server and Mailpit).
+  The import videos also get the schedule converter, whose image one job builds and shares with them.
+  The voice's per-minute quota is shared by all the parallel jobs, so a refused line (429) is tried again after a growing wait, for up to four minutes.
+- Videos marked `needsGpu` in the manifest show the 3D view and are never rendered by the workflow: its runners have no graphics chip, and WebGL drawn in software is too slow for the recording (the scene stalls the page, and camera moves would judder).
+  "all" leaves them out and names them in the run's summary; naming one fails the run.
+  Render them on a Mac with `npm run videos:render -- <number>` and publish them from `out/videos` with `npm run videos:publish -- <number>`.
 - Rendered videos wait between render and upload as assets of a draft GitHub release named "help-videos-<date>", one `<id>-<slug>.<video hash>.tar` a video; a draft is never public.
   Delete the draft releases by hand after launch.
 - `.github/workflows/help-videos-upload.yml` runs every day at 08:15 UTC, just after the quota resets at midnight Pacific time, and on demand: it takes the next 4 pending videos from the newest drafts (`videos:publish -- --next 4 --from-release`), uploads them private, and commits the manifest to the branch `help-videos-manifest` with a pull request to main (opened once, then updated).
