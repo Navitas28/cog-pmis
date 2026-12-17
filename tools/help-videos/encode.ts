@@ -32,6 +32,8 @@ export interface Timeline {
   titleMs: number;
   recordingAtMs: number;
   endAtMs: number;
+  /** The end card's quiet chime: 4.5 s into the card, or as a longer outro line ends. */
+  endChimeAtMs: number;
   durationMs: number;
   lines: Line[];
   chapters: Chapter[];
@@ -80,11 +82,14 @@ export function timeline(log: RecordingLog, intro: Clip, outro: Clip, lowers: st
     ...log.marks.map((m) => line(m, recordingAtMs + m.atMs)),
     line(outro, endAtMs + TIMING.endFadeMs),
   ];
-  if (outro.durationMs > 4000) throw new Error(`The outro line takes ${outro.durationMs} ms; the end card's chime comes at 4.5 s, so keep it under 4 s`);
+  // The voice's takes of the same words differ by a few hundred milliseconds, so the chime waits for a long one.
+  const outroEndMs = TIMING.endFadeMs + outro.durationMs;
+  if (outroEndMs > 8000) throw new Error(`The outro line takes ${outro.durationMs} ms; the end card names the next video in its first few seconds, so keep it under 7.5 s`);
+  const endChimeAtMs = endAtMs + Math.max(4500, outroEndMs);
   const chapters = chaptersOf([{ title: "Introduction", startMs: 0 }, ...log.chapters.map((c) => ({ title: c.title, startMs: recordingAtMs + c.startMs }))], durationMs);
   if (lowers.length !== log.chapters.length) throw new Error("One lower third a chapter of the recording");
   const lowerThirds = log.chapters.map((c, i) => ({ file: lowers[i]!, atMs: recordingAtMs + c.startMs }));
-  return { titleAtMs, titleMs, recordingAtMs, endAtMs, durationMs, lines, chapters, lowerThirds };
+  return { titleAtMs, titleMs, recordingAtMs, endAtMs, endChimeAtMs, durationMs, lines, chapters, lowerThirds };
 }
 
 const vttTime = (ms: number) => {
@@ -222,7 +227,7 @@ async function soundtrack(t: Timeline, brand: Branding, work: string) {
   const events = [
     { file: brand.chime, atMs: 200 },
     ...t.lines.map((l) => ({ file: l.clip, atMs: l.atMs })),
-    { file: brand.quietChime, atMs: t.endAtMs + 4500 },
+    { file: brand.quietChime, atMs: t.endChimeAtMs },
   ];
   const seconds = (t.durationMs / 1000).toFixed(3);
   const mix = path.join(work, "mix.wav");

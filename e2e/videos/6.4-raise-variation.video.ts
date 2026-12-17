@@ -90,7 +90,7 @@ defineVideo({
       await add.getByLabel("Quantity").pressSequentially("450", { delay: 80 });
       await add.getByLabel("Rate").pressSequentially("180", { delay: 80 });
     }),
-    step("Click Add line.", async ({ page }) => {
+    step("Click Add line, and the new item joins the variation.", async ({ page }) => {
       await page.getByRole("dialog").getByRole("button", { name: "Add line" }).click();
       await expect(page.getByRole("row", { name: /^New item / })).toBeVisible();
     }),

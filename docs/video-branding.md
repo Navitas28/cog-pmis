@@ -98,7 +98,7 @@ All of this goes into one file, `tools/help-videos/brand/brand.json`, read by ev
 | Logo sting | 2.5 s | Chime |
 | Title card | the first narration line plus 0.6 s, at least 4 s | Voice reads the promise |
 | Screen recording, with a lower third at each chapter | as recorded | Voice |
-| End card | exactly 20 s | Voice names the next video in the first 4 s, a quiet chime, then silence |
+| End card | exactly 20 s | Voice names the next video in the first seconds, a quiet chime, then silence |
 
 The parts are joined with 0.4 s cross-fades (`xfade=transition=fade`), and 0.5 s into the end card.
 The sting and the title card fall into the first chapter, "00:00 Introduction", so the chapter rules in section 8 of video-series.md still hold.
@@ -220,7 +220,8 @@ Check this on the first upload and adjust the slot size in `brand.json` if neede
 The slot labels come from the "End card" column of section 4 in video-series.md, so the baked-in labels always match the elements set in Studio.
 
 Motion: the card fades in over 0.5 s from the last screen; the slots, labels and subscribe row then fade in 100 ms apart; nothing moves after 1.5 s, so the end screen elements never sit over moving content.
-Sound: the last narration line ("Next, watch video three point four, categories.") is read in the first 4 s, then a quiet chime at 4.5 s, then silence.
+Sound: the last narration line ("Next, watch video three point four, categories.") is read as the card comes in, then a quiet chime at 4.5 s, then silence.
+A longer take of the line (over 4 s) moves the chime to the moment it ends.
 
 The app embeds the same video; whether YouTube shows end screen elements inside an embedded player is not verified.
 If it does not, the baked-in labels still tell the viewer what to watch next, and the app's own player page lists the next video.

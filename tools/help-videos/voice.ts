@@ -32,20 +32,41 @@ export class GoogleChirpVoice implements VoiceEngine {
   async synthesize(text: string) {
     // The API takes at most 5000 bytes of text a request.
     if (Buffer.byteLength(text) > 5000) throw new Error(`A narration line is over 5000 bytes: "${text.slice(0, 60)}..."`);
-    const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(this.apiKey)}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        input: { text },
-        voice: { languageCode: this.voice.slice(0, 5), name: this.voice },
-        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000, speakingRate: this.speakingRate },
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { audioContent?: string; error?: { message?: string } };
-    // Never echo the request: its URL holds the key.
-    if (!res.ok || !body.audioContent) throw new Error(`Google Text-to-Speech refused a line (${res.status}): ${body.error?.message ?? "no audio"}`);
-    return Buffer.from(body.audioContent, "base64");
+    for (let attempt = 1; ; attempt++) {
+      const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(this.apiKey)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          input: { text },
+          voice: { languageCode: this.voice.slice(0, 5), name: this.voice },
+          audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000, speakingRate: this.speakingRate },
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { audioContent?: string; error?: { message?: string } };
+      if (res.ok && body.audioContent) return Buffer.from(body.audioContent, "base64");
+      // Never echo the request: its URL holds the key.
+      const refused = `Google Text-to-Speech refused a line (${res.status}): ${body.error?.message ?? "no audio"}`;
+      const delay = retryDelayMs(res.status, attempt);
+      if (delay === null) throw new Error(refused);
+      console.warn(`${refused}; trying again in ${Math.round(delay / 1000)} s (attempt ${attempt} of ${TTS_ATTEMPTS})`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
   }
+}
+
+/** Tries of one line before the render gives up: with the waits below, up to four minutes in all. */
+const TTS_ATTEMPTS = 8;
+
+/**
+ * The wait before trying a refused line again, or null when trying again would not help. The per-minute quota of the
+ * voice (429) is shared by every render running at once, as the parallel jobs of the render workflow do; a busy or
+ * failing server (5xx) passes too. The wait doubles from 4 s up to a minute, with jitter so the jobs spread out.
+ */
+export function retryDelayMs(status: number, attempt: number, random = Math.random): number | null {
+  if (attempt >= TTS_ATTEMPTS) return null;
+  if (status !== 429 && status < 500) return null;
+  const base = Math.min(60_000, 4_000 * 2 ** (attempt - 1));
+  return Math.round(base / 2 + random() * (base / 2));
 }
 
 export interface Clip {
