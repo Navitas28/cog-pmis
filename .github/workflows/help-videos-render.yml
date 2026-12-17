@@ -98,9 +98,18 @@ jobs:
       - name: Install packages
         run: npm ci
 
-      # Postgres with PostGIS, the S3 server and Mailpit, as for `npm run e2e`; the videos need no schedule converter.
+      # The API and the recorder import the built shared package, as `npm run e2e` builds it first.
+      - name: Build the shared package
+        run: npm run build -w @pmis/shared
+
+      # Postgres with PostGIS, the S3 server and Mailpit, as for `npm run e2e`.
       - name: Start the local services
         run: docker compose up -d --wait db s3 mailpit
+
+      # Schedule files (MS Project, Primavera) are read by the schedule converter (ADR 0025); only the import videos need it.
+      - name: Start the schedule converter
+        if: startsWith(matrix.video, '4.') || matrix.video == '3.6'
+        run: docker compose up -d --wait schedule-converter
 
       - name: Render
         env:

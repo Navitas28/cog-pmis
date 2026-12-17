@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: productionWeb(e2e.webServer),
   testDir: "e2e/videos",
   testMatch: /\.video\.ts$/,
-  // The videos need no schedule converter.
+  // No converter check: only the schedule import videos (3.6, 4.x) use the converter, and they fail on their own without it.
   globalSetup: undefined,
   // One recording at a time, so frames are never starved of CPU.
   workers: 1,
