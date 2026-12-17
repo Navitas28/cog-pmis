@@ -88,11 +88,17 @@ export default defineRailway(() => {
       // No SMTP account yet: every email job fails and shows as failed, never silently dropped (ADR 0020). With an
       // account, set "smtp" and add SMTP_URL and EMAIL_FROM as preserve(); the API refuses to start with "smtp" alone.
       EMAIL_PROVIDER: "none",
-      // Phone sign-in stays off until the MSG91 account exists (backlog E1): then set "msg91" and add MSG91_AUTH_KEY,
-      // MSG91_TEMPLATE_ID and MSG91_SENDER_ID as preserve(). Admins sign in with email and password meanwhile.
-      SMS_PROVIDER: "none",
-      // Until SMS works, testers sign in by phone to the demo-marked test companies with the code shown on screen
-      // (ADR 0016). Only phones of demo companies get codes this way; set it back to "false" when testing ends.
+      // One-time sign-in codes go by SMS through the MSG91 Flow API (ADR 0016). The template holds the DLT-approved
+      // text with ##otp##; its id and the sender id are public, the auth key is a secret set in the dashboard.
+      SMS_PROVIDER: "msg91",
+      MSG91_TEMPLATE_ID: "6b22770b96f5d23f8c069d32",
+      MSG91_SENDER_ID: "COGNCT",
+      // The template variable the code fills; "otp" is also the default.
+      MSG91_OTP_VARIABLE: "otp",
+      MSG91_AUTH_KEY: preserve(),
+      // Phones of the demo-marked test companies are made up and may belong to strangers, so they never get an SMS:
+      // with this on, testers there still sign in with the code shown on screen (ADR 0016). Set it back to "false"
+      // when testing ends.
       DEMO_LOGIN_CODES: "true",
       // A build argument of the web build only (the Dockerfile declares it with ARG); public by nature.
       VITE_MAPTILER_KEY: preserve(),
