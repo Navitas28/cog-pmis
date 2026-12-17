@@ -33,6 +33,7 @@ interface Task {
   description: string | null;
   dueDate: string | null;
   managedBy: string | null;
+  entityGone: boolean;
 }
 
 const jpeg = () => sharp({ create: { width: 640, height: 480, channels: 3, background: "#aa8866" } }).jpeg().toBuffer();
@@ -196,12 +197,18 @@ describe("snags", () => {
     // A task made by hand on the snag is cancelled with it, not deleted.
     const hand = (await pm.post("/api/v1/tasks").send({ projectId: project, entityType: "snag", entityId: snag.id, title: "Order matching tiles" }).expect(201)).body as Task;
     expect(hand.managedBy).toBeNull();
+    expect((await tasksOf(pm, snag.id)).every((t) => !t.entityGone)).toBe(true);
     await site.delete(url(`/${snag.id}`)).expect(403);
     await pm.delete(url(`/${snag.id}`)).expect(204);
     await pm.get(url(`/${snag.id}`)).expect(404);
     const left = await tasksOf(pm, snag.id);
     expect(left.map((t) => [t.id, t.status]).sort()).toEqual([[fix!.id, "cancelled"], [next!.id, "cancelled"], [hand.id, "cancelled"]].sort());
     await pm.patch(`/api/v1/tasks/${hand.id}`).send({ status: "open" }).expect(409);
+    // The tasks stay on record but say their snag is gone, so no screen links to a record that is not there.
+    expect(left.every((t) => t.entityGone)).toBe(true);
+    const mine = (await pm.get("/api/v1/tasks?scope=all").expect(200)).body as Task[];
+    expect(mine.filter((t) => t.entityType === "snag" && t.entityGone).length).toBeGreaterThanOrEqual(3);
+    expect(mine.filter((t) => t.entityType === null).every((t) => !t.entityGone)).toBe(true);
   });
 
   it("gives the check to someone else, and keeps its title in step", async () => {

@@ -50,6 +50,8 @@ export interface Task {
   description: string | null;
   entityLabelKey: string | null;
   entityName: string | null;
+  /** The record it is about was deleted: there is nothing to open. */
+  entityGone: boolean;
   sourceCommentId: string | null;
   createdById: string | null;
   createdByName: string | null;
