@@ -8,6 +8,11 @@
 export const projectPrefix = (tenantId: string, projectId: string) => `${tenantId}/${projectId}/`;
 export const mediaPrefix = (tenantId: string, projectId: string, mediaId: string) => `${projectPrefix(tenantId, projectId)}media/${mediaId}/`;
 
+/** One design file version (ADR 0035): `{tenantId}/{projectId}/design/{versionId}/{file name}`. The name is cleaned; ids are server-made. */
+export const designVersionPrefix = (tenantId: string, projectId: string, versionId: string) => `${projectPrefix(tenantId, projectId)}design/${versionId}/`;
+export const designVersionKey = (tenantId: string, projectId: string, versionId: string, fileName: string) =>
+  `${designVersionPrefix(tenantId, projectId, versionId)}${fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-120) || "file"}`;
+
 /**
  * An imported file (domain model 20.2): `{tenantId}/{projectId}/imports/{batchId}/source.xlsx`, or for tenant records
  * (parties) `{tenantId}/tenant/imports/{batchId}/source.xlsx`.

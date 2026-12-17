@@ -56,6 +56,7 @@ export function useTaskRights(task: Task | undefined) {
   const approval = task?.managedBy === "approval";
   const recovery = task?.managedBy === "period";
   const snag = task?.managedBy === "snag";
+  const design = task?.managedBy === "design";
   // A cancelled task is no longer needed and stays on record as it is.
   const cancelled = task?.status === "cancelled";
   return {
@@ -64,10 +65,11 @@ export function useTaskRights(task: Task | undefined) {
     assignOthers: editAny,
     details: !!task && !cancelled && !task.managedBy && (editAny || task.createdById === myId),
     // A recovery action is still closed by its owner; only its details change in the period review.
-    status: !!task && !cancelled && !approval && !snag && (editAny || task.assigneeId === myId),
+    status: !!task && !cancelled && !approval && !snag && !design && (editAny || task.assigneeId === myId),
     approval,
     recovery,
     snag,
+    design,
   };
 }
 
@@ -349,6 +351,14 @@ function TaskDetail({ task }: { task: Task }) {
         <Note>
           This {inSentence(L("task"))} closes when the {inSentence(L("snag"))} is dealt with.{" "}
           <Link to="/projects/$projectId/snags/$snagId" params={{ projectId: task.projectId, snagId: task.entityId }} className="font-medium text-brand-600 hover:underline">
+            Open
+          </Link>
+        </Note>
+      )}
+      {rights.design && task.status !== "cancelled" && task.projectId && task.entityId && (
+        <Note>
+          This {inSentence(L("task"))} closes when the version is dealt with.{" "}
+          <Link to="/projects/$projectId/design/$fileId" params={{ projectId: task.projectId, fileId: task.entityId }} className="font-medium text-brand-600 hover:underline">
             Open
           </Link>
         </Note>

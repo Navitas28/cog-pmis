@@ -1663,7 +1663,7 @@ export const tasks = pgTable(
     /** When the assignee was last reminded the task is overdue; at most once a day in the project's timezone. */
     lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
     /**
-     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag); null
+     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag, design); null
      * for a task made by a person. Set once and never cleared, so a managed task stays locked after the feature lets go of it.
      */
     managedBy: text("managed_by"),
@@ -1674,7 +1674,7 @@ export const tasks = pgTable(
     index("tasks_overdue").on(t.dueDate).where(sql`status = 'open' and due_date is not null`),
     uniqueIndex("tasks_source_comment").on(t.sourceCommentId),
     check("tasks_status", sql`${t.status} in ('open', 'done', 'cancelled')`),
-    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag')`),
+    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag', 'design')`),
   ],
 );
 
@@ -1937,4 +1937,118 @@ export const helpChecklistEntries = pgTable(
     check("help_checklist_entries_status", sql`${t.status} in ('not_started', 'passed', 'failed', 'blocked')`),
     check("help_checklist_entries_note", sql`${t.status} in ('not_started', 'passed') or ${t.note} is not null`),
   ],
+);
+
+// ---------- Design files (domain model 16, ADR 0035) ----------
+
+/** A tab of design files, or one sub-folder inside a tab (one level only). Deleted only when empty. */
+export const designFolders = pgTable(
+  "design_folders",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    parentId: uuid("parent_id").references((): AnyPgColumn => designFolders.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull().default(0),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("design_folders_project").on(t.tenantId, t.projectId, t.parentId)],
+);
+
+/** A drawing or document, numbered per project (DSG-001). Its content and status are in its versions. */
+export const designFiles = pgTable(
+  "design_files",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    folderId: uuid("folder_id")
+      .notNull()
+      .references(() => designFolders.id),
+    number: integer("number").notNull(),
+    name: text("name").notNull(),
+    /** Free text, with suggestions in @pmis/shared. */
+    fileType: text("file_type"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("design_files_project_number").on(t.projectId, t.number), index("design_files_folder").on(t.tenantId, t.projectId, t.folderId)],
+);
+
+/**
+ * One uploaded revision of a file: V1, V2 ... with its own status. A row is `ready` once its bytes are in storage;
+ * rows that never became ready are ignored everywhere.
+ */
+export const designVersions = pgTable(
+  "design_versions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => designFiles.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** draft, reviewed, approved, rejected or client_rejected */
+    status: text("status").notNull().default("draft"),
+    ready: boolean("ready").notNull().default(false),
+    storageKey: text("storage_key").notNull(),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    note: text("note"),
+    uploadedBy: uuid("uploaded_by").references(() => identities.id),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedBy: uuid("reviewed_by").references(() => identities.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** Who approved, rejected or client-rejected it last, and why. */
+    decidedBy: uuid("decided_by").references(() => identities.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    /** The reviewer's task for this version, and the uploader's task to rework it. Both follow the version. */
+    reviewTaskId: uuid("review_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+    reworkTaskId: uuid("rework_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("design_versions_file_version").on(t.fileId, t.version),
+    index("design_versions_tenant_file").on(t.tenantId, t.fileId),
+    check("design_versions_status", sql`${t.status} in ('draft', 'reviewed', 'approved', 'rejected', 'client_rejected')`),
+  ],
+);
+
+/** What happened to a file, in order. Appended only. */
+export const designEvents = pgTable(
+  "design_events",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => designFiles.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** DESIGN_EVENT_KINDS in @pmis/shared. */
+    kind: text("kind").notNull(),
+    note: text("note"),
+    actorId: uuid("actor_id").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("design_events_file").on(t.tenantId, t.fileId, t.createdAt)],
+);
+
+/** The design of a project frozen, and later maybe reopened. A row without `reopenedAt` is the current freeze. */
+export const designFreezes = pgTable(
+  "design_freezes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    frozenBy: uuid("frozen_by").references(() => identities.id),
+    frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
+    note: text("note"),
+    reopenedBy: uuid("reopened_by").references(() => identities.id),
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
+    reopenNote: text("reopen_note"),
+  },
+  (t) => [index("design_freezes_project").on(t.tenantId, t.projectId, t.frozenAt)],
 );

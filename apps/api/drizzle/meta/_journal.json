@@ -36,6 +36,13 @@
       "when": 1797494729470,
       "tag": "0004_task_managed_by",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797500285715,
+      "tag": "0005_design",
+      "breakpoints": true
     }
   ]
 }
