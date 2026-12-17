@@ -1,0 +1,206 @@
+# Renders customer help videos (docs/generate-video.md) on the same local Docker stack as `npm run e2e`, one video a
+# runner, and keeps the results as assets of a draft GitHub release ("help-videos-<date>"), not public, until the
+# upload workflow puts them on YouTube. Delete the draft releases by hand after launch.
+#
+# Manual only: it holds the Google voice key, so it never runs on pull requests (this repository is public).
+name: Help videos - render
+
+on:
+  workflow_dispatch:
+    inputs:
+      videos:
+        description: 'Video numbers separated by spaces, such as "3.3 3.4", or "all"'
+        required: true
+        default: all
+
+permissions: {}
+
+concurrency:
+  group: help-videos-render
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Pick the videos and the draft release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Creates the draft release.
+      contents: write
+    outputs:
+      videos: ${{ steps.pick.outputs.videos }}
+      converter: ${{ steps.pick.outputs.converter }}
+      release: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pick the videos
+        id: pick
+        env:
+          VIDEOS: ${{ inputs.videos }}
+        run: |
+          set -euo pipefail
+          manifest=docs/guides/videos.json
+          if [ "$VIDEOS" = "all" ]; then
+            # Every video with a recording script, except those of the 3D view (needsGpu): the runners have no graphics
+            # chip, and WebGL drawn in software is too slow to record. Those are rendered on a Mac (docs/generate-video.md).
+            ids=$(jq -r '.videos[] | select(.needsGpu != true) | "\(.id) \(.script)"' "$manifest" | while read -r id script; do if [ -f "$script" ]; then echo "$id"; fi; done | jq -R . | jq -cs .)
+            skipped=$(jq -r '[.videos[] | select(.needsGpu == true) | .id] | join(" ")' "$manifest")
+            if [ -n "$skipped" ]; then echo "Not rendered here, they need a graphics chip: $skipped" >> "$GITHUB_STEP_SUMMARY"; fi
+          else
+            read -ra wanted <<< "$VIDEOS"
+            for id in "${wanted[@]}"; do
+              if ! [[ "$id" =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]]; then echo "::error::Not a video number: $id"; exit 1; fi
+              if ! jq -e --arg id "$id" '.videos[] | select(.id == $id)' "$manifest" > /dev/null; then echo "::error::No video $id in $manifest"; exit 1; fi
+              if jq -e --arg id "$id" '.videos[] | select(.id == $id and .needsGpu == true)' "$manifest" > /dev/null; then
+                echo "::error::Video $id shows the 3D view and needs a graphics chip, which the runners do not have: render it on a Mac with npm run videos:render -- $id"; exit 1
+              fi
+            done
+            ids=$(printf '%s\n' "${wanted[@]}" | jq -R . | jq -cs .)
+          fi
+          if [ "$ids" = "[]" ]; then echo "::error::No video to render"; exit 1; fi
+          echo "videos=$ids" >> "$GITHUB_OUTPUT"
+          # The import videos read schedule files through the schedule converter (the same test as the render job's).
+          echo "converter=$(jq -r 'any(.[]; startswith("4.") or . == "3.6")' <<< "$ids")" >> "$GITHUB_OUTPUT"
+
+      - name: Make the draft release, if today's is not there yet
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="help-videos-$(date -u +%F)"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$SHA" --title "$tag" \
+              --notes "Rendered help videos waiting for the upload workflow. Draft, never published; delete after launch."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # The schedule converter's image, built once for every import video and kept between runs until its source changes:
+  # Maven Central refuses or stalls downloads from the runners now and then, so the fewer builds the better.
+  converter:
+    name: Build the schedule converter
+    needs: plan
+    if: needs.plan.outputs.converter == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: schedule-converter.tar.gz
+          key: schedule-converter-${{ hashFiles('services/schedule-converter/**') }}
+
+      - name: Build the image
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # Maven Central refuses a download now and then; a second or third build gets it.
+          for attempt in 1 2 3; do
+            if docker compose build schedule-converter; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::The schedule converter build failed (attempt $attempt of 3); trying again in 30 s"
+            sleep 30
+          done
+          docker save pmis-schedule-converter:local | gzip -1 > schedule-converter.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: schedule-converter
+          path: schedule-converter.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  render:
+    name: Render ${{ matrix.video }}
+    needs: [plan, converter]
+    # Also when no import video was picked and the converter job was skipped.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.converter.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      # Uploads the rendered video to the draft release.
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        video: ${{ fromJSON(needs.plan.outputs.videos) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install packages
+        run: npm ci
+
+      # The API and the recorder import the built shared package, as `npm run e2e` builds it first.
+      - name: Build the shared package
+        run: npm run build -w @pmis/shared
+
+      # Postgres with PostGIS, the S3 server and Mailpit, as for `npm run e2e`.
+      - name: Start the local services
+        run: docker compose up -d --wait db s3 mailpit
+
+      # Schedule files (MS Project, Primavera) are read by the schedule converter (ADR 0025); only the import videos need it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: startsWith(matrix.video, '4.') || matrix.video == '3.6'
+        with:
+          name: schedule-converter
+
+      - name: Start the schedule converter
+        if: startsWith(matrix.video, '4.') || matrix.video == '3.6'
+        run: |
+          set -euo pipefail
+          gunzip -c schedule-converter.tar.gz | docker load
+          docker compose up -d --wait --no-build schedule-converter
+
+      - name: Render
+        env:
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+          VIDEO: ${{ matrix.video }}
+        run: npm run videos:render -- "$VIDEO"
+
+      # The failed recording's screenshot, trace and page snapshot, to see what went wrong.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: failed-${{ matrix.video }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VIDEO: ${{ matrix.video }}
+          TAG: ${{ needs.plan.outputs.release }}
+        run: |
+          set -euo pipefail
+          dir=$(find out/videos -mindepth 1 -maxdepth 1 -type d -name "$VIDEO-*" | head -n 1)
+          name=$(basename "$dir")
+          hash=$(jq -r .videoHash "$dir/render.json")
+          asset="$name.$hash.tar"
+          tar -cf "$asset" -C "$dir" video.mp4 captions.vtt chapters.json thumbnail.png youtube.json marks.json render.json
+          # An earlier render of this video in the same release goes; the upload workflow takes the newest anyway.
+          gh release view "$TAG" --json assets -q '.assets[].name' | while read -r old; do
+            if [[ "$old" == "$name".*.tar && "$old" != "$asset" ]]; then gh release delete-asset "$TAG" "$old" --yes; fi
+          done
+          gh release upload "$TAG" "$asset" --clobber
+          echo "Rendered $name ($hash) into the draft release $TAG" >> "$GITHUB_STEP_SUMMARY"

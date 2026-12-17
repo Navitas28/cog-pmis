@@ -100,7 +100,7 @@ export function SnagFormModal({ projectId, snag, onClose, onSaved }: { projectId
         <Field label="Exact spot">
           <Input value={spot} maxLength={200} onChange={(e) => setSpot(e.target.value)} />
         </Field>
-        <Field label="To be fixed by" hint="The company responsible">
+        <Field label="To be fixed by" hint={`The ${inSentence(L("party"))} responsible`}>
           <Select value={partyId} onChange={(e) => setParty(e.target.value)}>
             <option value="">Not decided</option>
             {o?.parties.map((p) => (

@@ -24,7 +24,7 @@ const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null
 const ownerOf = (id: string): MediaOwner => ({ types: ["daily_note"], id });
 
 /**
- * The daily report (domain model 12.5, ADR 0033): derived on every read from the progress entries of the day, the
+ * The daily report (domain model 12.5, ADR 0034): derived on every read from the progress entries of the day, the
  * schedule links and the active baseline, with the site team's optional notes next to it. No progress figure is stored.
  */
 @Injectable()

@@ -151,7 +151,7 @@ async function vendorContract(tx: Tx, tenantId: string, projectId: string, party
 }
 
 /**
- * Vendor orders (domain model 14, ADR 0031): an order to a vendor on its downstream contract, with lines on BOQ items or
+ * Vendor orders (domain model 14, ADR 0032): an order to a vendor on its downstream contract, with lines on BOQ items or
  * cost codes. Approved through the engine, then sent. What is received and executed is recorded as entries on the
  * lines; invoices are checked against them. Budget guardrails warn (domain model 10.3).
  */
@@ -179,6 +179,8 @@ export class VendorOrdersService implements OnModuleInit {
           describe: async (ctx, tx, row) => {
             const lines = await orderLineViews(tx, ctx.tenantId, String(row.project_id), String(row.id));
             if (!lines.length) throw new ConflictException("Add at least one line before submitting");
+            // The cap is checked again at submit, under the request's lock: another order may have been saved since this one was.
+            if (row.request_id) await this.checkRequestCap(tx, ctx.tenantId, String(row.project_id), String(row.request_id), lines, String(row.id));
             return { title: `${docCode("PO", Number(row.number))}`, amount: decimal.sum(lines.map((l) => l.total)) };
           },
         },
@@ -266,7 +268,7 @@ export class VendorOrdersService implements OnModuleInit {
   async revise(ctx: RequestContext, projectId: string, id: string) {
     return this.transition(ctx, projectId, id, "revise", ["approved", "sent"], "draft", sql`, sent_at = null`, async (tx) => {
       const used = await tx.execute(sql`
-        select (select count(*) from vendor_order_progress p join vendor_order_lines l on l.id = p.line_id where l.order_id = ${id} and p.tenant_id = ${ctx.tenantId})::int as progress,
+        select (select count(*) from vendor_order_progress p join vendor_order_lines l on l.id = p.line_id and l.tenant_id = p.tenant_id where l.order_id = ${id} and p.tenant_id = ${ctx.tenantId})::int as progress,
                (select count(*) from vendor_invoices where order_id = ${id} and tenant_id = ${ctx.tenantId} and status <> 'cancelled' and status <> 'rejected')::int as invoices`);
       const u = used.rows[0] as { progress: number; invoices: number };
       if (u.progress || u.invoices) throw new ConflictException("Goods or work were recorded or invoices exist on this order. Cancel the order and raise a new one, or record a credit note");
@@ -392,23 +394,37 @@ export class VendorOrdersService implements OnModuleInit {
     await checkVendor(tx, ctx.tenantId, input.partyId);
     await checkItemsOfProject(tx, ctx.tenantId, projectId, input.lines.map((l) => l.boqItemId));
     if (input.purchaseRequestId) {
-      const pr = await findRow(tx, "purchase_requests", "Purchase request", ctx.tenantId, projectId, input.purchaseRequestId);
+      // The request is locked, so two orders saved at the same time against it are checked one after the other.
+      const pr = await findRow(tx, "purchase_requests", "Purchase request", ctx.tenantId, projectId, input.purchaseRequestId, true);
       if (pr.status !== "approved") throw new ConflictException("Orders are placed against an approved purchase request");
+      await this.checkRequestCap(tx, ctx.tenantId, projectId, input.purchaseRequestId, input.lines, orderId);
+    } else if (input.lines.some((l) => l.requestLineId)) {
+      throw new BadRequestException("A line names a request line but the order has no purchase request");
     }
     if (input.proposalId) {
       const vp = await findRow(tx, "vendor_proposals", "Vendor proposal", ctx.tenantId, projectId, input.proposalId);
       if (vp.status !== "approved") throw new ConflictException("Name an approved vendor proposal");
       if (String(vp.party_id) !== input.partyId) throw new BadRequestException("The proposal is from another vendor");
     }
-    // Ordering against a request is capped at what was approved (ADR 0031).
+  }
+
+  /**
+   * Ordering against a request is capped at what was approved (ADR 0032). Every line of such an order names a request line,
+   * otherwise a line for the same item without one would not count against the cap. The caller holds the request's lock.
+   */
+  private async checkRequestCap(tx: Tx, tenantId: string, projectId: string, requestId: string, lines: { requestLineId?: string | null; quantity: string }[], orderId: string | null) {
+    const pr = await findRow(tx, "purchase_requests", "Purchase request", tenantId, projectId, requestId, true);
+    if (pr.status !== "approved") throw new ConflictException("Orders are placed against an approved purchase request");
     const wanted = new Map<string, string>();
-    for (const l of input.lines) if (l.requestLineId) wanted.set(l.requestLineId, decimal.add(wanted.get(l.requestLineId) ?? "0", l.quantity));
+    for (const l of lines) {
+      if (!l.requestLineId) throw new BadRequestException("Every line of an order on a purchase request names the request line it orders");
+      wanted.set(l.requestLineId, decimal.add(wanted.get(l.requestLineId) ?? "0", l.quantity));
+    }
     for (const [lineId, qty] of wanted) {
-      if (!input.purchaseRequestId) throw new BadRequestException("A line names a request line but the order has no purchase request");
       const res = await tx.execute(sql`
         select l.quantity::text as requested, coalesce((select sum(ol.quantity) from vendor_order_lines ol join vendor_orders o on o.id = ol.order_id and o.tenant_id = ol.tenant_id
           where ol.request_line_id = l.id and ol.tenant_id = l.tenant_id and o.status in ${LIVE} ${orderId ? sql`and o.id <> ${orderId}` : sql``}), 0)::text as ordered
-        from purchase_request_lines l where l.id = ${lineId} and l.request_id = ${input.purchaseRequestId} and l.tenant_id = ${ctx.tenantId}`);
+        from purchase_request_lines l where l.id = ${lineId} and l.request_id = ${requestId} and l.tenant_id = ${tenantId}`);
       const r = res.rows[0] as { requested: string; ordered: string } | undefined;
       if (!r) throw new BadRequestException("A line is not a line of the purchase request");
       if (decimal.cmp(decimal.add(r.ordered, qty), r.requested) > 0) throw new ConflictException(`A line orders more than the request approved (${decimal.norm(r.requested)} requested, ${decimal.norm(r.ordered)} already ordered)`);
@@ -485,7 +501,7 @@ export class VendorOrdersService implements OnModuleInit {
         invoiced,
         paid,
         outstanding: decimal.sub(invoiced, paid),
-        progress: decimal.cmp(amount, "0") > 0 ? Math.min(100, Math.round((Number(done) / Number(amount)) * 100)) : 0,
+        progress: decimal.cmp(amount, "0") > 0 ? Math.min(100, decimal.percentage(done, amount)) : 0,
         delayDays,
         ...(withLines ? { lines: mine.map(({ orderId: _o, ...l }) => l) } : {}),
       };

@@ -5,6 +5,7 @@ import {
   useMatchRoute,
   useNavigate,
   useParams,
+  useRouterState,
 } from "@tanstack/react-router";
 import {
   Building2,
@@ -18,6 +19,7 @@ import {
   PanelLeftOpen,
   Route as RoadIcon,
   UserRound,
+  X,
 } from "lucide-react";
 import {
   createContext,
@@ -37,6 +39,7 @@ import { useHelpEnabled } from "@/features/help/hooks";
 import { useSettingsTabs } from "@/features/settings/SettingsTabs";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { usePhoneWidth } from "@/lib/use-phone-width";
 import { LabelScope, useLabels, useRoleLabel } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
 import { Dropdown } from "./dropdown";
@@ -61,18 +64,43 @@ export function AppShell() {
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
 
-  const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const [railChosen, setCollapsed] = useSidebarCollapsed();
+  // On a phone the navigation is a menu that slides over the page (MobileNavContext), never an icon rail.
+  const phone = usePhoneWidth();
+  const collapsed = railChosen && !phone;
+  // The menu belongs to the screen it was opened on: going to another screen closes it.
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
+  const menuOpen = phone && menuOpenOn === pathname;
+  const setMenuOpen = (open: boolean) => setMenuOpenOn(open ? pathname : null);
+  const openMenu = useCallback(() => setMenuOpenOn(pathname), [pathname]);
   const immersive = useImmersive();
   const helpEnabled = useHelpEnabled();
 
   return (
     <LabelScope tenant={me?.tenant?.labelOverrides}>
       <div className="flex h-full bg-canvas">
+        {phone && menuOpen && (
+          <div
+            aria-hidden
+            onClick={() => setMenuOpen(false)}
+            className="fixed inset-0 z-30 bg-ink/30"
+          />
+        )}
         <aside
           aria-label="Main navigation"
+          inert={phone && !menuOpen}
           className={cn(
-            "flex shrink-0 flex-col border-r border-line bg-white transition-[width] duration-200",
-            collapsed ? "w-[4.5rem]" : "w-[17.5rem]",
+            "flex shrink-0 flex-col border-r border-line bg-white",
+            phone
+              ? cn(
+                  "fixed inset-y-0 left-0 z-40 w-[17.5rem] max-w-[85vw] transition-transform duration-200",
+                  menuOpen ? "translate-x-0 shadow-xl" : "-translate-x-full",
+                )
+              : cn(
+                  "transition-[width] duration-200",
+                  collapsed ? "w-[4.5rem]" : "w-[17.5rem]",
+                ),
             immersive && "hidden",
           )}
         >
@@ -101,20 +129,32 @@ export function AppShell() {
                 </>
               )}
             </Link>
-            <button
-              type="button"
-              onClick={() => setCollapsed(!collapsed)}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-expanded={!collapsed}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="size-5" strokeWidth={1.75} />
-              ) : (
-                <PanelLeftClose className="size-5" strokeWidth={1.75} />
-              )}
-            </button>
+            {phone ? (
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                aria-label="Close menu"
+                title="Close menu"
+                className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink"
+              >
+                <X className="size-5" strokeWidth={1.75} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCollapsed(!collapsed)}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                aria-expanded={!collapsed}
+                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-ink"
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="size-5" strokeWidth={1.75} />
+                ) : (
+                  <PanelLeftClose className="size-5" strokeWidth={1.75} />
+                )}
+              </button>
+            )}
           </div>
 
           <SidebarContext.Provider value={collapsed}>
@@ -278,20 +318,22 @@ export function AppShell() {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-y-auto">
-          {current ? (
-            <LabelScope vertical={current.vertical}>
-              <Outlet />
-              <RecordThreadDrawer />
-              <GapConflictDialog />
-            </LabelScope>
-          ) : (
-            <>
-              <Outlet />
-              <GapConflictDialog />
-            </>
-          )}
-        </main>
+        <MobileNavContext.Provider value={phone ? openMenu : null}>
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            {current ? (
+              <LabelScope vertical={current.vertical}>
+                <Outlet />
+                <RecordThreadDrawer />
+                <GapConflictDialog />
+              </LabelScope>
+            ) : (
+              <>
+                <Outlet />
+                <GapConflictDialog />
+              </>
+            )}
+          </main>
+        </MobileNavContext.Provider>
       </div>
     </LabelScope>
   );
@@ -317,7 +359,8 @@ function ProjectNav({ projectId }: { projectId: string }) {
   // Opening a screen in a closed group, by its address or a link elsewhere, opens that group so the screen shows.
   const activeGroup = sections.find((s) => s.items.some(isActive))?.labelKey;
   useEffect(() => {
-    if (activeGroup && closed.has(activeGroup)) setGroupClosed(activeGroup, false);
+    if (activeGroup && closed.has(activeGroup))
+      setGroupClosed(activeGroup, false);
   }, [activeGroup, closed, setGroupClosed]);
   return (
     <div className="mt-3">
@@ -451,8 +494,14 @@ const NAV_GROUPS_KEY = "pmis.sidebar.closedGroups";
 function useClosedNavGroups() {
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => {
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) ?? "[]");
-      return new Set(Array.isArray(stored) ? stored.filter((k) => typeof k === "string") : []);
+      const stored: unknown = JSON.parse(
+        localStorage.getItem(NAV_GROUPS_KEY) ?? "[]",
+      );
+      return new Set(
+        Array.isArray(stored)
+          ? stored.filter((k) => typeof k === "string")
+          : [],
+      );
     } catch {
       return new Set();
     }
@@ -485,6 +534,12 @@ function useSidebarCollapsed() {
 
 const SidebarContext = createContext(false);
 
+/**
+ * Opens the navigation menu on a phone; null on a wider screen, where the sidebar is always there. The page header
+ * (Page.tsx) shows its menu button only when this is set.
+ */
+export const MobileNavContext = createContext<(() => void) | null>(null);
+
 function NavItem({
   to,
   params,
@@ -512,7 +567,7 @@ function NavItem({
       title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
         // Selected shows as the pastel fill; the outline is for keyboard focus only.
-        "flex items-center gap-3 rounded-xl py-[0.3125rem] text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+        "flex items-center gap-3 rounded-xl py-1.5 text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
         collapsed ? "justify-center" : "px-3",
         active
           ? "bg-brand-50 font-medium text-brand-600"

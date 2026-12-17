@@ -52,7 +52,7 @@ export interface TaskRow {
   closedById: string | null;
   closedByName: string | null;
   lastRemindedAt: string | null;
-  /** The task is a snag's own: it closes and changes with the snag, never by hand (ADR 0032). */
+  /** The task is a snag's own: it closes and changes with the snag, never by hand (ADR 0033). */
   fromSnag: boolean;
 }
 

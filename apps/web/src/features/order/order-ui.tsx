@@ -28,7 +28,12 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
   issued: { label: "Issued", tone: "ok" },
   active: { label: "Active", tone: "ok" },
 };
-export const StatusBadge = ({ status }: { status: string }) => <Badge tone={STATUS[status]?.tone ?? "neutral"}>{STATUS[status]?.label ?? status}</Badge>;
+export function StatusBadge({ status }: { status: string }) {
+  const L = useLabels();
+  const entry = STATUS[status];
+  const label = status === "submitted" ? `Waiting for ${inSentence(L("approval"))}` : (entry?.label ?? status);
+  return <Badge tone={entry?.tone ?? "neutral"}>{label}</Badge>;
+}
 
 /** Money the role may not see arrives as null. */
 export const rupees = (v: string | null | undefined) => (v === null || v === undefined ? "-" : formatMoney(v));
@@ -210,12 +215,12 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 /** Submit for approval, with an optional note. */
-export function SubmitButton({ projectId, path, id, label = "Submit for approval" }: { projectId: string; path: string; id: string; label?: string }) {
+export function SubmitButton({ projectId, path, id, label }: { projectId: string; path: string; id: string; label?: string }) {
   const L = useLabels();
   const act = useAction("Submitted");
   return (
     <Button variant="primary" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/${path}/${id}/submit`, {}))}>
-      <Send className="size-4" /> {label === "Submit for approval" ? `Submit for ${inSentence(L("approval"))}` : label}
+      <Send className="size-4" /> {label ?? `Submit for ${inSentence(L("approval"))}`}
     </Button>
   );
 }
@@ -256,9 +261,10 @@ export const AddRow = ({ onClick, children }: { onClick: () => void; children: R
 
 /** The project's BOQ items as options (leaf items only), by code and name. */
 export function BoqSelect({ items, value, onChange, optional }: { items: BoqRow[]; value: string; onChange: (v: string) => void; optional?: boolean }) {
+  const L = useLabels();
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label="BOQ item">
-      <option value="">{optional ? "No BOQ item" : "Choose item"}</option>
+    <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={L("boq_item")}>
+      <option value="">{optional ? `No ${inSentence(L("boq_item"))}` : `Choose ${inSentence(L("boq_item"))}`}</option>
       {items
         .filter((i) => i.isLeaf)
         .map((i) => (

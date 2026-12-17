@@ -13,7 +13,7 @@ interface Invoice {
 }
 
 /**
- * Credit notes on a vendor order reduce what can be paid on its invoices (ADR 0031). An order for 100 bags at 1,000 with
+ * Credit notes on a vendor order reduce what can be paid on its invoices (ADR 0032). An order for 100 bags at 1,000 with
  * no tax: invoice 1 bills 80, invoice 2 bills 20, a credit note takes back 5.
  */
 describe("vendor credit notes and payments", () => {

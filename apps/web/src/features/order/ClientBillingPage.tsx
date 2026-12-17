@@ -39,6 +39,7 @@ interface LineDraft {
 let keyNo = 0;
 
 function ProposalForm({ projectId, existing, onClose }: { projectId: string; existing?: ClientProposal; onClose: () => void }) {
+  const L = useLabels();
   const boq = useBoqItems(projectId);
   const [title, setTitle] = useState(existing?.title ?? "");
   const [validUntil, setValidUntil] = useState(existing?.validUntil ?? "");
@@ -48,8 +49,8 @@ function ProposalForm({ projectId, existing, onClose }: { projectId: string; exi
   const items = boq.data ?? [];
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "New proposal for the client"}
-      subtitle="A priced offer of BOQ items, approved inside the company before it is sent."
+      title={existing ? `Edit ${existing.code}` : `New ${inSentence(L("client_proposal"))}`}
+      subtitle={`A priced offer of ${inSentence(L("boq_item", "many"))}, approved inside the ${inSentence(L("tenant"))} before it is sent.`}
       size="xl"
       onClose={onClose}
       save={() => {
@@ -88,11 +89,12 @@ function ProposalForm({ projectId, existing, onClose }: { projectId: string; exi
 }
 
 function DecisionForm({ projectId, proposal, onClose }: { projectId: string; proposal: ClientProposal; onClose: () => void }) {
+  const L = useLabels();
   const [decision, setDecision] = useState<"accepted" | "declined">("accepted");
   const [decidedOn, setDecidedOn] = useState(todayIso());
   const [note, setNote] = useState("");
   return (
-    <FormModal title={`Customer's decision on ${proposal.code}`} subtitle="Record what the customer told you, and when." size="md" onClose={onClose} label="Record decision" save={() => api.post(`/projects/${projectId}/client-proposals/${proposal.id}/decision`, { decision, decidedOn, note })}>
+    <FormModal title={`${L("customer")}'s decision on ${proposal.code}`} subtitle={`Record what the ${inSentence(L("customer"))} told you, and when.`} size="md" onClose={onClose} label="Record decision" save={() => api.post(`/projects/${projectId}/client-proposals/${proposal.id}/decision`, { decision, decidedOn, note })}>
       <div className="grid grid-cols-2 gap-4">
         <Field label="Decision">
           <Select value={decision} onChange={(e) => setDecision(e.target.value as typeof decision)}>
@@ -125,19 +127,19 @@ function ProposalsTab({ projectId, openId, setOpenId }: { projectId: string } & 
     <Card>
       <CardHeader
         title={L("client_proposal", "many")}
-        subtitle={`Priced offers to the ${inSentence(L("customer"))}: approved inside the company, sent, then the customer's decision recorded.`}
+        subtitle={`Priced offers to the ${inSentence(L("customer"))}: approved inside the ${inSentence(L("tenant"))}, sent, then the ${inSentence(L("customer"))}'s decision recorded.`}
         actions={
           can("client_proposals", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> New proposal
+              <Plus className="size-4" /> New {inSentence(L("client_proposal"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Proposal" }, { label: "Valid until" }, { label: "Sent" }, { label: "Lines", right: true }, { label: "Total", right: true }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No proposals yet" } : null}
+          head={[{ label: L("client_proposal") }, { label: "Valid until" }, { label: "Sent" }, { label: "Lines", right: true }, { label: "Total", right: true }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("client_proposal", "many"))} yet` } : null}
         >
           {rows.map((r) => (
             <Row key={r.id} onClick={() => setOpenId(r.id)}>
@@ -175,14 +177,14 @@ function ProposalsTab({ projectId, openId, setOpenId }: { projectId: string } & 
               )}
               {p.status === "sent" && can("client_proposals", "edit") && (
                 <Button variant="primary" onClick={() => setDeciding(p)}>
-                  Record customer's decision
+                  Record {inSentence(L("customer"))}'s decision
                 </Button>
               )}
             </>
           }
         >
           <Facts rows={[["Valid until", formatDate(p.validUntil)], ["Sent", formatDate(p.sentOn)], ["Decided", formatDate(p.decidedOn)], ["Amount", rupees(p.amount)], ["Tax", rupees(p.gst)], ["Total", rupees(p.total)], ["Decision note", p.decisionNote], ["Note", p.note]]} />
-          <DataTable head={[{ label: "Item" }, { label: "Quantity", right: true }, { label: "Rate", right: true }, { label: "Tax %", right: true }, { label: "Total", right: true }]}>
+          <DataTable head={[{ label: L("boq_item") }, { label: "Quantity", right: true }, { label: "Rate", right: true }, { label: "Tax %", right: true }, { label: "Total", right: true }]}>
             {(p.lines ?? []).map((l) => (
               <Row key={l.id}>
                 <td className="px-4 py-3">
@@ -201,7 +203,7 @@ function ProposalsTab({ projectId, openId, setOpenId }: { projectId: string } & 
       )}
       {form === "new" && <ProposalForm projectId={projectId} onClose={() => setForm(null)} />}
       {form && form !== "new" && <ProposalForm projectId={projectId} existing={form} onClose={() => setForm(null)} />}
-      {sending && <PromptModal title={`Mark ${sending.code} as sent`} subtitle="The proposal went to the customer outside the system; record the day." dateLabel="Sent on" label="Mark as sent" onClose={() => setSending(null)} onDone={(sentOn) => api.post(`/projects/${projectId}/client-proposals/${sending.id}/send`, { sentOn })} />}
+      {sending && <PromptModal title={`Mark ${sending.code} as sent`} subtitle={`The ${inSentence(L("client_proposal"))} went to the ${inSentence(L("customer"))} outside the system; record the day.`} dateLabel="Sent on" label="Mark as sent" onClose={() => setSending(null)} onDone={(sentOn) => api.post(`/projects/${projectId}/client-proposals/${sending.id}/send`, { sentOn })} />}
       {deciding && <DecisionForm projectId={projectId} proposal={deciding} onClose={() => setDeciding(null)} />}
     </Card>
   );
@@ -210,6 +212,7 @@ function ProposalsTab({ projectId, openId, setOpenId }: { projectId: string } & 
 // ---------- Client orders ----------
 
 function OrderForm({ projectId, existing, onClose }: { projectId: string; existing?: ClientOrder; onClose: () => void }) {
+  const L = useLabels();
   const proposals = useQuery({ queryKey: ["client-proposals", projectId], queryFn: () => api.get<ClientProposal[]>(`/projects/${projectId}/client-proposals`) });
   const [proposalId, setProposalId] = useState(existing?.proposalId ?? "");
   const [reference, setReference] = useState(existing?.reference ?? "");
@@ -218,8 +221,8 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
   const [note, setNote] = useState(existing?.note ?? "");
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "Record the customer's order"}
-      subtitle="The work order or purchase order the customer placed."
+      title={existing ? `Edit ${existing.code}` : `Record ${inSentence(L("client_order"))}`}
+      subtitle={`The work order or purchase order the ${inSentence(L("customer"))} placed.`}
       size="md"
       onClose={onClose}
       save={() => {
@@ -227,7 +230,7 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
         return existing ? api.put(`/projects/${projectId}/client-orders/${existing.id}`, body) : api.post(`/projects/${projectId}/client-orders`, body);
       }}
     >
-      <Field label="Proposal it comes from" hint="Only accepted proposals">
+      <Field label={`${L("client_proposal")} it comes from`} hint={`Only accepted ${inSentence(L("client_proposal", "many"))}`}>
         <Select
           value={proposalId}
           disabled={!!existing}
@@ -246,7 +249,7 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
         </Select>
       </Field>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Customer's order number">
+        <Field label={`${L("customer")}'s order number`}>
           <Input value={reference} onChange={(e) => setReference(e.target.value)} required maxLength={80} />
         </Field>
         <Field label="Order date">
@@ -274,19 +277,19 @@ function OrdersTab({ projectId }: { projectId: string }) {
     <Card>
       <CardHeader
         title={L("client_order", "many")}
-        subtitle="Orders the customer placed. Invoices count against an order's value."
+        subtitle={`${L("client_order", "many")} the ${inSentence(L("customer"))} placed. ${L("client_invoice", "many")} count against an order's value.`}
         actions={
           can("client_orders", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> Record order
+              <Plus className="size-4" /> Record {inSentence(L("client_order"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Order" }, { label: "Customer's number" }, { label: "Dated" }, { label: "Value", right: true }, { label: "Invoiced", right: true }, { label: "Balance", right: true }, { label: "Status" }, { label: "" }]}
-          empty={rows.length === 0 ? { title: "No client orders yet" } : null}
+          head={[{ label: L("client_order") }, { label: `${L("customer")}'s number` }, { label: "Dated" }, { label: "Value", right: true }, { label: "Invoiced", right: true }, { label: "Balance", right: true }, { label: "Status" }, { label: "" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("client_order", "many"))} yet` } : null}
         >
           {rows.map((o) => (
             <Row key={o.id}>
@@ -328,7 +331,7 @@ function OrdersTab({ projectId }: { projectId: string }) {
 }
 
 /**
- * Proposals to the customer and the orders they placed (ADR 0031). Optional and off the menu: invoices and payments are
+ * Proposals to the customer and the orders they placed (ADR 0032). Optional and off the menu: invoices and payments are
  * on each running bill's page, so a link to one is sent there.
  */
 export function ClientBillingPage() {
@@ -373,7 +376,7 @@ export function ClientBillingPage() {
   const allowed = tabs.filter(([, , ok]) => ok);
   const current = allowed.some(([t]) => t === tab) ? tab : allowed[0]?.[0];
   return (
-    <Page title={title} subtitle="Optional: what is offered to the customer before work is agreed, and what they ordered.">
+    <Page title={title} subtitle={`Optional: what is offered to the ${inSentence(L("customer"))} before work is agreed, and what they ordered.`}>
       {!current ? (
         <HiddenForRole title="Your role has no access to these" />
       ) : (

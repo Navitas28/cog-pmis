@@ -19,7 +19,7 @@ const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "
 
 type Row = typeof media.$inferSelect;
 
-/** Photos of snags and of their fixes: reached only through the snag's own endpoints, with its permissions (ADR 0032). */
+/** Photos of snags and of their fixes: reached only through the snag's own endpoints, with its permissions (ADR 0033). */
 const SNAG_TYPES: MediaEntityType[] = ["snag", "snag_fix"];
 const snagTypeList = sql`('snag', 'snag_fix')`;
 

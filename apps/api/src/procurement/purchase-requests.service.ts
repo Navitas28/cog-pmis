@@ -83,7 +83,7 @@ export async function checkItemsOfProject(db: Conn, tenantId: string, projectId:
 
 /**
  * Purchase requests (domain model 14): what site needs, approved before anything is ordered. Lines name a BOQ item or a
- * cost code. Ordering against a request is capped at the approved quantity (ADR 0031).
+ * cost code. Ordering against a request is capped at the approved quantity (ADR 0032).
  */
 @Injectable()
 export class PurchaseRequestsService implements OnModuleInit {

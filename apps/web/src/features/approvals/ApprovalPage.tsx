@@ -75,12 +75,12 @@ export function ApprovalPage() {
       actions={
         route && (
           <Link to={route.to} params={route.params} search={route.search} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[0.9375rem] font-medium text-ink hover:border-slate-300 hover:bg-slate-50">
-            Open {L(r.labelKey)} <ArrowUpRight className="size-4" />
+            Open {inSentence(L(r.labelKey))} <ArrowUpRight className="size-4" />
           </Link>
         )
       }
     >
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <Card>
           <CardHeader title="Steps" subtitle="Each step decides in turn. Every decision keeps who, when and why." actions={<Badge tone={status.tone}>{status.label}</Badge>} />
           <CardBody>

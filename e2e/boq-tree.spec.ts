@@ -195,3 +195,52 @@ test("the BOQ header keeps its title readable, with imports, export and the impo
   await expect(page.getByRole("dialog")).toBeVisible();
   noErrors();
 });
+
+test("on a 1366 px laptop screen the BOQ shows code, description, unit, quantity, rate and amount without scrolling", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await login(page);
+  await pick(page, "Switch project", "Whitefield Residences");
+  await page.getByRole("complementary", { name: "Main navigation" }).getByRole("link", { name: "BOQ", exact: true }).click();
+  const header = async (name: string) => (await page.getByRole("columnheader", { name, exact: true }).boundingBox())!;
+  await expect(page.getByRole("columnheader", { name: "Amount" })).toBeVisible();
+  // The scrolling columns lie between the pinned code column and the pinned comments column.
+  const code = await header("Code");
+  const comments = await header("Comments");
+  for (const name of ["Description", "Unit", "Quantity", "Rate", "Amount"]) {
+    const box = await header(name);
+    expect(box.x, `${name} starts after the code column`).toBeGreaterThanOrEqual(code.x + code.width - 1);
+    expect(box.x + box.width, `${name} ends before the comments column`).toBeLessThanOrEqual(comments.x + 1);
+  }
+  // Every amount is read in full, not cut to "₹11,...".
+  const amounts = page.locator('[role="gridcell"][col-id="amount"]');
+  await expect(amounts.first()).toBeVisible();
+  for (const cell of await amounts.all()) expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: "test-results/boq-1366.png" });
+  noErrors();
+});
+
+test("the import wizard opens with its whole title from the first frame", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await login(page);
+  await pick(page, "Switch project", "Whitefield Residences");
+  await page.getByRole("complementary", { name: "Main navigation" }).getByRole("link", { name: "BOQ", exact: true }).click();
+  // A slow answer for the file types the import reads: the dialog waits for it instead of opening half-written.
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/v1/imports/formats/**", async (route) => {
+    await answered;
+    await route.continue();
+  });
+  await boqExcel(page, "Import BOQ items");
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  answer();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  // Read once, without retrying: the first frame of the dialog must already be complete.
+  expect(await dialog.getByRole("heading").first().textContent()).toBe("Import BOQ items from Excel");
+  expect(await dialog.locator("p", { hasText: "Columns are matched" }).textContent()).toMatch(/^\.xlsx/);
+  await expect(dialog.getByText("Drop your Excel file here")).toBeVisible();
+  noErrors();
+});

@@ -110,7 +110,7 @@ export function SnagsPage() {
       <Card>
         <CardBody className="space-y-4 pt-6">
           {snags.length === 0 ? (
-            <EmptyState icon={TriangleAlert} title={`No ${snagsWord} yet`} body="Raise one with a photo and a location, and give it to whoever has to fix it." />
+            <EmptyState icon={TriangleAlert} title={`No ${snagsWord} yet`} body={`Raise one with a photo and a ${inSentence(L("location"))}, and give it to whoever has to fix it.`} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
@@ -121,8 +121,8 @@ export function SnagsPage() {
                   </TreeSelect>
                 </div>
                 <div className="w-56">
-                  <Select aria-label="Company" value={partyId} onChange={(e) => setParty(e.target.value)}>
-                    <option value="">Every company</option>
+                  <Select aria-label={L("party")} value={partyId} onChange={(e) => setParty(e.target.value)}>
+                    <option value="">Every {inSentence(L("party"))}</option>
                     {options.data?.parties.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}

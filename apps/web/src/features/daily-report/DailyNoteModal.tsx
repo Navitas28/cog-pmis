@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, mediaUrl, photoProblem, upload } from "@/lib/uploads";
 
 /**
- * The caller's own note for a day (ADR 0033): today's work, blockers, tomorrow's plan and photos, every one optional.
+ * The caller's own note for a day (ADR 0034): today's work, blockers, tomorrow's plan and photos, every one optional.
  * It opens with what they already wrote that day, so saving again changes the same note. Photos go up once it is saved.
  */
 export function DailyNoteModal({ projectId, date, onClose }: { projectId: string; date: string; onClose: () => void }) {

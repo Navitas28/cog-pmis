@@ -8,6 +8,7 @@ import { Button, Card, CardBody, CardHeader, Field, Input, Segmented, Select } f
 import { useToast } from "@/components/overlay";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { formatBytes } from "@/lib/format";
 import { LabelScope, inSentence, useLabels } from "@/lib/labels";
 import { PROJECT_IMPORTS_KEY, ProjectImportList } from "@/features/project-import/ProjectImportList";
 import { SCHEDULE_EXTENSIONS } from "@/features/project-import/words";
@@ -232,7 +233,7 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
                     {file ? (
                       <>
                         <p className="truncate font-medium">{file.name}</p>
-                        <p className="text-sm text-muted">{(file.size / 1024 / 1024).toLocaleString("en-IN", { maximumFractionDigits: 1 })} MB</p>
+                        <p className="text-sm text-muted">{formatBytes(file.size)}</p>
                       </>
                     ) : (
                       <>
@@ -265,10 +266,10 @@ function DetailsForm({ vertical }: { vertical: VerticalKey }) {
             </div>
           )}
           <Field label="Project name" error={errors.name}>
-            <Input value={form.name} onChange={set("name")} placeholder={vertical === "road" ? "NH-48 widening, km 0 to 30" : "Lakeview Residences"} autoFocus />
+            <Input value={form.name} onChange={set("name")} placeholder={getPack(vertical).exampleProject.name} autoFocus />
           </Field>
           <Field label="Project code" hint="Short unique code used in reports" error={errors.code}>
-            <Input value={form.code} onChange={set("code")} placeholder={vertical === "road" ? "NH48-W" : "LVR-01"} maxLength={30} />
+            <Input value={form.code} onChange={set("code")} placeholder={getPack(vertical).exampleProject.code} maxLength={30} />
           </Field>
           <Field label={L("customer")} error={errors.newCustomerName}>
             <Select value={form.customer} onChange={set("customer")}>

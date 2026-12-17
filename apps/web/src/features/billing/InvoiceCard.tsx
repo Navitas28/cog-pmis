@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { useState } from "react";
@@ -30,8 +31,8 @@ function InvoiceForm({ projectId, bill, existing, onClose }: { projectId: string
   const active = (orders.data ?? []).filter((o) => o.status === "active");
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : `Invoice for ${inSentence(L("running_bill"))} ${bill.number}`}
-      subtitle="The taxable value is what this bill certified this time."
+      title={existing ? `Edit ${existing.code}` : `${L("client_invoice")} for ${inSentence(L("running_bill"))} ${bill.number}`}
+      subtitle={`The taxable value is what this ${inSentence(L("running_bill"))} certified this time.`}
       size="md"
       onClose={onClose}
       save={() => {
@@ -48,7 +49,7 @@ function InvoiceForm({ projectId, bill, existing, onClose }: { projectId: string
         </Field>
       </div>
       {active.length > 0 && (
-        <Field label="Customer's order">
+        <Field label={L("client_order")}>
           <Select value={orderId} onChange={(e) => setOrderId(e.target.value)}>
             <option value="">None</option>
             {active.map((o) => (
@@ -64,7 +65,7 @@ function InvoiceForm({ projectId, bill, existing, onClose }: { projectId: string
   );
 }
 
-/** The tax invoice of a certified running bill (ADR 0031), raised, issued and cancelled on the bill's own page. */
+/** The tax invoice of a certified running bill (ADR 0032), raised, issued and cancelled on the bill's own page. */
 export function InvoiceCard({ projectId, bill }: { projectId: string; bill: BillDetail }) {
   const L = useLabels();
   const { can } = useAccess();
@@ -74,12 +75,12 @@ export function InvoiceCard({ projectId, bill }: { projectId: string; bill: Bill
   const act = useAction();
   if (!enabled) return null;
   // A bill that certified nothing extra, or less than before, is not invoiced: a reduction is a credit note.
-  const invoiceable = Number(bill.thisBillCertified) > 0;
+  const invoiceable = decimal.cmp(bill.thisBillCertified ?? "0", "0") > 0;
   return (
     <Card>
       <CardHeader
         title={L("client_invoice")}
-        subtitle={`The tax document for this ${inSentence(L("running_bill"))}. One per bill.`}
+        subtitle={`The tax document for this ${inSentence(L("running_bill"))}. One per ${inSentence(L("running_bill"))}.`}
         actions={
           list.data &&
           !invoice &&
@@ -95,7 +96,13 @@ export function InvoiceCard({ projectId, bill }: { projectId: string; bill: Bill
         {list.error ? (
           <ErrorNote error={list.error} />
         ) : !invoice ? (
-          <p className="text-sm text-muted">{list.isLoading ? "Loading..." : invoiceable ? "No invoice yet. Raise one if tax is charged; otherwise record the payment directly." : "This bill certified nothing extra, so there is no invoice. A reduction needs a credit note, which is not issued here yet."}</p>
+          <p className="text-sm text-muted">
+            {list.isLoading
+              ? "Loading..."
+              : invoiceable
+                ? `No ${inSentence(L("client_invoice"))} yet. Raise one if tax is charged; otherwise record the payment directly.`
+                : `This ${inSentence(L("running_bill"))} certified nothing extra, so there is no ${inSentence(L("client_invoice"))}. A reduction needs a credit note, which is not issued here yet.`}
+          </p>
         ) : (
           <>
             <div className="flex items-center gap-3 text-sm">
@@ -127,13 +134,13 @@ export function InvoiceCard({ projectId, bill }: { projectId: string; bill: Bill
               {invoice.status === "draft" && can("client_invoices", "edit") && <Button onClick={() => setForm(true)}>Edit</Button>}
               {invoice.status === "issued" && can("client_invoices", "delete") && (
                 <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/client-invoices/${invoice.id}/cancel`, {}))}>
-                  Cancel invoice
+                  Cancel {inSentence(L("client_invoice"))}
                 </Button>
               )}
             </>
           }
         >
-          <Facts rows={[["Dated", formatDate(invoice.invoiceDate)], ["Due", formatDate(invoice.dueDate)], ["Customer's order", invoice.orderCode], ["Taxable", rupees(invoice.taxable)], [`Tax at ${invoice.gstPercent ?? ""}%`, rupees(invoice.gst)], ["Invoice total", rupees(invoice.total)], ["Payable after deductions", rupees(invoice.payable)], ["Received", rupees(invoice.received)], ["Outstanding", rupees(invoice.outstanding)], ["Note", invoice.note]]} />
+          <Facts rows={[["Dated", formatDate(invoice.invoiceDate)], ["Due", formatDate(invoice.dueDate)], [L("client_order"), invoice.orderCode], ["Taxable", rupees(invoice.taxable)], [`Tax at ${invoice.gstPercent ?? ""}%`, rupees(invoice.gst)], [`${L("client_invoice")} total`, rupees(invoice.total)], ["Payable after deductions", rupees(invoice.payable)], ["Received", rupees(invoice.received)], ["Outstanding", rupees(invoice.outstanding)], ["Note", invoice.note]]} />
         </DetailModal>
       )}
       {form && <InvoiceForm projectId={projectId} bill={bill} existing={invoice ?? undefined} onClose={() => setForm(false)} />}

@@ -58,7 +58,7 @@ async function recordOutflow(tx: Tx, ctx: RequestContext, projectId: string, lin
 }
 
 /**
- * Vendor payments (ADR 0031): a request to pay an approved invoice, approved through the engine, then a payment entry
+ * Vendor payments (ADR 0032): a request to pay an approved invoice, approved through the engine, then a payment entry
  * that records the money going out. A request is for part or all of what is still unpaid on the invoice.
  */
 @Injectable()
@@ -166,6 +166,8 @@ export class VendorPaymentsService implements OnModuleInit {
       const row = await findRow(tx, "vendor_payments", "Vendor payment", ctx.tenantId, projectId, id, true);
       if (row.status !== "approved") throw new ConflictException("Record the payment once the request is approved");
       const amount = decimal.norm(String(row.amount));
+      // Both limits hold when money leaves: this invoice (without counting this request twice) and the whole order.
+      await this.checkRoom(tx, ctx.tenantId, projectId, String(row.invoice_id), amount, id);
       await this.checkOrder(tx, ctx.tenantId, String(row.invoice_id), amount);
       await tx.execute(sql`update vendor_payments set status = 'paid', paid_on = ${input.paidOn}, reference = ${input.reference || null} where id = ${id} and tenant_id = ${ctx.tenantId}`);
       await recordOutflow(tx, ctx, projectId, { vendorPaymentId: id }, amount, input.paidOn, input.reference || null, `Vendor payment ${docCode("VPAY", Number(row.number))}`);
@@ -196,6 +198,8 @@ export class VendorPaymentsService implements OnModuleInit {
 
   /** The invoice is approved and the requests that count (not rejected or cancelled) stay within its total less credit notes. */
   private async checkRoom(tx: Tx, tenantId: string, projectId: string, invoiceId: string, amount: string, exceptPayment: string | null) {
+    // The invoice is locked, so two requests on it are checked one after the other. Locks are taken invoice first, then order (checkOrder).
+    await tx.execute(sql`select id from vendor_invoices where id = ${invoiceId} and tenant_id = ${tenantId} and project_id = ${projectId} for update`);
     const res = await tx.execute(sql`
       select i.status, i.kind, i.order_id, (i.amount + i.gst)::text as total,
         coalesce((select sum(p.amount) from vendor_payments p where p.invoice_id = i.id and p.tenant_id = i.tenant_id and p.status in ('draft', 'submitted', 'approved', 'paid')

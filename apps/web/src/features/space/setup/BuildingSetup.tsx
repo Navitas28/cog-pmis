@@ -169,6 +169,7 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
               bounds={footprintBounds(start?.footprint ?? null, model.site, model.bounds)}
               siteLabel={L("site")}
               footprintLabel={L("footprint")}
+              othersLabel={space ? `Other ${inSentence(L(space.column, "many"))}` : ""}
             />
           </div>
           <FootprintPanel

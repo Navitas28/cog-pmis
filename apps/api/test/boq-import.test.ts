@@ -120,6 +120,25 @@ describe("BOQ item import", () => {
     expect(await boq()).toEqual([]);
   });
 
+  it("a subtotal row is left out but keeps its text, so the check shows which row it was", async () => {
+    const res = await importBoq(
+      app,
+      pm,
+      projectId,
+      await xlsx([
+        ["Item No", "Description", "Unit", "Qty", "Rate"],
+        ["31", "Earthwork"],
+        ["31.1", "Excavation", "cum", 10, 100],
+        [null, "Sub Total - Earthwork"],
+      ]),
+    );
+    expect(res.batch.counts).toMatchObject({ create: 2, skip: 1, error: 0 });
+    const left = (await rowsOf(pm, res.id)).find((r) => r.rowNumber === 4)!;
+    expect(left).toMatchObject({ action: "skip", recordId: null, businessKey: "", values: { name: "Sub Total - Earthwork" } });
+    expect(left.issues.map((i) => i.message)).toContain("Total or tax row");
+    await revert(res.id).expect(200);
+  });
+
   it("reports bad numbers and repeated codes per cell, and imports the other rows", async () => {
     const res = await importBoq(
       app,

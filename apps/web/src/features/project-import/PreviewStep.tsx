@@ -16,7 +16,7 @@ export function PreviewStep({ preview }: { preview: ProjectImportPreview }) {
   const groups = useMemo(() => issueGroups(preview.issues), [preview.issues]);
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <LocationsCard preview={preview} />
         <Card>
           <CardHeader
@@ -49,7 +49,7 @@ export function PreviewStep({ preview }: { preview: ProjectImportPreview }) {
 
       <BoqItemsCard preview={preview} />
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title={L("schedule")} />
           <CardBody>

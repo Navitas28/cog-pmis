@@ -50,6 +50,12 @@ Run from the repo root.
   Needs only `docker compose up -d`; runs beside `npm run dev` and never touches Supabase or the shared bucket.
   Set `E2E_BASE_URL` to run against a stack that is already running instead.
   For a parallel checkout set `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DATABASE` (ends in `_e2e`) and `E2E_BUCKET` (ends in `-e2e`).
+- `npm run videos:render -- <number>` - record and put together a customer help video of `docs/guides/videos.json` (`-- 3.3`, or its walkthrough step `-- 05`) into the gitignored `out/videos/<number>-<slug>/`, on its own end-to-end stack; needs `GOOGLE_TTS_API_KEY` and ffmpeg (ADR 0031, `docs/generate-video.md`).
+  `--preview` makes a quick 720p draft for checking a script, never written into the manifest.
+- `npm run videos:publish -- <number>...` or `-- --next <n>` - upload rendered help videos to the Cognecto YouTube channel, always private, with captions, thumbnail, playlist and description links.
+  It is resumable, and stops with exit code 75 when the day's quota (about 4 videos) is used up; `--from-release` takes the videos from the draft releases of `.github/workflows/help-videos-render.yml`.
+  Needs `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN`; `npm run videos:youtube-login` signs in to the channel once and writes the refresh token to the repo-root `.env`.
+  `npm run videos:end-screens` writes `out/videos/end-screens.md`, the end screens to set by hand in YouTube Studio.
 - `npm run check` - lint, typecheck and tests. Must pass before any commit.
 - The hosted development environment runs on Railway (ADR 0030): two services declared in `.railway/railway.ts` (`npm install --prefix .railway`, then `railway config plan` and `railway config apply`), secrets only in the Railway dashboard.
   It shares the Supabase database and the bucket with local development, so a local `db:migrate`, `db:seed` or `db:reset` changes it too; run the local API with `JOBS_WORKERS=false` to leave its jobs alone.

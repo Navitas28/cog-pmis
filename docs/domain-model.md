@@ -111,6 +111,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
 | SMS adapter | The component that delivers one-time codes through an SMS provider (MSG91 in India), chosen with `SMS_PROVIDER`. Holds no rules; a development adapter, only when chosen explicitly, shows the code instead of sending it. |
 | Test company | A company marked for internal testers, never a customer (ADR 0028). Every user in it sees the Help module: the tester guides, the sample files and the test checklist. Only the command line sets the mark. |
+| Help video | A short narrated video for customers that shows one task from start to finish, numbered "playlist.video" (3.3). Generated from code: a script performs the steps on an invented sample company while a synthetic voice reads customer-worded narration, separate from the tester guides. Listed in `docs/guides/videos.json` and hosted on the Cognecto YouTube channel (ADR 0031). |
 | Test checklist | Each tester's state of every walkthrough step in a test company: not started, passed, failed or blocked, with a note saying what failed or blocked it. Keyed by the step's permanent id (ADR 0029); the company's admins see every tester's progress. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
@@ -212,16 +213,21 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Site team | The people on site who record progress; what they record is reported progress. Label key `site_team`, short form "Site" (as in "Site 31.5 pts below AI"). |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
-| Order stage | The buy side of a project: purchase requests, vendor proposals, vendor orders, vendor invoices, vendor payments, other expenses, vendor scope and the vendor progress report. One screen with a tab for each (ADR 0031). |
-| Vendor proposal | An offer a vendor sent for supply or work, recorded by staff and approved inside the company. It is a single offer. There is no bidding, invitation or comparison (ADR 0031). |
+| Order stage | The buy side of a project: purchase requests, vendor proposals, vendor orders, vendor invoices, vendor payments, other expenses, vendor scope and the vendor progress report. One screen with a tab for each (ADR 0032). |
+| Purchase request | What site needs, raised before anything is ordered: lines naming a BOQ item or a cost code with a quantity. Approved inside the company. Orders placed against it are capped at the approved quantity, line by line. |
+| Vendor proposal | An offer a vendor sent for supply or work, recorded by staff and approved inside the company. It is a single offer. There is no bidding, invitation or comparison (ADR 0032). |
 | Vendor order | An order (purchase order or work order) placed with a vendor, on the vendor's downstream contract of the project. Approved, then sent; invoices and payments are made against it. |
 | Vendor invoice | An invoice or credit note the vendor issued against a sent order, recorded by staff. Billed quantity never exceeds the ordered quantity, and billing beyond what was received or executed is flagged (three-way match). |
+| Credit note | A document from the vendor that takes back billed quantity on an order. Once approved it reduces what can be paid on the order's invoices, oldest invoice first, and money going out is checked against it again. |
+| Three-way match | The check of a vendor invoice line against the order (what was ordered) and the received or executed quantity (what arrived or was done). Billing beyond what was received or executed is flagged `short` for the approver, not refused. |
 | Vendor payment | A request to pay part or all of an approved vendor invoice. Approved, then entered with the date and reference once paid; the entry is the money going out in the cash records. |
-| Other expense | A cost with no vendor order behind it (site expenses, travel, small purchases): recorded, approved, then entered as paid. |
+| Expense | A cost with no vendor order behind it (site expenses, travel, small purchases): recorded, approved, then entered as paid. |
 | Vendor scope | Per vendor, the BOQ items they are ordered for, with ordered quantity and amount against the item's budget. |
-| Client billing | The sell side around running bills: the invoice and payments on each running bill's page, and optional proposals for the client and client orders (ADR 0031). |
+| Client billing | The sell side around running bills: the invoice and payments on each running bill's page, and optional proposals for the client and client orders (ADR 0032). |
 | Client proposal | A priced offer of BOQ items to the customer, approved inside the company, sent, then accepted or declined by the customer. Staff record what the customer decided; the customer does not sign in. |
 | Client order | The order the customer placed, recorded on the project's customer contract. Invoices count against its value. |
+| Client payment | Money received from the customer against a client invoice, recorded by staff. It settles the running bill first and the tax after. |
+| Customer, client | One concept: the party the project's contract is with. The party and the screens say customer; the keys and labels of its documents begin with `client_` (client invoice, client payment). Both words come from labels, never from code. |
 | Client invoice | The tax invoice raised for one certified running bill: taxable value is what the bill certified this time, with tax added. The bill stays the claim; the invoice is what the customer pays against. |
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
 | Claimed quantity | The quantity the tenant asks the customer to pay for on a running bill line. |
@@ -376,6 +382,7 @@ Contents:
 - Default schedule templates (WBS).
 - KPI definitions and dashboard layouts.
 - Labels and terminology.
+- An example project (`exampleProject`), an invented name and code shown as the example in the new project form; never a real project or place.
 - Document categories.
 
 Rules:
@@ -661,9 +668,9 @@ Violations are flagged.
 - The DPR is generated from entries, inventory movements, manpower, equipment, hindrances and the daily log.
 - The site team only enters data.
   The system writes the report, branded per tenant.
-- **Built (ADR 0033):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
+- **Built (ADR 0034):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
   Schedule and Progress read the same entries, so an activity's figure in the report is its linked work's, never a second number.
-  Manpower, equipment and materials consumed are not built yet (shortcut 138).
+  Manpower, equipment and materials consumed are not built yet (shortcut 145).
 
 ### 12.6 Period review
 
@@ -770,11 +777,11 @@ It lines up scope, work and money so gaps are visible on one row.
 
 - **Purchase request:** raised by site, linked to allocations or BOQ items.
 - **RFQ:** items, invited vendors, vendor portal for rates, live comparison, award.
-  Not built: vendors do not bid or sign in. Staff record the vendor's offer as a vendor proposal and approve it (ADR 0031).
+  Not built: vendors do not bid or sign in. Staff record the vendor's offer as a vendor proposal and approve it (ADR 0032).
 - **Order:** downstream contract (purchase order or work order).
   Work order lines link to upstream BOQ items; material and service lines link to a resource and a cost code (see [section 10.3](#103-budget)).
 - **Goods receipt (GRN):** quantities received against order lines.
-  Built minimally as received and executed quantity entries on order lines (append-only), enough for the three-way match (ADR 0031).
+  Built minimally as received and executed quantity entries on order lines (append-only), enough for the three-way match (ADR 0032).
 - **Inventory:** stock per store (site or warehouse), with receipts, issues to allocations, transfers, damage and returns.
 - **Equipment** (needed for roads): equipment register, daily hours, fuel, idle and breakdown time, linked to activities.
   v1 keeps this simple: a daily log per equipment.
@@ -792,7 +799,7 @@ Quality is continuous, not only a final snag stage.
 - **Snag:** defect near or after completion, with location, photos, assigned party and maker-checker closure (before and after photos). See 15.1.
 - **Checklists (recce):** generic checklist instances from templates, used for surveys, handovers and audits.
 
-### 15.1 Snags (ADR 0032)
+### 15.1 Snags (ADR 0033)
 
 - A snag belongs to one project and one location node, with a number per project (SNG-001), a title, an optional description and exact spot, and optionally the BOQ item it is in.
 - It is raised by the team, for itself or on behalf of the customer.

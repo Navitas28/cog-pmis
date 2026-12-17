@@ -33,7 +33,7 @@ interface Task {
 
 const jpeg = () => sharp({ create: { width: 640, height: 480, channels: 3, background: "#aa8866" } }).jpeg().toBuffer();
 
-/** Snags (domain model 15.1, ADR 0032) on the seeded demo tenant and local object storage. */
+/** Snags (domain model 15.1, ADR 0033) on the seeded demo tenant and local object storage. */
 describe("snags", () => {
   let app: INestApplication;
   let pm: Agent;

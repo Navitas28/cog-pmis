@@ -26,7 +26,12 @@ Roles that may not edit locations do not get the "Edit model" button.
 
 ## What you should see
 
-Not yet hand-tested; report any difference.
+Run by script, not yet by hand (17 December 2026); report any difference.
+
+- "Edit model" opens "Build your model in 1 minute" on the footprint step of the selected tower, with its saved outline drawn and "Closed outline" under "Area".
+- After "Continue", "Typical floor height" and the other answers show the values last saved.
+- After "Save and build", a message says "<tower name> is in the model", the tower is taller and its panel keeps the same "Reported" figure.
+- Closing with the cross leaves the model as it was.
 
 ## Checks
 

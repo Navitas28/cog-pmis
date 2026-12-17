@@ -1,5 +1,5 @@
 /**
- * The daily report as a PDF (domain model 12.5, ADR 0033), rendered with pdfmake in the API process. Quantities and
+ * The daily report as a PDF (domain model 12.5, ADR 0034), rendered with pdfmake in the API process. Quantities and
  * percentages only, no amounts. The customer version leaves out blockers, open hindrances and AI observations.
  */
 import type { DailyReport } from "@pmis/shared";

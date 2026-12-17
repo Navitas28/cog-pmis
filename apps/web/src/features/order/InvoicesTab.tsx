@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Plus } from "lucide-react";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Pag
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDate, todayIso } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import { DataTable, DetailModal, Facts, FormModal, NoteField, PromptModal, qty, RemoveButton, Row, rupees, StatusBadge, SubmitButton, tdRight, useAction } from "./order-ui";
 import type { Expense, VendorInvoice, VendorOrder, VendorPayment } from "./types";
 
@@ -21,6 +22,7 @@ const EXPENSE_CATEGORIES = [
 // ---------- Vendor invoices ----------
 
 function InvoiceForm({ projectId, existing, onClose }: { projectId: string; existing?: VendorInvoice; onClose: () => void }) {
+  const L = useLabels();
   const orders = useQuery({ queryKey: ["vendor-orders", projectId], queryFn: () => api.get<VendorOrder[]>(`/projects/${projectId}/vendor-orders`) });
   const [orderId, setOrderId] = useState(existing?.orderId ?? "");
   const detail = useQuery({ queryKey: ["vendor-order", projectId, orderId], queryFn: () => api.get<VendorOrder>(`/projects/${projectId}/vendor-orders/${orderId}`), enabled: !!orderId });
@@ -33,8 +35,8 @@ function InvoiceForm({ projectId, existing, onClose }: { projectId: string; exis
   const lines = detail.data?.lines ?? [];
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "Record vendor invoice"}
-      subtitle="The vendor's invoice or credit note, recorded by staff against a sent order."
+      title={existing ? `Edit ${existing.code}` : `Record ${inSentence(L("vendor_invoice"))}`}
+      subtitle={`The ${inSentence(L("vendor"))}'s invoice or credit note, recorded by staff against a sent ${inSentence(L("vendor_order"))}.`}
       size="xl"
       onClose={onClose}
       save={() =>
@@ -53,9 +55,9 @@ function InvoiceForm({ projectId, existing, onClose }: { projectId: string; exis
       }
     >
       <div className="grid grid-cols-3 gap-4">
-        <Field label="Order">
+        <Field label={L("vendor_order")}>
           <Select value={orderId} onChange={(e) => { setOrderId(e.target.value); setQuantities({}); }} required disabled={!!existing}>
-            <option value="">Choose order</option>
+            <option value="">Choose {inSentence(L("vendor_order"))}</option>
             {(orders.data ?? []).filter((o) => o.status === "sent" || o.status === "closed").map((o) => (
               <option key={o.id} value={o.id}>
                 {o.code} {o.vendorName}
@@ -65,17 +67,17 @@ function InvoiceForm({ projectId, existing, onClose }: { projectId: string; exis
         </Field>
         <Field label="Type">
           <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-            <option value="invoice">Invoice</option>
+            <option value="invoice">{L("vendor_invoice")}</option>
             <option value="credit_note">Credit note</option>
           </Select>
         </Field>
-        <Field label="Vendor's invoice number">
+        <Field label={`${L("vendor")}'s invoice number`}>
           <Input value={number} onChange={(e) => setNumber(e.target.value)} required maxLength={60} />
         </Field>
         <Field label="Invoice date">
           <Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required />
         </Field>
-        <Field label="Due date" hint="Blank: the order's credit days">
+        <Field label="Due date" hint={`Blank: the ${inSentence(L("vendor_order"))}'s credit days`}>
           <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </Field>
       </div>
@@ -112,26 +114,26 @@ export function VendorInvoicesTab({ projectId, openId, setOpenId }: { projectId:
     <Card>
       <CardHeader
         title={L("vendor_invoice", "many")}
-        subtitle="Invoices and credit notes recorded against sent orders. A line billed beyond what was received or executed is flagged for the approver."
+        subtitle={`${L("vendor_invoice", "many")} and credit notes recorded against sent ${inSentence(L("vendor_order", "many"))}. A line billed beyond what was received or executed is flagged for the approver.`}
         actions={
           can("vendor_invoices", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> Record invoice
+              <Plus className="size-4" /> Record {inSentence(L("vendor_invoice"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Invoice" }, { label: "Vendor" }, { label: "Order" }, { label: "Dated" }, { label: "Due" }, { label: "Total", right: true }, { label: "Paid", right: true }, { label: "Outstanding", right: true }, { label: "Match" }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No vendor invoices yet" } : null}
+          head={[{ label: L("vendor_invoice") }, { label: L("vendor") }, { label: L("vendor_order") }, { label: "Dated" }, { label: "Due" }, { label: "Total", right: true }, { label: "Paid", right: true }, { label: "Outstanding", right: true }, { label: "Match" }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("vendor_invoice", "many"))} yet` } : null}
         >
           {rows.map((i) => (
             <Row key={i.id} onClick={() => setOpenId(i.id)}>
               <td className="px-4 py-3 font-medium text-brand-600">
                 {i.code} <span className="font-normal text-ink">{i.vendorInvoiceNumber}</span>
                 {i.kind === "credit_note" && <Badge className="ml-2">Credit note</Badge>}
-                {Number(i.credited) > 0 && <p className="text-[0.8125rem] font-normal text-muted">{rupees(i.credited)} credited</p>}
+                {decimal.cmp(i.credited ?? "0", "0") > 0 && <p className="text-[0.8125rem] font-normal text-muted">{rupees(i.credited)} credited</p>}
               </td>
               <td className="px-4 py-3">{i.vendorName}</td>
               <td className="px-4 py-3 text-muted">{i.orderCode}</td>
@@ -161,6 +163,7 @@ function InvoiceEditLoader({ projectId, id, onClose }: { projectId: string; id: 
 }
 
 function InvoiceDetail({ projectId, id, onClose, onEdit }: { projectId: string; id: string; onClose: () => void; onEdit: (i: VendorInvoice) => void }) {
+  const L = useLabels();
   const { can } = useAccess();
   const d = useQuery({ queryKey: ["vendor-invoice", projectId, id], queryFn: () => api.get<VendorInvoice>(`/projects/${projectId}/vendor-invoices/${id}`) });
   const act = useAction("Cancelled");
@@ -181,14 +184,14 @@ function InvoiceDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
           {i.status === "draft" && can("vendor_invoices", "edit") && <Button onClick={() => onEdit(i)}>Edit</Button>}
           {(i.status === "draft" || i.status === "approved") && can("vendor_invoices", "delete") && i.status !== "draft" && (
             <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/vendor-invoices/${id}/cancel`, {}))}>
-              Cancel invoice
+              Cancel {inSentence(L("vendor_invoice"))}
             </Button>
           )}
           {i.status === "draft" && can("vendor_invoices", "create") && <SubmitButton projectId={projectId} path="vendor-invoices" id={id} />}
         </>
       }
     >
-      <Facts rows={[["Type", i.kind === "credit_note" ? "Credit note" : "Invoice"], ["Dated", formatDate(i.invoiceDate)], ["Due", formatDate(i.dueDate)], ["Amount", rupees(i.amount)], ["Tax", rupees(i.gst)], ["Total", rupees(i.total)], ["Paid", rupees(i.paid)], ["Less credit notes", Number(i.credited) > 0 ? rupees(i.credited) : null], ["Outstanding", rupees(i.outstanding)], ["Note", i.note]]} />
+      <Facts rows={[["Type", i.kind === "credit_note" ? "Credit note" : L("vendor_invoice")], ["Dated", formatDate(i.invoiceDate)], ["Due", formatDate(i.dueDate)], ["Amount", rupees(i.amount)], ["Tax", rupees(i.gst)], ["Total", rupees(i.total)], ["Paid", rupees(i.paid)], ["Less credit notes", decimal.cmp(i.credited ?? "0", "0") > 0 ? rupees(i.credited) : null], ["Outstanding", rupees(i.outstanding)], ["Note", i.note]]} />
       {i.match === "short" && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="size-4 shrink-0" /> Some lines bill more than has been received or executed so far.
@@ -217,14 +220,15 @@ function InvoiceDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
 // ---------- Vendor payments ----------
 
 function PaymentForm({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const L = useLabels();
   const invoices = useQuery({ queryKey: ["vendor-invoices", projectId], queryFn: () => api.get<VendorInvoice[]>(`/projects/${projectId}/vendor-invoices`) });
   const [invoiceId, setInvoiceId] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const open = (invoices.data ?? []).filter((i) => i.kind === "invoice" && i.status === "approved" && Number(i.outstanding) > 0);
+  const open = (invoices.data ?? []).filter((i) => i.kind === "invoice" && i.status === "approved" && decimal.cmp(i.outstanding ?? "0", "0") > 0);
   return (
-    <FormModal title="Request a vendor payment" subtitle="Approved by the same people who approve money going out, then entered once paid." size="md" onClose={onClose} save={() => api.post(`/projects/${projectId}/vendor-payments`, { invoiceId, amount, note })}>
-      <Field label="Invoice">
+    <FormModal title={`Request ${inSentence(L("vendor_payment"))}`} subtitle="Approved by the same people who approve money going out, then entered once paid." size="md" onClose={onClose} save={() => api.post(`/projects/${projectId}/vendor-payments`, { invoiceId, amount, note })}>
+      <Field label={L("vendor_invoice")}>
         <Select
           value={invoiceId}
           onChange={(e) => {
@@ -233,7 +237,7 @@ function PaymentForm({ projectId, onClose }: { projectId: string; onClose: () =>
           }}
           required
         >
-          <option value="">Choose invoice</option>
+          <option value="">Choose {inSentence(L("vendor_invoice"))}</option>
           {open.map((i) => (
             <option key={i.id} value={i.id}>
               {i.code} {i.vendorName} {i.vendorInvoiceNumber}
@@ -264,19 +268,19 @@ export function VendorPaymentsTab({ projectId, openId, setOpenId }: { projectId:
     <Card>
       <CardHeader
         title={L("vendor_payment", "many")}
-        subtitle="A request to pay an approved invoice, approved, then entered with the date and reference once the money has gone out."
+        subtitle={`A request to pay an approved ${inSentence(L("vendor_invoice"))}, approved, then entered with the date and reference once the money has gone out.`}
         actions={
           can("vendor_payments", "create") && (
             <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus className="size-4" /> Request payment
+              <Plus className="size-4" /> Request {inSentence(L("vendor_payment"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Payment" }, { label: "Vendor" }, { label: "Invoice" }, { label: "Order" }, { label: "Amount", right: true }, { label: "Paid on" }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No vendor payments yet" } : null}
+          head={[{ label: L("vendor_payment") }, { label: L("vendor") }, { label: L("vendor_invoice") }, { label: L("vendor_order") }, { label: "Amount", right: true }, { label: "Paid on" }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("vendor_payment", "many"))} yet` } : null}
         >
           {rows.map((p) => (
             <Row key={p.id} onClick={() => setOpenId(p.id)}>
@@ -321,14 +325,14 @@ export function VendorPaymentsTab({ projectId, openId, setOpenId }: { projectId:
             </>
           }
         >
-          <Facts rows={[["Amount", rupees(open.amount)], ["Invoice", `${open.invoiceCode} ${open.vendorInvoiceNumber}`], ["Paid on", formatDate(open.paidOn)], ["Reference", open.reference], ["Note", open.note]]} />
+          <Facts rows={[["Amount", rupees(open.amount)], [L("vendor_invoice"), `${open.invoiceCode} ${open.vendorInvoiceNumber}`], ["Paid on", formatDate(open.paidOn)], ["Reference", open.reference], ["Note", open.note]]} />
         </DetailModal>
       )}
       {creating && <PaymentForm projectId={projectId} onClose={() => setCreating(false)} />}
       {paying && (
         <PromptModal
           title={`Record payment ${paying.code}`}
-          subtitle={`${rupees(paying.amount)} to ${paying.vendorName}. This enters the money as paid in the cash flow.`}
+          subtitle={`${rupees(paying.amount)} to ${paying.vendorName}. This enters the money as paid in the ${inSentence(L("cash_flow"))}.`}
           dateLabel="Paid on"
           textLabel="Reference (UTR, cheque)"
           label="Record payment"
@@ -343,6 +347,7 @@ export function VendorPaymentsTab({ projectId, openId, setOpenId }: { projectId:
 // ---------- Other expense ----------
 
 function ExpenseForm({ projectId, existing, onClose }: { projectId: string; existing?: Expense; onClose: () => void }) {
+  const L = useLabels();
   const [category, setCategory] = useState(existing?.category ?? "site");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [amount, setAmount] = useState(existing?.amount ?? "");
@@ -350,8 +355,8 @@ function ExpenseForm({ projectId, existing, onClose }: { projectId: string; exis
   const [incurredBy, setIncurredBy] = useState(existing?.incurredBy ?? "");
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "Record an expense"}
-      subtitle="A cost with no order behind it: site expenses, travel, small purchases."
+      title={existing ? `Edit ${existing.code}` : `Record ${inSentence(L("expense"))}`}
+      subtitle={`A cost with no ${inSentence(L("vendor_order"))} behind it: site ${inSentence(L("expense", "many"))}, travel, small purchases.`}
       size="md"
       onClose={onClose}
       save={() => {
@@ -360,7 +365,7 @@ function ExpenseForm({ projectId, existing, onClose }: { projectId: string; exis
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Category">
+        <Field label={L("category")}>
           <Select value={category} onChange={(e) => setCategory(e.target.value)}>
             {EXPENSE_CATEGORIES.map(([k, label]) => (
               <option key={k} value={k}>
@@ -400,20 +405,20 @@ export function ExpensesTab({ projectId, openId, setOpenId }: { projectId: strin
   return (
     <Card>
       <CardHeader
-        title={`Other ${L("expense", "many").toLowerCase()}`}
-        subtitle="Costs with no vendor order: recorded, approved, then entered as paid."
+        title={L("expense", "many")}
+        subtitle={`Costs with no ${inSentence(L("vendor_order"))}: recorded, approved, then entered as paid.`}
         actions={
           can("expenses", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> Record expense
+              <Plus className="size-4" /> Record {inSentence(L("expense"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Expense" }, { label: "Category" }, { label: "Date" }, { label: "Spent by" }, { label: "Amount", right: true }, { label: "Paid on" }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No expenses yet" } : null}
+          head={[{ label: L("expense") }, { label: L("category") }, { label: "Date" }, { label: "Spent by" }, { label: "Amount", right: true }, { label: "Paid on" }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("expense", "many"))} yet` } : null}
         >
           {rows.map((e) => (
             <Row key={e.id} onClick={() => setOpenId(e.id)}>
@@ -446,7 +451,7 @@ export function ExpensesTab({ projectId, openId, setOpenId }: { projectId: strin
               {open.status === "draft" && can("expenses", "edit") && <Button onClick={() => setForm(open)}>Edit</Button>}
               {open.status === "approved" && can("expenses", "delete") && (
                 <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/expenses/${open.id}/cancel`, {}))}>
-                  Cancel expense
+                  Cancel {inSentence(L("expense"))}
                 </Button>
               )}
               {open.status === "draft" && can("expenses", "create") && <SubmitButton projectId={projectId} path="expenses" id={open.id} />}
@@ -458,14 +463,14 @@ export function ExpensesTab({ projectId, openId, setOpenId }: { projectId: strin
             </>
           }
         >
-          <Facts rows={[["Category", open.category], ["Date", formatDate(open.expenseDate)], ["Amount", rupees(open.amount)], ["Spent by", open.incurredBy], ["Paid on", formatDate(open.paidOn)], ["Reference", open.reference]]} />
+          <Facts rows={[[L("category"), open.category], ["Date", formatDate(open.expenseDate)], ["Amount", rupees(open.amount)], ["Spent by", open.incurredBy], ["Paid on", formatDate(open.paidOn)], ["Reference", open.reference]]} />
         </DetailModal>
       )}
       {form && <ExpenseForm projectId={projectId} existing={form === "new" ? undefined : form} onClose={() => setForm(null)} />}
       {paying && (
         <PromptModal
           title={`Record payment ${paying.code}`}
-          subtitle={`${rupees(paying.amount)}. This enters the money as paid in the cash flow.`}
+          subtitle={`${rupees(paying.amount)}. This enters the money as paid in the ${inSentence(L("cash_flow"))}.`}
           dateLabel="Paid on"
           textLabel="Reference"
           label="Record payment"

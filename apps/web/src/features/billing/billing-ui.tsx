@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { formatDate, formatMoney, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, BillStatus, BillSummary, Measurement, MeasurementRow, PaymentTerms } from "@/lib/types";
+import { usePhoneWidth } from "@/lib/use-phone-width";
 
 export const MEASUREMENT_STATUS: Record<Measurement["status"], { label: string; tone: "neutral" | "brand" | "ok" | "bad" }> = {
   draft: { label: "Draft", tone: "neutral" },
@@ -86,6 +87,14 @@ const rowQty = (r: RowDraft): string | null => {
  * Records or edits a measurement book entry: where, when, and rows of dimensions (multiplied) or quantities. A
  * deduction is a row with negative nos; a negative total is a correction and needs a note.
  */
+/** The dimension columns of a measurement row, with their headings. */
+const DIMENSIONS = [
+  ["nos", "Nos"],
+  ["length", "Length"],
+  ["breadth", "Breadth"],
+  ["height", "Height"],
+] as const;
+
 export function MeasurementModal({ projectId, existing, onClose, onSaved }: { projectId: string; existing?: Measurement; onClose: () => void; onSaved?: (m: Measurement) => void }) {
   const L = useLabels();
   const qc = useQueryClient();
@@ -127,6 +136,7 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
   const set = (id: number, patch: Partial<RowDraft>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const valid = allocationId && measuredOn && total !== null && decimal.cmp(total, "0") !== 0 && (!correction || note.trim().length >= 3);
   const unit = allocation?.unit ?? existing?.unit ?? "";
+  const phone = usePhoneWidth();
 
   return (
     <Modal
@@ -169,6 +179,71 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
 
         <div>
           <p className="mb-2 text-sm font-medium">Rows</p>
+          {phone ? (
+            // On a phone each row is a card: the seven columns of the table do not fit across.
+            <div className="rounded-xl border border-line">
+              <ul>
+                {rows.map((r, i) => {
+                  const q = rowQty(r);
+                  return (
+                    <li key={r.id} aria-label={`Row ${i + 1}`} className="space-y-2 border-b border-line p-3">
+                      <div className="flex items-center gap-2">
+                        <Input
+                          aria-label={`Row ${i + 1} description`}
+                          placeholder={i === 0 ? "For example: Wall A" : ""}
+                          value={r.description ?? ""}
+                          maxLength={200}
+                          onChange={(e) => set(r.id, { description: e.target.value })}
+                        />
+                        <Select aria-label={`Row ${i + 1} entry`} className="w-36 shrink-0" value={r.mode} onChange={(e) => set(r.id, { mode: e.target.value as RowDraft["mode"] })}>
+                          <option value="dims">Dimensions</option>
+                          <option value="qty">Quantity</option>
+                        </Select>
+                        {rows.length > 1 && (
+                          <Button size="sm" variant="ghost" className="shrink-0 px-2" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                      {r.mode === "dims" ? (
+                        <div className="grid grid-cols-4 gap-2">
+                          {DIMENSIONS.map(([k, label]) => (
+                            <label key={k} className="block text-[0.75rem] text-muted">
+                              {label}
+                              <Input
+                                aria-label={`Row ${i + 1} ${k}`}
+                                inputMode="decimal"
+                                className="mt-1 w-full px-2 text-right tabular"
+                                value={r[k] ?? ""}
+                                placeholder={k === "nos" ? "1" : undefined}
+                                onChange={(e) => set(r.id, { [k]: e.target.value })}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <Input aria-label={`Row ${i + 1} quantity`} inputMode="decimal" className="text-right tabular" value={r.quantity ?? ""} onChange={(e) => set(r.id, { quantity: e.target.value })} />
+                      )}
+                      {r.mode === "dims" && (
+                        <p className="flex justify-between text-sm">
+                          <span className="text-muted">Quantity</span>
+                          <span className={`tabular ${q !== null && decimal.cmp(q, "0") < 0 ? "text-bad" : ""}`}>{q === null ? "-" : formatQty(q, 4)}</span>
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="flex items-center justify-between gap-3 bg-slate-50/60 px-3 py-2.5">
+                <Button size="sm" onClick={() => setRows((rs) => [...rs, { id: rowId++, mode: "dims" }])}>
+                  <Plus className="size-4" /> Add a row
+                </Button>
+                <p className="text-sm font-semibold" aria-label="Total quantity">
+                  <span className={`tabular ${correction ? "text-bad" : ""}`}>{total === null ? "-" : formatQty(total, 4)}</span> <span className="text-xs font-normal text-muted">{unit}</span>
+                </p>
+              </div>
+            </div>
+          ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
@@ -269,6 +344,7 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
               </tfoot>
             </table>
           </div>
+          )}
           <p className="mt-2 text-[0.8125rem] text-muted">Nos is how many identical pieces (empty counts as 1); dimensions left empty are not counted. Choose Quantity under Entry to type a total instead. A deduction, such as an opening, is a row with negative nos.</p>
         </div>
 
@@ -372,7 +448,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
 
 /**
  * Records money received against a certified bill, or (without a bill) a mobilisation advance. With the bill's issued
- * invoice the payment goes against the invoice, which settles the bill first and the tax after (ADR 0031).
+ * invoice the payment goes against the invoice, which settles the bill first and the tax after (ADR 0032).
  */
 export function ReceiptModal({ projectId, bill, invoice, onClose }: { projectId: string; bill?: BillSummary; invoice?: ClientInvoice; onClose: () => void }) {
   const L = useLabels();

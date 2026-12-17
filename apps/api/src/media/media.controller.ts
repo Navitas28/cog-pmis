@@ -16,7 +16,7 @@ export class MediaController {
   @Permission("progress", "create", { adapter: true })
   uploads(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     const input = parseInput(mediaUploadInput, body);
-    // Snag photos go through the snag's endpoints, which check the snag permissions (ADR 0032).
+    // Snag photos go through the snag's endpoints, which check the snag permissions (ADR 0033).
     if (input.entityType !== "progress_entry") throw new BadRequestException("Files cannot be attached to this record");
     return this.media.createUploads(ctx, projectId, input);
   }

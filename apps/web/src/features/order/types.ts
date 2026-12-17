@@ -1,4 +1,4 @@
-/** Views the order and client billing endpoints return (ADR 0031). Money is a decimal string, or null when the role does not see it. */
+/** Views the order and client billing endpoints return (ADR 0032). Money is a decimal string, or null when the role does not see it. */
 type Money = string | null;
 type Person = { id: string; name: string } | null;
 

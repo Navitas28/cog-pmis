@@ -1,4 +1,4 @@
-# ADR 0033 - Daily report and daily notes, derived from progress
+# ADR 0034 - Daily report and daily notes, derived from progress
 
 Date: 2026-12-17. Status: accepted.
 
@@ -25,5 +25,5 @@ Two figures for "progress" would disagree sooner or later, so the report must no
 ## Consequences
 
 - Nothing in the report can disagree with Progress or Schedule.
-- Notes can be written for any day up to today, and photos have no caption yet (shortcut 138).
+- Notes can be written for any day up to today, and photos have no caption yet (shortcut 145).
 - The reports of old days stay as they were, unless entries were dated back into them.

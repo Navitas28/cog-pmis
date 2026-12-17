@@ -166,7 +166,7 @@ export function SnagPage() {
           open
           onClose={done}
           title={`Delete ${s.code}?`}
-          subtitle="Its photos, comments and history go with it. This cannot be undone."
+          subtitle={`Its photos, ${inSentence(L("comment", "many"))} and history go with it. This cannot be undone.`}
           footer={
             <>
               <Button variant="ghost" onClick={done}>

@@ -35,6 +35,11 @@ test("record progress late: the activity, its successors and the project finish 
   await expect(tileValue(page, "Projected finish")).toHaveClass(/text-warn/);
   await expect(page.getByText(/days after the baseline/)).toBeVisible();
   await page.locator("table").screenshot({ path: "test-results/schedule-forecast-before.png" });
+  // On a 1366 px laptop screen every activity name of the sample programme is read in full, not cut to "Site works an...".
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const names = page.getByRole("button", { name: /^Details of / });
+  await expect(names).toHaveCount(21);
+  for (const name of await names.all()) expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), await name.innerText()).toBe(true);
 
   // Record Floor 1 structure progress today, long after its planned start.
   await page.getByRole("link", { name: "Progress" }).click();

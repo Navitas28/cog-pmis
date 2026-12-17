@@ -33,7 +33,8 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   // Photos go straight to object storage; the server reads time and position from the JPEG's EXIF data.
   await page.getByLabel("Add photos").setInputFiles({ name: "floor1-slab.png", mimeType: "image/png", buffer: PNG });
   await page.getByLabel("Add photos").setInputFiles(path.join(__dirname, "fixtures", "site-photo.jpg"));
-  const drawer = page.getByRole("dialog");
+  // The drawer is named by its title.
+  const drawer = page.getByRole("dialog", { name: "Record progress update" });
   await expect(drawer.getByRole("img", { name: "floor1-slab.png" })).toBeVisible();
   await expect(drawer.getByRole("img", { name: "site-photo.jpg" })).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();

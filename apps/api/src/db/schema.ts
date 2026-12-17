@@ -909,7 +909,7 @@ export const cashTransactions = pgTable(
     note: text("note"),
     /** The running bill a receipt settles. */
     billId: uuid("bill_id").references(() => runningBills.id),
-    /** The client invoice a receipt pays, the vendor payment or the expense an outflow records (ADR 0031). */
+    /** The client invoice a receipt pays, the vendor payment or the expense an outflow records (ADR 0032). */
     clientInvoiceId: uuid("client_invoice_id").references((): AnyPgColumn => clientInvoices.id),
     vendorPaymentId: uuid("vendor_payment_id").references((): AnyPgColumn => vendorPayments.id),
     expenseId: uuid("expense_id").references((): AnyPgColumn => expenses.id),
@@ -926,9 +926,9 @@ export const cashTransactions = pgTable(
 );
 
 
-// ---------- Buy side: orders, invoices, payments, expenses (domain model 14 and 13, ADR 0031) ----------
+// ---------- Buy side: orders, invoices, payments, expenses (domain model 14 and 13, ADR 0032) ----------
 
-/** What site needs. Lines name a BOQ item or a cost code. Staff record vendors' documents; vendors never bid (ADR 0031). */
+/** What site needs. Lines name a BOQ item or a cost code. Staff record vendors' documents; vendors never bid (ADR 0032). */
 export const purchaseRequests = pgTable(
   "purchase_requests",
   {
@@ -968,7 +968,7 @@ export const purchaseRequestLines = pgTable(
   (t) => [index("purchase_request_lines_request").on(t.requestId), check("purchase_request_lines_target", sql`boq_item_id is not null or cost_code is not null`)],
 );
 
-/** An offer a vendor sent, recorded by staff. One per record; there is no comparison or award (ADR 0031). */
+/** An offer a vendor sent, recorded by staff. One per record; there is no comparison or award (ADR 0032). */
 export const vendorProposals = pgTable(
   "vendor_proposals",
   {
@@ -1164,7 +1164,7 @@ export const expenses = pgTable(
   (t) => [uniqueIndex("expenses_project_number").on(t.projectId, t.number)],
 );
 
-// ---------- Sell side: proposals, orders and invoices around the running bills (ADR 0031) ----------
+// ---------- Sell side: proposals, orders and invoices around the running bills (ADR 0032) ----------
 
 /** A priced proposal to the customer from BOQ items. Approved inside the company, sent, then the customer's decision is recorded. */
 export const clientProposals = pgTable(
@@ -1563,7 +1563,7 @@ export const importMappings = pgTable(
   (t) => [uniqueIndex("import_mappings_owner").on(t.tenantId, t.identityId, t.entity)],
 );
 
-// ---------- Snags (domain model 15.1, ADR 0032) ----------
+// ---------- Snags (domain model 15.1, ADR 0033) ----------
 
 /**
  * A defect to fix before handover. Numbered per project (SNG-001). open, then resolved (marked fixed, waiting to be

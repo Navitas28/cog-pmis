@@ -284,7 +284,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                       {st.next.length === 0 && Number(a.doneQuantity) >= Number(a.quantity) ? (
                         <p className="mt-2 text-[0.8125rem] font-medium text-ok">Complete</p>
                       ) : (
-                      <div className="mt-3 grid grid-cols-2 gap-3">
+                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label={`${L("stage")} reached`}>
                           <Select value={r.stage} onChange={(e) => set({ stage: e.target.value, quantity: "" })} disabled={!st.next.length}>
                             <option value="">{st.next.length ? "No change" : "All done"}</option>

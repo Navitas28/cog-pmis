@@ -28,7 +28,7 @@ interface Report {
 }
 
 /**
- * The daily report and daily notes (domain model 12.5, ADR 0033) on a fresh project.
+ * The daily report and daily notes (domain model 12.5, ADR 0034) on a fresh project.
  * BOQ: 1.1 Slabs 100 m3 @ 1,000 (60 at block A, 40 at block B) and 1.2 Columns 50 m3 @ 2,000 (at A): 200,000 in all.
  */
 describe("daily report and daily notes", () => {

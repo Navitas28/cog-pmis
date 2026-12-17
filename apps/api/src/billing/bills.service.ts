@@ -556,9 +556,9 @@ export class BillsService {
       if (row.reversalOf) throw new ConflictException("This entry is itself a reversal. Record the payment again instead.");
       // One payment's entries were written together: same invoice, same moment, same date and reference.
       const together = row.retentionBillId
-        ? sql`(c.id = ${row.id} or (c.retention_bill_id is not null and c.created_at = (select created_at from cash_transactions where id = ${row.id}) and c.txn_date = ${row.txnDate} and c.reference is not distinct from ${row.reference}))`
+        ? sql`(c.id = ${row.id} or (c.retention_bill_id is not null and c.created_at = (select created_at from cash_transactions where id = ${row.id} and tenant_id = ${ctx.tenantId}) and c.txn_date = ${row.txnDate} and c.reference is not distinct from ${row.reference}))`
         : row.clientInvoiceId
-        ? sql`(c.id = ${row.id} or (c.client_invoice_id = ${row.clientInvoiceId} and c.created_at = (select created_at from cash_transactions where id = ${row.id}) and c.txn_date = ${row.txnDate} and c.reference is not distinct from ${row.reference}))`
+        ? sql`(c.id = ${row.id} or (c.client_invoice_id = ${row.clientInvoiceId} and c.created_at = (select created_at from cash_transactions where id = ${row.id} and tenant_id = ${ctx.tenantId}) and c.txn_date = ${row.txnDate} and c.reference is not distinct from ${row.reference}))`
         : sql`c.id = ${row.id}`;
       const res = await tx.execute(sql`
         insert into cash_transactions (tenant_id, project_id, direction, basis, amount, txn_date, reference, note, bill_id, client_invoice_id, retention_bill_id, reversal_of, created_by)

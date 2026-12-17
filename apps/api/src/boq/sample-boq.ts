@@ -50,7 +50,7 @@ export async function buildSampleBoq(kind: "building" | "road"): Promise<Buffer>
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("BOQ");
   ws.mergeCells("A1:F1");
-  ws.getCell("A1").value = kind === "building" ? "BILL OF QUANTITIES - RESIDENTIAL TOWER, WHITEFIELD" : "BILL OF QUANTITIES - SH-17 WIDENING";
+  ws.getCell("A1").value = kind === "building" ? "BILL OF QUANTITIES - NEELVANA RESIDENCY, TOWER 1" : "BILL OF QUANTITIES - HOSAKERE BYPASS, KM 0 TO 10";
   ws.mergeCells("A2:F2");
   ws.getCell("A2").value = "Name of work: Civil and finishing works (Rev 2)";
   ws.addRow([]);

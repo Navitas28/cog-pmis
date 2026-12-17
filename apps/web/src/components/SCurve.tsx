@@ -56,9 +56,9 @@ export function SCurve({ curve, height = 340, target }: { curve: ProgressCurve; 
     const percentY = { type: "value", min: 0, max: 100, axisLabel: { color: C.text, formatter: "{value}%" }, splitLine: { show: !showValue, lineStyle: { color: C.grid } } };
     return {
       animation: false,
-      textStyle: { fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", color: C.text, fontSize: 11 },
+      textStyle: { fontFamily: "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif", color: C.text, fontSize: 11 },
       grid: { left: showValue ? 64 : 48, right: showValue ? 52 : 24, top: 48, bottom: 36 },
-      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 12, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" } },
+      legend: { top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 18, textStyle: { color: C.text, fontSize: 12, fontFamily: "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif" } },
       tooltip: {
         trigger: "axis",
         valueFormatter: (v: number | null) => (v === null || v === undefined ? "-" : String(v)),

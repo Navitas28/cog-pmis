@@ -24,7 +24,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 const points = (v: number | null) => (v === null ? "-" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`);
 
 /**
- * The daily report (domain model 12.5, ADR 0033): one day's work from the progress entries, how the activities moved,
+ * The daily report (domain model 12.5, ADR 0034): one day's work from the progress entries, how the activities moved,
  * and the optional notes and photos of the site team. Derived on every read; a PDF of it is one click away.
  */
 export function DailyReportPage() {

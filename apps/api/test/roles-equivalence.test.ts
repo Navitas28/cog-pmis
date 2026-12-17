@@ -149,7 +149,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "BillsController.reverseReceipt": ["project_manager"],
   "BillsController.reopen": ["project_manager"],
   "BillsController.addRetentionRelease": ["project_manager"],
-  // Order stage and client billing (ADR 0031): project managers do everything; the site engineer raises purchase
+  // Order stage and client billing (ADR 0032): project managers do everything; the site engineer raises purchase
   // requests, records expenses and reads orders.
   "PurchaseRequestsController.list": "any",
   "PurchaseRequestsController.get": "any",
@@ -225,7 +225,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "ClientInvoicesController.cancel": ["project_manager"],
   "ClientPaymentsController.list": ["project_manager"],
   "ClientPaymentsController.record": ["project_manager"],
-  // Snags (ADR 0032). Raising, fixing and photos are open to the site engineer; closing and deleting are not. The
+  // Snags (ADR 0033). Raising, fixing and photos are open to the site engineer; closing and deleting are not. The
   // service narrows update, resolve and photos to the raiser, the assignee or edit.
   "SnagsController.list": "any",
   "SnagsController.options": "any",

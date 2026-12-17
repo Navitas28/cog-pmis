@@ -33,7 +33,7 @@ const OPENS: Record<EntityType, (projectId: string, id: string) => Target> = {
   measurement: (projectId, id) => ({ to: "/projects/$projectId/measurements/$measurementId", params: { projectId, measurementId: id }, search: { thread: threadParam("measurement", id) } }),
   running_bill: (projectId, id) => ({ to: "/projects/$projectId/bills/$billId", params: { projectId, billId: id }, search: { thread: threadParam("running_bill", id) } }),
   period: (projectId, id) => onList("/projects/$projectId/periods", projectId, "period", id),
-  // Order stage and client billing records open their modal on their tab (ADR 0031).
+  // Order stage and client billing records open their modal on their tab (ADR 0032).
   purchase_request: (projectId, id) => orderTarget(projectId, "requests", id),
   vendor_proposal: (projectId, id) => orderTarget(projectId, "proposals", id),
   vendor_order: (projectId, id) => orderTarget(projectId, "orders", id),

@@ -83,6 +83,7 @@ The product owner decided (backlog E1): MSG91 as the SMS provider, with DLT regi
   We accept that over guessable sign-ins; an admin locked out of the password can still use their phone, and the windows end on their own.
 - A failed SMS no longer shows on the screen; operators see it in the API log.
 - MSG91 needs an approved DLT entity, sender id and OTP template before production; until then production cannot send codes, and admins sign in with their password.
+  They were approved on 2026-12-17 (sender id `COGNCT`), and the hosted environment sends codes through MSG91 since then.
 - Moving to another provider (Twilio, a WhatsApp channel) is a new `SmsSender`; codes, limits and sessions do not change.
 - There is still no screen to add people or change a phone; phones and admin passwords come from the seed or the database (shortcut 68).
 - Allowing several memberships per identity later changes only how the tenant is chosen after a code is proven.

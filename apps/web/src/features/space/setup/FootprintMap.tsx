@@ -9,6 +9,8 @@ import type { SpacePolygon } from "@pmis/shared";
 
 const BRAND = "#5b50e8";
 const SITE = "#475569";
+/** The other columns' footprints: slate on a white casing, so they read on the street map and on the satellite photo. */
+const OTHERS = "#334155";
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 /**
@@ -23,6 +25,7 @@ export function FootprintMap({
   bounds,
   siteLabel,
   footprintLabel,
+  othersLabel,
 }: {
   drawing: DrawState;
   dispatch: Dispatch<DrawEvent>;
@@ -32,6 +35,8 @@ export function FootprintMap({
   bounds: Bounds | null;
   siteLabel: string;
   footprintLabel: string;
+  /** Legend of the other columns' footprints, such as "Other towers". */
+  othersLabel: string;
 }) {
   const [map, setMap] = useState<MapLibre | null>(null);
   const [tool, setTool] = useState<PolygonDrawTool | null>(null);
@@ -44,8 +49,9 @@ export function FootprintMap({
       m.addSource("pmis-setup-others", { type: "geojson", data: EMPTY });
       m.addLayer({ id: "pmis-setup-site-fill", type: "fill", source: "pmis-setup-site", paint: { "fill-color": SITE, "fill-opacity": 0.05 } });
       m.addLayer({ id: "pmis-setup-site-line", type: "line", source: "pmis-setup-site", paint: { "line-color": SITE, "line-width": 1.75, "line-dasharray": [3, 2], "line-opacity": 0.85 } });
-      m.addLayer({ id: "pmis-setup-others-fill", type: "fill", source: "pmis-setup-others", paint: { "fill-color": "#94a3b8", "fill-opacity": 0.35 } });
-      m.addLayer({ id: "pmis-setup-others-line", type: "line", source: "pmis-setup-others", paint: { "line-color": "#64748b", "line-width": 1.25 } });
+      m.addLayer({ id: "pmis-setup-others-fill", type: "fill", source: "pmis-setup-others", paint: { "fill-color": "#94a3b8", "fill-opacity": 0.45 } });
+      m.addLayer({ id: "pmis-setup-others-casing", type: "line", source: "pmis-setup-others", paint: { "line-color": "#ffffff", "line-width": 4.5, "line-opacity": 0.9 } });
+      m.addLayer({ id: "pmis-setup-others-line", type: "line", source: "pmis-setup-others", paint: { "line-color": OTHERS, "line-width": 1.75 } });
       const t = new PolygonDrawTool(m, { id: "pmis-footprint", color: BRAND, onEvent: dispatch });
       t.setEditing(true);
       setTool(t);
@@ -82,6 +88,11 @@ export function FootprintMap({
         <span className="inline-flex items-center gap-1.5">
           <Pentagon className="size-3.5" style={{ color: BRAND }} /> {footprintLabel}
         </span>
+        {others.length > 0 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block size-3 rounded-[3px] bg-slate-400/45" style={{ boxShadow: `inset 0 0 0 1.5px ${OTHERS}` }} /> {othersLabel}
+          </span>
+        )}
         <span className="hidden items-center gap-1.5 xl:inline-flex">
           <Satellite className="size-3.5 text-muted" /> Satellite helps trace the roof
         </span>

@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageCheck, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, todayIso } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
 import { BoqSelect, DataTable, DetailModal, Facts, FormModal, NoteField, qty, RemoveButton, Row, rupees, StatusBadge, SubmitButton, tdRight, useAction, useBoqItems, useVendors } from "./order-ui";
 import type { ProgressEntry, PurchaseRequest, VendorOrder } from "./types";
@@ -26,6 +27,7 @@ let keyNo = 0;
 const blank = (): LineDraft => ({ key: keyNo++, requestLineId: "", boqItemId: "", costCode: "", description: "", unit: "", quantity: "", rate: "", gstPercent: "18" });
 
 function OrderForm({ projectId, existing, onClose }: { projectId: string; existing?: VendorOrder; onClose: () => void }) {
+  const L = useLabels();
   const vendors = useVendors();
   const boq = useBoqItems(projectId);
   const requests = useQuery({ queryKey: ["purchase-requests", projectId], queryFn: () => api.get<PurchaseRequest[]>(`/projects/${projectId}/purchase-requests`) });
@@ -49,15 +51,15 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
     setRequestId(id);
     if (!id) return;
     const r = await api.get<PurchaseRequest>(`/projects/${projectId}/purchase-requests/${id}`);
-    const open = (r.lines ?? []).filter((l) => Number(l.remaining) > 0);
+    const open = (r.lines ?? []).filter((l) => decimal.cmp(l.remaining, "0") > 0);
     if (open.length)
       setLines(open.map((l) => ({ key: keyNo++, requestLineId: l.id, boqItemId: l.boqItemId ?? "", costCode: l.costCode ?? "", description: l.description, unit: l.unit ?? "", quantity: l.remaining, rate: items.find((i) => i.id === l.boqItemId)?.budgetRate ?? "", gstPercent: "18" })));
   };
 
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "New vendor order"}
-      subtitle="An order placed with a vendor. Staff record it; the vendor does not sign in."
+      title={existing ? `Edit ${existing.code}` : `New ${inSentence(L("vendor_order"))}`}
+      subtitle={`An order placed with a ${inSentence(L("vendor"))}. Staff record it; the ${inSentence(L("vendor"))} does not sign in.`}
       size="xl"
       onClose={onClose}
       save={() => {
@@ -86,9 +88,9 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
       }}
     >
       <div className="grid grid-cols-3 gap-4">
-        <Field label="Vendor">
+        <Field label={L("vendor")}>
           <Select value={partyId} onChange={(e) => setPartyId(e.target.value)} required>
-            <option value="">Choose vendor</option>
+            <option value="">Choose {inSentence(L("vendor"))}</option>
             {(vendors.data ?? []).map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -96,7 +98,7 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
             ))}
           </Select>
         </Field>
-        <Field label="Against request">
+        <Field label={`Against ${inSentence(L("purchase_request"))}`}>
           <Select value={requestId} onChange={(e) => void fromRequest(e.target.value)}>
             <option value="">None</option>
             {(requests.data ?? []).filter((r) => r.status === "approved").map((r) => (
@@ -140,7 +142,7 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
             />
             <Input placeholder="Cost code" value={l.costCode} onChange={(e) => set(l.key, { costCode: e.target.value })} aria-label="Cost code" />
             <Input placeholder="Description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} required aria-label="Description" />
-            <Input placeholder="Unit" value={l.unit} onChange={(e) => set(l.key, { unit: e.target.value })} aria-label="Unit" />
+            <Input placeholder={L("measure_unit")} value={l.unit} onChange={(e) => set(l.key, { unit: e.target.value })} aria-label={L("measure_unit")} />
             <Input placeholder="Qty" inputMode="decimal" value={l.quantity} onChange={(e) => set(l.key, { quantity: e.target.value })} required aria-label="Quantity" />
             <Input placeholder="Rate" inputMode="decimal" value={l.rate} onChange={(e) => set(l.key, { rate: e.target.value })} required aria-label="Rate" />
             <Input placeholder="Tax %" inputMode="decimal" value={l.gstPercent} onChange={(e) => set(l.key, { gstPercent: e.target.value })} aria-label="Tax percent" />
@@ -207,19 +209,19 @@ export function VendorOrdersTab({ projectId, openId, setOpenId }: { projectId: s
     <Card>
       <CardHeader
         title={L("vendor_order", "many")}
-        subtitle="Orders placed with vendors, approved before they are sent. Invoices and payments are made against them."
+        subtitle={`${L("vendor_order", "many")} placed with ${inSentence(L("vendor", "many"))}, approved before they are sent. ${L("vendor_invoice", "many")} and ${inSentence(L("vendor_payment", "many"))} are made against them.`}
         actions={
           can("vendor_orders", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> New order
+              <Plus className="size-4" /> New {inSentence(L("vendor_order"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Order" }, { label: "Vendor" }, { label: "Issued" }, { label: "Due" }, { label: "Total", right: true }, { label: "Invoiced", right: true }, { label: "Paid", right: true }, { label: "Progress" }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No vendor orders yet", body: "Place one against an approved purchase request or directly." } : null}
+          head={[{ label: L("vendor_order") }, { label: L("vendor") }, { label: "Issued" }, { label: "Due" }, { label: "Total", right: true }, { label: "Invoiced", right: true }, { label: "Paid", right: true }, { label: L("progress") }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("vendor_order", "many"))} yet`, body: `Place one against an approved ${inSentence(L("purchase_request"))} or directly.` } : null}
         >
           {rows.map((o) => (
             <Row key={o.id} onClick={() => setOpenId(o.id)}>
@@ -256,6 +258,7 @@ function OrderEditLoader({ projectId, id, onClose }: { projectId: string; id: st
 }
 
 function OrderDetail({ projectId, id, onClose, onEdit }: { projectId: string; id: string; onClose: () => void; onEdit: (o: VendorOrder) => void }) {
+  const L = useLabels();
   const { can } = useAccess();
   const d = useQuery({ queryKey: ["vendor-order", projectId, id], queryFn: () => api.get<VendorOrder>(`/projects/${projectId}/vendor-orders/${id}`) });
   const history = useQuery({ queryKey: ["vendor-order-progress", projectId, id], queryFn: () => api.get<ProgressEntry[]>(`/projects/${projectId}/vendor-orders/${id}/progress`) });
@@ -286,7 +289,7 @@ function OrderDetail({ projectId, id, onClose, onEdit }: { projectId: string; id
           )}
           {(o.status === "draft" || o.status === "approved" || o.status === "sent") && can("vendor_orders", "delete") && o.status !== "draft" && (
             <Button variant="ghost" loading={act.isPending} onClick={() => post("cancel")}>
-              Cancel order
+              Cancel {inSentence(L("vendor_order"))}
             </Button>
           )}
           {o.status === "sent" && can("vendor_orders", "edit") && (
@@ -295,13 +298,13 @@ function OrderDetail({ projectId, id, onClose, onEdit }: { projectId: string; id
                 <PackageCheck className="size-4" /> Record receipt or work
               </Button>
               <Button loading={act.isPending} onClick={() => post("close")}>
-                Close order
+                Close {inSentence(L("vendor_order"))}
               </Button>
             </>
           )}
           {o.status === "approved" && can("vendor_orders", "edit") && (
             <Button variant="primary" loading={act.isPending} onClick={() => post("send")}>
-              Mark as sent to vendor
+              Mark as sent to {inSentence(L("vendor"))}
             </Button>
           )}
         </>
@@ -312,7 +315,7 @@ function OrderDetail({ projectId, id, onClose, onEdit }: { projectId: string; id
           ["Issued", formatDate(o.issueDate)],
           ["Delivery due", formatDate(o.dueDate)],
           ["Credit days", String(o.creditDays)],
-          ["Request", o.requestCode],
+          [L("purchase_request"), o.requestCode],
           ["Contact", o.contactName],
           ["Billing entity", o.billingEntity],
           ["Shipping", o.shippingAddress],
@@ -325,7 +328,7 @@ function OrderDetail({ projectId, id, onClose, onEdit }: { projectId: string; id
       />
       {flagged && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <AlertTriangle className="size-4 shrink-0" /> Some lines are above the BOQ item's budget rate or total budget quantity. The approver sees this; it does not block the order.
+          <AlertTriangle className="size-4 shrink-0" /> Some lines are above the {inSentence(L("boq_item"))}'s budget rate or total budget quantity. The approver sees this; it does not block the {inSentence(L("vendor_order"))}.
         </p>
       )}
       <DataTable head={[{ label: "Line" }, { label: "Quantity", right: true }, { label: "Rate", right: true }, { label: "Tax %", right: true }, { label: "Total", right: true }, { label: "Received", right: true }, { label: "Executed", right: true }, { label: "Invoiced", right: true }]}>

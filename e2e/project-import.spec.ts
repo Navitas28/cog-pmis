@@ -182,7 +182,7 @@ test("customer journey on project.mpp: a project from the schedule, its data gap
 
   // 4. The customer, from the bills page's fix link; the customer gap closes, the rest stay.
   await page.getByRole("link", { name: "Running bills", exact: true }).click();
-  await setCustomer(page, `Mantri Developers ${code}`);
+  await setCustomer(page, `Contract customer ${code}`);
   await shot(page, "mpp-customer");
   await page.getByRole("link", { name: "Running bills", exact: true }).click();
   await expect(billBanner.getByRole("listitem")).toHaveText([NO_RATE, NO_QUANTITY, NO_UNIT]);

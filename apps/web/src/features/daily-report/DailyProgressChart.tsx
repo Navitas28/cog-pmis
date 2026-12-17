@@ -13,7 +13,7 @@ echarts.use([BarChart, LineChart, GridComponent, LegendComponent, TooltipCompone
 const C = { bar: "#5b50e8", barDown: "#e5484d", line: "#8f87ee", grid: "#eef0f4", text: "#616a7a" };
 const label = (d: string) => `${Number(d.slice(8, 10))} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1]}`;
 
-/** Points of the project done each day, by value, with the running total: the daily progress chart (ADR 0033). */
+/** Points of the project done each day, by value, with the running total: the daily progress chart (ADR 0034). */
 export function DailyProgressChart({ projectId, days = 30, onPick }: { projectId: string; days?: number; onPick?: (date: string) => void }) {
   const series = useQuery({ queryKey: ["daily-series", projectId, days], queryFn: () => api.get<DailyProgressSeries>(`/projects/${projectId}/daily-report/series?days=${days}`) });
   const option = useMemo(() => {

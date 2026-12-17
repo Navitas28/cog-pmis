@@ -59,7 +59,7 @@ export class PurchaseRequestsController {
   submit(@Ctx() ctx: RequestContext, @Param("projectId") p: string, @Param("id") id: string, @Body() body: unknown) { return this.svc.submit(ctx, p, id, note(body)); }
 }
 
-/** Offers vendors sent, recorded by staff. There is no bidding or comparison (ADR 0031). */
+/** Offers vendors sent, recorded by staff. There is no bidding or comparison (ADR 0032). */
 @Controller("projects/:projectId/vendor-proposals")
 export class VendorProposalsController {
   constructor(private readonly svc: VendorProposalsService) {}

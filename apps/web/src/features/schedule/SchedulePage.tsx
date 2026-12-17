@@ -308,12 +308,13 @@ function ActivityTable({
     );
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[70rem] text-sm">
+      <table className="w-full min-w-[66rem] text-sm">
         <thead className="whitespace-nowrap border-y border-line bg-[#fafafc] text-left text-[0.8125rem] font-semibold text-muted">
           <tr>
-            <th className="w-[24%] px-7 py-3">{L("activity")}</th>
+            {/* Wide enough for a name such as "Site works and foundations" on a 1366 px laptop screen. */}
+            <th className="w-[30%] min-w-[19.5rem] py-3 pl-7 pr-3">{L("activity")}</th>
             <th className="px-3 py-3">Projected dates</th>
-            <th className="w-[13rem] min-w-[13rem] px-3 py-3">
+            <th className="w-[9rem] min-w-[9rem] px-3 py-3">
               {scale && (
                 <div className="flex justify-between gap-3 font-normal">
                   <span>{monthOf(scale.first)}</span>
@@ -335,7 +336,7 @@ function ActivityTable({
             return (
               <tr key={r.id} className={cn("h-[3.25rem] border-b border-line last:border-b-0 hover:bg-slate-50", r.isSummary && "bg-slate-50/50")} aria-label={r.name}>
                 {/* max-w-0 lets the column keep its share: long names and notes truncate instead of widening the table. */}
-                <td className="max-w-0 px-7 py-2.5">
+                <td className="max-w-0 py-2.5 pl-7 pr-3">
                   <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : r.depth * 20 }}>
                     {r.isSummary ? (
                       <button onClick={() => toggle(r.id)} className="rounded p-0.5 text-muted hover:bg-slate-200" aria-label={collapsed.has(r.id) ? `Expand ${r.name}` : `Collapse ${r.name}`}>
@@ -406,7 +407,7 @@ function ActivityTable({
                       {seesValue && <p className="tabular mt-1 text-xs text-muted">of {formatMoneyShort(r.value)}</p>}
                     </>
                   ) : (
-                    <span className="whitespace-nowrap text-[0.8125rem] text-muted" title={r.plannedBasis === "time" ? "No linked value: the share of its dates gone by" : undefined}>
+                    <span className="block w-[9rem] text-[0.8125rem] text-muted" title={r.plannedBasis === "time" ? "No linked value: the share of its dates gone by" : undefined}>
                       {plannedLine(r)}
                     </span>
                   )}

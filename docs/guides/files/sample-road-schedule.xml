@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Project xmlns="http://schemas.microsoft.com/project">
   <SaveVersion>14</SaveVersion>
-  <Name>SH-17 Widening programme.xml</Name>
-  <Title>SH-17 Widening, km 0 to 10</Title>
+  <Name>Hosakere Bypass programme.xml</Name>
+  <Title>Hosakere Bypass, km 0 to 10</Title>
   <ExtendedAttributes>
     <ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Location</Alias></ExtendedAttribute>
     <ExtendedAttribute><FieldID>188743734</FieldID><FieldName>Text2</FieldName><Alias>BOQ items</Alias></ExtendedAttribute>
   </ExtendedAttributes>
   <Tasks>
-    <Task><UID>0</UID><ID>0</ID><Name>SH-17 Widening programme</Name><OutlineLevel>0</OutlineLevel><Summary>1</Summary></Task>
+    <Task><UID>0</UID><ID>0</ID><Name>Hosakere Bypass programme</Name><OutlineLevel>0</OutlineLevel><Summary>1</Summary></Task>
     <Task><UID>1</UID><ID>1</ID><Name>Clearing and grubbing</Name><WBS>1</WBS><OutlineNumber>1</OutlineNumber><OutlineLevel>1</OutlineLevel><Summary>0</Summary><Start>2026-08-15T08:00:00</Start><Finish>2026-09-14T17:00:00</Finish><ExtendedAttribute><FieldID>188743731</FieldID><Value>P1</Value></ExtendedAttribute><ExtendedAttribute><FieldID>188743734</FieldID><Value>A1</Value></ExtendedAttribute></Task>
     <Task><UID>2</UID><ID>2</ID><Name>Stretch 0+000 to 2+500</Name><WBS>2</WBS><OutlineNumber>2</OutlineNumber><OutlineLevel>1</OutlineLevel><Summary>1</Summary><Start>2026-08-25T08:00:00</Start><Finish>2027-01-12T17:00:00</Finish></Task>
     <Task><UID>3</UID><ID>3</ID><Name>Embankment and subgrade 0+000 to 2+500</Name><WBS>2.1</WBS><OutlineNumber>2.1</OutlineNumber><OutlineLevel>2</OutlineLevel><Summary>0</Summary><Start>2026-08-25T08:00:00</Start><Finish>2026-10-24T17:00:00</Finish><ExtendedAttribute><FieldID>188743731</FieldID><Value>P1-ST1</Value></ExtendedAttribute><ExtendedAttribute><FieldID>188743734</FieldID><Value>A2, A3</Value></ExtendedAttribute></Task>
@@ -37,8 +37,8 @@
     <Task><UID>26</UID><ID>26</ID><Name>Cross drainage works</Name><WBS>6</WBS><OutlineNumber>6</OutlineNumber><OutlineLevel>1</OutlineLevel><Summary>0</Summary><Start>2026-09-04T08:00:00</Start><Finish>2027-03-03T17:00:00</Finish><ExtendedAttribute><FieldID>188743734</FieldID><Value>C1, C2</Value></ExtendedAttribute></Task>
   </Tasks>
   <Resources>
-    <Resource><UID>1</UID><ID>1</ID><Name>Mahesh Gowda</Name></Resource>
-    <Resource><UID>2</UID><ID>2</ID><Name>Kaveri Earthmovers</Name></Resource>
+    <Resource><UID>1</UID><ID>1</ID><Name>Prakash Hiremath</Name></Resource>
+    <Resource><UID>2</UID><ID>2</ID><Name>Bhoomika Earthmovers</Name></Resource>
   </Resources>
   <Assignments>
     <Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID></Assignment>
