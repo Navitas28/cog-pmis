@@ -44,6 +44,8 @@ export interface TaskRow {
   entityLabelKey: string | null;
   /** How people know the record, for example "2.4 PCC 1:4:8"; null when it is gone or there is none. */
   entityName: string | null;
+  /** The record it is about has been deleted (entityName is then null), so there is nothing to open. */
+  entityGone: boolean;
   sourceCommentId: string | null;
   createdById: string | null;
   createdByName: string | null;
@@ -171,6 +173,8 @@ export class TasksService {
         description: (r.description as string) ?? null,
         entityLabelKey: labelKeyOf(entityType),
         entityName: entityType && entityId ? (names.get(`${entityType}:${entityId}`) ?? null) : null,
+        // A task is kept when its record goes (a deleted snag cancels its tasks); only types that are named can be found gone.
+        entityGone: !!entityType && !!entityId && (isEntityType(entityType) || entityType === APPROVAL_TASK_ENTITY) && !names.has(`${entityType}:${entityId}`),
         sourceCommentId: (r.source_comment_id as string) ?? null,
         createdById: (r.created_by as string) ?? null,
         createdByName: (r.created_by_name as string) ?? null,

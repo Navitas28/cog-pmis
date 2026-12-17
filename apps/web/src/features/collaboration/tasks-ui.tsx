@@ -33,12 +33,13 @@ export function TargetLink({ target, className, children, ...rest }: { target: T
   );
 }
 
-/** "BOQ item 2.4 RCC M25 slabs and beams", linked to the record, or "-" for a task about no record. */
+/** "BOQ item 2.4 RCC M25 slabs and beams", linked to the record; "BOQ item deleted" when it is gone, or "-" for a task about no record. */
 export function TaskRecordLink({ task, className }: { task: Task; className?: string }) {
   const L = useLabels();
   const target = taskRecordTarget(task);
-  if (!target || !task.entityName) return <span className="text-muted">-</span>;
   const label = task.entityType === APPROVAL_TASK_ENTITY ? L("approval") : task.entityLabelKey ? L(task.entityLabelKey) : "";
+  if (task.entityGone) return <span className={cn("text-muted", className)}>{label ? `${label} deleted` : "Deleted"}</span>;
+  if (!target || !task.entityName) return <span className="text-muted">-</span>;
   return (
     <TargetLink target={target} className={cn("text-brand-600 hover:underline", className)}>
       <span className="text-muted">{label}</span> {task.entityName}
@@ -420,7 +421,7 @@ function TaskDetail({ task }: { task: Task }) {
             value={
               <span className="inline-flex items-center gap-1">
                 <TaskRecordLink task={task} />
-                {taskRecordTarget(task) && <ArrowUpRight className="size-3.5 text-brand-600" />}
+                {taskRecordTarget(task) && !task.entityGone && <ArrowUpRight className="size-3.5 text-brand-600" />}
               </span>
             }
           />
