@@ -127,6 +127,7 @@ test("admin adds a director step above an amount, then goes back to the default"
   await step2.getByLabel("Step name").fill("Director");
   await step2.getByLabel("Approver").selectOption({ label: "Any admin" });
   await step2.getByLabel("From amount").fill("10000000");
+  await expect(step2.getByText("From ₹1.00 Cr", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Save steps" }).click();
   await expect(page.getByText("BOQ approval steps saved")).toBeVisible();
   await expect(card.getByText("Set by your company")).toBeVisible();

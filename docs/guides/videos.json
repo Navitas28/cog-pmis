@@ -1,0 +1,3484 @@
+{
+  "videos": [
+    {
+      "id": "0.1",
+      "slug": "introduction",
+      "title": "What it does and how this series works",
+      "thumbTitle": "What it does",
+      "playlist": 0,
+      "promise": "say what the product does, who does what in it, and which videos to watch",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": null,
+      "next": {
+        "id": "1.1",
+        "title": "Sign in with your phone"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/0.1-introduction.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/"
+      ],
+      "tags": [
+        "project management software",
+        "construction PMIS",
+        "contractor software"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "A new company gets its account from the Cognecto team: write to info@cognecto.com."
+      ],
+      "thumbCrop": {
+        "x": 400,
+        "y": 130,
+        "width": 1600,
+        "height": 1000
+      },
+      "contentHash": "559619c791ad2f13",
+      "videoHash": "1f2b7a3be931d3c5",
+      "durationSeconds": 175.149,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Who it is for",
+          "start": 11.281
+        },
+        {
+          "title": "One set of records",
+          "start": 26.937
+        },
+        {
+          "title": "Who does what",
+          "start": 105.566
+        },
+        {
+          "title": "How to use this series",
+          "start": 128.154
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "1.1",
+      "slug": "sign-in",
+      "title": "Sign in with your phone and find your way around",
+      "thumbTitle": "Sign in and get around",
+      "playlist": 1,
+      "promise": "sign in with your phone, pick a project, use the menu and sign out",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "0.1",
+        "title": "What it does and how this series works"
+      },
+      "next": {
+        "id": "1.2",
+        "title": "The Portfolio"
+      },
+      "guideStep": "00",
+      "script": "e2e/videos/1.1-sign-in.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/login",
+        "/"
+      ],
+      "tags": [
+        "sign in",
+        "one-time code",
+        "getting started"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "Your company admin adds you as a user first; there is no sign-up screen.",
+        "The code is sent by SMS to the mobile number your admin entered."
+      ],
+      "thumbCrop": {
+        "x": 1170,
+        "y": 120,
+        "width": 760,
+        "height": 712
+      },
+      "contentHash": "1b92dc1c8e65d652",
+      "videoHash": "d9349dc7250cc8ff",
+      "durationSeconds": 137.941,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Sign in with a code",
+          "start": 11.894
+        },
+        {
+          "title": "The sidebar",
+          "start": 44.49
+        },
+        {
+          "title": "The project menu",
+          "start": 70.976
+        },
+        {
+          "title": "Sign out",
+          "start": 102.789
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "1.2",
+      "slug": "portfolio",
+      "title": "The Portfolio - your company at a glance",
+      "thumbTitle": "Your company at a glance",
+      "playlist": 1,
+      "promise": "read every project's status, money position and what needs attention",
+      "roles": [
+        "Director",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in with your phone"
+      },
+      "next": {
+        "id": "1.3",
+        "title": "The project Overview"
+      },
+      "guideStep": "01",
+      "script": "e2e/videos/1.2-portfolio.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/"
+      ],
+      "tags": [
+        "portfolio dashboard",
+        "construction dashboard",
+        "project status"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "Amounts show only to roles that may see them; a site engineer sees no money tiles."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 300,
+        "width": 990,
+        "height": 900
+      },
+      "contentHash": "bf2d4bd332bde0e9",
+      "videoHash": "5b72c615787e3453",
+      "durationSeconds": 180.371,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "What the Portfolio shows",
+          "start": 13.761
+        },
+        {
+          "title": "Project status and the plan marker",
+          "start": 50.52
+        },
+        {
+          "title": "Needs attention",
+          "start": 84.492
+        },
+        {
+          "title": "Approvals waiting",
+          "start": 104.6
+        },
+        {
+          "title": "Money position",
+          "start": 124.759
+        },
+        {
+          "title": "Cash flow vs budget",
+          "start": 140.777
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "1.3",
+      "slug": "project-overview",
+      "title": "The project Overview - one project at a glance",
+      "thumbTitle": "One project at a glance",
+      "playlist": 1,
+      "promise": "read a project's status, S-curve, milestones, floors and cash flow",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "1.2",
+        "title": "The Portfolio"
+      },
+      "next": {
+        "id": "1.4",
+        "title": "Comments and tasks"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/1.3-project-overview.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId"
+      ],
+      "tags": [
+        "S-curve",
+        "project overview",
+        "construction progress"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 410,
+        "y": 150,
+        "width": 780,
+        "height": 730
+      },
+      "contentHash": "4697cd5bb7675b65",
+      "videoHash": "d6d38dd02ba6f916",
+      "durationSeconds": 151.223,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Status and projected finish",
+          "start": 13.372
+        },
+        {
+          "title": "Milestones and hindrances",
+          "start": 47.436
+        },
+        {
+          "title": "Floors by tower",
+          "start": 60.834
+        },
+        {
+          "title": "The S-curve",
+          "start": 84.099
+        },
+        {
+          "title": "Cash flow",
+          "start": 102.888
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "1.4",
+      "slug": "comments-and-tasks",
+      "title": "Comments, mentions and tasks - work together on a record",
+      "thumbTitle": "Comments and tasks",
+      "playlist": 1,
+      "promise": "comment on a record, mention someone, turn a comment into a task and close it",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in with your phone"
+      },
+      "next": {
+        "id": "2.1",
+        "title": "Add your team"
+      },
+      "guideStep": "15",
+      "script": "e2e/videos/1.4-comments-and-tasks.video.ts",
+      "permission": {
+        "module": "tasks",
+        "action": "view"
+      },
+      "routes": [
+        "/tasks",
+        "/notifications"
+      ],
+      "tags": [
+        "comments",
+        "tasks",
+        "notifications"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "Notifications come in the app and by email; you choose which ones email you."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "0d760d6189bee4f2",
+      "videoHash": "41f9fb8b32338706",
+      "durationSeconds": 161.051,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Comment on a BOQ item",
+          "start": 11.821
+        },
+        {
+          "title": "Mention a person",
+          "start": 38.97
+        },
+        {
+          "title": "Make a task",
+          "start": 56.278
+        },
+        {
+          "title": "The bell",
+          "start": 78.578
+        },
+        {
+          "title": "Your tasks",
+          "start": 95.703
+        },
+        {
+          "title": "Email settings",
+          "start": 118.924
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "2.1",
+      "slug": "add-your-team",
+      "title": "Add your team and give them their projects",
+      "thumbTitle": "Add your team",
+      "playlist": 2,
+      "promise": "add people with a role and choose which projects each one sees",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in with your phone"
+      },
+      "next": {
+        "id": "2.2",
+        "title": "Roles"
+      },
+      "guideStep": "10",
+      "script": "e2e/videos/2.1-add-your-team.video.ts",
+      "permission": {
+        "module": "users",
+        "action": "create"
+      },
+      "routes": [
+        "/settings/users"
+      ],
+      "tags": [
+        "user management",
+        "roles",
+        "team"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "People sign in with a one-time code sent to their mobile, so they need no password."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "2f6d0bdb3a00bfce",
+      "videoHash": "3182de9c0f66e128",
+      "durationSeconds": 145.992,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "The Users page",
+          "start": 10.694
+        },
+        {
+          "title": "Add a person",
+          "start": 45.403
+        },
+        {
+          "title": "Choose their projects",
+          "start": 64.127
+        },
+        {
+          "title": "What each person sees",
+          "start": 101.653
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "2.2",
+      "slug": "roles",
+      "title": "Roles - what each person may do and which amounts they see",
+      "thumbTitle": "Roles and amounts",
+      "playlist": 2,
+      "promise": "read the three built-in roles, make your own role, and hide money from it",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.1",
+        "title": "Add your team"
+      },
+      "next": {
+        "id": "2.3",
+        "title": "Approval workflows"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/2.2-roles.video.ts",
+      "permission": {
+        "module": "users",
+        "action": "edit"
+      },
+      "routes": [
+        "/settings/roles",
+        "/settings/roles/$roleKey"
+      ],
+      "tags": [
+        "roles and permissions",
+        "access control",
+        "user roles"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "You can give a role only what your own role has; the Admin role always has everything and cannot change."
+      ],
+      "thumbCrop": {
+        "x": 435,
+        "y": 150,
+        "width": 1068,
+        "height": 1000
+      },
+      "contentHash": "650a30791fb906bc",
+      "videoHash": "28d0dce625ca391d",
+      "durationSeconds": 160.703,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "The three built-in roles",
+          "start": 11.107
+        },
+        {
+          "title": "What a role may do",
+          "start": 44.546
+        },
+        {
+          "title": "Amounts a role sees",
+          "start": 69.704
+        },
+        {
+          "title": "Make a new role",
+          "start": 88.083
+        },
+        {
+          "title": "Seeing it as that person",
+          "start": 118.685
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "2.3",
+      "slug": "approval-workflows",
+      "title": "Approval workflows - who approves what",
+      "thumbTitle": "Who approves what",
+      "playlist": 2,
+      "promise": "set who approves BOQ, variations, measurements and bills, with an extra step above an amount",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.2",
+        "title": "Roles"
+      },
+      "next": {
+        "id": "2.4",
+        "title": "Company defaults"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/2.3-approval-workflows.video.ts",
+      "permission": {
+        "module": "settings",
+        "action": "edit"
+      },
+      "routes": [
+        "/settings/approvals"
+      ],
+      "tags": [
+        "approval workflow",
+        "approvals",
+        "construction approvals"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "The From amount column shows only to roles that see contract amounts; a record already submitted keeps the steps it started with."
+      ],
+      "thumbCrop": {
+        "x": 960,
+        "y": 180,
+        "width": 1035,
+        "height": 969
+      },
+      "contentHash": "b9b15e67552b41ee",
+      "videoHash": "71366fe499209414",
+      "durationSeconds": 153.642,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "The default: one step",
+          "start": 12.884
+        },
+        {
+          "title": "Add a step from an amount",
+          "start": 55.754
+        },
+        {
+          "title": "The submitter never approves",
+          "start": 95.925
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "2.4",
+      "slug": "company-defaults",
+      "title": "Company defaults, home screens and parties",
+      "thumbTitle": "Company defaults",
+      "playlist": 2,
+      "promise": "set the defaults every project follows, arrange the home screens, and find your customers and vendors",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.3",
+        "title": "Approval workflows"
+      },
+      "next": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/2.4-company-defaults.video.ts",
+      "permission": {
+        "module": "settings",
+        "action": "edit"
+      },
+      "routes": [
+        "/settings",
+        "/settings/home",
+        "/settings/parties"
+      ],
+      "tags": [
+        "company settings",
+        "working calendar",
+        "customers and vendors"
+      ],
+      "topicHashtag": "PMIS",
+      "goodToKnow": [
+        "A changed period applies from the next period opened; periods already opened keep their dates."
+      ],
+      "thumbCrop": {
+        "x": 968,
+        "y": 285,
+        "width": 810,
+        "height": 759
+      },
+      "contentHash": "608bffed782b568a",
+      "videoHash": "fa3a4f8c282d0908",
+      "durationSeconds": 157.991,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "General defaults",
+          "start": 13.626
+        },
+        {
+          "title": "Working calendar and holidays",
+          "start": 57.097
+        },
+        {
+          "title": "Home screens",
+          "start": 90.193
+        },
+        {
+          "title": "Parties",
+          "start": 115.03
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.1",
+      "slug": "create-building-project",
+      "title": "Create a building project",
+      "thumbTitle": "Create a building project",
+      "playlist": 3,
+      "promise": "create a building project with its customer and dates",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "3.2",
+        "title": "Build the location tree"
+      },
+      "guideStep": "03",
+      "script": "e2e/videos/3.1-create-building-project.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/new"
+      ],
+      "tags": [
+        "new project",
+        "building project",
+        "construction project setup"
+      ],
+      "topicHashtag": "ProjectSetup",
+      "goodToKnow": [
+        "A customer's details cannot be edited on screen yet; you add a customer here or by Excel import.",
+        "The project type, building or road, cannot be changed after the project is created."
+      ],
+      "thumbCrop": {
+        "x": 405,
+        "y": 420,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "4020d99acd526c67",
+      "videoHash": "71e4fe23b622e718",
+      "durationSeconds": 135.146,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Building or road",
+          "start": 10.908
+        },
+        {
+          "title": "Name, code and customer",
+          "start": 44.745
+        },
+        {
+          "title": "Create",
+          "start": 76.97
+        },
+        {
+          "title": "If you skip the customer",
+          "start": 100.485
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.2",
+      "slug": "location-tree",
+      "title": "Build the location tree - site, building, towers and floors",
+      "thumbTitle": "Build the location tree",
+      "playlist": 3,
+      "promise": "lay out where the work happens, and copy typical floors in one go",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "next": {
+        "id": "3.3",
+        "title": "Import your BOQ"
+      },
+      "guideStep": "04",
+      "script": "e2e/videos/3.2-location-tree.video.ts",
+      "permission": {
+        "module": "locations",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/locations"
+      ],
+      "tags": [
+        "location tree",
+        "towers and floors",
+        "typical floors"
+      ],
+      "topicHashtag": "Locations",
+      "goodToKnow": [
+        "A role cannot be limited to part of the location tree, such as one tower.",
+        "For many changes at once, use Import Excel and the export on the Locations page."
+      ],
+      "thumbCrop": {
+        "x": 405,
+        "y": 195,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "5bc1b6d6088672da",
+      "videoHash": "7bc21ec18966d965",
+      "durationSeconds": 141.516,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Add the site",
+          "start": 11.229
+        },
+        {
+          "title": "Building and tower",
+          "start": 33.084
+        },
+        {
+          "title": "The first floor",
+          "start": 53.392
+        },
+        {
+          "title": "Duplicate floors",
+          "start": 68.983
+        },
+        {
+          "title": "Rename and delete",
+          "start": 98.712
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.3",
+      "slug": "import-boq",
+      "title": "Import your BOQ from Excel",
+      "thumbTitle": "Import your BOQ from Excel",
+      "playlist": 3,
+      "promise": "bring in your BOQ from Excel in its own layout, checked row by row",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "3.2",
+        "title": "Build the location tree"
+      },
+      "next": {
+        "id": "3.4",
+        "title": "Categories"
+      },
+      "guideStep": "05",
+      "script": "e2e/videos/3.3-import-boq.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "BOQ",
+        "bill of quantities",
+        "BOQ Excel import"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "Importing the same file again updates items by their code; it never makes duplicates.",
+        "An import can be undone from the Import log as long as nothing uses its items yet."
+      ],
+      "thumbCrop": {
+        "x": 305,
+        "y": 211,
+        "width": 677,
+        "height": 632
+      },
+      "contentHash": "23e1ed9a570b8bb6",
+      "videoHash": "35917a5349a50578",
+      "durationSeconds": 165.242,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Open the BOQ",
+          "start": 11.881
+        },
+        {
+          "title": "Choose your file",
+          "start": 26.187
+        },
+        {
+          "title": "Match the columns",
+          "start": 38.641
+        },
+        {
+          "title": "Check the rows",
+          "start": 61.995
+        },
+        {
+          "title": "Import and review",
+          "start": 103.41
+        }
+      ],
+      "youtube": {
+        "id": "tHGEIeYbQ28",
+        "videoHash": "2c281eb668b9a074",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "93fe8360330b7341",
+        "replaced": []
+      },
+      "status": "rendered"
+    },
+    {
+      "id": "3.4",
+      "slug": "categories",
+      "title": "Categories - how each item's progress is reported",
+      "thumbTitle": "Set BOQ categories",
+      "playlist": 3,
+      "promise": "give items a category so the site reports progress by stage, such as shuttering or slab cast",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "3.3",
+        "title": "Import your BOQ from Excel"
+      },
+      "next": {
+        "id": "3.5",
+        "title": "Assign quantities"
+      },
+      "guideStep": "06b",
+      "script": "e2e/videos/3.4-categories.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/settings/stages"
+      ],
+      "tags": [
+        "BOQ category",
+        "progress stages",
+        "construction progress"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "The categories, their stages and weights are the same for every company and cannot be changed yet.",
+        "Road items always report Started and Completed."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 375,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "17aeb94f936e237a",
+      "videoHash": "7c4d60d173211131",
+      "durationSeconds": 145.598,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Why categories matter",
+          "start": 14.603
+        },
+        {
+          "title": "Set a category",
+          "start": 37.67
+        },
+        {
+          "title": "The stages you will see",
+          "start": 75.978
+        },
+        {
+          "title": "Where the lists live",
+          "start": 107.015
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.5",
+      "slug": "assign-quantities",
+      "title": "Assign BOQ quantities to floors and towers",
+      "thumbTitle": "Assign BOQ to floors",
+      "playlist": 3,
+      "promise": "place each item's quantity at the locations where it will be built",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.4",
+        "title": "Categories"
+      },
+      "next": {
+        "id": "3.6",
+        "title": "Import your schedule"
+      },
+      "guideStep": "06",
+      "script": "e2e/videos/3.5-assign-quantities.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "BOQ allocation",
+        "quantity per floor",
+        "BOQ locations"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "Quantities per location can also come from Excel, from the Excel menu, then Import allocations, before the BOQ is approved."
+      ],
+      "thumbCrop": {
+        "x": 1230,
+        "y": 225,
+        "width": 720,
+        "height": 675
+      },
+      "contentHash": "9f643d1c269a1f68",
+      "videoHash": "49045f13651d3494",
+      "durationSeconds": 130.656,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Why assign",
+          "start": 12.539
+        },
+        {
+          "title": "Spread over many",
+          "start": 28.878
+        },
+        {
+          "title": "One location",
+          "start": 70.314
+        },
+        {
+          "title": "Check what is left",
+          "start": 89.122
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.6",
+      "slug": "import-schedule",
+      "title": "Import your schedule and link it to the BOQ",
+      "thumbTitle": "Import your schedule",
+      "playlist": 3,
+      "promise": "bring in your programme from Excel, MS Project or Primavera and link activities to work",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.5",
+        "title": "Assign BOQ quantities to locations"
+      },
+      "next": {
+        "id": "3.7",
+        "title": "Freeze the baseline"
+      },
+      "guideStep": "07",
+      "script": "e2e/videos/3.6-import-schedule.video.ts",
+      "permission": {
+        "module": "schedule",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "schedule import",
+        "MS Project import",
+        "Primavera P6 import"
+      ],
+      "topicHashtag": "Schedule",
+      "goodToKnow": [
+        "Nothing is written back to MS Project or Primavera.",
+        "Importing the same file again updates activities by their W B S code; it never makes duplicates.",
+        "A Duration column is read in calendar days."
+      ],
+      "thumbCrop": {
+        "x": 278,
+        "y": 345,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "9679feb70d28f71a",
+      "videoHash": "b0c8428d0aacd05c",
+      "durationSeconds": 143.006,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Import the schedule",
+          "start": 13.932
+        },
+        {
+          "title": "Check and import",
+          "start": 37.359
+        },
+        {
+          "title": "Read an activity",
+          "start": 62.121
+        },
+        {
+          "title": "Link work",
+          "start": 91
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.7",
+      "slug": "freeze-baseline",
+      "title": "Freeze the baseline - delay, slack and the critical path",
+      "thumbTitle": "Freeze the baseline",
+      "playlist": 3,
+      "promise": "freeze the plan you measure against, and read delay, slack and critical activities",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.6",
+        "title": "Import your schedule"
+      },
+      "next": {
+        "id": "3.8",
+        "title": "Approve the BOQ"
+      },
+      "guideStep": "07",
+      "script": "e2e/videos/3.7-freeze-baseline.video.ts",
+      "permission": {
+        "module": "schedule",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "schedule baseline",
+        "critical path",
+        "project delay"
+      ],
+      "topicHashtag": "Schedule",
+      "goodToKnow": [
+        "Slack is counted in working days of the project calendar, and lags are always working days.",
+        "Planned value is spread over calendar days, so Sundays and holidays carry some planned value."
+      ],
+      "thumbCrop": {
+        "x": 405,
+        "y": 345,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "791aa9af4556d858",
+      "videoHash": "c1d8354830d87ffe",
+      "durationSeconds": 131.435,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "What a baseline is",
+          "start": 12.388
+        },
+        {
+          "title": "Freeze it",
+          "start": 27.88
+        },
+        {
+          "title": "The planned S-curve",
+          "start": 48.397
+        },
+        {
+          "title": "Delay and pushed by",
+          "start": 64.998
+        },
+        {
+          "title": "Slack and critical",
+          "start": 90.623
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.8",
+      "slug": "boq-approval",
+      "title": "Get the BOQ approved",
+      "thumbTitle": "Get the BOQ approved",
+      "playlist": 3,
+      "promise": "submit the BOQ, have it approved by another person, and see it confirmed",
+      "roles": [
+        "Project manager",
+        "QS",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "3.7",
+        "title": "Freeze the baseline"
+      },
+      "next": {
+        "id": "3.9",
+        "title": "Project settings"
+      },
+      "guideStep": "10",
+      "script": "e2e/videos/3.8-boq-approval.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/projects/$projectId/approvals/$requestId"
+      ],
+      "tags": [
+        "BOQ approval",
+        "approval workflow",
+        "confirmed BOQ"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "There is no withdraw, hold or delegate on a request yet.",
+        "Someone added to the project after you submit gets no task for the step already waiting."
+      ],
+      "thumbCrop": {
+        "x": 615,
+        "y": 240,
+        "width": 720,
+        "height": 675
+      },
+      "contentHash": "42d96da0d8f1c371",
+      "videoHash": "21f2bb7e6915e973",
+      "durationSeconds": 136.43,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Submit for approval",
+          "start": 14.029
+        },
+        {
+          "title": "Who decides",
+          "start": 40.129
+        },
+        {
+          "title": "Approve",
+          "start": 70.703
+        },
+        {
+          "title": "Confirmed items",
+          "start": 99.118
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "3.9",
+      "slug": "project-settings",
+      "title": "Project settings - the rules of one project",
+      "thumbTitle": "Project settings",
+      "playlist": 3,
+      "promise": "set the review period, thresholds and the customer for one project",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.8",
+        "title": "Get the BOQ approved"
+      },
+      "next": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "guideStep": "19",
+      "script": "e2e/videos/3.9-project-settings.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/settings"
+      ],
+      "tags": [
+        "project settings",
+        "review period",
+        "project thresholds"
+      ],
+      "topicHashtag": "ProjectSetup",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 398,
+        "y": 375,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "783cbd520e3d82a5",
+      "videoHash": "067fc522e144b4cb",
+      "durationSeconds": 125.871,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Company default or project's own",
+          "start": 12.227
+        },
+        {
+          "title": "Review period and close day",
+          "start": 32.195
+        },
+        {
+          "title": "Thresholds",
+          "start": 62.964
+        },
+        {
+          "title": "Customer",
+          "start": 91.46
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "4.1",
+      "slug": "project-from-ms-project",
+      "title": "Create a project from your MS Project file",
+      "thumbTitle": "Project from MS Project",
+      "playlist": 4,
+      "promise": "turn your schedule file into a project with locations, draft BOQ items and activities",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "next": {
+        "id": "4.2",
+        "title": "The setup list"
+      },
+      "guideStep": "18",
+      "script": "e2e/videos/4.1-project-from-ms-project.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/new",
+        "/project-imports/$importId"
+      ],
+      "tags": [
+        "MS Project import",
+        "project from schedule",
+        "construction schedule"
+      ],
+      "topicHashtag": "MSProject",
+      "goodToKnow": [
+        "MS Project (.mpp, .xml, .mpx) and Primavera P6 (.xer, .xml) files are read.",
+        "Your file is never changed, and nothing is written back to it.",
+        "One project per import: a file with several projects asks which one."
+      ],
+      "thumbCrop": {
+        "x": 1000,
+        "y": 330,
+        "width": 880,
+        "height": 822
+      },
+      "contentHash": "fea6dde3c2ea5779",
+      "videoHash": "69c88dd22a4c8cce",
+      "durationSeconds": 185.688,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Upload the file",
+          "start": 13.802
+        },
+        {
+          "title": "What each outline level is",
+          "start": 49.536
+        },
+        {
+          "title": "Issues to check",
+          "start": 99.601
+        },
+        {
+          "title": "Preview",
+          "start": 122.477
+        },
+        {
+          "title": "Create",
+          "start": 146.087
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "4.2",
+      "slug": "setup-list",
+      "title": "The setup list - fill in what your file did not have",
+      "thumbTitle": "The setup list",
+      "playlist": 4,
+      "promise": "read what is missing from a new project, what it blocks, and fix it from the links",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "4.1",
+        "title": "Create a project from MS Project"
+      },
+      "next": {
+        "id": "4.3",
+        "title": "Pair your contract BOQ"
+      },
+      "guideStep": "19",
+      "script": "e2e/videos/4.2-setup-list.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId",
+        "/projects/$projectId/settings"
+      ],
+      "tags": [
+        "project setup",
+        "missing data",
+        "project checklist"
+      ],
+      "topicHashtag": "ProjectSetup",
+      "goodToKnow": [
+        "Something left missing never creates a task or a reminder; it stays on the setup list until fixed."
+      ],
+      "thumbCrop": {
+        "x": 435,
+        "y": 180,
+        "width": 765,
+        "height": 716
+      },
+      "contentHash": "9fa1d453e569b348",
+      "videoHash": "d2b362c196667495",
+      "durationSeconds": 133.135,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "To fix and warnings",
+          "start": 12.908
+        },
+        {
+          "title": "What each gap blocks",
+          "start": 34.771
+        },
+        {
+          "title": "Fix links",
+          "start": 62.215
+        },
+        {
+          "title": "Set the customer",
+          "start": 83.789
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "4.3",
+      "slug": "boq-pairing",
+      "title": "Import the contract BOQ and pair it with the draft items",
+      "thumbTitle": "Pair your contract BOQ",
+      "playlist": 4,
+      "promise": "bring in the contract rates and quantities without breaking the schedule's links",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "4.2",
+        "title": "The setup list"
+      },
+      "next": {
+        "id": "4.4",
+        "title": "Link the work"
+      },
+      "guideStep": "20",
+      "script": "e2e/videos/4.3-boq-pairing.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "BOQ import",
+        "contract BOQ",
+        "BOQ pairing"
+      ],
+      "topicHashtag": "BOQ",
+      "goodToKnow": [
+        "Pairing is one row to one draft item, by code, then by name; units and quantities are not compared.",
+        "Pairs are not remembered for the next file."
+      ],
+      "thumbCrop": {
+        "x": 345,
+        "y": 270,
+        "width": 795,
+        "height": 744
+      },
+      "contentHash": "8dd1371c09056c9c",
+      "videoHash": "fce626ccecb02577",
+      "durationSeconds": 156.999,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Why pairing",
+          "start": 13.149
+        },
+        {
+          "title": "Proposed pairs",
+          "start": 43.037
+        },
+        {
+          "title": "Ties you choose",
+          "start": 73.172
+        },
+        {
+          "title": "Confirm and import",
+          "start": 94.339
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "4.4",
+      "slug": "activities-link",
+      "title": "Assign the work and watch activities link themselves",
+      "thumbTitle": "Activities link to work",
+      "playlist": 4,
+      "promise": "assign quantities so the activities waiting for work link to it",
+      "roles": [
+        "Project manager",
+        "Planner"
+      ],
+      "watchFirst": {
+        "id": "4.3",
+        "title": "Pair your contract BOQ"
+      },
+      "next": {
+        "id": "4.5",
+        "title": "Primavera schedules"
+      },
+      "guideStep": "21",
+      "script": "e2e/videos/4.4-activities-link.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "BOQ allocation",
+        "schedule links",
+        "activity linking"
+      ],
+      "topicHashtag": "Schedule",
+      "goodToKnow": [
+        "An activity whose links you removed by hand links itself again to the next matching assignment."
+      ],
+      "thumbCrop": {
+        "x": 1305,
+        "y": 30,
+        "width": 744,
+        "height": 700
+      },
+      "contentHash": "92ba2b13eee6d17a",
+      "videoHash": "ef1b5ff4bd6d5cfb",
+      "durationSeconds": 115.965,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Activities waiting for work",
+          "start": 11.809
+        },
+        {
+          "title": "Spread over the floors",
+          "start": 37.761
+        },
+        {
+          "title": "Spread over the towers",
+          "start": 61.272
+        },
+        {
+          "title": "Back on the schedule",
+          "start": 74.736
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "4.5",
+      "slug": "primavera-schedule",
+      "title": "Import a Primavera or MS Project schedule into a project",
+      "thumbTitle": "Import a P6 schedule",
+      "playlist": 4,
+      "promise": "import Primavera P6 or MS Project into a project, keep activity IDs and lags, and import updates again",
+      "roles": [
+        "Planner",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.6",
+        "title": "Import your schedule"
+      },
+      "next": {
+        "id": "4.6",
+        "title": "Undo an import"
+      },
+      "guideStep": "22",
+      "script": "e2e/videos/4.5-primavera-schedule.video.ts",
+      "permission": {
+        "module": "schedule",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/schedule"
+      ],
+      "tags": [
+        "Primavera P6 import",
+        "XER import",
+        "MS Project import"
+      ],
+      "topicHashtag": "Primavera",
+      "goodToKnow": [
+        "Nothing is written back to MS Project or Primavera.",
+        "P6 baselines, steps, expenses and resource rates are not imported.",
+        "Durations are read in calendar days; lags in working days."
+      ],
+      "thumbCrop": {
+        "x": 285,
+        "y": 195,
+        "width": 795,
+        "height": 735
+      },
+      "contentHash": "41344f704b686c50",
+      "videoHash": "a462ff783b5aa66b",
+      "durationSeconds": 168.806,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Supported files",
+          "start": 15.043
+        },
+        {
+          "title": "The file's calendar",
+          "start": 52.844
+        },
+        {
+          "title": "Activity IDs and codes",
+          "start": 81.083
+        },
+        {
+          "title": "Lags",
+          "start": 99.932
+        },
+        {
+          "title": "Importing again",
+          "start": 116.97
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "4.6",
+      "slug": "undo-import",
+      "title": "Undo an import",
+      "thumbTitle": "Undo an import",
+      "playlist": 4,
+      "promise": "undo a wrong BOQ, schedule or project import from the Import log",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.3",
+        "title": "Import your BOQ from Excel"
+      },
+      "next": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "guideStep": "24",
+      "script": "e2e/videos/4.6-undo-import.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/imports",
+        "/projects/new"
+      ],
+      "tags": [
+        "undo import",
+        "import log",
+        "revert import"
+      ],
+      "topicHashtag": "Import",
+      "goodToKnow": [
+        "An undone project keeps its code: a new project cannot use it.",
+        "An import cannot be undone once anything it made was changed or used."
+      ],
+      "thumbCrop": {
+        "x": 660,
+        "y": 300,
+        "width": 735,
+        "height": 690
+      },
+      "contentHash": "9e564a1a9374bf44",
+      "videoHash": "d702333510783421",
+      "durationSeconds": 127.852,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "The Import log",
+          "start": 10.896
+        },
+        {
+          "title": "Undo a BOQ import",
+          "start": 30.397
+        },
+        {
+          "title": "When undo is refused",
+          "start": 51.64
+        },
+        {
+          "title": "Undo a whole project import",
+          "start": 85.775
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "5.1",
+      "slug": "record-progress",
+      "title": "Record progress by stage or quantity, with photos",
+      "thumbTitle": "Record progress on site",
+      "playlist": 5,
+      "promise": "report today's work at a floor, by stage or by quantity, with photos",
+      "roles": [
+        "Site engineer",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "1.1",
+        "title": "Sign in and find your way around"
+      },
+      "next": {
+        "id": "5.2",
+        "title": "Correct progress"
+      },
+      "guideStep": "08",
+      "script": "e2e/videos/5.1-record-progress.video.ts",
+      "permission": {
+        "module": "progress",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/progress"
+      ],
+      "tags": [
+        "site progress",
+        "progress update",
+        "construction progress app"
+      ],
+      "topicHashtag": "SiteProgress",
+      "goodToKnow": [
+        "Categories, their stages and stage weights are fixed for every company for now."
+      ],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": "308400422f052e3a",
+      "videoHash": "4a6cbd80a514e5f3",
+      "durationSeconds": 153.616,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Open Progress",
+          "start": 13.491
+        },
+        {
+          "title": "Choose the location",
+          "start": 34.692
+        },
+        {
+          "title": "By stage",
+          "start": 49.276
+        },
+        {
+          "title": "By quantity",
+          "start": 69.116
+        },
+        {
+          "title": "Add photos",
+          "start": 88.576
+        },
+        {
+          "title": "What moved",
+          "start": 100.853
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "5.2",
+      "slug": "correct-progress",
+      "title": "Correct progress without losing history",
+      "thumbTitle": "Correct progress",
+      "playlist": 5,
+      "promise": "fix a wrong progress entry with a correction and a reason, and read a floor's history",
+      "roles": [
+        "Site engineer"
+      ],
+      "watchFirst": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "next": {
+        "id": "5.3",
+        "title": "AI observations"
+      },
+      "guideStep": "08",
+      "script": "e2e/videos/5.2-correct-progress.video.ts",
+      "permission": {
+        "module": "progress",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/progress"
+      ],
+      "tags": [
+        "progress correction",
+        "site progress",
+        "audit trail"
+      ],
+      "topicHashtag": "SiteProgress",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": "cf9237f793b1bc39",
+      "videoHash": "0156b0f27dd477bb",
+      "durationSeconds": 103.892,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Record from the floor",
+          "start": 11.943
+        },
+        {
+          "title": "A correction with a reason",
+          "start": 29.257
+        },
+        {
+          "title": "The history",
+          "start": 50.209
+        },
+        {
+          "title": "Photos",
+          "start": 70.79
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "5.3",
+      "slug": "ai-observations",
+      "title": "AI observations - accept or reject what the camera saw",
+      "thumbTitle": "Review camera AI",
+      "playlist": 5,
+      "promise": "review the progress a camera AI system estimated, and accept or reject each estimate",
+      "roles": [
+        "Site engineer",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "next": {
+        "id": "5.4",
+        "title": "Record a measurement"
+      },
+      "guideStep": "09",
+      "script": "e2e/videos/5.3-ai-observations.video.ts",
+      "permission": {
+        "module": "observations",
+        "action": "approve"
+      },
+      "routes": [
+        "/projects/$projectId/observations"
+      ],
+      "tags": [
+        "AI progress tracking",
+        "construction camera AI",
+        "Photon"
+      ],
+      "topicHashtag": "ConstructionAI",
+      "goodToKnow": [
+        "An observation of an activity alone, with no BOQ item and location, can only be rejected."
+      ],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": "2813b1f1a74b145d",
+      "videoHash": "d86160231d62b578",
+      "durationSeconds": 130.411,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "What Photon sends",
+          "start": 13.395
+        },
+        {
+          "title": "The review queue",
+          "start": 43.952
+        },
+        {
+          "title": "Reported against AI",
+          "start": 58.165
+        },
+        {
+          "title": "Accept",
+          "start": 71.997
+        },
+        {
+          "title": "Reject with a reason",
+          "start": 88.686
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "5.4",
+      "slug": "record-measurement",
+      "title": "Record a measurement in the measurement book",
+      "thumbTitle": "Measurement book",
+      "playlist": 5,
+      "promise": "measure work with dimensions and deductions, and send it for checking",
+      "roles": [
+        "Site engineer",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "5.1",
+        "title": "Record progress"
+      },
+      "next": {
+        "id": "6.1",
+        "title": "Check measurements"
+      },
+      "guideStep": "11",
+      "script": "e2e/videos/5.4-record-measurement.video.ts",
+      "permission": {
+        "module": "measurements",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/measurements",
+        "/projects/$projectId/measurements/$measurementId"
+      ],
+      "tags": [
+        "measurement book",
+        "MB",
+        "quantity measurement"
+      ],
+      "topicHashtag": "MeasurementBook",
+      "goodToKnow": [
+        "Measurements do not take photos yet."
+      ],
+      "thumbCrop": {
+        "x": 60,
+        "y": 300,
+        "width": 1050,
+        "height": 985
+      },
+      "contentHash": "a942b850a5eb34ec",
+      "videoHash": "1fc01d5041719dbb",
+      "durationSeconds": 145.277,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Why measure",
+          "start": 12
+        },
+        {
+          "title": "Dimension rows",
+          "start": 34.617
+        },
+        {
+          "title": "A deduction",
+          "start": 73.366
+        },
+        {
+          "title": "Save and submit for checking",
+          "start": 97.259
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "6.1",
+      "slug": "check-measurements",
+      "title": "Check measurements and read Item position",
+      "thumbTitle": "Check measurements",
+      "playlist": 6,
+      "promise": "approve a measurement, and read scope, progress, measured and billed side by side",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "5.4",
+        "title": "Record a measurement"
+      },
+      "next": {
+        "id": "6.2",
+        "title": "Make a running bill"
+      },
+      "guideStep": "11",
+      "script": "e2e/videos/6.1-check-measurements.video.ts",
+      "permission": {
+        "module": "measurements",
+        "action": "approve"
+      },
+      "routes": [
+        "/projects/$projectId/measurements/$measurementId",
+        "/projects/$projectId/item-position"
+      ],
+      "tags": [
+        "measurement book",
+        "item position",
+        "quantity reconciliation"
+      ],
+      "topicHashtag": "MeasurementBook",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "2d673cf0ac2b7a87",
+      "videoHash": "8ebd6e5eb0501bfe",
+      "durationSeconds": 130.329,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Your tasks",
+          "start": 13.077
+        },
+        {
+          "title": "Approve the measurement",
+          "start": 36.313
+        },
+        {
+          "title": "Item position columns",
+          "start": 67.886
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "6.2",
+      "slug": "make-running-bill",
+      "title": "Make a running bill from approved measurements",
+      "thumbTitle": "Make a running bill",
+      "playlist": 6,
+      "promise": "set payment terms with retention, and make a cumulative running bill from approved measurements",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "6.1",
+        "title": "Check measurements"
+      },
+      "next": {
+        "id": "6.3",
+        "title": "Bill approval and receipt"
+      },
+      "guideStep": "12",
+      "script": "e2e/videos/6.2-make-running-bill.video.ts",
+      "permission": {
+        "module": "bills",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/bills",
+        "/projects/$projectId/bills/$billId"
+      ],
+      "tags": [
+        "running bill",
+        "RA bill",
+        "contractor billing"
+      ],
+      "topicHashtag": "RABill",
+      "goodToKnow": [
+        "Running bills carry no GST yet.",
+        "One bill is open at a time, and bills are item-rate only."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "7e81c64b290d9f65",
+      "videoHash": "395a75a26b28ec92",
+      "durationSeconds": 126.555,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Payment terms and retention",
+          "start": 12.895
+        },
+        {
+          "title": "Up to previous, this bill, up to date",
+          "start": 54.146
+        },
+        {
+          "title": "Adjust a claim",
+          "start": 74.865
+        },
+        {
+          "title": "Submit",
+          "start": 90.889
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "6.3",
+      "slug": "bill-certification-receipt",
+      "title": "Bill approval, certification and receipt",
+      "thumbTitle": "Certify and receive",
+      "playlist": 6,
+      "promise": "approve a bill, record what the customer certified, and the money received",
+      "roles": [
+        "Project manager",
+        "QS",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "6.2",
+        "title": "Make a running bill"
+      },
+      "next": {
+        "id": "6.4",
+        "title": "Raise a variation"
+      },
+      "guideStep": "12",
+      "script": "e2e/videos/6.3-bill-certification-receipt.video.ts",
+      "permission": {
+        "module": "bills",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/bills",
+        "/projects/$projectId/bills/$billId"
+      ],
+      "tags": [
+        "running bill",
+        "bill certification",
+        "payment receipt"
+      ],
+      "topicHashtag": "RABill",
+      "goodToKnow": [
+        "Running bills carry no GST yet.",
+        "Retention releases are not recorded yet."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "5f6672470c4be7ba",
+      "videoHash": "01b9542e62036ca0",
+      "durationSeconds": 126.2,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Approve before it goes out",
+          "start": 14.299
+        },
+        {
+          "title": "Record the certification",
+          "start": 43.269
+        },
+        {
+          "title": "Certified less, with a reason",
+          "start": 55.329
+        },
+        {
+          "title": "Record the receipt",
+          "start": 83.389
+        },
+        {
+          "title": "The bills list",
+          "start": 94.551
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "6.4",
+      "slug": "raise-variation",
+      "title": "Raise a variation on a confirmed BOQ",
+      "thumbTitle": "Raise a variation",
+      "playlist": 6,
+      "promise": "change a confirmed quantity or rate through a variation, and submit it for approval",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "3.8",
+        "title": "Get the BOQ approved"
+      },
+      "next": {
+        "id": "6.5",
+        "title": "Approve a variation"
+      },
+      "guideStep": "13",
+      "script": "e2e/videos/6.4-raise-variation.video.ts",
+      "permission": {
+        "module": "variations",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq",
+        "/projects/$projectId/variations",
+        "/projects/$projectId/variations/$variationId"
+      ],
+      "tags": [
+        "variation",
+        "change order",
+        "BOQ variation"
+      ],
+      "topicHashtag": "Variation",
+      "goodToKnow": [
+        "The list of variation reasons is fixed for now."
+      ],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "458a696f363c5326",
+      "videoHash": "5b1a162a2b7c268c",
+      "durationSeconds": 138.323,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Why the BOQ is locked",
+          "start": 12.836
+        },
+        {
+          "title": "Raise variation",
+          "start": 37.95
+        },
+        {
+          "title": "Add lines",
+          "start": 64.536
+        },
+        {
+          "title": "Submit",
+          "start": 84.362
+        },
+        {
+          "title": "Pending on the BOQ",
+          "start": 100.046
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "6.5",
+      "slug": "approve-variation",
+      "title": "Approve a variation and read the revised contract value",
+      "thumbTitle": "Approve a variation",
+      "playlist": 6,
+      "promise": "approve a variation, and read the original, current and revised contract values",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "6.4",
+        "title": "Raise a variation"
+      },
+      "next": {
+        "id": "6.6",
+        "title": "Cash flow"
+      },
+      "guideStep": "13",
+      "script": "e2e/videos/6.5-approve-variation.video.ts",
+      "permission": {
+        "module": "variations",
+        "action": "approve"
+      },
+      "routes": [
+        "/projects/$projectId/variations",
+        "/projects/$projectId/variations/$variationId",
+        "/projects/$projectId/item-position"
+      ],
+      "tags": [
+        "variation approval",
+        "change order",
+        "revised contract value"
+      ],
+      "topicHashtag": "Variation",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "48edb44caac22d95",
+      "videoHash": "f9b1940542dfd287",
+      "durationSeconds": 113.904,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "The task",
+          "start": 12.149
+        },
+        {
+          "title": "Approve all or part",
+          "start": 32.998
+        },
+        {
+          "title": "Original and current",
+          "start": 61.251
+        },
+        {
+          "title": "Revised contract value",
+          "start": 76.494
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "6.6",
+      "slug": "cash-flow-forecast",
+      "title": "Cash flow and the cash forecast",
+      "thumbTitle": "Cash flow forecast",
+      "playlist": 6,
+      "promise": "read when money is expected in, line by line, and what moves it",
+      "roles": [
+        "Director",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "6.3",
+        "title": "Bill approval and receipt"
+      },
+      "next": {
+        "id": "7.1",
+        "title": "Open the month"
+      },
+      "guideStep": null,
+      "script": "e2e/videos/6.6-cash-flow-forecast.video.ts",
+      "permission": {
+        "module": "cash",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId",
+        "/projects/$projectId/cash-forecast"
+      ],
+      "tags": [
+        "cash flow",
+        "cash forecast",
+        "construction finance"
+      ],
+      "topicHashtag": "CashFlow",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "8bd31300f20ea98d",
+      "videoHash": "c8aa7041ba1af764",
+      "durationSeconds": 123.058,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Cash flow on the Overview",
+          "start": 12.765
+        },
+        {
+          "title": "Still expected",
+          "start": 34.065
+        },
+        {
+          "title": "The forecast lines",
+          "start": 49.542
+        },
+        {
+          "title": "Payment terms move dates",
+          "start": 78.763
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "7.1",
+      "slug": "open-month-targets",
+      "title": "Open the month and set targets",
+      "thumbTitle": "Set monthly targets",
+      "playlist": 7,
+      "promise": "open a monthly period and commit to targets proposed from the plan",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.7",
+        "title": "Freeze the baseline"
+      },
+      "next": {
+        "id": "7.2",
+        "title": "Behind target"
+      },
+      "guideStep": "14",
+      "script": "e2e/videos/7.1-open-month-targets.video.ts",
+      "permission": {
+        "module": "periods",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/periods"
+      ],
+      "tags": [
+        "monthly review",
+        "progress targets",
+        "project planning"
+      ],
+      "topicHashtag": "MonthlyReview",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "65d424666abb4d05",
+      "videoHash": "048f8d0c103f0fd2",
+      "durationSeconds": 107.244,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Plan, target and achieved",
+          "start": 11.695
+        },
+        {
+          "title": "Carried-over work",
+          "start": 45.395
+        },
+        {
+          "title": "Set a target",
+          "start": 60.575
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "7.2",
+      "slug": "behind-target-recovery",
+      "title": "Items behind target - reasons and recovery actions",
+      "thumbTitle": "Behind target",
+      "playlist": 7,
+      "promise": "record why work fell behind, and who will recover it by when",
+      "roles": [
+        "Project manager",
+        "Site engineer"
+      ],
+      "watchFirst": {
+        "id": "7.1",
+        "title": "Open the month"
+      },
+      "next": {
+        "id": "7.3",
+        "title": "Close the month"
+      },
+      "guideStep": "14",
+      "script": "e2e/videos/7.2-behind-target-recovery.video.ts",
+      "permission": {
+        "module": "periods",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/periods"
+      ],
+      "tags": [
+        "monthly review",
+        "delay reasons",
+        "recovery plan"
+      ],
+      "topicHashtag": "MonthlyReview",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "88a7ae1630a3e8b6",
+      "videoHash": "b6c22668d150adb9",
+      "durationSeconds": 109.333,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "The Behind filter",
+          "start": 11.646
+        },
+        {
+          "title": "Record a reason",
+          "start": 39.716
+        },
+        {
+          "title": "A recovery action is a task",
+          "start": 54.127
+        },
+        {
+          "title": "Next month's review",
+          "start": 74.777
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "7.3",
+      "slug": "close-month-reports",
+      "title": "Close the month and download the reports",
+      "thumbTitle": "Close the month",
+      "playlist": 7,
+      "promise": "freeze the month, and share the customer report and the internal report",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "7.2",
+        "title": "Behind target"
+      },
+      "next": {
+        "id": "8.1",
+        "title": "Road projects"
+      },
+      "guideStep": "14",
+      "script": "e2e/videos/7.3-close-month-reports.video.ts",
+      "permission": {
+        "module": "periods",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/periods"
+      ],
+      "tags": [
+        "monthly report",
+        "progress report",
+        "period close"
+      ],
+      "topicHashtag": "MonthlyReview",
+      "goodToKnow": [],
+      "thumbCrop": {
+        "x": 300,
+        "y": 180,
+        "width": 760,
+        "height": 700
+      },
+      "contentHash": "48b15226915e9ece",
+      "videoHash": "1ff1e25e6581aa95",
+      "durationSeconds": 115.538,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Close and freeze",
+          "start": 12.315
+        },
+        {
+          "title": "The customer report",
+          "start": 47.855
+        },
+        {
+          "title": "The internal report",
+          "start": 62.794
+        },
+        {
+          "title": "Late updates",
+          "start": 74.611
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "8.1",
+      "slug": "road-project",
+      "title": "Create a road project and split it into stretches",
+      "thumbTitle": "Create a road project",
+      "playlist": 8,
+      "promise": "set up a road by its length, split it by chainage and add structures",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.1",
+        "title": "Create a building project"
+      },
+      "next": {
+        "id": "8.2",
+        "title": "Road BOQ"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.1-road-project.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/new",
+        "/projects/$projectId/locations"
+      ],
+      "tags": [
+        "road project",
+        "chainage",
+        "highway project management"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "Road items have no categories yet, so progress by location reports Started and Completed."
+      ],
+      "thumbCrop": {
+        "x": 435,
+        "y": 450,
+        "width": 765,
+        "height": 702
+      },
+      "contentHash": "a6b35284c01f2099",
+      "videoHash": "9c5c51220c47cdcf",
+      "durationSeconds": 137.609,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Chainage in one minute",
+          "start": 12.38
+        },
+        {
+          "title": "Create the road",
+          "start": 28.757
+        },
+        {
+          "title": "Split by length",
+          "start": 64.312
+        },
+        {
+          "title": "Add a culvert",
+          "start": 84.875
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "8.2",
+      "slug": "road-boq",
+      "title": "Road BOQ - assign work by layer and stretch",
+      "thumbTitle": "Road BOQ by layer",
+      "playlist": 8,
+      "promise": "import the road BOQ and spread a layer over the stretches",
+      "roles": [
+        "Project manager",
+        "QS"
+      ],
+      "watchFirst": {
+        "id": "8.1",
+        "title": "Create a road project"
+      },
+      "next": {
+        "id": "8.3",
+        "title": "Road progress"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.2-road-boq.video.ts",
+      "permission": {
+        "module": "boq",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/boq"
+      ],
+      "tags": [
+        "road BOQ",
+        "WMM",
+        "road layers"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "An allocation import from Excel sets plain quantities, with no layer or chainage; spread road work on screen."
+      ],
+      "thumbCrop": {
+        "x": 1305,
+        "y": 30,
+        "width": 744,
+        "height": 700
+      },
+      "contentHash": "ea23c797f50b8cce",
+      "videoHash": "2be79674cbc5f9c0",
+      "durationSeconds": 116.797,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Import the road BOQ",
+          "start": 12.416
+        },
+        {
+          "title": "Choose the layer",
+          "start": 43.859
+        },
+        {
+          "title": "Spread over stretches",
+          "start": 60.644
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "8.3",
+      "slug": "road-progress",
+      "title": "Record road progress over a chainage range",
+      "thumbTitle": "Road progress by chainage",
+      "playlist": 8,
+      "promise": "report a layer done over a chainage range, per side, and correct a failed stretch",
+      "roles": [
+        "Site engineer",
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "8.2",
+        "title": "Road BOQ"
+      },
+      "next": {
+        "id": "8.4",
+        "title": "The road map"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.3-road-progress.video.ts",
+      "permission": {
+        "module": "progress",
+        "action": "create"
+      },
+      "routes": [
+        "/projects/$projectId/progress"
+      ],
+      "tags": [
+        "road progress",
+        "chainage progress",
+        "site progress"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "Chainage measured in the measurement book is not drawn on the map yet."
+      ],
+      "thumbCrop": {
+        "x": 1320,
+        "y": 345,
+        "width": 729,
+        "height": 690
+      },
+      "contentHash": "42d55b90a86de328",
+      "videoHash": "7106208afa50d522",
+      "durationSeconds": 126.02,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "From and to chainage",
+          "start": 13.473
+        },
+        {
+          "title": "Left, right or both sides",
+          "start": 38.77
+        },
+        {
+          "title": "Reported twice counts once",
+          "start": 62.921
+        },
+        {
+          "title": "A correction with a reason",
+          "start": 78.043
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "8.4",
+      "slug": "road-map",
+      "title": "Import the alignment and read the road map",
+      "thumbTitle": "The road map",
+      "playlist": 8,
+      "promise": "put the road on the map and see each layer's progress along it",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "8.3",
+        "title": "Road progress"
+      },
+      "next": {
+        "id": "9.6",
+        "title": "Roads in 3D"
+      },
+      "guideStep": "16",
+      "script": "e2e/videos/8.4-road-map.video.ts",
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId"
+      ],
+      "tags": [
+        "road alignment",
+        "KML import",
+        "road progress map"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "The alignment comes from a KML, GPX or GeoJSON line."
+      ],
+      "thumbCrop": {
+        "x": 840,
+        "y": 450,
+        "width": 750,
+        "height": 702
+      },
+      "contentHash": "265ab87fc3ec2ecc",
+      "videoHash": "69af0da9a5c16f88",
+      "durationSeconds": 121.628,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Import the alignment",
+          "start": 11.995
+        },
+        {
+          "title": "Kilometre posts",
+          "start": 49.683
+        },
+        {
+          "title": "Layers on the map",
+          "start": 62.589
+        },
+        {
+          "title": "Click a stretch",
+          "start": 86.811
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "9.1",
+      "slug": "build-3d-model",
+      "title": "Build a tower's 3D model in a minute",
+      "thumbTitle": "Build the 3D model",
+      "playlist": 9,
+      "promise": "trace a tower's footprint, set its floor heights and build its 3D model",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "3.5",
+        "title": "Assign BOQ quantities to floors and towers"
+      },
+      "next": {
+        "id": "9.2",
+        "title": "Read the building in 3D"
+      },
+      "guideStep": "26",
+      "script": "e2e/videos/9.1-build-3d-model.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "locations",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "3D building model",
+        "footprint",
+        "construction progress 3D"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "Shapes come from these questions; a CAD drawing or BIM model cannot be imported yet.",
+        "Every floor of a tower shares the same outline."
+      ],
+      "thumbCrop": {
+        "x": 520,
+        "y": 120,
+        "width": 900,
+        "height": 842
+      },
+      "contentHash": "cd7727b87e839a8b",
+      "videoHash": "8326241697b419f7",
+      "durationSeconds": 170.952,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Open the 3D view",
+          "start": 11.967
+        },
+        {
+          "title": "Trace the footprint",
+          "start": 40.885
+        },
+        {
+          "title": "Ground floor and heights",
+          "start": 75.505
+        },
+        {
+          "title": "Save and build",
+          "start": 102.901
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "9.2",
+      "slug": "read-building-3d",
+      "title": "Read the building in 3D - colours, views and explode",
+      "thumbTitle": "Read the building in 3D",
+      "playlist": 9,
+      "promise": "read progress, variance, schedule and AI by colour, and move around the model",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "9.1",
+        "title": "Build a tower's 3D model in a minute"
+      },
+      "next": {
+        "id": "9.3",
+        "title": "The floor panel"
+      },
+      "guideStep": "28",
+      "script": "e2e/videos/9.2-read-building-3d.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "3D progress",
+        "variance",
+        "explode view"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "Colour is never the only signal: the table gives the same figures in words."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": "a30920e246e09054",
+      "videoHash": "9d7948164b33c378",
+      "durationSeconds": 179.715,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Progress colours",
+          "start": 11.797
+        },
+        {
+          "title": "Camera views",
+          "start": 55.279
+        },
+        {
+          "title": "Explode and isolate",
+          "start": 86.799
+        },
+        {
+          "title": "Four colour modes",
+          "start": 114.176
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "9.3",
+      "slug": "floor-panel",
+      "title": "The floor panel - check and act on one floor",
+      "thumbTitle": "The floor panel",
+      "playlist": 9,
+      "promise": "open a floor's figures and record progress, comments and tasks from it",
+      "roles": [
+        "All"
+      ],
+      "watchFirst": {
+        "id": "9.2",
+        "title": "Read the building in 3D"
+      },
+      "next": {
+        "id": "9.4",
+        "title": "Replay the job and share a view"
+      },
+      "guideStep": "29",
+      "script": "e2e/videos/9.3-floor-panel.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "floor progress",
+        "3D view",
+        "site progress"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "Each tab shows only what your role may see on the other screens."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": "97a14e19c3ac6b78",
+      "videoHash": "8bce41cc49751094",
+      "durationSeconds": 182.263,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Select a floor",
+          "start": 10.329
+        },
+        {
+          "title": "The four tiles",
+          "start": 37.785
+        },
+        {
+          "title": "The tabs",
+          "start": 65.877
+        },
+        {
+          "title": "Record progress here",
+          "start": 98.366
+        },
+        {
+          "title": "Comment and task",
+          "start": 126.519
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "9.4",
+      "slug": "replay-and-share",
+      "title": "Replay the job month by month, and share a view",
+      "thumbTitle": "Replay and share",
+      "playlist": 9,
+      "promise": "replay plan against work done, use the table and full screen, and share a link",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "9.2",
+        "title": "Read the building in 3D"
+      },
+      "next": {
+        "id": "9.5",
+        "title": "Change the 3D model"
+      },
+      "guideStep": "32",
+      "script": "e2e/videos/9.4-replay-and-share.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "projects",
+        "action": "view"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "4D replay",
+        "progress timeline",
+        "share a view"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "The AI estimate is always the latest one, also when you replay a past month."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": "6ed1e59ab4a3e5c2",
+      "videoHash": "abbabbd37c6d0e2e",
+      "durationSeconds": 139.789,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Play the timeline",
+          "start": 12.749
+        },
+        {
+          "title": "Plan only after today",
+          "start": 41.487
+        },
+        {
+          "title": "The table",
+          "start": 64.427
+        },
+        {
+          "title": "Full screen",
+          "start": 87.695
+        },
+        {
+          "title": "Share a link",
+          "start": 100.031
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "9.5",
+      "slug": "change-3d-model",
+      "title": "Change the 3D model",
+      "thumbTitle": "Change the 3D model",
+      "playlist": 9,
+      "promise": "correct a tower's footprint or floor heights without losing its progress",
+      "roles": [
+        "Project manager"
+      ],
+      "watchFirst": {
+        "id": "9.1",
+        "title": "Build a tower's 3D model in a minute"
+      },
+      "next": {
+        "id": "9.6",
+        "title": "Roads in 3D"
+      },
+      "guideStep": "34",
+      "script": "e2e/videos/9.5-change-3d-model.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "locations",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "edit 3D model",
+        "floor height",
+        "footprint"
+      ],
+      "topicHashtag": "3DView",
+      "goodToKnow": [
+        "An outline is one ring, so a courtyard cannot be drawn yet."
+      ],
+      "thumbCrop": {
+        "x": 420,
+        "y": 200,
+        "width": 1000,
+        "height": 936
+      },
+      "contentHash": "d97bd604efa84993",
+      "videoHash": "88bcb22a93e6757e",
+      "durationSeconds": 94.797,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Edit model",
+          "start": 11.553
+        },
+        {
+          "title": "Change a height",
+          "start": 37.769
+        },
+        {
+          "title": "Save and build",
+          "start": 52.052
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "9.6",
+      "slug": "roads-3d",
+      "title": "Roads in 3D - layers, section cut and fly along",
+      "thumbTitle": "Roads in 3D",
+      "playlist": 9,
+      "promise": "set a road's cross-section and see which layers are laid under the surface",
+      "roles": [
+        "Project manager",
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "8.4",
+        "title": "Import the alignment and read the road map"
+      },
+      "next": {
+        "id": "10.1",
+        "title": "Connect with an API key"
+      },
+      "guideStep": "36",
+      "script": "e2e/videos/9.6-roads-3d.video.ts",
+      "needsGpu": true,
+      "permission": {
+        "module": "locations",
+        "action": "edit"
+      },
+      "routes": [
+        "/projects/$projectId/space"
+      ],
+      "tags": [
+        "road 3D",
+        "pavement layers",
+        "section cut"
+      ],
+      "topicHashtag": "Roads",
+      "goodToKnow": [
+        "One cross-section is used along the whole road.",
+        "Culverts and bridges are not drawn in 3D yet."
+      ],
+      "thumbCrop": {
+        "x": 480,
+        "y": 150,
+        "width": 1100,
+        "height": 1030
+      },
+      "contentHash": "e076d0c4279b81e3",
+      "videoHash": "c1f490aecca26c99",
+      "durationSeconds": 197.468,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "Set the cross-section",
+          "start": 11.586
+        },
+        {
+          "title": "Peel the layers",
+          "start": 78.443
+        },
+        {
+          "title": "Section cut",
+          "start": 102.472
+        },
+        {
+          "title": "The failed compaction test",
+          "start": 122.609
+        },
+        {
+          "title": "Fly along",
+          "start": 155.768
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    },
+    {
+      "id": "10.1",
+      "slug": "api-key",
+      "title": "Connect a camera AI system with an API key",
+      "thumbTitle": "Connect with an API key",
+      "playlist": 10,
+      "promise": "create an API key for Photon or another system, copy it once, see when it was last used, and revoke it",
+      "roles": [
+        "Director"
+      ],
+      "watchFirst": {
+        "id": "2.4",
+        "title": "Company defaults, home screens and parties"
+      },
+      "next": {
+        "id": "0.1",
+        "title": "Introduction"
+      },
+      "guideStep": "09",
+      "script": "e2e/videos/10.1-api-key.video.ts",
+      "permission": {
+        "module": "integrations",
+        "action": "create"
+      },
+      "routes": [
+        "/settings/integrations"
+      ],
+      "tags": [
+        "API key",
+        "camera AI",
+        "integration"
+      ],
+      "topicHashtag": "Integrations",
+      "goodToKnow": [
+        "Only the company admin role manages API keys unless you give the right to another role."
+      ],
+      "thumbCrop": {
+        "x": 575,
+        "y": 250,
+        "width": 900,
+        "height": 842
+      },
+      "contentHash": "7d9f384f048b44a1",
+      "videoHash": "b8aa28afbf2d735d",
+      "durationSeconds": 121.771,
+      "chapters": [
+        {
+          "title": "Introduction",
+          "start": 0
+        },
+        {
+          "title": "What a key is for",
+          "start": 13.474
+        },
+        {
+          "title": "Create a key",
+          "start": 40.41
+        },
+        {
+          "title": "Copy it once",
+          "start": 55.236
+        },
+        {
+          "title": "Revoke",
+          "start": 81.157
+        }
+      ],
+      "youtube": null,
+      "status": "rendered"
+    }
+  ]
+}

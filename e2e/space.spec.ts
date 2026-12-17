@@ -164,6 +164,12 @@ test.describe("building", () => {
     await row.click();
     await expect(row).toHaveAttribute("aria-current", "true");
     await expect(panelHeading(page)).toHaveText("Floor 3");
+    // Sorted, the two towers' floors of the same name read apart by their tower.
+    await table.getByRole("button", { name: "Name", exact: true }).click();
+    const namesakes = table.getByRole("row").filter({ has: page.getByText("Floor 3", { exact: true }) });
+    await expect(namesakes).toHaveCount(2);
+    await expect(namesakes.nth(0)).toContainText("Tower 1");
+    await expect(namesakes.nth(1)).toContainText("Tower 2");
     noErrors();
   });
 
@@ -204,6 +210,25 @@ test.describe("building", () => {
     await page.goBack();
     await expect(page).not.toHaveURL(/\/space/);
     await expect(page.getByLabel("Tower 2 stack")).toBeVisible();
+    noErrors();
+  });
+
+  test("edit model: a tower's footprint step shows the other towers, named in the map's legend", async ({ page }) => {
+    test.setTimeout(120_000);
+    const noErrors = watchConsole(page);
+    await login(page);
+    await pick(page, "Switch project", /^Whitefield Residences/);
+    await page.getByTitle("Open Tower 2 in 3D").click();
+    await waitForSpace(page);
+    await expect(panelHeading(page)).toHaveText("Tower 2");
+    await page.getByTestId("space-edit-model").click();
+    const setup = page.getByTestId("building-setup");
+    await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Closed outline");
+    await expect(setup.locator(".pmis-map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+    // Tower 1 is drawn for context, so Tower 2 is traced beside it; the legend says what the grey outline is.
+    await expect(setup.locator(".pmis-map")).toContainText("Other towers");
+    await setup.getByRole("button", { name: "Close setup" }).click();
+    await waitForSpace(page);
     noErrors();
   });
 

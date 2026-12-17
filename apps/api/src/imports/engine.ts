@@ -248,9 +248,10 @@ function validateSource(input: Omit<PlanInput, "existing">, source: readonly Sou
   const inputs = importFields(def, visible);
   return source.map((src) => {
     const notes = (src.issues ?? []).map((i) => ({ ...i, column: i.column ?? (i.field ? (mapping[i.field] ?? null) : null) }));
-    if (src.ignored !== undefined) return { rowNumber: src.rowNumber, cells: {}, row: null, issues: notes, ignored: src.ignored };
     const fields = inputs.filter((f) => f.key in src.cells);
     const raw = Object.fromEntries(fields.map((f) => [f.key, src.cells[f.key] ?? null]));
+    // A row left out keeps the cells the role sees, only for showing which row it was; it is never planned.
+    if (src.ignored !== undefined) return { rowNumber: src.rowNumber, cells: raw, row: null, issues: notes, ignored: src.ignored };
     const res = validateRow({ ...def, fields }, raw, { ...context, visible });
     return {
       rowNumber: src.rowNumber,
@@ -287,7 +288,8 @@ export function matchRows(input: Omit<PlanInput, "table" | "headerRow">, validat
 
   for (const v of validated) {
     if (v.ignored !== undefined) {
-      out.push({ rowNumber: v.rowNumber, action: "skip", businessKey: "", matchKey: "", values: {}, row: {}, recordId: null, before: null, existing: null, issues: [{ field: "", column: null, message: v.ignored, level: "warning" }, ...v.issues], ignored: true });
+      // The cells as written, so the screen shows which row was left out; nothing of it is saved.
+      out.push({ rowNumber: v.rowNumber, action: "skip", businessKey: "", matchKey: "", values: v.cells, row: {}, recordId: null, before: null, existing: null, issues: [{ field: "", column: null, message: v.ignored, level: "warning" }, ...v.issues], ignored: true });
       continue;
     }
     const row = v.row ?? {};

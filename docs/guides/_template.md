@@ -13,7 +13,7 @@ Rules:
 - English only. Name screens, menus and buttons exactly as a building company sees them by default, in double quotes.
 - Read the screen texts from the code (apps/web/src) or the running app, never from memory.
 - Link to ADRs, docs/domain-model.md and docs/demo-script.md for facts and rules; do not copy them.
-- Never quote the contents of gitignored customer files in docs/samples; naming them is fine.
+- Never use, name or quote customer files (docs/samples is for those, and is gitignored); a guide uses only the invented files in docs/guides/files.
 - The id is permanent once published. Never renumber.
 - routes: the web route paths whose "?" opens this step, exactly as written in apps/web/src/router.tsx.
 Delete this comment in the real file.

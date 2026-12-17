@@ -97,6 +97,8 @@ export interface VerticalPack {
   overview: { kind: "stack"; column: string; level: string } | { kind: "map" };
   /** How the 3D space draws this vertical (plan 3d-space-phase-a): a stack of levels in columns, or a road corridor. */
   space: SpacePackConfig;
+  /** An invented project of this vertical, shown as the example in the new project form; never a real project or place. */
+  exampleProject: { name: string; code: string };
 }
 
 export interface LabelForms {
@@ -156,6 +158,7 @@ export const BUILDING_PACK: VerticalPack = {
   labels: {},
   overview: { kind: "stack", column: "tower", level: "floor" },
   space: { kind: "stack", column: "tower", level: "floor", groundLevel: "Ground" },
+  exampleProject: { name: "Lakeview Residences", code: "LVR-01" },
 };
 
 export const ROAD_PACK: VerticalPack = {
@@ -187,6 +190,7 @@ export const ROAD_PACK: VerticalPack = {
   },
   overview: { kind: "map" },
   space: { kind: "corridor" },
+  exampleProject: { name: "Ring road widening, km 0 to 12", code: "RRW-01" },
 };
 
 export const VERTICAL_PACKS: Record<VerticalKey, VerticalPack> = {

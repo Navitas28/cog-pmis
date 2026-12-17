@@ -1,0 +1,116 @@
+<!doctype html>
+<!--
+  Thumbnail template, 1280 x 720 (docs/video-branding.md section 8).
+  Open with ?id=3.3, ?id=5.1 or ?id=0.1 for the built-in samples.
+  The renderer sets window.__VIDEO__ with page.addInitScript from the manifest, then:
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.body.dataset.ready === "true");
+    await page.screenshot({ path: "thumb.jpg", type: "jpeg", quality: 90 });
+  It throws (data-ready="error") if the title does not fit at 64 px, so the manifest is fixed instead.
+  The screen detail is the poster frame cropped by thumbCrop; without a poster a faux screen is drawn.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thumbnail template</title>
+<style>
+  :root { --ink: #1f2430; --muted: #616a7a; --line: #e6e8ee; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; height: 720px; overflow: hidden; background: #ffffff;
+         font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); }
+  .thumb { position: relative; width: 1280px; height: 720px; }
+  .band { position: absolute; left: 0; top: 0; width: 1280px; height: 16px; background: var(--strong); }
+  .badge { position: absolute; left: 56px; top: 72px; height: 84px; padding: 0 32px; border-radius: 42px;
+           background: var(--strong); color: #fff; font-size: 52px; font-weight: 800; line-height: 84px; letter-spacing: -0.01em; }
+  .title { position: absolute; left: 56px; top: 196px; width: 584px; font-size: 80px; font-weight: 800;
+           line-height: 1.1; letter-spacing: -0.02em; }
+  .playlist { position: absolute; left: 56px; top: 542px; font-size: 30px; font-weight: 600; color: var(--strong); }
+  .logo { position: absolute; left: 56px; top: 616px; width: 260px; height: 50px; }
+  .panel { position: absolute; left: 680px; top: 72px; width: 552px; height: 520px; border-radius: 24px;
+           background: var(--soft); padding: 24px; }
+  .shot { width: 100%; height: 100%; border-radius: 16px; overflow: hidden; background: #fff no-repeat;
+          box-shadow: 0 12px 32px rgba(31, 36, 48, 0.16); }
+  /* Faux screen detail, only for the mockup when there is no poster frame. */
+  .faux { padding: 28px; display: flex; flex-direction: column; gap: 14px; height: 100%; }
+  .faux .head { font-size: 22px; font-weight: 700; }
+  .faux .row { display: flex; gap: 12px; align-items: center; height: 44px; padding: 0 14px; border: 1px solid var(--line);
+               border-radius: 10px; font-size: 18px; color: var(--muted); }
+  .faux .row b { color: var(--ink); font-weight: 600; flex: 1; }
+  .faux .ok { width: 26px; height: 26px; border-radius: 13px; background: #15803d; color: #fff; font-size: 16px;
+              display: grid; place-items: center; }
+  .faux .btn { align-self: flex-start; margin-top: auto; padding: 12px 26px; border-radius: 999px;
+               background: #5b50e8; color: #fff; font-size: 18px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="thumb">
+  <div class="band"></div>
+  <div class="badge" id="badge"></div>
+  <div class="title" id="title"></div>
+  <div class="playlist" id="playlist"></div>
+  <svg class="logo" viewBox="24.6 54.5 189 36.4" aria-label="cognecto">
+    <image href="logo/Group%20310.svg" width="250" height="150"/>
+  </svg>
+  <div class="panel"><div class="shot" id="shot"></div></div>
+</div>
+<script>
+  const PLAYLISTS = {
+    0: ["Start here", "#114A9C", "#eaf1fb"],
+    1: ["Getting started", "#0e7490", "#e8f6f9"],
+    2: ["Company setup", "#7a3ec8", "#f3ecfd"],
+    3: ["Set up a building project", "#15803d", "#edf9f0"],
+    4: ["Start from MS Project or Primavera", "#5b50e8", "#f1f0fe"],
+    5: ["Daily site work", "#c2410c", "#fbf2ec"],
+    6: ["Billing and money", "#be185d", "#fdeef5"],
+    7: ["Monthly review and reports", "#a16207", "#fcf6e6"],
+    8: ["Roads", "#475569", "#f1f4f8"],
+    9: ["The 3D view", "#1f2430", "#eef0f4"],
+    10: ["Connect other systems", "#4d7c0f", "#f1f7e8"],
+  };
+  // Samples standing in for manifest entries. poster and thumbCrop come from the render in the real pipeline.
+  const SAMPLES = {
+    "0.1": { id: "0.1", thumbTitle: "Cognecto PMIS in 3 minutes", head: "Portfolio", btn: "Open project", rows: ["Building project", "Road project", "Approvals waiting"] },
+    "3.3": { id: "3.3", thumbTitle: "Import your BOQ from Excel", head: "Match the columns", btn: "Check rows", rows: ["Item number", "Description", "Quantity", "Rate"] },
+    "5.1": { id: "5.1", thumbTitle: "Record site progress", head: "Floor 3 progress", btn: "Add photos", rows: ["Shuttering", "Reinforcement", "Slab cast"] },
+  };
+  const id = new URLSearchParams(location.search).get("id") || "3.3";
+  const v = window.__VIDEO__ || SAMPLES[id] || SAMPLES["3.3"];
+  const [name, strong, soft] = PLAYLISTS[Number(v.id.split(".")[0])];
+  const root = document.documentElement.style;
+  root.setProperty("--strong", strong);
+  root.setProperty("--soft", soft);
+  document.getElementById("badge").textContent = v.id;
+  document.getElementById("playlist").textContent = name;
+  const title = document.getElementById("title");
+  title.textContent = v.thumbTitle;
+
+  const shot = document.getElementById("shot");
+  if (v.poster && v.thumbCrop) {
+    // Scale the crop to fill the 504 x 472 inner box (panel minus 24 px padding on each side).
+    const c = v.thumbCrop, s = Math.max(504 / c.width, 472 / c.height);
+    shot.style.backgroundImage = `url("${v.poster}")`;
+    shot.style.backgroundSize = `${v.posterWidth * s}px ${v.posterHeight * s}px`;
+    shot.style.backgroundPosition = `${-c.x * s}px ${-c.y * s}px`;
+  } else {
+    shot.innerHTML = `<div class="faux"><div class="head"></div>${v.rows.map((r) =>
+      `<div class="row"><span class="ok">&#10003;</span><b></b><span>done</span></div>`).join("")}<div class="btn"></div></div>`;
+    shot.querySelector(".head").textContent = v.head;
+    shot.querySelector(".btn").textContent = v.btn;
+    shot.querySelectorAll(".row b").forEach((b, i) => { b.textContent = v.rows[i]; });
+  }
+
+  // Fit the title: at most 3 lines, 80 px down to 64 px, else fail the render.
+  document.fonts.ready.then(() => {
+    const words = v.thumbTitle.trim().split(/\s+/).length;
+    let size = 80;
+    const fits = () => title.scrollHeight <= Math.ceil(size * 1.1 * 3) + 1 && title.scrollWidth <= 584;
+    title.style.fontSize = size + "px";
+    while (!fits() && size > 64) { size -= 2; title.style.fontSize = size + "px"; }
+    const ok = fits() && words >= 2 && words <= 5 && v.thumbTitle.length <= 26;
+    document.body.dataset.ready = ok ? "true" : "error";
+    if (!ok) console.error(`thumbTitle "${v.thumbTitle}" breaks the rules: 2 to 5 words, at most 26 characters, 3 lines at 64 px or more`);
+  });
+</script>
+</body>
+</html>

@@ -128,16 +128,25 @@ describe("period review", () => {
     expect(closed.period.status).toBe("closed");
     expect(closed.rows.map((r) => [r.allocationId, r.plan, r.target, r.achieved])).toEqual(live.rows.map((r) => [r.allocationId, r.plan, r.target, r.achieved]));
 
-    // Late entry dated inside the closed period: live figures would move, the snapshot does not.
+    // Late entry dated inside the closed period: live figures would move, the snapshot does not. The seed's work goes on
+    // to today, so later in the month every allocation worked in the period may be done: then the late entry is a
+    // correction down, which moves the live figures just the same.
     const open_ = await db.query(
       `select a.id from allocations a where a.project_id = $1 and a.quantity - coalesce((select sum(quantity) from progress_entries pe where pe.allocation_id = a.id), 0) > 0.01`,
       [building],
     );
     const notDone = new Set(open_.rows.map((r) => r.id as string));
-    const row = closed.rows.find((r) => r.achieved > 0 && notDone.has(r.allocationId))!;
+    const worked = closed.rows.filter((r) => r.achieved > 0);
+    const row = worked.find((r) => notDone.has(r.allocationId)) ?? worked[0]!;
+    const more = notDone.has(row.allocationId);
     await pm
       .post(`/api/v1/projects/${building}/progress-entries`)
-      .send({ mode: "allocations", workDate: open.end, entries: [{ allocationId: row.allocationId, quantity: 0.01 }] })
+      .send({
+        mode: "allocations",
+        workDate: open.end,
+        ...(more ? {} : { note: "Late correction of the closed month" }),
+        entries: [{ allocationId: row.allocationId, quantity: more ? 0.01 : -0.01 }],
+      })
       .expect(201);
     expect((await review(building, open.id)).rows.find((r) => r.allocationId === row.allocationId)!.achieved).toBe(row.achieved);
 

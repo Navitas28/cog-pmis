@@ -7,6 +7,8 @@ export interface SpaceTableRow {
   id: string;
   name: string;
   nodeType: string;
+  /** The parent node's name ("Tower 1" for a floor), so a sorted row reads apart from its namesakes; null at the top. */
+  parent: string | null;
   /** Depth in the tree, for the indent in tree order. */
   depth: number;
   percent: number | null;
@@ -34,6 +36,7 @@ export function spaceTableRows(
 ): SpaceTableRow[] {
   const figures = new Map(frame?.nodes.map((n) => [n.id, n]));
   const estimates = new Map(ai.map((a) => [a.id, a.percent]));
+  const names = new Map(model.nodes.map((n) => [n.id, n.name]));
   return model.nodes.map((n) => {
     const f = figures.get(n.id);
     const percent = f?.percent ?? null;
@@ -43,6 +46,7 @@ export function spaceTableRows(
       id: n.id,
       name: n.name,
       nodeType: n.nodeType,
+      parent: (n.parentId && names.get(n.parentId)) ?? null,
       depth: n.depth,
       percent,
       plannedPercent,

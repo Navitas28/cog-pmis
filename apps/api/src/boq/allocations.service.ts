@@ -50,7 +50,11 @@ export class AllocationsService {
       where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId}
         ${filter.boqItemId ? sql`and a.boq_item_id = ${filter.boqItemId}` : sql``}
         ${filter.locationNodeId ? sql`and n.path <@ (select path from location_nodes where id = ${filter.locationNodeId} and tenant_id = ${ctx.tenantId})` : sql``}
-      order by b.path, a.from_chainage nulls first, n.path, a.layer nulls first, a.side nulls first, a.id
+      -- In the order of the location tree (sibling order from the root down), as the Locations page lists it: Floor 1
+      -- to Floor 5, not the order of their ids in the path.
+      order by b.path, a.from_chainage nulls first,
+        (select array_agg(p.sort order by nlevel(p.path)) from location_nodes p where p.tenant_id = a.tenant_id and p.project_id = a.project_id and p.path @> n.path),
+        n.code, a.layer nulls first, a.side nulls first, a.id
     `);
     return res.rows.map((r: Record<string, unknown>) => ({
       id: String(r.id),

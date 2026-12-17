@@ -211,17 +211,19 @@ export function readBoqRows(input: BoqReadInput): SourceRow[] {
     const amountRaw = amountAt(r);
     const hasLocationQty = locationColumns.some((c) => typeof row[c] === "number");
 
+    // A row left out keeps its text, so the check shows which row it was ("Sub Total - Earthwork").
+    const asWritten: Record<string, ImportCell> = name ? { name } : {};
     if (!rawCode && (!name || SUMMARY_ROW.test(name))) {
-      out.push({ rowNumber, cells: {}, ignored: name ? "Total or tax row" : "No code or description" });
+      out.push({ rowNumber, cells: asWritten, ignored: name ? "Total or tax row" : "No code or description" });
       continue;
     }
     if (!rawCode && qtyRaw === null && rateRaw === null && !hasLocationQty) {
       if (!last || (name && (NOTE_ROW.test(name) || name.length > 400))) {
-        out.push({ rowNumber, cells: {}, ignored: "Note" });
+        out.push({ rowNumber, cells: asWritten, ignored: "Note" });
         continue;
       }
       if (amountRaw !== null) {
-        out.push({ rowNumber, cells: {}, ignored: "Total or tax row" });
+        out.push({ rowNumber, cells: asWritten, ignored: "Total or tax row" });
         continue;
       }
       last.description = last.description ? `${last.description} ${name}` : name;
@@ -238,7 +240,7 @@ export function readBoqRows(input: BoqReadInput): SourceRow[] {
         rawCode = `${lastMainCode}.${LETTERS[n - 1] ?? n}`;
         issues.push(warn("code", `No code in the file; numbered as ${rawCode}`));
       } else {
-        out.push({ rowNumber, cells: {}, ignored: rateRaw !== null || amountRaw !== null ? "Priced row without a code (check in Excel)" : "Quantity-only row without a code" });
+        out.push({ rowNumber, cells: asWritten, ignored: rateRaw !== null || amountRaw !== null ? "Priced row without a code (check in Excel)" : "Quantity-only row without a code" });
         continue;
       }
     }

@@ -152,7 +152,20 @@ function WorkflowCard({ workflow, people, roles, canEdit, seesAmounts }: { workf
                       </td>
                       {seesAmounts && (
                         <td className="py-3 pr-3">
-                          <Input aria-label="From amount" inputMode="decimal" placeholder="Any amount" value={s.minAmount ?? ""} onChange={(e) => update(i, { minAmount: e.target.value.trim() === "" ? null : e.target.value.trim() })} />
+                          <Input
+                            aria-label="From amount"
+                            aria-describedby={`${workflow.recordType}-step-${i}-amount`}
+                            inputMode="decimal"
+                            placeholder="Any amount"
+                            value={s.minAmount ?? ""}
+                            onChange={(e) => update(i, { minAmount: e.target.value.trim() === "" ? null : e.target.value.trim() })}
+                          />
+                          {/* The typed rupees read back in lakh and crore, so 10000000 is plainly ₹1.00 Cr. */}
+                          {s.minAmount !== null && Number(s.minAmount) > 0 && (
+                            <p id={`${workflow.recordType}-step-${i}-amount`} className="tabular mt-1 text-[0.8125rem] text-muted">
+                              From {formatMoneyShort(s.minAmount)}
+                            </p>
+                          )}
                         </td>
                       )}
                       <td className="py-3 text-right">

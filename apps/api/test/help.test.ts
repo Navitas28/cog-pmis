@@ -134,10 +134,22 @@ describe("help module", () => {
 
     it("lists the allow-listed samples with the guides that use them", async () => {
       const samples = (await engineer.get("/api/v1/help/samples").expect(200)).body as HelpSample[];
-      expect(samples.map((s) => s.name)).toEqual(["sample-building-boq.xlsx", "sample-building-schedule.xlsx", "sample-road-boq.xlsx", "sample-road-schedule.xml", "tower-block-schedule.xml", "road-centreline.kml"]);
+      expect(samples.map((s) => s.name)).toEqual([
+        "sample-building-boq.xlsx",
+        "sample-building-schedule.xlsx",
+        "sample-road-boq.xlsx",
+        "sample-road-schedule.xml",
+        "tower-block-schedule.xml",
+        "tamarind-grove-programme.xml",
+        "tamarind-grove-contract-boq.xlsx",
+        "neelvana-residency-p6.xer",
+        "road-centreline.kml",
+      ]);
       const boq = samples.find((s) => s.name === "sample-building-boq.xlsx")!;
       expect(boq.sizeBytes).toBe(fs.statSync(path.join(root, "docs/guides/files/sample-building-boq.xlsx")).size);
       expect(boq.usedBy).toContain("05-boq-import");
+      expect(samples.find((s) => s.name === "tamarind-grove-programme.xml")!.usedBy).toEqual(expect.arrayContaining(["18-new-project-from-a-schedule-file", "22-schedule-reimport-and-other-formats"]));
+      expect(samples.find((s) => s.name === "tamarind-grove-contract-boq.xlsx")!.usedBy).toContain("20-boq-import-with-pairing");
     });
 
     it("downloads an allowed file as an attachment", async () => {
@@ -157,7 +169,7 @@ describe("help module", () => {
       const names = [
         "project.mpp",
         "sample-tower-boq.xls",
-        "Mantri%20Flora%20BOQ.xlsx",
+        "Customer%20contract%20BOQ.xlsx",
         "README.md",
         "SAMPLE-BUILDING-BOQ.XLSX",
         "..%2Fsamples%2Fsample-building-boq.xlsx",

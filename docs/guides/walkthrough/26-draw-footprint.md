@@ -40,7 +40,7 @@ The admin or project manager from [step 25](25-open-3d-view.md), on the footprin
 
 - "Continue" stays disabled with an open or self-crossing outline.
 - After "Continue" the "Footprint" step in the header shows a tick and the area, and clicking it brings the outline back unchanged.
-- Other towers already shaped show on the map, so a second tower is drawn beside them, not on top.
+- Other towers already shaped show on the map in grey with a white edge, named "Other towers" in the legend under the map, so a second tower is drawn beside them, not on top.
 
 ## Why
 

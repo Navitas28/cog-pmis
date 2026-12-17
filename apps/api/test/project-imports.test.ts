@@ -103,7 +103,7 @@ describe("project import", () => {
   let sample: ProjectImportView;
   it("converts the sample project.mpp and previews towers, floors, draft BOQ items, activities, links, calendar and baseline", async () => {
     answer = { status: 200, body: mppDoc };
-    sample = await converted(pm, mpp(), "project.mpp", { newCustomerName: `Mantri ${unique}` });
+    sample = await converted(pm, mpp(), "project.mpp", { newCustomerName: `Customer ${unique}` });
     expect(sample).toMatchObject({ status: "previewed", error: null, converted: true, reader: "converted_schedule", needsProject: false, projectKey: "1", fileName: "project.mpp" });
     const p = sample.preview!;
     expect(p.levels.map((l) => l.role)).toEqual(["activity_only", "boq_group", "boq_item", "location", "sub_item"]);
@@ -406,7 +406,7 @@ describe("project import", () => {
     expect(xml).toMatchObject({ status: "previewed", reader: "msproject", error: null });
     // MS Project's project summary task (task 0) is the file itself, not a line of the outline, as in a schedule import.
     expect(xml.preview!.activities.count).toBe(26);
-    expect(xml.preview!.outline.map((n) => n.name)).not.toContain("SH-17 Widening programme");
+    expect(xml.preview!.outline.map((n) => n.name)).not.toContain("Hosakere Bypass programme");
     expect(new Set(xml.preview!.outline.map((n) => n.outlineNumber)).size).toBe(xml.preview!.outline.length);
 
     const before = Date.now();

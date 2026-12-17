@@ -22,7 +22,7 @@ echarts.use([BarChart, LineChart, GridComponent, LegendComponent, MarkLineCompon
 
 const C = { baseline: "#b9b3f6", baselineLine: "#8f87ee", actual: "#5b50e8", forecast: "#f0a35e", net: "#15803d", grid: "#eef0f4", text: "#616a7a" };
 
-const FONT = "Inter, ui-sans-serif, system-ui, sans-serif";
+const FONT = "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif";
 const INFLOW = [
   { value: "billed", label: "Billed" },
   { value: "certified", label: "Certified" },

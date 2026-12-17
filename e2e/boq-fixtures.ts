@@ -26,7 +26,7 @@ const head = (sl: string | null, prefix: string, no: string, name: string): Cell
 const line = (sl: string | null, prefix: string | null, no: string, name: string, unit: string, qty: number, rate: number): Cell[] => [sl, prefix, no, name, unit, qty, rate, qty * rate];
 
 /**
- * A contract BOQ laid out like the customer's (Mantri Flora) for docs/samples/project.mpp: notes and subtotals, a code
+ * A contract BOQ laid out like the customer's for docs/samples/project.mpp: notes and subtotals, a code
  * split over two columns, lettered sub-items, names written a little differently from the schedule's task names.
  *
  * It prices every draft leaf of the schedule but one. The schedule names two items the same twice ("Columns & around

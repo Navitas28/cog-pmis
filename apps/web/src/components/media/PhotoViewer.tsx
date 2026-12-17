@@ -3,6 +3,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, Download, MapPin, User, X } f
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+import { formatBytes } from "@/lib/format";
 import { mediaUrl } from "@/lib/uploads";
 
 export interface ViewerPhoto extends MediaSummary {
@@ -129,4 +130,3 @@ export function PhotoViewer({
 }
 
 const formatStamp = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-export const formatBytes = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);

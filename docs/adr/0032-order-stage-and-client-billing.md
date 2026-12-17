@@ -41,4 +41,4 @@ Our vendors do not bid in the product and do not sign in: the company negotiates
 - One project screen for the stage, Order, with records opening in modals and linked from approvals, notifications and comments.
 - Invoices and payments from the client are on each running bill's page (changed 16 December 2026: two billing screens confused users).
   Proposals and client orders stay as an optional screen off the menu, reached from the links to their records.
-- A vendor portal, inventory, bank files and tax breakups are left out on purpose; see shortcuts 123 to 130.
+- A vendor portal, inventory, bank files and tax breakups are left out on purpose; see shortcuts 130 to 137.

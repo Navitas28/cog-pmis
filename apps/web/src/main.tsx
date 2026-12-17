@@ -1,3 +1,5 @@
+// Inter is self-hosted, so the app looks the same on every machine and in the help videos.
+import "@fontsource-variable/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";

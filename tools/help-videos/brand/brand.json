@@ -1,0 +1,149 @@
+{
+  "product": "Cognecto PMIS",
+  "channel": {
+    "name": "Cognecto",
+    "handle": "@cognecto-ai",
+    "url": "https://www.youtube.com/@cognecto-ai"
+  },
+  "contact": {
+    "line": "Contact the Cognecto team at info@cognecto.com",
+    "email": "info@cognecto.com",
+    "website": "www.cognecto.com",
+    "websiteUrl": "https://www.cognecto.com"
+  },
+  "colours": {
+    "blue500": "#1F60C0",
+    "blue600": "#114A9C",
+    "blue700": "#0D4493",
+    "blue50": "#eaf1fb",
+    "blue200": "#c4d6f1",
+    "ink": "#1f2430",
+    "muted": "#616a7a",
+    "line": "#e6e8ee",
+    "canvas": "#fbfbfd"
+  },
+  "logos": {
+    "horizontalBlue": {
+      "file": "Group 310.svg",
+      "size": [
+        250,
+        150
+      ],
+      "crop": [
+        24.63,
+        54.52,
+        188.96,
+        36.4
+      ]
+    },
+    "horizontalWhite": {
+      "file": "Group 253.svg",
+      "size": [
+        250,
+        150
+      ],
+      "crop": [
+        30.3,
+        60.2,
+        183.29,
+        34.29
+      ]
+    },
+    "mark": {
+      "file": "Group 314.svg",
+      "size": [
+        150,
+        150
+      ],
+      "crop": [
+        43.51,
+        44.32,
+        55.49,
+        62.41
+      ]
+    }
+  },
+  "playlists": {
+    "0": {
+      "name": "Start here",
+      "strong": "#114A9C",
+      "soft": "#eaf1fb",
+      "videos": 1
+    },
+    "1": {
+      "name": "Getting started",
+      "strong": "#0e7490",
+      "soft": "#e8f6f9",
+      "videos": 4
+    },
+    "2": {
+      "name": "Company setup",
+      "strong": "#7a3ec8",
+      "soft": "#f3ecfd",
+      "videos": 4
+    },
+    "3": {
+      "name": "Set up a building project",
+      "strong": "#15803d",
+      "soft": "#edf9f0",
+      "videos": 9
+    },
+    "4": {
+      "name": "Start from MS Project or Primavera",
+      "strong": "#5b50e8",
+      "soft": "#f1f0fe",
+      "videos": 6
+    },
+    "5": {
+      "name": "Daily site work",
+      "strong": "#c2410c",
+      "soft": "#fbf2ec",
+      "videos": 4
+    },
+    "6": {
+      "name": "Billing and money",
+      "strong": "#be185d",
+      "soft": "#fdeef5",
+      "videos": 6
+    },
+    "7": {
+      "name": "Monthly review and reports",
+      "strong": "#a16207",
+      "soft": "#fcf6e6",
+      "videos": 3
+    },
+    "8": {
+      "name": "Roads",
+      "strong": "#475569",
+      "soft": "#f1f4f8",
+      "videos": 4
+    },
+    "9": {
+      "name": "The 3D view",
+      "strong": "#1f2430",
+      "soft": "#eef0f4",
+      "videos": 6
+    },
+    "10": {
+      "name": "Connect other systems",
+      "strong": "#4d7c0f",
+      "soft": "#f1f7e8",
+      "videos": 1
+    }
+  },
+  "youtube": {
+    "categoryId": "27",
+    "language": "en-IN",
+    "everyVideoTags": [
+      "Cognecto PMIS",
+      "Cognecto",
+      "construction project management software",
+      "contractor software India",
+      "construction management India"
+    ],
+    "hashtags": [
+      "#CognectoPMIS",
+      "#ConstructionManagement"
+    ]
+  }
+}

@@ -32,6 +32,7 @@ const COLUMNS: { key: Exclude<SortKey, "tree">; label: string; numeric: boolean 
 /**
  * Every node with its figures at the frame shown, so colour and 3D are never the only way to read them. In tree order
  * (indented) until a column header sorts it; a sorted column sorts again the other way, a third time back to tree order.
+ * Sorted, a row also names its parent, so "Floor 9" of one tower reads apart from "Floor 9" of another.
  * A row selects its node by click, Enter or Space; the selected row is scrolled into view when the 3D selection moves.
  */
 export function SpaceTable({ rows, selectedId, onSelect, caption, className }: SpaceTableProps): ReactNode {
@@ -41,7 +42,7 @@ export function SpaceTable({ rows, selectedId, onSelect, caption, className }: S
     if (sort.key === "tree") return rows;
     const k = sort.key;
     return [...rows].sort((a, b) => {
-      if (k === "name") return sort.dir * a.name.localeCompare(b.name, undefined, { numeric: true });
+      if (k === "name") return sort.dir * (a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.parent ?? "").localeCompare(b.parent ?? "", undefined, { numeric: true }));
       // Rows without a figure go last whichever way.
       const x = a[k];
       const y = b[k];
@@ -137,6 +138,12 @@ export function SpaceTable({ rows, selectedId, onSelect, caption, className }: S
                     <span className={cn("truncate", selected ? "font-semibold text-brand-700" : "font-medium text-ink")} title={r.name}>
                       {r.name}
                     </span>
+                    {sort.key !== "tree" && r.parent && (
+                      <span className="min-w-0 truncate text-xs text-muted" title={r.parent}>
+                        <span className="sr-only">in </span>
+                        {r.parent}
+                      </span>
+                    )}
                     <span className="hidden shrink-0 text-xs text-slate-400 xl:inline">{L(r.nodeType)}</span>
                   </div>
                 </td>

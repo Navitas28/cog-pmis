@@ -40,7 +40,7 @@ Start from the building project of [step 03](03-create-building-project.md) to [
 - The tile "Activities" reads 17 "plus 4 summaries", with "N linked to BOQ work" under it.
 - Before the freeze, the tile "Baseline" reads "Not frozen" ("Freeze to measure delay") and the S-curve card says "No baseline yet".
 - After the freeze, a toast says "Contract baseline frozen: ₹... planned", the "Baseline" tile shows "Contract baseline" with "Frozen" and today's date, and the "Planned S-curve" card draws the curve.
-- Each activity row shows its WBS code and name, a note line such as "After 2.1 · Suresh Naik", "Projected dates", a timeline bar (red when critical), "Delay" and "Done vs planned".
+- Each activity row shows its WBS code and name, a note line such as "After 2.1 · Manoj Pillai", "Projected dates", a timeline bar (red when critical), "Delay" and "Done vs planned".
 - Activities planned to start before today and not started read "N days late"; one pushed by its predecessor says "Pushed by" and that predecessor's code under the delay.
 - "Critical" rows carry a red "Critical" badge; the others show "Slack N days".
 - Rows with no linked work read "Not linked · Planned N% by time".

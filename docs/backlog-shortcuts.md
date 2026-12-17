@@ -644,7 +644,7 @@ Acceptance:
 | C3 | Short certification reasons; default actual cash basis (open question 9). |
 | C4 | Default working calendar. |
 | D2 | New optional observation fields agreed with Photon. |
-| E1 | Decided: MSG91 (DLT registration in India); no SSO; password login for tenant admins only. Still needed for production: MSG91 account, DLT entity, sender id and OTP template. |
+| E1 | Decided: MSG91 (DLT registration in India); no SSO; password login for tenant admins only. MSG91 account, DLT entity, sender id `COGNCT` and OTP template approved on 2026-12-17; codes go by SMS on the hosted environment since then. |
 | F3 | Production email provider and SMTP account (the SMTP adapter works with any provider). |
 | G2 | Whether role suggestions learn across projects of one company. |
 | G4 | Default days and roles for gap tasks. |

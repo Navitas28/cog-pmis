@@ -56,7 +56,7 @@ describe("schedule, baseline and progress", () => {
       expect(analysis.headerRow).toBe(2);
       expect(analysis.mapping).toEqual({ wbs: 0, name: 1, plannedStart: 2, plannedFinish: 3, predecessors: 4, location: 5, boqItems: 6, owner: 7 });
       expect(batch.counts).toEqual({ create: 21, update: 0, skip: 0, error: 0 });
-      expect(rows.find((r) => r.businessKey === "1.1")!.values).toMatchObject({ plannedStart: "2026-09-01", plannedFinish: "2026-09-30", boqItems: "1.1, 1.2", owner: "Ravi Kumar" });
+      expect(rows.find((r) => r.businessKey === "1.1")!.values).toMatchObject({ plannedStart: "2026-09-01", plannedFinish: "2026-09-30", boqItems: "1.1, 1.2", owner: "Sandeep Kulkarni" });
       expect(rows.find((r) => r.businessKey === "2.3")!.values).toMatchObject({ name: "Floor 3 structure", location: "Tower 1 > Floor 3" });
       // The summary spans its activities.
       expect(rows.find((r) => r.businessKey === "1")!.values).toMatchObject({ plannedStart: "2026-09-01", plannedFinish: "2026-10-11" });
@@ -95,7 +95,7 @@ describe("schedule, baseline and progress", () => {
       const acts = (await pm.get(url("/activities")).expect(200)).body as { wbs: string; depth: number; linkCount: number; value: string; predecessors: string[]; isSummary: boolean; owner: string | null }[];
       expect(acts).toHaveLength(21);
       expect(acts.find((a) => a.wbs === "2")).toMatchObject({ isSummary: true, depth: 0 });
-      expect(acts.find((a) => a.wbs === "2.3")).toMatchObject({ depth: 1, linkCount: 2, owner: "Suresh Naik" });
+      expect(acts.find((a) => a.wbs === "2.3")).toMatchObject({ depth: 1, linkCount: 2, owner: "Manoj Pillai" });
       // Floor 1 structure: 1/5 of RCC 2.2 (1240 m3 x 7750) and of steel 2.3 (148 MT x 71500).
       expect(Number(acts.find((a) => a.wbs === "2.1")!.value)).toBeCloseTo(248 * 7750 + 29.6 * 71500, 0);
       expect(acts.find((a) => a.wbs === "3.2")!.predecessors).toEqual(["2.2FS+14d", "3.1"]);

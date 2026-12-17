@@ -50,6 +50,8 @@ describe("BOQ import: reading a sheet into items", () => {
     expect(r.find("1.1").cells.quantity).toBeNull();
     expect(r.find("1.2").cells.description).toBe("including watering and compaction");
     expect(r.ignored.some((s) => s.reason === "Total or tax row")).toBe(true);
+    // A left-out row keeps its text, so the check shows which row it was.
+    expect(r.rows.find((s) => s.ignored === "Total or tax row")?.cells).toEqual({ name: expect.stringMatching(/^Sub ?total/i) });
     expect(r.find("1.1.a").cells.unit).toBe("m3");
     expect(r.find("2.3").cells.unit).toBe("MT");
     expect(r.messages.filter((m) => m.includes(":error:"))).toEqual([]);

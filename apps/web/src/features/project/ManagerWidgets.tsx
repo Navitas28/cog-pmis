@@ -26,7 +26,7 @@ export function ProjectSetupCard({ projectId, setup }: { projectId: string; setu
         title={`${L("project")} setup`}
         subtitle={
           <>
-            <span className="block">Some data is missing, for example because the {inSentence(L("project"))} came from a schedule file.</span>
+            <span className="block">Some data is still missing.</span>
             <span className="block">{v.guidance}</span>
           </>
         }
