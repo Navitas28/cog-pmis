@@ -1,0 +1,110 @@
+# Puts the next rendered help videos on the Cognecto YouTube channel, always private (docs/generate-video.md, ADR
+# 0031). Runs daily just after YouTube's quota resets at midnight Pacific time; the default quota of 10,000 units
+# takes about 4 videos a day. The videos come from the draft "help-videos-*" releases of the render workflow.
+# The manifest's new YouTube state goes to the branch help-videos-manifest, with a pull request to main.
+#
+# Scheduled or manual only: it holds the YouTube refresh token, so it never runs on pull requests (this repository is
+# public).
+name: Help videos - upload
+
+on:
+  schedule:
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+    inputs:
+      count:
+        description: How many videos to upload (about 4 fit in a day's quota)
+        required: true
+        default: "4"
+
+permissions: {}
+
+concurrency:
+  group: help-videos-upload
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload the next videos, private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      # Reads the draft releases and pushes the manifest branch.
+      contents: write
+      # Opens the manifest pull request.
+      pull-requests: write
+    env:
+      BRANCH: help-videos-manifest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The manifest branch holds the YouTube state of earlier days until its pull request is merged, so carry on from
+      # it, with main merged in.
+      - name: Start from the manifest branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            git merge --no-edit origin/main
+          else
+            git checkout -B "$BRANCH" origin/main
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci && npm run build -w @pmis/shared
+
+      - name: Upload to YouTube
+        id: publish
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          COUNT: ${{ inputs.count || '4' }}
+        run: |
+          set -uo pipefail
+          if ! [[ "$COUNT" =~ ^[1-9][0-9]?$ ]]; then echo "::error::count must be a number from 1 to 99"; exit 1; fi
+          npx tsx tools/help-videos/publish.ts --next "$COUNT" --from-release
+          code=$?
+          # 75: the day's quota is used up; the rest goes tomorrow.
+          if [ "$code" = 75 ]; then echo "::notice::YouTube quota used up for today; the rest is uploaded tomorrow."; exit 0; fi
+          exit "$code"
+
+      - name: End screens to set by hand
+        if: always() && steps.publish.outcome != 'skipped'
+        run: |
+          if [ -f out/videos/end-screens.md ]; then cat out/videos/end-screens.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # Also after a failed run: what was uploaded before the failure is recorded, so it is never uploaded again.
+      - name: Commit the manifest and open or update the pull request
+        if: always() && steps.publish.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- docs/guides/videos.json && [ "$(git rev-list --count origin/main..HEAD)" = 0 ]; then
+            echo "Nothing to record."
+            exit 0
+          fi
+          if ! git diff --quiet -- docs/guides/videos.json; then
+            git add docs/guides/videos.json
+            git commit -m "Help videos: YouTube state after the upload of $(date -u +%F)"
+          fi
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --base main --state open --json number -q '.[].number')" ]; then
+            gh pr create --head "$BRANCH" --base main --title "Help videos: YouTube manifest" \
+              --body "The YouTube ids, playlists and publishing steps of the help videos uploaded by the daily upload workflow (docs/guides/videos.json). Every upload is private; the product owner makes the videos public in YouTube Studio. Merge any time; the workflow carries on from this branch until it is merged."
+          fi

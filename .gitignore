@@ -10,6 +10,8 @@ test-results/
 /storage/
 .DS_Store
 demo.mp4
+# Rendered help videos and their cached voice clips (npm run videos:render).
+out/
 product-walkthrough/work/
 # Real customer files: keep out of git. Only the generated sample-tower-boq.xls is committed; the samples the guides
 # hand out live in docs/guides/files.

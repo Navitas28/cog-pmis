@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { login, newProject, tileValue, uniqueCode, watchConsole } from "./helpers";
+import path from "node:path";
+import { login, newProject, SAMPLES, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog F1b (domain model 20.2, ADR 0021): the generic import wizard (upload, column matching, dry run with per-cell
@@ -169,5 +170,30 @@ test("project manager imports a location tree and a revert is refused while a re
   await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Locations", exact: true })).toBeVisible();
   await expect(page.getByText("Tower B")).toHaveCount(0);
+  noErrors();
+});
+
+test("a BOQ row left out shows its text, and the check dialog stays put when a filter shows fewer rows", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  // The laptop size of the help videos, where the dialog is shorter than the screen.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await login(page);
+  await newProject(page, "Building", uniqueCode("LO"), "Left out rows");
+  await page.getByRole("link", { name: "BOQ", exact: true }).click();
+  await page.getByRole("button", { name: "Import Excel" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, "sample-building-boq.xlsx"));
+  await dialog.getByRole("button", { name: "Check rows" }).click();
+  await expect(tileValue(page, "No change")).toHaveText("1");
+  await expect(dialog.getByRole("row", { name: "Row 5" })).toBeVisible();
+  const before = await dialog.boundingBox();
+
+  await dialog.getByRole("tab", { name: /^No change/ }).click();
+  const subtotal = dialog.getByRole("row", { name: "Row 12" });
+  await expect(subtotal).toContainText("Left out");
+  await expect(subtotal).toContainText("Sub Total - Earthwork");
+  await expect(subtotal).toContainText("Total or tax row");
+  await expect(dialog.getByRole("row", { name: "Row 5" })).toHaveCount(0);
+  expect(await dialog.boundingBox()).toEqual(before);
   noErrors();
 });

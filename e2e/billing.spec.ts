@@ -58,7 +58,7 @@ test("records a measurement with dimensions; it counts once someone else approve
   await pm.page.goto(url);
   await pm.page.getByRole("button", { name: "Approve" }).click();
   await expect(pm.page.getByText("Approved by Vikram Shetty", { exact: false })).toBeVisible();
-  await pm.page.getByRole("link", { name: "Open Measurement" }).click();
+  await pm.page.getByRole("link", { name: "Open measurement" }).click();
   await expect(tileValue(pm.page, "Status")).toHaveText("Approved");
   await pm.page.screenshot({ path: info.outputPath("measurement.png"), fullPage: true });
   pm.noErrors();

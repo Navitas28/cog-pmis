@@ -124,6 +124,21 @@ test("building: draw the site boundary, see it on the portfolio map", async ({ p
   noErrors();
 });
 
+test("the map's own buttons pass under the page header when the page scrolls", async ({ page }) => {
+  await login(page);
+  const map = page.locator(".pmis-map").first();
+  await mapReady(map);
+  const header = page.locator("main header").first();
+  const switcher = map.getByRole("radiogroup", { name: "Base map" });
+  // Scroll until the base map switcher sits under the sticky header.
+  const [switcherTop, headerBottom] = [(await switcher.boundingBox())!.y, (await header.boundingBox())!.y + (await header.boundingBox())!.height];
+  await page.locator("main").evaluate((el, by) => el.scrollBy(0, by), switcherTop - headerBottom + 40);
+  await expect.poll(async () => (await switcher.boundingBox())!.y).toBeLessThan(headerBottom - 20);
+  const box = (await switcher.boundingBox())!;
+  const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("header") !== null, [box.x + box.width / 2, box.y + box.height / 2]);
+  expect(onTop, "the header covers the map's buttons").toBe(true);
+});
+
 type LngLat = [number, number];
 /** Middle of a box the way a web map centres it (Web Mercator), so a click at the map's centre lands on it. */
 function mercatorMiddle(coords: LngLat[]): LngLat {

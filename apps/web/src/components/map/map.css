@@ -13,14 +13,14 @@
   border-color: #475569;
   color: #334155;
   background: rgb(255 255 255 / 0.85);
-  font: 500 11px Inter, system-ui, sans-serif;
+  font: 500 11px "Inter Variable", Inter, system-ui, sans-serif;
   border-radius: 0 0 4px 4px;
 }
 .pmis-map .maplibregl-ctrl-attrib {
-  font: 11px Inter, system-ui, sans-serif;
+  font: 11px "Inter Variable", Inter, system-ui, sans-serif;
 }
 .pmis-map .maplibregl-cooperative-gesture-screen {
-  font: 500 15px Inter, system-ui, sans-serif;
+  font: 500 15px "Inter Variable", Inter, system-ui, sans-serif;
   background: rgb(15 23 42 / 0.45);
 }
 .pmis-map .maplibregl-popup-content {

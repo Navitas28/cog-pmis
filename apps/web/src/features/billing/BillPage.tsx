@@ -244,7 +244,7 @@ export function BillPage() {
               ? `On ${formatDate(b.certifiedOn)}${b.certificationReference ? `, ${b.certificationReference}` : ""}`
               : b.claimedOn
                 ? `${status.label} since ${formatDate(b.claimedOn)}`
-                : `${b.lineCount} lines`
+                : `${b.lineCount} ${b.lineCount === 1 ? "line" : "lines"}`
           }
         />
         <StatTile
@@ -336,7 +336,7 @@ export function BillPage() {
                   const label = `${l.itemCode} at ${placeOf(l)}`;
                   return (
                     <tr key={l.id} className={cn("border-t border-line", short && "bg-amber-50/50")} aria-label={label}>
-                      <td className="min-w-60 px-4 py-2.5">
+                      <td className={cn("px-4 py-2.5", certifying ? "min-w-48" : "min-w-60")}>
                         <span className="font-medium">{l.itemCode}</span> <span className="text-muted">{l.itemName}</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-muted">
@@ -431,7 +431,7 @@ export function BillPage() {
         </CardBody>
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title={`${L("payment_terms")} of this bill`} subtitle="Copied from the contract when the bill was made." />
           <CardBody className="space-y-3 pt-1 text-sm">

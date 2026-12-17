@@ -177,7 +177,9 @@ export function BoqPage() {
         headerName: "Description",
         field: "name",
         flex: 1,
-        minWidth: 220,
+        // Narrow enough that code, description, unit, quantity, rate and amount fit a 1366 px laptop screen
+        // (e2e/boq-tree.spec.ts); a long description is cut with its full text in the tooltip.
+        minWidth: 180,
         editable: (p) => canEdit && !locked(p),
         cellRenderer: DescriptionCell,
         cellClass: (p) => (p.data?.isLeaf ? "" : "font-semibold"),
@@ -187,7 +189,7 @@ export function BoqPage() {
             {
               headerName: L("category"),
               field: "category",
-              width: 120,
+              width: 112,
               // Not a contract field: it changes on confirmed items too. On a parent it is what new sub-items start with.
               editable: () => canEdit,
               cellEditor: "agSelectCellEditor",
@@ -199,11 +201,11 @@ export function BoqPage() {
             } satisfies ColDef<BoqRow>,
           ]
         : []),
-      { headerName: L("measure_unit"), field: "unit", width: 96, editable: leafEditable, ...fillable("unit", leafEditable) },
+      { headerName: L("measure_unit"), field: "unit", width: 72, editable: leafEditable, ...fillable("unit", leafEditable) },
       {
         headerName: "Quantity",
         field: "quantity",
-        width: 110,
+        width: 100,
         type: "rightAligned",
         editable: quantityEditable,
         ...fillable("quantity", quantityEditable),
@@ -222,7 +224,7 @@ export function BoqPage() {
         {
           headerName: "Rate",
           field: "rate",
-          width: 120,
+          width: 112,
           type: "rightAligned",
           editable: rateEditable,
           ...fillable("rate", rateEditable),
@@ -299,7 +301,8 @@ export function BoqPage() {
       {
         headerName: "Status",
         field: "status",
-        width: 140,
+        // Wide enough for "Proposed", "NT" and a pending change such as "+450" side by side.
+        width: 180,
         cellRenderer: (p: ICellRendererParams<BoqRow>) => {
           const r = p.data!;
           const pending = Number(r.pendingQuantity);

@@ -111,6 +111,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | OTP challenge | One request for a one-time code for one phone number: the code's hash, expiry, wrong attempts and when it was used. Rate limits count challenges. |
 | SMS adapter | The component that delivers one-time codes through an SMS provider (MSG91 in India), chosen with `SMS_PROVIDER`. Holds no rules; a development adapter, only when chosen explicitly, shows the code instead of sending it. |
 | Test company | A company marked for internal testers, never a customer (ADR 0028). Every user in it sees the Help module: the tester guides, the sample files and the test checklist. Only the command line sets the mark. |
+| Help video | A short narrated video for customers that shows one task from start to finish, numbered "playlist.video" (3.3). Generated from code: a script performs the steps on an invented sample company while a synthetic voice reads customer-worded narration, separate from the tester guides. Listed in `docs/guides/videos.json` and hosted on the Cognecto YouTube channel (ADR 0031). |
 | Test checklist | Each tester's state of every walkthrough step in a test company: not started, passed, failed or blocked, with a note saying what failed or blocked it. Keyed by the step's permanent id (ADR 0029); the company's admins see every tester's progress. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
@@ -364,6 +365,7 @@ Contents:
 - Default schedule templates (WBS).
 - KPI definitions and dashboard layouts.
 - Labels and terminology.
+- An example project (`exampleProject`), an invented name and code shown as the example in the new project form; never a real project or place.
 - Document categories.
 
 Rules:

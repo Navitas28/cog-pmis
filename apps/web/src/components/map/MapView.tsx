@@ -205,9 +205,10 @@ export default function MapView({ bounds, onReady, children, className, label = 
   );
 
   return (
+    // Isolated: the map's own buttons stack inside the frame, so they pass under the sticky page header.
     <div
       ref={wrap}
-      className={cn("pmis-map relative overflow-hidden rounded-xl border border-line bg-slate-100", fullscreen && "rounded-none border-0", className)}
+      className={cn("pmis-map relative isolate overflow-hidden rounded-xl border border-line bg-slate-100", fullscreen && "rounded-none border-0", className)}
       data-ready={ready}
       data-basemap={basemap}
     >

@@ -16,7 +16,7 @@ import type { CostRisk, PortfolioHome } from "./home-types";
 
 echarts.use([LineChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
 
-const FONT = "Inter, ui-sans-serif, system-ui, sans-serif";
+const FONT = "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif";
 const C = { inflowPlan: "#8f87ee", inflow: "#5b50e8", forecast: "#f0a35e", outflowPlan: "#94a3b8", outflow: "#0f766e", grid: "#eef0f4", text: "#616a7a" };
 
 /** Short axis money: "₹1.8 Cr", "₹90 L". */

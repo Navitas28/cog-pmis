@@ -140,3 +140,74 @@ test("interactive controls show a pointer cursor", async ({ page }) => {
   expect(await cursor("Log out")).toBe("pointer");
   expect(await page.getByRole("combobox", { name: "Switch project" }).evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
 });
+
+test("on a phone the navigation is a menu over the page, and the page title keeps its room", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  const sidebar = page.getByRole("complementary", { name: "Main navigation" });
+  // Off screen and out of the tab order until opened; no icon rail on a phone.
+  await expect(sidebar).not.toBeInViewport();
+  await expect(page.getByRole("button", { name: "Collapse sidebar" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(sidebar).toBeInViewport({ ratio: 1 });
+  await page.getByRole("combobox", { name: "Switch project", exact: true }).click();
+  await page.getByRole("option").first().click();
+  // Choosing a project goes to its Overview, which closes the menu.
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  await expect(sidebar).not.toBeInViewport();
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await sidebar.getByRole("link", { name: "Progress", exact: true }).click();
+  await expect(page).toHaveURL(/\/progress$/);
+  await expect(sidebar).not.toBeInViewport();
+  // The page's action takes its own row, so the heading reads in full.
+  const heading = page.getByRole("heading", { name: "Progress", exact: true });
+  expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+  await expect(page.getByRole("button", { name: "Record progress update" })).toBeInViewport({ ratio: 1 });
+  // A phone has no hover: each location's record button shows without one, and the row fits the screen.
+  const record = page.getByRole("button", { name: /^Record progress at / }).first();
+  await record.scrollIntoViewIfNeeded();
+  await expect(record).toBeInViewport({ ratio: 1 });
+  expect(await record.evaluate((b) => getComputedStyle(b).opacity)).toBe("1");
+
+  // Tapping beside the menu closes it.
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(sidebar).toBeInViewport({ ratio: 1 });
+  await page.mouse.click(370, 400);
+  await expect(sidebar).not.toBeInViewport();
+  noErrors();
+});
+
+test("on a phone, the site screens fit the width: progress, AI observations and a measurement's rows", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("combobox", { name: "Switch project", exact: true }).click();
+  await page.getByRole("option", { name: /Whitefield/ }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  const project = page.url();
+  const fits = () => page.locator("main").evaluate((m) => m.scrollWidth <= m.clientWidth);
+
+  for (const [screen, ready] of [
+    ["progress", "Planned by today"],
+    ["observations", "Review queue"],
+    ["measurements", "Measurements"],
+  ] as const) {
+    await page.goto(`${project}/${screen}`);
+    await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(await fits(), `${screen} is wider than the phone`).toBe(true);
+  }
+
+  // A measurement's rows are cards on a phone: every dimension and the total show without scrolling sideways.
+  await page.getByRole("button", { name: "Record measurement" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record a measurement" });
+  for (const k of ["nos", "length", "breadth", "height"]) await expect(dialog.getByLabel(`Row 1 ${k}`)).toBeInViewport({ ratio: 1 });
+  await dialog.getByLabel("Row 1 nos").fill("2");
+  await dialog.getByLabel("Row 1 length").fill("4");
+  await expect(dialog.getByLabel("Total quantity")).toContainText("8");
+  noErrors();
+});
