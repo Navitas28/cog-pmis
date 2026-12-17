@@ -5,15 +5,16 @@ import { Check, ChevronLeft, CircleCheckBig, Pencil, RotateCcw, Trash2 } from "l
 import { type ReactNode, useState } from "react";
 import { Page } from "@/components/Page";
 import { PhotoViewer } from "@/components/media/PhotoViewer";
+import { PhotoPicker } from "@/components/media/PhotoPicker";
 import { Modal, useToast } from "@/components/overlay";
-import { Button, Card, CardBody, CardHeader, ErrorNote, Field, PageLoading, Segmented } from "@/components/ui";
+import { Button, Card, CardBody, CardHeader, ErrorNote, Field, PageLoading, Segmented, Select } from "@/components/ui";
 import { CommentsPanel } from "@/features/collaboration/CommentsPanel";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import { SnagFormModal } from "./SnagFormModal";
-import { PhotoPicker, snagPhotoUrl, SnagStatusBadge, uploadSnagPhotos, useSnagRefresh } from "./snag-ui";
+import { snagPhotoUrl, SnagStatusBadge, uploadSnagPhotos, useSnagOptions, useSnagRefresh } from "./snag-ui";
 import type { SnagDetail } from "./types";
 
 const HAPPENED: Record<SnagEventKind, string> = {
@@ -21,6 +22,7 @@ const HAPPENED: Record<SnagEventKind, string> = {
   edited: "Changed",
   assigned: "Assignee changed to",
   resolved: "Marked fixed",
+  checker_changed: "Check given to",
   closed: "Checked and closed",
   sent_back: "Sent back",
   reopened: "Reopened",
@@ -37,7 +39,7 @@ export function SnagPage() {
   const navigate = useNavigate();
   const refresh = useSnagRefresh(projectId);
   const snag = useQuery({ queryKey: ["snag", projectId, snagId], queryFn: () => api.get<SnagDetail>(`/projects/${projectId}/snags/${snagId}`) });
-  const [dialog, setDialog] = useState<"edit" | "resolve" | "close" | "send-back" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "resolve" | "close" | "send-back" | "checker" | "delete" | null>(null);
   const done = () => setDialog(null);
 
   const remove = useMutation({
@@ -127,6 +129,16 @@ export function SnagPage() {
               )}
               {s.resolution && <Fact name="Resolution">{SNAG_RESOLUTION_NAMES[s.resolution]}</Fact>}
               {s.resolutionRemarks && <Fact name="Resolution remarks">{s.resolutionRemarks}</Fact>}
+              {s.status === "resolved" && (
+                <Fact name="To be checked by">
+                  {s.checker?.name ?? "No one yet"}
+                  {rights.changeChecker && (
+                    <button type="button" onClick={() => setDialog("checker")} className="ml-2 font-medium text-brand-600 hover:underline">
+                      Change
+                    </button>
+                  )}
+                </Fact>
+              )}
               {s.closedBy && (
                 <Fact name="Closed by">
                   {s.closedBy.name}, {formatDate(s.closedAt)}
@@ -143,12 +155,12 @@ export function SnagPage() {
                 <li key={e.id}>
                   <p className="font-medium">
                     {HAPPENED[e.kind]}
-                    {e.kind === "assigned" && e.note ? ` ${e.note}` : ""}
+                    {(e.kind === "assigned" || e.kind === "checker_changed") && e.note ? ` ${e.note}` : ""}
                   </p>
                   <p className="text-[0.8125rem] text-muted">
                     {e.actorName ?? "-"}, {formatDate(e.createdAt)}
                   </p>
-                  {e.kind !== "assigned" && e.note && <p className="mt-1">{e.note}</p>}
+                  {e.kind !== "assigned" && e.kind !== "checker_changed" && e.note && <p className="mt-1">{e.note}</p>}
                 </li>
               ))}
             </ol>
@@ -161,6 +173,7 @@ export function SnagPage() {
       {dialog === "edit" && <SnagFormModal projectId={projectId} snag={s} onClose={done} onSaved={done} />}
       {dialog === "resolve" && <ResolveModal projectId={projectId} snag={s} onClose={done} />}
       {(dialog === "close" || dialog === "send-back") && <DecideModal projectId={projectId} snag={s} action={dialog} onClose={done} />}
+      {dialog === "checker" && <CheckerModal projectId={projectId} snag={s} onClose={done} />}
       {dialog === "delete" && (
         <Modal
           open
@@ -350,6 +363,55 @@ function DecideModal({ projectId, snag, action, onClose }: { projectId: string; 
     >
       <Field label={closing ? "Note (optional)" : "What still needs doing"}>
         <textarea className={textarea} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
+      </Field>
+    </Modal>
+  );
+}
+
+/** Gives the check of a fix to someone else who may close it; never the person who recorded the fix. */
+function CheckerModal({ projectId, snag, onClose }: { projectId: string; snag: SnagDetail; onClose: () => void }) {
+  const toast = useToast();
+  const L = useLabels();
+  const refresh = useSnagRefresh(projectId);
+  const options = useSnagOptions(projectId);
+  const [checkerId, setChecker] = useState(snag.checker?.id ?? "");
+  const people = (options.data?.checkers ?? []).filter((p) => p.id !== snag.resolvedBy?.id);
+  const save = useMutation({
+    mutationFn: () => api.post(`/projects/${projectId}/snags/${snag.id}/checker`, { checkerId }),
+    onSuccess: async () => {
+      toast("ok", `${snag.code} goes to ${people.find((p) => p.id === checkerId)?.name ?? "them"} to check`);
+      await refresh();
+      onClose();
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Who checks ${snag.code}`}
+      subtitle={`They get the ${inSentence(L("task"))} to check the fix and are told.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={save.isPending} disabled={!checkerId || checkerId === snag.checker?.id} onClick={() => save.mutate()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      {options.error && <ErrorNote error={options.error} />}
+      <Field label="Checker">
+        <Select value={checkerId} onChange={(e) => setChecker(e.target.value)}>
+          <option value="">Choose someone</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
       </Field>
     </Modal>
   );

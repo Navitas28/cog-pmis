@@ -227,6 +227,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "SnagsController.resolve": "any",
   "SnagsController.close": ["project_manager"],
   "SnagsController.sendBack": ["project_manager"],
+  "SnagsController.changeChecker": "any",
   "SnagsController.uploads": "any",
   "SnagsController.complete": "any",
   "SnagsController.photo": "any",

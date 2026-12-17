@@ -3,6 +3,7 @@ import {
   MEDIA_VARIANTS,
   mediaCompleteInput,
   SNAG_REPORT_FORMATS,
+  snagCheckerInput,
   snagCloseInput,
   snagFilter,
   snagInput,
@@ -85,6 +86,13 @@ export class SnagsController {
   @Permission("snags", "approve")
   close(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
     return this.snags.close(ctx, projectId, id, parseInput(snagCloseInput, body ?? {}).note);
+  }
+
+  /** Gives the check of a fix to someone else who may close snags. */
+  @Post(":id/checker")
+  @Permission("snags", "view")
+  changeChecker(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.snags.changeChecker(ctx, projectId, id, parseInput(snagCheckerInput, body).checkerId);
   }
 
   /** Rejects a fix, or reopens a closed snag: back to open with what still needs doing. */

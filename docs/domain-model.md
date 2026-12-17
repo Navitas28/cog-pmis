@@ -193,7 +193,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Cost overrun | Cost incurred to date (vendor invoices, or payments where they are more) minus the budget cost of the work done (done quantity, up to the allocated quantity, at the budget rate). |
 | Widget | One block of a home screen, from a fixed catalogue per screen. A widget showing sensitive money names the tag a role needs to see it (ADR 0023). |
 | Home layout | A company setting: the order of each home screen's widgets and which are hidden (ADR 0023). |
-| Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Task | A piece of work for one person, with a due date and status (open, done or cancelled), linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Managed task | A task made by a feature (an approval step, a recovery action, a snag) that the feature keeps in step and closes; it never changes by hand. Cancelled when the feature no longer needs it (ADR 0034). |
 | Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
 | Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
@@ -825,7 +826,8 @@ Quality is continuous, not only a final snag stage.
   v1 (ADR 0022): plain-text comments on the records in `ENTITY_TYPES`, with mentions; reading, writing and being mentioned need view on the record's module. No attachments, pins or editing yet (shortcut 80).
 - **Task:** assignee, due date, status, description, link back to the exact entity and location.
   Any comment can become a task (one per comment); the task keeps the comment it came from.
-  Every task is created through one service that notifies the assignee, whether a person, the approval engine or the period review creates it.
+  Every task is created through one service that notifies the assignee, whether a person, the approval engine, the period review or a snag creates it.
+  A task a feature creates is managed by it (approval, period, snag) and never changes by hand; a managed task the feature no longer needs is cancelled, not deleted (ADR 0034).
 - **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection); see ADR 0011.
   - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
   - Actions: approve, reject, hold, request changes, delegate.

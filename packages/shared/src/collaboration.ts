@@ -54,8 +54,18 @@ export type CommentInput = z.infer<typeof commentInput>;
 
 // ---------- Tasks ----------
 
-export const TASK_STATUSES = ["open", "done"] as const;
+/** cancelled: no longer needed, closed by the feature that owns the task (a superseded snag task); never set by hand. */
+export const TASK_STATUSES = ["open", "done", "cancelled"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
+/** What a person can set a task to. */
+export const TASK_HAND_STATUSES = ["open", "done"] as const;
+
+/**
+ * The feature that made a task and keeps it in step; it is locked against changes by hand (ADR 0022). approval: closes
+ * with the decision. period: a recovery action, changed in the period review but closed by its owner. snag: follows its snag.
+ */
+export const TASK_MANAGERS = ["approval", "period", "snag"] as const;
+export type TaskManager = (typeof TASK_MANAGERS)[number];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const title = z.string().trim().min(3, "Give the task a title of at least 3 characters").max(200);
@@ -88,7 +98,7 @@ export type CommentTaskInput = z.infer<typeof commentTaskInput>;
 /** A change to a task: its status, or (for its creator or someone with edit on tasks) its details. */
 export const taskUpdateInput = z
   .object({
-    status: z.enum(TASK_STATUSES).optional(),
+    status: z.enum(TASK_HAND_STATUSES).optional(),
     title: title.optional(),
     description: description.nullable().optional(),
     assigneeId: z.string().uuid().optional(),

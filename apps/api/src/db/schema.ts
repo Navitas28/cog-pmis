@@ -1647,7 +1647,7 @@ export const tasks = pgTable(
     description: text("description"),
     assigneeId: uuid("assignee_id").references(() => identities.id),
     dueDate: date("due_date"),
-    /** open or done */
+    /** TASK_STATUSES in @pmis/shared: open, done, or cancelled (no longer needed, closed by the feature that owns it). */
     status: text("status").notNull().default("open"),
     /** What the task is about: an entity type key (ENTITY_TYPES in @pmis/shared) or approval_request. */
     entityType: text("entity_type"),
@@ -1662,12 +1662,19 @@ export const tasks = pgTable(
     closedBy: uuid("closed_by").references(() => identities.id),
     /** When the assignee was last reminded the task is overdue; at most once a day in the project's timezone. */
     lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
+    /**
+     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag); null
+     * for a task made by a person. Set once and never cleared, so a managed task stays locked after the feature lets go of it.
+     */
+    managedBy: text("managed_by"),
   },
   (t) => [
     index("tasks_assignee").on(t.tenantId, t.assigneeId, t.status),
     index("tasks_entity").on(t.tenantId, t.entityType, t.entityId),
     index("tasks_overdue").on(t.dueDate).where(sql`status = 'open' and due_date is not null`),
     uniqueIndex("tasks_source_comment").on(t.sourceCommentId),
+    check("tasks_status", sql`${t.status} in ('open', 'done', 'cancelled')`),
+    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag')`),
   ],
 );
 

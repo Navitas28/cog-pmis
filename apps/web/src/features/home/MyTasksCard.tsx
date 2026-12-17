@@ -76,7 +76,7 @@ export function MyTasksCard({ projectId, withoutApprovals = false }: { projectId
                       {projectId ? "Due" : `${t.projectName} · due`} {formatDate(t.dueDate)} {t.overdue && <Badge tone="bad">Overdue</Badge>}
                     </p>
                   </div>
-                  {t.fromSnag && t.projectId && t.entityId ? (
+                  {t.managedBy === "snag" && t.projectId && t.entityId ? (
                     <Link
                       to="/projects/$projectId/snags/$snagId"
                       params={{ projectId: t.projectId, snagId: t.entityId }}

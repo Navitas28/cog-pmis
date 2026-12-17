@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { APPROVAL_TASK_ENTITY, can, type CommentTaskInput, ENTITY_TYPE_KEYS, ENTITY_TYPES, type EntityType, isEntityType, type ModuleKey, type TaskInput, type TaskStatus, type TaskUpdateInput } from "@pmis/shared";
+import { APPROVAL_TASK_ENTITY, can, type CommentTaskInput, ENTITY_TYPE_KEYS, ENTITY_TYPES, type EntityType, isEntityType, type ModuleKey, type TaskInput, type TaskManager, type TaskStatus, type TaskUpdateInput } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -52,8 +52,8 @@ export interface TaskRow {
   closedById: string | null;
   closedByName: string | null;
   lastRemindedAt: string | null;
-  /** The task is a snag's own: it closes and changes with the snag, never by hand (ADR 0033). */
-  fromSnag: boolean;
+  /** The feature that made the task and keeps it in step, so it never changes by hand; null for a task a person made. */
+  managedBy: TaskManager | null;
 }
 
 /** A task to create. Modules that create tasks (approvals, period review) and people both go through TasksService.create. */
@@ -69,6 +69,8 @@ export interface NewTask {
   sourceCommentId?: string | null;
   /** Who created it; the assignee is told it came from them. */
   createdBy: string | null;
+  /** The feature that makes and keeps the task, which locks it against changes by hand. */
+  managedBy?: TaskManager | null;
 }
 
 /** Details of a task that can change after it is created. */
@@ -81,9 +83,6 @@ export interface TaskChanges {
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v === null || v === undefined ? null : new Date(String(v)).toISOString());
 const labelKeyOf = (type: string | null) => (!type ? null : type === APPROVAL_TASK_ENTITY ? "approval" : isEntityType(type) ? ENTITY_TYPES[type].labelKey : null);
-
-/** Whether task `t` is the fix or check task of a snag. */
-const snagTask = sql`exists (select 1 from snags s where s.tenant_id = t.tenant_id and (s.fix_task_id = t.id or s.check_task_id = t.id))`;
 
 const isUniqueViolation = (e: unknown) => {
   const err = e as { code?: string; cause?: { code?: string } };
@@ -129,8 +128,7 @@ export class TasksService {
     const res = await this.db.execute(sql`
       select t.id, t.title, t.description, t.status, t.due_date::text as due_date, t.project_id, p.name as project_name, p.code as project_code, p.timezone,
              t.assignee_id, i.name as assignee_name, t.entity_type, t.entity_id, t.period_id, t.source_comment_id,
-             t.created_by, c.name as created_by_name, t.created_at, t.done_at, t.closed_by, x.name as closed_by_name, t.last_reminded_at,
-             ${snagTask} as from_snag
+             t.created_by, c.name as created_by_name, t.created_at, t.done_at, t.closed_by, x.name as closed_by_name, t.last_reminded_at, t.managed_by
       from tasks t
       left join projects p on p.id = t.project_id and p.tenant_id = t.tenant_id
       left join identities i on i.id = t.assignee_id
@@ -144,7 +142,7 @@ export class TasksService {
         ${f.overdue ? sql`and t.status = 'open' and t.due_date < (now() at time zone ${tz})::date` : sql``}
         ${f.entityType ? sql`and t.entity_type = ${f.entityType}` : sql``}
         ${f.entityId ? sql`and t.entity_id = ${f.entityId}` : sql``}
-      order by t.status, t.due_date nulls last, t.created_at
+      order by t.status = 'cancelled', t.status, t.due_date nulls last, t.created_at
       limit 500
     `);
     const rows = res.rows as Record<string, unknown>[];
@@ -181,7 +179,7 @@ export class TasksService {
         closedById: (r.closed_by as string) ?? null,
         closedByName: (r.closed_by_name as string) ?? null,
         lastRemindedAt: iso(r.last_reminded_at),
-        fromSnag: Boolean(r.from_snag),
+        managedBy: (r.managed_by as TaskManager) ?? null,
       };
     });
   }
@@ -216,6 +214,7 @@ export class TasksService {
           periodId: t.periodId ?? null,
           sourceCommentId: t.sourceCommentId ?? null,
           createdBy: t.createdBy,
+          managedBy: t.managedBy ?? null,
         })),
       )
       .returning({ id: tasks.id });
@@ -252,6 +251,38 @@ export class TasksService {
         },
         actorId,
       );
+    }
+  }
+
+  /**
+   * Closes open tasks as done, in `tx`, for the feature that owns them (a decided approval step, a snag fixed or closed),
+   * with a task audit entry for each. Tasks that are not open are left alone. Callers check who may.
+   */
+  finish(tx: Tx, ctx: RequestContext, taskIds: (string | null)[]) {
+    return this.close(tx, ctx, taskIds, "done");
+  }
+
+  /**
+   * Closes open tasks that are no longer needed (a snag task replaced, unassigned or deleted with its snag), in `tx`.
+   * They stay on record, with their notifications and comments, and are never reopened by hand.
+   */
+  cancel(tx: Tx, ctx: RequestContext, taskIds: (string | null)[]) {
+    return this.close(tx, ctx, taskIds, "cancelled");
+  }
+
+  private async close(tx: Tx, ctx: RequestContext, taskIds: (string | null)[], status: Exclude<TaskStatus, "open">) {
+    const ids = [...new Set(taskIds.filter((id): id is string => !!id))];
+    if (!ids.length) return;
+    const res = await tx.execute(sql`
+      update tasks set status = ${status}, done_at = now(), closed_by = ${ctx.identityId}
+      where tenant_id = ${ctx.tenantId} and status = 'open' and id in (${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+      returning id
+    `);
+    for (const r of res.rows as { id: string }[]) {
+      await this.audit.record(ctx, { action: status === "done" ? "finish_task" : "cancel_task", entityType: "task", entityId: r.id, before: { status: "open" }, after: { status } }, tx);
     }
   }
 
@@ -365,18 +396,19 @@ export class TasksService {
     if (!isUuid(taskId)) throw new NotFoundException("Task not found");
     await this.db.transaction(async (tx) => {
       const res = await tx.execute(sql`
-        select t.id, t.status, t.title, t.description, t.assignee_id, t.due_date::text as due_date, t.entity_type, t.period_id, t.project_id, t.created_by, ${snagTask} as from_snag
+        select t.id, t.status, t.title, t.description, t.assignee_id, t.due_date::text as due_date, t.entity_type, t.project_id, t.created_by, t.managed_by
         from tasks t where t.id = ${taskId} and t.tenant_id = ${ctx.tenantId} and ${this.visible(ctx)} for update
       `);
       const t = res.rows[0] as Record<string, unknown> | undefined;
       if (!t) throw new NotFoundException("Task not found");
-      if (t.entity_type === APPROVAL_TASK_ENTITY) throw new ConflictException("An approval task closes when the step is decided. Open the approval to decide it.");
-      if (t.from_snag) throw new ConflictException("This task follows its record: mark it fixed, close it or send it back there.");
+      if (t.managed_by === "approval") throw new ConflictException("An approval task closes when the step is decided. Open the approval to decide it.");
+      if (t.managed_by === "snag") throw new ConflictException("This task follows its record: mark it fixed, close it or send it back there.");
+      if (t.status === "cancelled") throw new ConflictException("This task was cancelled and stays on record as it is");
       const mayEdit = can(ctx.access, "tasks", "edit");
       const { status, ...details } = input;
       const changes = Object.fromEntries(Object.entries(details).filter(([, v]) => v !== undefined)) as TaskChanges;
       if (Object.keys(changes).length) {
-        if (t.period_id) throw new ConflictException("This recovery action changes in the period review");
+        if (t.managed_by === "period") throw new ConflictException("This recovery action changes in the period review");
         if (t.created_by !== ctx.identityId && !mayEdit) throw new ForbiddenException("Only the person who created the task, or someone whose role edits tasks, can change it");
         if (changes.assigneeId && changes.assigneeId !== t.assignee_id) await this.checkAssignee(ctx, String(t.project_id), (t.entity_type as string) ?? null, changes.assigneeId);
         await this.change(tx, ctx.tenantId, taskId, changes, ctx.identityId);
