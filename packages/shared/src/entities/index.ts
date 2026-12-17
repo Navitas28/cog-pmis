@@ -7,6 +7,7 @@ import { PARTY_DEFINITION } from "./party.js";
 
 export * from "./definition.js";
 export { ACTIVITY_DEFINITION, ALLOCATION_DEFINITION, BOQ_ITEM_DEFINITION, LOCATION_NODE_DEFINITION, PARTY_DEFINITION };
+export { SNAG_EXPORT_DEFINITION } from "./snag.js";
 export { PARTY_ROLES, type PartyRole } from "./party.js";
 
 /** Every entity definition, by key. */

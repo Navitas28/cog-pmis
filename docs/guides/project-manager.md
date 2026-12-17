@@ -48,7 +48,7 @@ It shows the tabs "General", "Parties", "Approvals", "Home screens" and "Progres
 - Record progress ("Record progress update" on "Progress", "Record progress" on the 3D floor panel).
 - Accept or reject AI observations on "AI observations".
 - Record measurements ("Record measurement"), edit or delete other people's drafts, and approve or reject measurements.
-- Create and edit running bills ("New bill"), "Record certification" and "Record receipt", and set the payment terms.
+- Create and edit running bills ("New bill"), "Record certification", "Raise invoice" and "Record payment", and set the payment terms.
 - Open periods, set targets, run the variance review, close periods and download both the "Customer report" and the "Internal report".
 - Approve or reject BOQ confirmation, variations, measurements and running bills when a workflow step names the project manager role (every default workflow does) and someone else submitted.
 - Submit for approval when they are the only project manager on the project: the director (any admin) may decide any step, so the admins get the task and the approval page shows "Waiting for" their names ([ADR 0011](../adr/0011-approval-engine.md), amendment of 2026-12-15).

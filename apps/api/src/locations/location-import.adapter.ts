@@ -198,6 +198,7 @@ export class LocationImportAdapter implements ImportAdapter {
       select n.code,
         exists (select 1 from allocations a where a.location_node_id = n.id and a.tenant_id = n.tenant_id) as allocated,
         exists (select 1 from observations o where o.location_node_id = n.id and o.tenant_id = n.tenant_id) as observed,
+        exists (select 1 from snags s where s.location_node_id = n.id and s.tenant_id = n.tenant_id) as snagged,
         exists (select 1 from media_links l where l.entity_type = 'location_node' and l.entity_id = n.id and l.tenant_id = n.tenant_id) as photographed,
         exists (select 1 from location_nodes c where c.parent_id = n.id and c.tenant_id = n.tenant_id and c.id <> all(${ids})) as parent
       from location_nodes n
@@ -205,9 +206,10 @@ export class LocationImportAdapter implements ImportAdapter {
       order by n.code
     `);
     const location = scope.label("location", "one");
-    for (const r of res.rows as { code: string; allocated: boolean; observed: boolean; photographed: boolean; parent: boolean }[]) {
+    for (const r of res.rows as { code: string; allocated: boolean; observed: boolean; snagged: boolean; photographed: boolean; parent: boolean }[]) {
       if (r.allocated) return `${location} ${r.code} has ${scope.label("boq", "one")} quantities assigned.`;
       if (r.observed) return `${location} ${r.code} has ${scope.label("observation", "many").toLowerCase()} placed on it.`;
+      if (r.snagged) return `${location} ${r.code} has ${scope.label("snag", "many").toLowerCase()}.`;
       if (r.photographed) return `${location} ${r.code} has photos.`;
       if (r.parent) return `${location} ${r.code} has ${scope.label("location", "many").toLowerCase()} added below it after the import.`;
     }

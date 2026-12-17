@@ -26,7 +26,7 @@ Finance reads the forecast to plan borrowing, so what each line rests on, which 
   Retention comes back in the release tranches of the terms (`retentionReleases`), at completion and at completion plus the defect liability period.
   Completion is the schedule's projected finish, else the project's planned end, else today.
   Retention held on bills not made yet is never released before the last of those bills is paid.
-  Releases are not recorded as receipts yet, so each bill's retention stays expected until then (shortcut 62).
+  Retention received back is recorded (ADR 0032) and comes off the completion tranches first; only the rest is still expected.
 - **What is left to bill.** Per allocation, the allocated quantity; per BOQ item, never more than its approved quantity (pending variation quantity is never forecast, ADR 0012), filled measured first, then reported, then the rest in allocation order (`remaining-work.ts`).
   Confirmed items use their rate history; items of a draft BOQ are forecast at their quantity and rate as the contract they are expected to become; proposed and cancelled items forecast nothing.
   Measured work is valued at the rate in force on each measurement's date, the rest at today's rate.
@@ -52,4 +52,4 @@ Finance reads the forecast to plan borrowing, so what each line rests on, which 
 - Changing terms, recording progress, approving a measurement or moving the schedule changes the forecast immediately; past bills never move with the contract.
 - The forecast runs the schedule calculation (twice, once inside the bill ledger) on every read; caching may be needed on very large programmes.
 - Rounding of retention and advance recovery is per forecast line, so a future month's deductions may differ by paise from the bill that will be made.
-- Monthly billing at month end and one customer contract per project (shortcut 61), outflow without vendor terms (shortcut 60) and retention releases without receipts (shortcut 62) are simplifications.
+- Monthly billing at month end and one customer contract per project (shortcut 61) and outflow without vendor terms (shortcut 60) are simplifications.

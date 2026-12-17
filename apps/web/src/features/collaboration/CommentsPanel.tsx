@@ -96,14 +96,18 @@ export function CommentsPanel({
                 {c.task ? (
                   <TargetLink
                     target={taskTarget(c.task.id)}
-                    aria-label={`${L("task")} from this ${inSentence(L("comment"))}: ${c.task.status === "done" ? "done" : "open"}`}
+                    aria-label={`${L("task")} from this ${inSentence(L("comment"))}: ${c.task.status}`}
                     className={cn(
                       "mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-medium hover:underline",
-                      c.task.status === "done" ? "border-green-200 bg-green-50 text-green-700" : "border-brand-200 bg-brand-50 text-brand-700",
+                      c.task.status === "done"
+                        ? "border-green-200 bg-green-50 text-green-700"
+                        : c.task.status === "cancelled"
+                          ? "border-line bg-slate-100 text-slate-700"
+                          : "border-brand-200 bg-brand-50 text-brand-700",
                     )}
                   >
                     <ListPlus className="size-3.5" />
-                    {L("task")} {c.task.status === "done" ? "done" : "open"}
+                    {L("task")} {c.task.status}
                     {c.task.assigneeName && <span className="font-normal">· {c.task.assigneeName}</span>}
                   </TargetLink>
                 ) : (

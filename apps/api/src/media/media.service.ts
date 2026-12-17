@@ -5,7 +5,7 @@ import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
-import { media, mediaLinks, progressEntries } from "../db/schema";
+import { media, mediaLinks, progressEntries, snags } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { mediaPrefix, projectPrefix } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
@@ -18,6 +18,16 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 type Row = typeof media.$inferSelect;
+
+/** Photos of snags and of their fixes: reached only through the snag's own endpoints, with its permissions (ADR 0033). */
+const SNAG_TYPES: MediaEntityType[] = ["snag", "snag_fix"];
+const snagTypeList = sql`('snag', 'snag_fix')`;
+
+/** The record a file must be attached to, for an endpoint that serves one record's files only. */
+export interface MediaOwner {
+  types: MediaEntityType[];
+  id: string;
+}
 
 /**
  * Files and photos (ADR 0008). Browsers upload straight to object storage with signed links; the server then
@@ -82,8 +92,9 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
    * Step 2: checks each uploaded file and makes it visible. A file that is missing, has another size than
    * announced, or is not really an image is removed and reported; the others still complete.
    */
-  async complete(ctx: RequestContext, projectId: string, mediaIds: string[]) {
+  async complete(ctx: RequestContext, projectId: string, mediaIds: string[], owner?: MediaOwner) {
     const project = await this.access.get(ctx, projectId);
+    await this.assertOwner(ctx, mediaIds, owner);
     const rows = await this.db
       .select()
       .from(media)
@@ -144,11 +155,12 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** A signed link to one variant of a ready file. Thumbnail and preview fall back to the original for older files. */
-  async url(ctx: RequestContext, projectId: string, mediaId: string, variant: MediaVariant) {
+  async url(ctx: RequestContext, projectId: string, mediaId: string, variant: MediaVariant, owner?: MediaOwner) {
     await this.access.get(ctx, projectId);
     if (!/^[0-9a-f-]{36}$/i.test(mediaId)) throw new NotFoundException("File not found");
     const m = await this.db.query.media.findFirst({ where: and(eq(media.id, mediaId), eq(media.projectId, projectId), eq(media.tenantId, ctx.tenantId), eq(media.status, "ready")) });
     if (!m) throw new NotFoundException("File not found");
+    await this.assertOwner(ctx, [mediaId], owner);
     const key = variant === "thumb" ? m.thumbKey : variant === "preview" ? m.previewKey : null;
     const derived = Boolean(key);
     const stem = m.fileName.replace(/\.[^.]+$/, "");
@@ -202,6 +214,7 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
       left join boq_items b on b.id = a.boq_item_id
       left join location_nodes n on n.id = a.location_node_id
       where m.tenant_id = ${ctx.tenantId} and m.project_id = ${projectId} and m.status = 'ready' and m.lat is not null
+        and not exists (select 1 from media_links s where s.media_id = m.id and s.tenant_id = m.tenant_id and s.entity_type in ${snagTypeList})
       group by m.id, i.name
       order by coalesce(m.taken_at, m.created_at) desc
       limit 2000
@@ -227,6 +240,35 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
     return stale.length;
   }
 
+  /** Removes the files of one record, with their bytes. */
+  async deleteOwned(ctx: RequestContext, owner: MediaOwner) {
+    const rows = await this.db
+      .selectDistinct({ media })
+      .from(media)
+      .innerJoin(mediaLinks, and(eq(mediaLinks.mediaId, media.id), eq(mediaLinks.tenantId, media.tenantId)))
+      .where(and(eq(media.tenantId, ctx.tenantId), eq(mediaLinks.entityId, owner.id), inArray(mediaLinks.entityType, owner.types)));
+    for (const r of rows) await this.remove(r.media);
+  }
+
+  /**
+   * Refuses files the caller may not reach through this endpoint: with an owner, any file not attached to that record;
+   * without one, any file of a snag.
+   */
+  private async assertOwner(ctx: RequestContext, mediaIds: string[], owner: MediaOwner | undefined) {
+    const ids = [...new Set(mediaIds)];
+    const links = await this.db
+      .selectDistinct({ mediaId: mediaLinks.mediaId })
+      .from(mediaLinks)
+      .where(
+        and(
+          eq(mediaLinks.tenantId, ctx.tenantId),
+          inArray(mediaLinks.mediaId, ids),
+          owner ? and(eq(mediaLinks.entityId, owner.id), inArray(mediaLinks.entityType, owner.types)) : inArray(mediaLinks.entityType, SNAG_TYPES),
+        ),
+      );
+    if (owner ? links.length !== ids.length : links.length > 0) throw new NotFoundException("File not found");
+  }
+
   /** Deletes every stored file of a project. Used when a project is removed. */
   deleteProjectFiles(tenantId: string, projectId: string) {
     return this.storage.deletePrefix(projectPrefix(tenantId, projectId));
@@ -246,6 +288,15 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
           .from(progressEntries)
           .where(and(eq(progressEntries.tenantId, ctx.tenantId), eq(progressEntries.projectId, projectId), inArray(progressEntries.id, ids)));
         if (found.length !== ids.length) throw new NotFoundException("Progress entry not found");
+        return;
+      }
+      case "snag":
+      case "snag_fix": {
+        const found = await this.db
+          .select({ id: snags.id })
+          .from(snags)
+          .where(and(eq(snags.tenantId, ctx.tenantId), eq(snags.projectId, projectId), inArray(snags.id, ids)));
+        if (found.length !== ids.length) throw new NotFoundException("Record not found");
         return;
       }
       default:

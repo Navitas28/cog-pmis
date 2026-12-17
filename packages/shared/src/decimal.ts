@@ -69,6 +69,12 @@ export const decimal = {
     const n = toScaled(amount) * BigInt(numerator) * 10n ** BigInt(places);
     return fromScaled(divRound(n, BigInt(denominator) * ONE) * 10n ** BigInt(SCALE - places));
   },
+  /** `part` as a whole-number percent of `whole` (above 0), rounded, without floating point. */
+  percentage: (part: string, whole: string): number => {
+    const w = toScaled(whole);
+    if (w <= 0n) throw new Error(`Not a whole: ${whole}`);
+    return Number(divRound(toScaled(part) * 100n, w));
+  },
   /** Exact product of several factors (measurement dimensions), rounded to `places` decimals. */
   product: (factors: string[], places: number) => {
     const n = factors.reduce((p, f) => p * toScaled(f), 1n);

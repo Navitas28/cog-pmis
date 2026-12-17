@@ -235,7 +235,7 @@ export class PeriodsService {
         await this.tasks.change(tx, ctx.tenantId, taskId, { title, assigneeId: input.ownerId, dueDate: input.dueDate }, ctx.identityId);
       } else {
         const [created] = await this.tasks.create(tx, ctx.tenantId, [
-          { projectId, title, assigneeId: input.ownerId, dueDate: input.dueDate, entityType: "allocation", entityId: allocationId, periodId, createdBy: ctx.identityId },
+          { projectId, title, assigneeId: input.ownerId, dueDate: input.dueDate, entityType: "allocation", entityId: allocationId, periodId, createdBy: ctx.identityId, managedBy: "period" },
         ]);
         taskId = created!;
       }

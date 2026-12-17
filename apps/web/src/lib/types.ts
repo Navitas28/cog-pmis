@@ -1,4 +1,4 @@
-import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, GapRuleKey, HealthReason, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, GapRuleKey, HealthReason, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, TaskManager, TaskStatus, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -591,7 +591,7 @@ export interface Member {
 export interface TaskRow {
   id: string;
   title: string;
-  status: "open" | "done";
+  status: TaskStatus;
   dueDate: string | null;
   overdue: boolean;
   projectId: string | null;
@@ -602,6 +602,8 @@ export interface TaskRow {
   entityType: string | null;
   entityId: string | null;
   periodId: string | null;
+  /** The feature that keeps the task in step (approval, period, snag), so it never changes by hand. */
+  managedBy: TaskManager | null;
 }
 
 export interface HomeProject extends ProjectSummary {
@@ -819,6 +821,8 @@ export interface BillSummary {
   thisBillClaimed: string;
   thisBillCertified: string | null;
   retention: string;
+  /** Of that retention, what has been received back. */
+  retentionReleased: string;
   advanceRecovery: string;
   netPayable: string;
   received: string;
@@ -858,6 +862,14 @@ export interface Receipt {
   reference: string | null;
   note: string | null;
   createdAt: string;
+  /** Set on the negative entry that takes a payment back. */
+  reversalOf: string | null;
+  /** True on a payment that was taken back. */
+  reversed: boolean;
+  /** Set on the entries that deduct a negative bill from a later one: the other bill of the pair. */
+  setOffBillId: string | null;
+  /** Set on retention received back: the bill it was held on. */
+  retentionBillId: string | null;
 }
 
 export interface BillDetail extends BillSummary {

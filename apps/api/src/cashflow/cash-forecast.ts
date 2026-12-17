@@ -17,7 +17,7 @@
  * Outflow: the cost of work still to do, in the month it is projected (no vendor terms yet, see docs/shortcuts.md).
  */
 import { decimal, FORECAST_BASES, type ForecastBasis, type PaymentTerms, type RetentionReleaseEvent } from "@pmis/shared";
-import { retentionReleases } from "../billing/bill-math";
+import { retentionLeft, retentionReleases } from "../billing/bill-math";
 
 /** A bill sent to the customer or certified, as its record keeps it (BillsService.ledger). */
 export interface ForecastBill {
@@ -32,6 +32,8 @@ export interface ForecastBill {
   /** This bill's gross amount: certified once certified, else claimed. */
   thisBill: string;
   retention: string;
+  /** Of that retention, what has been received back. */
+  retentionReleased?: string;
   advanceRecovery: string;
   netPayable: string;
   received: string;
@@ -155,7 +157,7 @@ export function cashForecast(input: CashForecastInput): ForecastLine[] {
         amount: outstanding,
       });
     }
-    for (const r of retentionReleases(b.retention, b.terms, input.completion)) {
+    for (const r of retentionLeft(b.retention, b.retentionReleased ?? "0", b.terms, input.completion)) {
       if (isZero(r.amount)) continue;
       lines.push({ ...blank, direction: "in", basis, kind: "retention_release", billId: b.id, billNumber: b.number, releaseEvent: r.event, ...when(r.date!), ...terms, gross: r.amount, amount: r.amount });
     }

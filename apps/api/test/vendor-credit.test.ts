@@ -1,0 +1,101 @@
+import { type INestApplication } from "@nestjs/common";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestApp, loginAs, siteDay } from "./helpers";
+
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+interface Invoice {
+  id: string;
+  total: string;
+  paid: string;
+  credited: string;
+  outstanding: string;
+}
+
+/**
+ * Credit notes on a vendor order reduce what can be paid on its invoices (ADR 0032). An order for 100 bags at 1,000 with
+ * no tax: invoice 1 bills 80, invoice 2 bills 20, a credit note takes back 5.
+ */
+describe("vendor credit notes and payments", () => {
+  let app: INestApplication;
+  let pm: Agent;
+  let qs: Agent;
+  let db: Client;
+  let projectId: string;
+  let orderId: string;
+  let lineId: string;
+  const url = (p: string) => `/api/v1/projects/${projectId}${p}`;
+  const day = siteDay;
+  const approve = async (path: string, id: string) => {
+    const req = (await pm.post(url(`/${path}/${id}/submit`)).send({}).expect(201)).body as { id: string };
+    await qs.post(`/api/v1/approvals/${req.id}/decision`).send({ action: "approve" }).expect(200);
+  };
+  const bill = async (number: string, quantity: string, kind: "invoice" | "credit_note" = "invoice") => {
+    const made = (await pm.post(url("/vendor-invoices")).send({ orderId, kind, vendorInvoiceNumber: number, invoiceDate: day(0), lines: [{ orderLineId: lineId, quantity }] }).expect(201)).body as Invoice;
+    await approve("vendor-invoices", made.id);
+    return made.id;
+  };
+  const invoice = async (id: string) => (await pm.get(url(`/vendor-invoices/${id}`)).expect(200)).body as Invoice;
+  const request = (invoiceId: string, amount: string) => pm.post(url("/vendor-payments")).send({ invoiceId, amount });
+  const pay = (id: string) => pm.post(url(`/vendor-payments/${id}/payment`)).send({ paidOn: day(0) });
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    pm = await loginAs(app, "pm@navkar.demo");
+    qs = await loginAs(app, "qs@navkar.demo");
+    db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    projectId = (await pm.post("/api/v1/projects").send({ code: "T-CRED", name: "Credit Tower", vertical: "building" }).expect(201)).body.id;
+    await db.query(
+      `insert into project_members (project_id, membership_id, tenant_id) select $1, m.id, m.tenant_id from memberships m join identities i on i.id = m.identity_id where i.email = 'qs@navkar.demo' on conflict do nothing`,
+      [projectId],
+    );
+    // An order sits beside the customer contract; a project made without one needs it for nothing here.
+    const vendors = (await pm.get("/api/v1/parties").expect(200)).body as { id: string; name: string }[];
+    const vendor = vendors.find((v) => v.name === "Shree Ready Mix Concrete")!;
+    const order = (await pm.post(url("/vendor-orders")).send({ partyId: vendor.id, issueDate: day(0), lines: [{ costCode: "CEM", description: "Cement", quantity: "100", rate: "1000" }] }).expect(201)).body as { id: string; lines: { id: string }[] };
+    orderId = order.id;
+    lineId = order.lines[0]!.id;
+    await approve("vendor-orders", orderId);
+    await pm.post(url(`/vendor-orders/${orderId}/send`)).send({}).expect(201);
+  });
+
+  afterAll(async () => {
+    await db.end();
+    await app.close();
+  });
+
+  it("takes a credit note off what can be paid, and checks again when the money goes out", async () => {
+    const first = await bill("A/1", "80");
+    const second = await bill("A/2", "20");
+    // Approved before the credit note arrives: for all of the second invoice.
+    const early = (await request(second, "20000").expect(201)).body as { id: string };
+    await approve("vendor-payments", early.id);
+    await bill("CN/1", "5", "credit_note");
+
+    // 5,000 comes off the oldest invoice with room left.
+    expect(await invoice(first)).toMatchObject({ total: "80000", credited: "5000", outstanding: "75000" });
+    const tooMuch = await request(first, "80000").expect(409);
+    expect(tooMuch.body.message).toMatch(/75000/);
+    const main = (await request(first, "75000").expect(201)).body as { id: string };
+    await approve("vendor-payments", main.id);
+    await pay(main.id).expect(201);
+    await pay(early.id).expect(201);
+    expect(await invoice(first)).toMatchObject({ paid: "75000", outstanding: "0" });
+    expect(await invoice(second)).toMatchObject({ paid: "20000", outstanding: "0" });
+    await request(first, "1").expect(409);
+  });
+
+  it("refuses to pay an approved request that a later credit note has overtaken", async () => {
+    // Every unit is billed, so a second credit note frees 2 units to bill again.
+    await bill("CN/2", "2", "credit_note");
+    const third = await bill("A/3", "7");
+    // Billed to date: 100 - 5 - 2 + 7 = 100 units; paid 95,000; the 2,000 already over-credited comes off the new invoice.
+    expect(await invoice(third)).toMatchObject({ total: "7000", credited: "2000", outstanding: "5000" });
+    const req = (await request(third, "5000").expect(201)).body as { id: string };
+    await approve("vendor-payments", req.id);
+    await bill("CN/3", "3", "credit_note");
+    const refused = await pay(req.id).expect(409);
+    expect(refused.body.message).toMatch(/credit note/);
+  });
+});

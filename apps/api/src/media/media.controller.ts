@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post, Query, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query, Res } from "@nestjs/common";
 import { MEDIA_VARIANTS, mediaCompleteInput, mediaUploadInput } from "@pmis/shared";
 import type { Response } from "express";
 import { z } from "zod";
@@ -15,7 +15,10 @@ export class MediaController {
   @Post("uploads")
   @Permission("progress", "create", { adapter: true })
   uploads(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
-    return this.media.createUploads(ctx, projectId, parseInput(mediaUploadInput, body));
+    const input = parseInput(mediaUploadInput, body);
+    // Snag photos go through the snag's endpoints, which check the snag permissions (ADR 0033).
+    if (input.entityType !== "progress_entry") throw new BadRequestException("Files cannot be attached to this record");
+    return this.media.createUploads(ctx, projectId, input);
   }
 
   /** Step 2: check the uploaded bytes, read EXIF, render thumbnails and attach the files. */

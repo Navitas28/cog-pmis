@@ -173,6 +173,7 @@ export class CashForecastService {
         terms: paymentTerms.parse(b.terms),
         thisBill: b.thisBillCertified ?? b.thisBillClaimed,
         retention: b.retention,
+        retentionReleased: b.retentionReleased,
         advanceRecovery: b.advanceRecovery,
         netPayable: b.netPayable,
         received: b.received,

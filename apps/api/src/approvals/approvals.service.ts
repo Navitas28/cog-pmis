@@ -287,10 +287,14 @@ export class ApprovalsService {
       const comment = input.comment || null;
       await tx.update(approvalSteps).set({ status: outcome, decidedBy: ctx.identityId, decidedAt: new Date(), comment }).where(and(eq(approvalSteps.id, step.id), eq(approvalSteps.tenantId, ctx.tenantId)));
       // The step's tasks close with the decision, for every approver who had one.
-      await tx.execute(sql`
-        update tasks set status = 'done', done_at = now(), closed_by = ${ctx.identityId}
-        where tenant_id = ${ctx.tenantId} and entity_type = ${APPROVAL_TASK_ENTITY} and entity_id = ${req.id} and status = 'open'
+      const open = await tx.execute(sql`
+        select id from tasks where tenant_id = ${ctx.tenantId} and managed_by = 'approval' and entity_type = ${APPROVAL_TASK_ENTITY} and entity_id = ${req.id} and status = 'open'
       `);
+      await this.tasks.finish(
+        tx,
+        ctx,
+        (open.rows as { id: string }[]).map((t) => t.id),
+      );
       const next = steps.find((s) => s.position === step.position + 1);
       if (outcome === "approved" && next) {
         await tx.update(approvalSteps).set({ status: "pending" }).where(and(eq(approvalSteps.id, next.id), eq(approvalSteps.tenantId, ctx.tenantId)));
@@ -317,7 +321,7 @@ export class ApprovalsService {
     await this.tasks.create(
       tx,
       ctx.tenantId,
-      people.map((p) => ({ projectId: req.projectId, title, assigneeId: p, entityType: APPROVAL_TASK_ENTITY, entityId: req.id, createdBy: req.submittedBy })),
+      people.map((p) => ({ projectId: req.projectId, title, assigneeId: p, entityType: APPROVAL_TASK_ENTITY, entityId: req.id, createdBy: req.submittedBy, managedBy: "approval" })),
     );
   }
 

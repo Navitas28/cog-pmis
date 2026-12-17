@@ -17,9 +17,10 @@ import { isoDay, useCollaborationRefresh, usePeople } from "./hooks";
 import { type Target, taskRecordTarget } from "./records";
 import type { CommentView, Task } from "./types";
 
-/** Open, overdue or done. */
+/** Open, overdue, done or cancelled. */
 export function TaskStatusBadge({ task }: { task: Pick<Task, "status" | "overdue"> }) {
   if (task.status === "done") return <Badge tone="ok">Done</Badge>;
+  if (task.status === "cancelled") return <Badge>Cancelled</Badge>;
   return task.overdue ? <Badge tone="bad">Overdue</Badge> : <Badge tone="brand">Open</Badge>;
 }
 
@@ -51,17 +52,21 @@ export function useTaskRights(task: Task | undefined) {
   const { can } = useAccess();
   const myId = me?.identity?.id;
   const editAny = can("tasks", "edit");
-  const approval = task?.entityType === APPROVAL_TASK_ENTITY;
-  const recovery = !!task?.periodId;
+  const approval = task?.managedBy === "approval";
+  const recovery = task?.managedBy === "period";
+  const snag = task?.managedBy === "snag";
+  // A cancelled task is no longer needed and stays on record as it is.
+  const cancelled = task?.status === "cancelled";
   return {
     myId,
     /** May give tasks to other people. */
     assignOthers: editAny,
-    details: !!task && !approval && !recovery && (editAny || task.createdById === myId),
+    details: !!task && !cancelled && !task.managedBy && (editAny || task.createdById === myId),
     // A recovery action is still closed by its owner; only its details change in the period review.
-    status: !!task && !approval && (editAny || task.assigneeId === myId),
+    status: !!task && !cancelled && !approval && !snag && (editAny || task.assigneeId === myId),
     approval,
     recovery,
+    snag,
   };
 }
 
@@ -331,6 +336,19 @@ function TaskDetail({ task }: { task: Task }) {
           This {inSentence(L("task"))} closes with your decision.{" "}
           <Link to="/projects/$projectId/approvals/$requestId" params={{ projectId: task.projectId, requestId: task.entityId }} className="font-medium text-brand-600 hover:underline">
             Review
+          </Link>
+        </Note>
+      )}
+      {task.status === "cancelled" && (
+        <Note>
+          This {inSentence(L("task"))} was cancelled: it is no longer needed.
+        </Note>
+      )}
+      {rights.snag && task.status !== "cancelled" && task.projectId && task.entityId && (
+        <Note>
+          This {inSentence(L("task"))} closes when the {inSentence(L("snag"))} is dealt with.{" "}
+          <Link to="/projects/$projectId/snags/$snagId" params={{ projectId: task.projectId, snagId: task.entityId }} className="font-medium text-brand-600 hover:underline">
+            Open
           </Link>
         </Note>
       )}

@@ -193,7 +193,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Cost overrun | Cost incurred to date (vendor invoices, or payments where they are more) minus the budget cost of the work done (done quantity, up to the allocated quantity, at the budget rate). |
 | Widget | One block of a home screen, from a fixed catalogue per screen. A widget showing sensitive money names the tag a role needs to see it (ADR 0023). |
 | Home layout | A company setting: the order of each home screen's widgets and which are hidden (ADR 0023). |
-| Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Task | A piece of work for one person, with a due date and status (open, done or cancelled), linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Managed task | A task made by a feature (an approval step, a recovery action, a snag) that the feature keeps in step and closes; it never changes by hand. Cancelled when the feature no longer needs it (ADR 0034). |
 | Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
 | Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
@@ -213,6 +214,22 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Site team | The people on site who record progress; what they record is reported progress. Label key `site_team`, short form "Site" (as in "Site 31.5 pts below AI"). |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
 | Measurement | A verified quantity recorded in the measurement book, with dimensions. |
+| Order stage | The buy side of a project: purchase requests, vendor proposals, vendor orders, vendor invoices, vendor payments, other expenses, vendor scope and the vendor progress report. One screen with a tab for each (ADR 0032). |
+| Purchase request | What site needs, raised before anything is ordered: lines naming a BOQ item or a cost code with a quantity. Approved inside the company. Orders placed against it are capped at the approved quantity, line by line. |
+| Vendor proposal | An offer a vendor sent for supply or work, recorded by staff and approved inside the company. It is a single offer. There is no bidding, invitation or comparison (ADR 0032). |
+| Vendor order | An order (purchase order or work order) placed with a vendor, on the vendor's downstream contract of the project. Approved, then sent; invoices and payments are made against it. |
+| Vendor invoice | An invoice or credit note the vendor issued against a sent order, recorded by staff. Billed quantity never exceeds the ordered quantity, and billing beyond what was received or executed is flagged (three-way match). |
+| Credit note | A document from the vendor that takes back billed quantity on an order. Once approved it reduces what can be paid on the order's invoices, oldest invoice first, and money going out is checked against it again. |
+| Three-way match | The check of a vendor invoice line against the order (what was ordered) and the received or executed quantity (what arrived or was done). Billing beyond what was received or executed is flagged `short` for the approver, not refused. |
+| Vendor payment | A request to pay part or all of an approved vendor invoice. Approved, then entered with the date and reference once paid; the entry is the money going out in the cash records. |
+| Expense | A cost with no vendor order behind it (site expenses, travel, small purchases): recorded, approved, then entered as paid. |
+| Vendor scope | Per vendor, the BOQ items they are ordered for, with ordered quantity and amount against the item's budget. |
+| Client billing | The sell side around running bills: the invoice and payments on each running bill's page, and optional proposals for the client and client orders (ADR 0032). |
+| Client proposal | A priced offer of BOQ items to the customer, approved inside the company, sent, then accepted or declined by the customer. Staff record what the customer decided; the customer does not sign in. |
+| Client order | The order the customer placed, recorded on the project's customer contract. Invoices count against its value. |
+| Client payment | Money received from the customer against a client invoice, recorded by staff. It settles the running bill first and the tax after. |
+| Customer, client | One concept: the party the project's contract is with. The party and the screens say customer; the keys and labels of its documents begin with `client_` (client invoice, client payment). Both words come from labels, never from code. |
+| Client invoice | The tax invoice raised for one certified running bill: taxable value is what the bill certified this time, with tax added. The bill stays the claim; the invoice is what the customer pays against. |
 | Running bill (RA bill) | A periodic, cumulative bill to the customer, built from measurements. Each line holds claimed and certified quantities. |
 | Claimed quantity | The quantity the tenant asks the customer to pay for on a running bill line. |
 | Certified quantity | The quantity the customer accepts for payment on a running bill line. May be lower than claimed, with a reason. |
@@ -224,7 +241,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Receivable | Net amount payable on certified bills that has not been received yet. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
-| Snag | A defect found near or after completion, assigned to a party for fixing. |
+| Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
+| Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
 | Adapter | An integration component that translates between an external system and the public API. |
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
@@ -757,9 +775,11 @@ It lines up scope, work and money so gaps are visible on one row.
 
 - **Purchase request:** raised by site, linked to allocations or BOQ items.
 - **RFQ:** items, invited vendors, vendor portal for rates, live comparison, award.
+  Not built: vendors do not bid or sign in. Staff record the vendor's offer as a vendor proposal and approve it (ADR 0032).
 - **Order:** downstream contract (purchase order or work order).
   Work order lines link to upstream BOQ items; material and service lines link to a resource and a cost code (see [section 10.3](#103-budget)).
 - **Goods receipt (GRN):** quantities received against order lines.
+  Built minimally as received and executed quantity entries on order lines (append-only), enough for the three-way match (ADR 0032).
 - **Inventory:** stock per store (site or warehouse), with receipts, issues to allocations, transfers, damage and returns.
 - **Equipment** (needed for roads): equipment register, daily hours, fuel, idle and breakdown time, linked to activities.
   v1 keeps this simple: a daily log per equipment.
@@ -774,8 +794,20 @@ Quality is continuous, not only a final snag stage.
   Configurable **gate:** the next stage cannot be reported until the inspection is approved (for example WMM after GSB).
 - **Test results:** lab and field tests (cube strength, compaction, bitumen content) with values, limits and pass or fail.
 - **NCR:** raised on failure, assigned to a party, closed with corrective action and evidence.
-- **Snag:** defect near or after completion, with location, photos, assigned party and maker-checker closure (before and after photos).
+- **Snag:** defect near or after completion, with location, photos, assigned party and maker-checker closure (before and after photos). See 15.1.
 - **Checklists (recce):** generic checklist instances from templates, used for surveys, handovers and audits.
+
+### 15.1 Snags (ADR 0033)
+
+- A snag belongs to one project and one location node, with a number per project (SNG-001), a title, an optional description and exact spot, and optionally the BOQ item it is in.
+- It is raised by the team, for itself or on behalf of the customer.
+- **Responsible:** a party that must fix it, and a team member (assignee) who follows it up. Both optional. An assignee gets a task, due on the expected date of closure.
+- **States:** open, fixed and to be checked, closed. Overdue means open and past the expected date of closure.
+- **Marking fixed** (the assignee, or a role with edit on snags) needs remarks and a photo of the fix, or remarks alone for "not a defect".
+- **Closing** (approve on snags) is never done by the person who recorded the fix. Sending it back, or reopening a closed one (reject on snags), needs a note and a new photo for the next fix.
+- Every step is kept in the snag's history.
+- **Report:** PDF with counts and, per snag, the photos of the defect beside the photos of the fix; or the list as Excel. Both can be limited to a status or a company.
+- Default roles: project managers do everything; site engineers raise, change and mark fixed, but do not close or delete.
 
 ## 16. Documents and drawings
 
@@ -794,7 +826,8 @@ Quality is continuous, not only a final snag stage.
   v1 (ADR 0022): plain-text comments on the records in `ENTITY_TYPES`, with mentions; reading, writing and being mentioned need view on the record's module. No attachments, pins or editing yet (shortcut 80).
 - **Task:** assignee, due date, status, description, link back to the exact entity and location.
   Any comment can become a task (one per comment); the task keeps the comment it came from.
-  Every task is created through one service that notifies the assignee, whether a person, the approval engine or the period review creates it.
+  Every task is created through one service that notifies the assignee, whether a person, the approval engine, the period review or a snag creates it.
+  A task a feature creates is managed by it (approval, period, snag) and never changes by hand; a managed task the feature no longer needs is cancelled, not deleted (ADR 0034).
 - **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection); see ADR 0011.
   - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
   - Actions: approve, reject, hold, request changes, delegate.

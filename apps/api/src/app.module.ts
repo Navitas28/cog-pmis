@@ -10,6 +10,7 @@ import { ExportsModule } from "./exports/exports.module";
 import { GapsModule } from "./gaps/gaps.module";
 import { ImportsModule } from "./imports/imports.module";
 import { MediaModule } from "./media/media.module";
+import { SnagsModule } from "./snags/snags.module";
 import { SpaceModule } from "./space/space.module";
 import { SpatialModule } from "./spatial/spatial.module";
 import { LocationsModule } from "./locations/locations.module";
@@ -20,6 +21,7 @@ import { JobsModule } from "./jobs/jobs.module";
 import { EmailModule } from "./notify/email/email.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { PeriodsModule } from "./periods/periods.module";
+import { ProcurementModule } from "./procurement/procurement.module";
 import { TasksModule } from "./tasks/tasks.module";
 import { ObservationsModule } from "./observations/observations.module";
 import { ItemPositionModule } from "./position/item-position.module";
@@ -32,6 +34,6 @@ import { SettingsModule } from "./settings/settings.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, HelpModule, HealthModule],
+  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, HelpModule, HealthModule],
 })
 export class AppModule {}

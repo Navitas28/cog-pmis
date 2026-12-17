@@ -8,6 +8,34 @@
       "when": 1797318190071,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797352373374,
+      "tag": "0001_order_and_client_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797403964775,
+      "tag": "0002_snags",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797407105399,
+      "tag": "0003_billing_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797494729470,
+      "tag": "0004_task_managed_by",
+      "breakpoints": true
     }
   ]
 }

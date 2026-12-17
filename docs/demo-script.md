@@ -222,6 +222,14 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
 - Back as the director, open the project manager role and untick "Approve" on BOQ: that role is no longer asked to approve BOQs, while variations still go to it.
   Tick it again before going on.
 
+## 5c. Snags before handover (3 minutes) - `site@navkar.demo`, then `pm@navkar.demo`, Whitefield Residences
+
+- Snags: the tiles filter the list by open, fixed and waiting for a check, closed and overdue; "Cracked tile in the lobby" is overdue.
+- "Raise snag": say what is wrong, pick the floor, add a photo (the camera on a phone), choose the company and an assignee; the assignee gets a task and a notification.
+- "Mark fixed" needs a photo of the fix and remarks. The person who recorded the fix cannot close it.
+- As `pm@navkar.demo`: close it, or send it back with what is still wrong. The history keeps every step.
+- "PDF report": counts, then each snag with the photos of the defect beside the photos of the fix, to send to the customer. "Excel" gives the list.
+
 ## 6. Road (4 minutes) - SH-17 Widening
 
 - Locations: package split into stretches by chainage; layers (subgrade, GSB, WMM, DBM, BC).
@@ -313,4 +321,4 @@ What comes next: 2D DWG/DXF floor plans and road drawings import first, so the s
 ## Known limits to mention if asked
 
 See `shortcuts.md`.
-The ones most likely to come up: notifications go in the app and by email but not yet by WhatsApp (79), the home screens have no NCR or snag risks yet (82), and milestones are inferred from one-day activities without linked work (83).
+The ones most likely to come up: notifications go in the app and by email but not yet by WhatsApp (79), the home screens have no NCR or snag risks yet (82), vendors and customers do not sign in to snags (132, 134), and milestones are inferred from one-day activities without linked work (83).

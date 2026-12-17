@@ -15,7 +15,7 @@ export interface MoneyPosition {
   paid: string;
   /** Net payable of certified bills minus what was received against them. */
   receivable: string;
-  /** Retention deducted on certified bills. Releases are not recorded yet; the cash forecast (C5) dates them from the bill terms. */
+  /** Retention deducted on certified bills, less what has been received back. */
   retentionHeld: string;
 }
 
@@ -32,7 +32,8 @@ export async function moneyPosition(db: Db, tenantId: string, projectIds: SQL): 
       (select coalesce(sum(claimed_amount), 0) from latest_claim)::text as billed,
       (select coalesce(sum(certified_amount), 0) from latest_cert)::text as certified,
       (select coalesce(sum(net_payable), 0) from bills where status = 'certified')::text as payable,
-      (select coalesce(sum(retention_amount), 0) from bills where status = 'certified')::text as retention,
+      ((select coalesce(sum(retention_amount), 0) from bills where status = 'certified')
+        - (select coalesce(sum(c.amount), 0) from cash_transactions c join bills b on b.id = c.retention_bill_id where c.tenant_id = ${tenantId}))::text as retention,
       (select coalesce(sum(c.amount), 0) from cash_transactions c join bills b on b.id = c.bill_id where c.tenant_id = ${tenantId})::text as settled,
       (select coalesce(sum(amount), 0) from cash_transactions where tenant_id = ${tenantId} and project_id in (${projectIds}) and direction = 'in' and basis = 'received')::text as received,
       (select coalesce(sum(amount), 0) from cash_transactions where tenant_id = ${tenantId} and project_id in (${projectIds}) and direction = 'out' and basis = 'paid')::text as paid

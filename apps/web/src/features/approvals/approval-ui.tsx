@@ -12,11 +12,21 @@ export const textareaClass = "w-full rounded-lg border border-line bg-white px-3
  * Where each approvable record type is shown, so an approval can link back to its record (ADR 0011).
  * Add an entry when a module registers a new record type.
  */
-export const RECORD_ROUTES: Record<string, (r: { projectId: string; recordId: string }) => { to: string; params: Record<string, string> }> = {
+type RecordRoute = { to: string; params: Record<string, string>; search?: Record<string, string> };
+const orderRoute = (r: { projectId: string; recordId: string }, tab: string): RecordRoute => ({ to: "/projects/$projectId/order", params: { projectId: r.projectId }, search: { tab, open: r.recordId } });
+const clientRoute = (r: { projectId: string; recordId: string }, tab: string): RecordRoute => ({ to: "/projects/$projectId/client-billing", params: { projectId: r.projectId }, search: { tab, open: r.recordId } });
+export const RECORD_ROUTES: Record<string, (r: { projectId: string; recordId: string }) => RecordRoute> = {
   boq: (r) => ({ to: "/projects/$projectId/boq", params: { projectId: r.projectId } }),
   variation: (r) => ({ to: "/projects/$projectId/variations/$variationId", params: { projectId: r.projectId, variationId: r.recordId } }),
   measurement: (r) => ({ to: "/projects/$projectId/measurements/$measurementId", params: { projectId: r.projectId, measurementId: r.recordId } }),
   running_bill: (r) => ({ to: "/projects/$projectId/bills/$billId", params: { projectId: r.projectId, billId: r.recordId } }),
+  purchase_request: (r) => orderRoute(r, "requests"),
+  vendor_proposal: (r) => orderRoute(r, "proposals"),
+  vendor_order: (r) => orderRoute(r, "orders"),
+  vendor_invoice: (r) => orderRoute(r, "invoices"),
+  vendor_payment: (r) => orderRoute(r, "payments"),
+  expense: (r) => orderRoute(r, "expenses"),
+  client_proposal: (r) => clientRoute(r, "proposals"),
 };
 
 export const REQUEST_STATUS: Record<ApprovalRequestStatus, { label: string; tone: "brand" | "ok" | "bad" | "warn" }> = {

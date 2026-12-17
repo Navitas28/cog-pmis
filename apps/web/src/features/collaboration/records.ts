@@ -33,9 +33,24 @@ const OPENS: Record<EntityType, (projectId: string, id: string) => Target> = {
   measurement: (projectId, id) => ({ to: "/projects/$projectId/measurements/$measurementId", params: { projectId, measurementId: id }, search: { thread: threadParam("measurement", id) } }),
   running_bill: (projectId, id) => ({ to: "/projects/$projectId/bills/$billId", params: { projectId, billId: id }, search: { thread: threadParam("running_bill", id) } }),
   period: (projectId, id) => onList("/projects/$projectId/periods", projectId, "period", id),
+  // Order stage and client billing records open their modal on their tab (ADR 0032).
+  purchase_request: (projectId, id) => orderTarget(projectId, "requests", id),
+  vendor_proposal: (projectId, id) => orderTarget(projectId, "proposals", id),
+  vendor_order: (projectId, id) => orderTarget(projectId, "orders", id),
+  vendor_invoice: (projectId, id) => orderTarget(projectId, "invoices", id),
+  vendor_payment: (projectId, id) => orderTarget(projectId, "payments", id),
+  expense: (projectId, id) => orderTarget(projectId, "expenses", id),
+  client_proposal: (projectId, id) => clientTarget(projectId, "proposals", id),
+  client_order: (projectId, id) => clientTarget(projectId, "orders", id),
+  client_invoice: (projectId, id) => clientTarget(projectId, "invoices", id),
+  // The snag screen shows its own comments.
+  snag: (projectId, id) => ({ to: "/projects/$projectId/snags/$snagId", params: { projectId, snagId: id } }),
   // A task's comments are in its drawer on the task screen.
   task: (_projectId, id) => taskTarget(id),
 };
+
+const orderTarget = (projectId: string, tab: string, id: string): Target => ({ to: "/projects/$projectId/order", params: { projectId }, search: { tab, open: id } });
+const clientTarget = (projectId: string, tab: string, id: string): Target => ({ to: "/projects/$projectId/client-billing", params: { projectId }, search: { tab, open: id } });
 
 /** A project screen with the record's thread open over it. */
 function onList(to: string, projectId: string, type: EntityType, id: string): Target {
