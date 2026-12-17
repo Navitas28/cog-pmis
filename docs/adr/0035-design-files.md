@@ -17,10 +17,11 @@ The version chain, who may decide and what a freeze locks are expensive to chang
 - **Freeze is a project state, kept as history.** `design_freezes` has a row per freeze with who froze and, once reopened, who reopened and why. It needs every file's latest version approved. While frozen nothing is uploaded, decided, moved or deleted; the way out is a reopen with a note. The design status (pending, in review, frozen) is derived, not stored.
 - **Bytes go straight to object storage** with a signed link, like photos (ADR 0008), but are not images: the content type comes from the extension on an allowlist (never the browser; no SVG or HTML), the size is checked after the upload, and only PDF and PNG, JPEG or WebP are served inline.
 - **Assignment is a task** (ADR 0022): a new version gives the reviewer a task, a rejection gives the uploader a rework task. Notifications and emails come from tasks unchanged, so there are no new notification kinds.
+  These tasks are managed by the file (`managed_by = design`, ADR 0034): they follow the version, are not closed by hand, and carry the file name when it is renamed. A review task is done by the decision; a task a new version replaces is cancelled, not done.
 - **History is appended, never overwritten:** `design_events`.
 
 ## Consequences
 
-- Deleting a file removes its bytes, comments, tasks and history; a design that was frozen once can be reopened and edited, with the freeze history kept.
+- Deleting a file removes its bytes, comments and history, and cancels its open tasks (those made by hand on it too), which stay on record; a design that was frozen once can be reopened and edited, with the freeze history kept.
 - Comments belong to the file, not to one version, and there are no pins yet (shortcuts 147 and 148).
 - Upload rows that are never completed are ignored by every list and removed when the same file next gets a version, or with the project.

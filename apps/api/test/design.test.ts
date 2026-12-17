@@ -35,6 +35,7 @@ interface Task {
   title: string;
   status: string;
   assigneeId: string | null;
+  managedBy: string | null;
 }
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
@@ -142,6 +143,9 @@ describe("design", () => {
     const reviewTasks = await tasksOf(qs, f.id);
     expect(reviewTasks).toHaveLength(1);
     expect(reviewTasks[0]!.title).toContain("Review DSG-");
+    // A task of the file follows its version and is never closed by hand.
+    expect(reviewTasks[0]).toMatchObject({ managedBy: "design", status: "open" });
+    await qs.patch(`/api/v1/tasks/${reviewTasks[0]!.id}`).send({ status: "done" }).expect(409);
 
     expect((await qs.post(url(`/files/${f.id}/review`)).send({}).expect(201)).body.status).toBe("reviewed");
     await qs.post(url(`/files/${f.id}/review`)).send({}).expect(409);
@@ -159,8 +163,12 @@ describe("design", () => {
     // A new version finishes the rework and asks for a new review; the old version keeps its status.
     const v2 = await upload(pm, PDF, "Elevation.pdf", { note: "Scale fixed" }, f.id);
     expect(v2).toMatchObject({ status: "draft", versions: [{ version: 2, status: "draft" }, { version: 1, status: "rejected" }] });
-    const open = (await tasksOf(pm, f.id)).filter((t) => t.status === "open");
+    const afterV2 = await tasksOf(pm, f.id);
+    const open = afterV2.filter((t) => t.status === "open");
     expect(open.map((t) => t.title)).toEqual([expect.stringContaining("Review DSG-")]);
+    // The rework task the new version replaced is cancelled, not done, and stays on record.
+    expect(afterV2.find((t) => t.id === rework.id)).toMatchObject({ status: "cancelled", managedBy: "design" });
+    await pm.patch(`/api/v1/tasks/${rework.id}`).send({ status: "open" }).expect(409);
 
     await qs.post(url(`/files/${f.id}/approve`)).send({ note: "Good" }).expect(201);
     const approved = await file(qs, f.id);
@@ -199,10 +207,16 @@ describe("design", () => {
     expect(moved).toMatchObject({ name: "Staircase detail", fileType: "Layout", folderId: other });
     await pm.patch(url(`/files/${f.id}`)).send({ folderId: "00000000-0000-4000-8000-000000000000" }).expect(404);
     await pm.post(`/api/v1/projects/${project}/comments`).send({ entityType: "design_file", entityId: f.id, body: "Check the riser height" }).expect(201);
+    // A new name reaches the open review task; a task made by hand on the file is cancelled with it, not deleted.
+    expect((await tasksOf(pm, f.id)).map((t) => t.title)).toEqual([expect.stringContaining("Staircase detail")]);
+    const [review] = await tasksOf(pm, f.id);
+    const hand = (await pm.post("/api/v1/tasks").send({ projectId: project, entityType: "design_file", entityId: f.id, title: "Ask the architect" }).expect(201)).body as Task;
+    expect(hand.managedBy).toBeNull();
     const link = await pm.get(url(`/files/${f.id}/versions/${f.latest.id}/content`)).redirects(0).expect(302);
     await pm.delete(url(`/files/${f.id}`)).expect(204);
     await pm.get(url(`/files/${f.id}`)).expect(404);
     expect((await fetch(link.headers.location!)).status).toBe(404);
+    expect((await tasksOf(pm, f.id)).map((t) => [t.id, t.status]).sort()).toEqual([[review!.id, "cancelled"], [hand.id, "cancelled"]].sort());
     // Its folder is empty again and goes; one with a file does not.
     await pm.delete(url(`/folders/${other}`)).expect(204);
     await upload(pm, PDF, "Stays.pdf");

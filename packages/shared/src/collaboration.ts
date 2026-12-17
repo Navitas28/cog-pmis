@@ -64,8 +64,9 @@ export const TASK_HAND_STATUSES = ["open", "done"] as const;
 /**
  * The feature that made a task and keeps it in step; it is locked against changes by hand (ADR 0022). approval: closes
  * with the decision. period: a recovery action, changed in the period review but closed by its owner. snag: follows its snag.
+ * design: a review or rework task of a design file version, which follows the version.
  */
-export const TASK_MANAGERS = ["approval", "period", "snag"] as const;
+export const TASK_MANAGERS = ["approval", "period", "snag", "design"] as const;
 export type TaskManager = (typeof TASK_MANAGERS)[number];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");

@@ -43,15 +43,17 @@ RDASH is interiors (furniture, sanitaryware). We build the same structure on our
 3. `draft` to `reviewed` (optional step), then `approved` or `rejected`. Approve and reject also work straight from `draft`. An `approved` version can be marked `client_rejected` with a note.
 4. Maker-checker: nobody reviews, approves or rejects a version they uploaded. Rejected and client rejected need a note.
 5. Freeze needs at least one file and every file's latest version `approved`. While frozen, nothing is uploaded, decided, moved or deleted. Reopening needs a note and keeps the history.
-6. A new version gives the reviewer (an active member with `approve` on `design`, not the uploader, the project manager first) a task. Rejection and client rejection give the uploader a task to rework. Tasks are finished by the next decision or version.
+6. A new version gives the reviewer (an active member with `approve` on `design`, not the uploader, the project manager first) a task. Rejection and client rejection give the uploader a task to rework. A decision finishes the review task; a new version cancels the tasks it replaces. They are managed tasks (`managed_by = design`, ADR 0034): never closed by hand.
 7. Every step is an appended row in `design_events`.
-8. Deleting a file removes its bytes, comments and tasks; it is refused when the design is frozen. A folder can be deleted only when empty.
+8. Deleting a file removes its bytes and comments and cancels its open tasks; it is refused when the design is frozen. A folder can be deleted only when empty.
 
 ## 4. Database (migration `0005_design.sql`)
 
 New tables: `design_folders`, `design_files`, `design_versions`, `design_events`, `design_freezes`. All carry `tenant_id` and `project_id` (versions and events through their file), all queries filter by them.
 Data change: `roles` of system roles get the new modules (project manager: every action on both; site engineer: `design: view`). Custom roles are not changed.
 Files are stored at `{tenantId}/{projectId}/design/{versionId}/{fileName}`, inside the project prefix, so they are removed with the project.
+
+The same migration widens the check constraint `tasks_managed_by` to allow `design` (ADR 0034), so a version's review and rework tasks are managed by it.
 
 ## 5. API (`/api/v1/projects/:projectId/design`)
 

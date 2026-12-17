@@ -19,7 +19,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { EntityRefs, memberName } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
-import { designEvents, designFiles, designFolders, designFreezes, designVersions, tasks } from "../db/schema";
+import { designEvents, designFiles, designFolders, designFreezes, designVersions } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { designVersionKey, designVersionPrefix } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
@@ -436,11 +436,12 @@ export class DesignService {
           .select()
           .from(designVersions)
           .where(and(eq(designVersions.fileId, fileId), eq(designVersions.tenantId, ctx.tenantId), eq(designVersions.ready, true), sql`${designVersions.version} < ${v.version}`));
-        // The new version replaces what was waiting on the old one.
-        for (const e of earlier) {
-          await this.finishTask(tx, ctx, e.reviewTaskId);
-          await this.finishTask(tx, ctx, e.reworkTaskId);
-        }
+        // The new version replaces what was waiting on the old one: those tasks are no longer needed, not done.
+        await this.tasks.cancel(
+          tx,
+          ctx,
+          earlier.flatMap((e) => [e.reviewTaskId, e.reworkTaskId]),
+        );
         await this.event(tx, ctx, fileId, v.version, v.version === 1 ? "uploaded" : "new_version", v.note);
         await this.giveReviewTask(tx, ctx, file, v);
         await this.audit.record(ctx, { action: v.version === 1 ? "upload_design_file" : "upload_design_version", entityType: "design_file", entityId: fileId, after: { version: v.version, fileName: v.fileName } }, tx);
@@ -487,6 +488,12 @@ export class DesignService {
       const changes = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === "" ? null : v]));
       await tx.update(designFiles).set(changes).where(and(eq(designFiles.id, id), eq(designFiles.tenantId, ctx.tenantId)));
       const latest = await this.latestVersion(tx, ctx, id);
+      // A new name reaches the file's open review and rework tasks, which carry it in their titles.
+      if (changes.name && changes.name !== file.name && latest) {
+        const renamed = { ...file, name: String(changes.name) };
+        if (latest.reviewTaskId) await this.tasks.changeIfOpen(tx, ctx, latest.reviewTaskId, { title: reviewTitle(renamed, latest) });
+        if (latest.reworkTaskId) await this.tasks.changeIfOpen(tx, ctx, latest.reworkTaskId, { title: reworkTitle(renamed, latest) });
+      }
       await this.event(tx, ctx, id, latest?.version ?? 1, "edited", null);
       await this.audit.record(ctx, { action: "update_design_file", entityType: "design_file", entityId: id, before: file, after: changes }, tx);
     });
@@ -500,7 +507,13 @@ export class DesignService {
       const versions = await tx.select({ id: designVersions.id }).from(designVersions).where(and(eq(designVersions.fileId, id), eq(designVersions.tenantId, ctx.tenantId)));
       for (const v of versions) await this.storage.deletePrefix(designVersionPrefix(ctx.tenantId, projectId, v.id));
       await tx.execute(sql`delete from comments where tenant_id = ${ctx.tenantId} and entity_type = 'design_file' and entity_id = ${id}`);
-      await tx.execute(sql`delete from tasks where tenant_id = ${ctx.tenantId} and entity_type = 'design_file' and entity_id = ${id}`);
+      // Its open tasks, its own and any made by hand on it, are cancelled and stay on record with their notifications.
+      const open = await tx.execute(sql`select id from tasks where tenant_id = ${ctx.tenantId} and entity_type = 'design_file' and entity_id = ${id} and status = 'open'`);
+      await this.tasks.cancel(
+        tx,
+        ctx,
+        (open.rows as { id: string }[]).map((t) => t.id),
+      );
       await tx.delete(designFiles).where(and(eq(designFiles.id, id), eq(designFiles.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_design_file", entityType: "design_file", entityId: id, before: file }, tx);
     });
@@ -544,7 +557,7 @@ export class DesignService {
         to === "reviewed" ? { status: to, reviewedBy: ctx.identityId, reviewedAt: new Date() } : { status: to, decidedBy: ctx.identityId, decidedAt: new Date(), decisionNote: note || null };
       await tx.update(designVersions).set(set).where(and(eq(designVersions.id, v.id), eq(designVersions.tenantId, ctx.tenantId)));
       await this.event(tx, ctx, id, v.version, to, note || null);
-      if (to !== "reviewed") await this.finishTask(tx, ctx, v.reviewTaskId);
+      if (to !== "reviewed") await this.tasks.finish(tx, ctx, [v.reviewTaskId]);
       if (to === "rejected" || to === "client_rejected") await this.giveReworkTask(tx, ctx, file, v, note ?? "");
       await this.audit.record(ctx, { action: `${to}_design_version`, entityType: "design_file", entityId: id, after: { version: v.version, note } }, tx);
     });
@@ -651,7 +664,7 @@ export class DesignService {
     const reviewer = reviewers.find((p) => p.role === "project_manager") ?? reviewers[0];
     if (!reviewer) return;
     const [taskId] = await this.tasks.create(tx, ctx.tenantId, [
-      { projectId: file.projectId, title: `Review ${designCode(file.number)} V${v.version}: ${file.name}`, assigneeId: reviewer.id, entityType: "design_file", entityId: file.id, createdBy: ctx.identityId },
+      { projectId: file.projectId, title: reviewTitle(file, v), assigneeId: reviewer.id, entityType: "design_file", entityId: file.id, createdBy: ctx.identityId, managedBy: "design" },
     ]);
     await tx.update(designVersions).set({ reviewTaskId: taskId }).where(and(eq(designVersions.id, v.id), eq(designVersions.tenantId, ctx.tenantId)));
   }
@@ -662,19 +675,14 @@ export class DesignService {
     const who = await memberName(tx, ctx.tenantId, v.uploadedBy);
     if (!who) return;
     const [taskId] = await this.tasks.create(tx, ctx.tenantId, [
-      { projectId: file.projectId, title: `Rework ${designCode(file.number)} V${v.version}: ${file.name}`, description: reason, assigneeId: v.uploadedBy, entityType: "design_file", entityId: file.id, createdBy: ctx.identityId },
+      { projectId: file.projectId, title: reworkTitle(file, v), description: reason, assigneeId: v.uploadedBy, entityType: "design_file", entityId: file.id, createdBy: ctx.identityId, managedBy: "design" },
     ]);
     await tx.update(designVersions).set({ reworkTaskId: taskId }).where(and(eq(designVersions.id, v.id), eq(designVersions.tenantId, ctx.tenantId)));
   }
-
-  private async finishTask(tx: Tx, ctx: RequestContext, taskId: string | null) {
-    if (!taskId) return;
-    await tx
-      .update(tasks)
-      .set({ status: "done", doneAt: sql`now()`, closedBy: ctx.identityId })
-      .where(and(eq(tasks.id, taskId), eq(tasks.tenantId, ctx.tenantId), eq(tasks.status, "open")));
-  }
 }
+
+const reviewTitle = (file: FileRow, v: VersionRow) => `Review ${designCode(file.number)} V${v.version}: ${file.name}`;
+const reworkTitle = (file: FileRow, v: VersionRow) => `Rework ${designCode(file.number)} V${v.version}: ${file.name}`;
 
 /** Why the design cannot be frozen, or null: it needs files, and each one's latest version approved. */
 function freezeBlock(files: Omit<DesignFileRow, "rights">[]): string | null {

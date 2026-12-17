@@ -1663,7 +1663,7 @@ export const tasks = pgTable(
     /** When the assignee was last reminded the task is overdue; at most once a day in the project's timezone. */
     lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
     /**
-     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag); null
+     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag, design); null
      * for a task made by a person. Set once and never cleared, so a managed task stays locked after the feature lets go of it.
      */
     managedBy: text("managed_by"),
@@ -1674,7 +1674,7 @@ export const tasks = pgTable(
     index("tasks_overdue").on(t.dueDate).where(sql`status = 'open' and due_date is not null`),
     uniqueIndex("tasks_source_comment").on(t.sourceCommentId),
     check("tasks_status", sql`${t.status} in ('open', 'done', 'cancelled')`),
-    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag')`),
+    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag', 'design')`),
   ],
 );
 

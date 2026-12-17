@@ -10544,7 +10544,7 @@
         },
         "tasks_managed_by": {
           "name": "tasks_managed_by",
-          "value": "\"tasks\".\"managed_by\" in ('approval', 'period', 'snag')"
+          "value": "\"tasks\".\"managed_by\" in ('approval', 'period', 'snag', 'design')"
         }
       },
       "isRLSEnabled": false

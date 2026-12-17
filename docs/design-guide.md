@@ -52,7 +52,7 @@ If a drawing cannot be read, the page says so and the file can still be download
 
 A new version makes the earlier one history: only the latest version can be decided.
 
-**6. Tasks.** Each new version gives one reviewer a task ("Review DSG-001 V2") on **Tasks** and in notifications. A rejection gives the uploader a "Rework" task. Both finish by themselves with the next decision or version.
+**6. Tasks.** Each new version gives one reviewer a task ("Review DSG-001 V2") on **Tasks** and in notifications. A rejection gives the uploader a "Rework" task. They follow the version and cannot be closed by hand: a decision finishes the review task, and a new version cancels the ones it replaces.
 
 **7. Folders.** The **+** next to the tabs adds a tab. On the open tab, **Sub-folder** adds one inside it (one level only), **Rename** renames it, and the bin deletes it when it is empty. Move a file to another folder with **Change** on its page.
 
@@ -62,5 +62,5 @@ A new version makes the earlier one history: only the latest version can be deci
 
 - The CAD viewer is a 2D plan view with pan, zoom, fit and layers. It does not measure or mark up a drawing.
 - Accepted files: PDF, PNG, JPG, WEBP, DWG, DXF, RVT, IFC, SKP, 3DM, DOC(X), XLS(X), PPT(X), CSV, TXT, ZIP. Web pages and SVG are refused.
-- Deleting a file deletes all its versions, comments and tasks. A design that was frozen and reopened keeps its freeze history.
+- Deleting a file deletes all its versions and comments and cancels its open tasks. A design that was frozen and reopened keeps its freeze history.
 - Not built yet: pins on drawings, rights per status, customer sign-in, viewing 3D models in the browser (ADR 0036), notification settings per role. See shortcuts 147 to 151 in `docs/shortcuts.md`.
