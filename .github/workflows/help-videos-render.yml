@@ -79,8 +79,8 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  # The schedule converter's image, built once for every import video: seven parallel Maven builds fail now and then
-  # on a refused download from Maven Central.
+  # The schedule converter's image, built once for every import video and kept between runs until its source changes:
+  # Maven Central refuses or stalls downloads from the runners now and then, so the fewer builds the better.
   converter:
     name: Build the schedule converter
     needs: plan
@@ -94,7 +94,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: schedule-converter.tar.gz
+          key: schedule-converter-${{ hashFiles('services/schedule-converter/**') }}
+
       - name: Build the image
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           # Maven Central refuses a download now and then; a second or third build gets it.

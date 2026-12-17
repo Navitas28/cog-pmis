@@ -112,7 +112,7 @@ Research done (three agents): codebase map, recording and sync best practice, vo
 ## Rendering and uploading at scale
 
 - Final renders run on GitHub Actions (free for this public repository), `.github/workflows/help-videos-render.yml`: started by hand with the video numbers or "all", one video per runner in parallel, on the same local Docker stack as `npm run e2e` (Postgres with PostGIS, the S3 server and Mailpit).
-  The import videos also get the schedule converter, whose image one job builds and shares with them.
+  The import videos also get the schedule converter, whose image one job builds and shares with them; the image is cached between runs until `services/schedule-converter` changes, as Maven Central stalls downloads from the runners now and then.
   The voice's per-minute quota is shared by all the parallel jobs, so a refused line (429) is tried again after a growing wait, for up to four minutes.
 - Videos marked `needsGpu` in the manifest show the 3D view and are never rendered by the workflow: its runners have no graphics chip, and WebGL drawn in software is too slow for the recording (the scene stalls the page, and camera moves would judder).
   "all" leaves them out and names them in the run's summary; naming one fails the run.
