@@ -1,7 +1,7 @@
 /**
  * Buy side (purchase requests, vendor proposals, orders, invoices, payments, expenses) and sell side documents around
  * the running bills (client proposals, client orders, client invoices), shared by the API and the web app.
- * Staff record everything on a vendor's or customer's behalf: vendors and customers do not sign in or bid (ADR 0031).
+ * Staff record everything on a vendor's or customer's behalf: vendors and customers do not sign in or bid (ADR 0032).
  * Quantities and money travel as decimal strings and are computed exactly (decimal.ts).
  */
 import { z } from "zod";

@@ -41,7 +41,7 @@ export async function checkVendor(db: Conn, tenantId: string, partyId: string) {
 }
 
 /**
- * A vendor's offer as received by staff (domain model 14, ADR 0031). One record per offer: there is no bidding,
+ * A vendor's offer as received by staff (domain model 14, ADR 0032). One record per offer: there is no bidding,
  * comparison or award. It goes through the approval engine and can be named on an order.
  */
 @Injectable()

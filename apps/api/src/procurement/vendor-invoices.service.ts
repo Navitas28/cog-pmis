@@ -87,7 +87,7 @@ export async function creditedInvoices(db: Conn, tenantId: string, orderId: stri
 }
 
 /**
- * Vendor invoices and credit notes (domain model 13, ADR 0031): quantities of an order's lines, billed once, never beyond
+ * Vendor invoices and credit notes (domain model 13, ADR 0032): quantities of an order's lines, billed once, never beyond
  * the order, and checked against what was received or executed. Billing beyond that is flagged for the approver rather
  * than refused, because vendors do bill ahead of delivery.
  */
@@ -212,6 +212,8 @@ export class VendorInvoicesService implements OnModuleInit {
       const ol = lines.find((x) => x.id === l.orderLineId);
       if (!ol) throw new BadRequestException("A line is not a line of this order");
       const rate = l.rate ?? ol.rate;
+      // A vendor may bill below the ordered rate, never above it: otherwise quantities within the order could still bill more than it is worth.
+      if (decimal.cmp(rate, ol.rate) > 0) throw new ConflictException(`"${ol.description}" bills at ${rate}, above the ordered rate of ${ol.rate}`);
       return { orderLineId: l.orderLineId, quantity: l.quantity, rate, gstPercent: ol.gstPercent, ...lineAmounts(l.quantity, rate, ol.gstPercent) };
     });
     if (new Set(priced.map((p) => p.orderLineId)).size !== priced.length) throw new BadRequestException("Each order line appears once on an invoice");

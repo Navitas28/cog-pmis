@@ -26,7 +26,7 @@ export const validateOrderSearch = (s: Record<string, unknown>): OrderSearch => 
 });
 
 /**
- * The Order stage (buy side, ADR 0031): purchase requests, vendor proposals, orders, invoices, payments, other
+ * The Order stage (buy side, ADR 0032): purchase requests, vendor proposals, orders, invoices, payments, other
  * expenses, vendor scope and the progress report. Vendors do not bid or sign in; staff record their documents.
  */
 export function OrderStagePage() {

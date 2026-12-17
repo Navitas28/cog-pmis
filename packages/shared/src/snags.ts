@@ -1,5 +1,5 @@
 /**
- * Snag contracts (domain model 15.1, ADR 0032): a defect to fix before handover. Raised with photos and a location,
+ * Snag contracts (domain model 15.1, ADR 0033): a defect to fix before handover. Raised with photos and a location,
  * fixed with proof, and closed by someone other than the person who fixed it. Shared by the API and the web app.
  */
 import { z } from "zod";

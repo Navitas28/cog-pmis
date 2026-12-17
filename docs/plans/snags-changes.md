@@ -1,7 +1,7 @@
 # Snags: code and database changes
 
 Date: 2026-12-16. On the branch `order-and-client-billing`, on top of its commit `969692f`.
-Why it works this way: `docs/adr/0032-snags.md` and `docs/domain-model.md` section 15.1.
+Why it works this way: `docs/adr/0033-snags.md` and `docs/domain-model.md` section 15.1.
 
 ## 1. Database
 
@@ -117,7 +117,7 @@ New module `apps/api/src/snags/` (controller, service, report, module). Routes u
 
 - New: `apps/api/test/snags.test.ts` (8 tests), `e2e/snags.spec.ts`.
 - Updated: `apps/api/test/roles-equivalence.test.ts` (13 new endpoints), `e2e/shell.spec.ts` (menu list).
-- Docs: `adr/0032-snags.md` (new), `domain-model.md`, `shortcuts.md` (82 updated, 132 to 136 new), `demo-script.md`, this file.
+- Docs: `adr/0033-snags.md` (new), `domain-model.md`, `shortcuts.md` (82 updated, 132 to 136 new), `demo-script.md`, this file.
 
 ## 6. Test results on `order-and-client-billing`
 

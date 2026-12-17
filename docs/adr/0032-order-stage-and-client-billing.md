@@ -1,6 +1,7 @@
-# ADR 0031 - Order stage and client billing, recorded by staff, without bidding
+# ADR 0032 - Order stage and client billing, recorded by staff, without bidding
 
-Date: 2026-12-15. Status: accepted.
+Date: 2026-12-15.
+Status: accepted.
 
 ## Context
 
@@ -26,7 +27,8 @@ Our vendors do not bid in the product and do not sign in: the company negotiates
   Payment against the invoice settles the bill first and the tax after.
   A receipt recorded on the running bill counts toward its invoice too, so the invoice never asks for money already received.
   A wrong receipt is never edited or deleted: a negative entry pointing at it (`cash_transactions.reversal_of`, at most one per entry) takes it back, with a reason.
-  A negative bill is deducted from the next certified bills by a pair of entries adding up to nothing (`cash_transactions.set_off_bill_id`), so bill amounts stay as certified. It takes no invoice; credit notes are not issued yet.
+  A negative bill is deducted from the next certified bills by a pair of entries adding up to nothing (`cash_transactions.set_off_bill_id`), so bill amounts stay as certified.
+  It takes no invoice; credit notes are not issued yet.
   Retention received back is one amount recorded on the project and spread over the certified bills it is held on, completion tranches first (`cash_transactions.retention_bill_id`); it settles no bill's net payable.
   A certification recorded by mistake is undone only on the latest bill, with a reason, once it has no live invoice and no money against it; its set-offs are cancelled by opposite entries and the old certificate stays in the audit log (this relaxes ADR 0013, where certified was final).
   The running bill is not replaced.
@@ -37,5 +39,6 @@ Our vendors do not bid in the product and do not sign in: the company negotiates
 
 - Seventeen tables and three columns on `cash_transactions` (migration `0001_order_and_client_billing`).
 - One project screen for the stage, Order, with records opening in modals and linked from approvals, notifications and comments.
-- Invoices and payments from the client are on each running bill's page (changed 16 December 2026: two billing screens confused users). Proposals and client orders stay as an optional screen off the menu, reached from the links to their records.
+- Invoices and payments from the client are on each running bill's page (changed 16 December 2026: two billing screens confused users).
+  Proposals and client orders stay as an optional screen off the menu, reached from the links to their records.
 - A vendor portal, inventory, bank files and tax breakups are left out on purpose; see shortcuts 123 to 130.

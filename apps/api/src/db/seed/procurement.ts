@@ -1,5 +1,5 @@
 /**
- * Order stage and client billing on the building project (ADR 0031), written as the API would leave them, so the
+ * Order stage and client billing on the building project (ADR 0032), written as the API would leave them, so the
  * screens show every status of both chains:
  * - Buy side: a request approved and ordered, a vendor's proposal, an order sent to the concrete vendor with goods
  *   received, one invoice approved and part paid (money out in the cash records), a second invoice billed ahead of

@@ -1,6 +1,7 @@
-# ADR 0032 - Snags: proof, maker-checker closure, tasks for assignment
+# ADR 0033 - Snags: proof, maker-checker closure, tasks for assignment
 
-Date: 2026-12-16. Status: accepted.
+Date: 2026-12-16.
+Status: accepted.
 
 ## Context
 
@@ -11,8 +12,11 @@ How the states, the proof and the closing rule work is expensive to change once 
 ## Decision
 
 - **Three states:** `open`, `resolved` (marked fixed, waiting to be checked), `closed`. Sending a fix back, or reopening a closed snag, returns it to `open`.
-- **Two resolutions:** `fixed` needs a photo of the fix taken into the system since the snag was last sent back; `not_applicable` needs remarks only. Both need remarks and both are checked.
-- **Maker-checker, without the approval engine.** Closing needs `approve` on the `snags` module and is refused to the person who recorded the fix, whatever their role. One check by one person needs no configurable workflow; if a customer wants several steps, snags can be added to the approval engine (ADR 0011) then.
+- **Two resolutions:** `fixed` needs a photo of the fix taken into the system since the snag was last sent back.
+  `not_applicable` needs remarks only.
+  Both need remarks and both are checked.
+- **Maker-checker, without the approval engine.** Closing needs `approve` on the `snags` module and is refused to the person who recorded the fix, whatever their role.
+  One check by one person needs no configurable workflow; if a customer wants several steps, snags can be added to the approval engine (ADR 0011) then.
 - **History is appended, never overwritten:** `snag_events` keeps every step with its note, so a second attempt does not erase the first.
 - **Assignment is a task.** An assigned open snag has a task for the assignee; a resolved one a task for a checker (the raiser if their role may close, else a project manager). Notifications, emails and overdue reminders come from ADR 0022 unchanged. These tasks follow the snag and cannot be changed by hand.
 - **Photos are media** (ADR 0008) linked as `snag` (the defect) and `snag_fix`, served only through the snag's endpoints so the `snags` permissions apply.
@@ -23,3 +27,6 @@ How the states, the proof and the closing rule work is expensive to change once 
 - Deleting an open snag removes its photos, comments and tasks; a closed one stays on record.
 - A location with snags cannot be removed.
 - The PDF and Excel reports are built on each download from the current records; they are a list as of today, not a frozen document.
+- `POST /api/v1/projects/:projectId/media/uploads` accepts `progress_entry` only.
+  Before this change that was the only entity type it knew, so no existing client is refused; the new `snag` and `snag_fix` types are answered with a 400 there and go through the snag's own endpoints, which check the snag permissions.
+  The endpoint stays open to adapters for progress photos.

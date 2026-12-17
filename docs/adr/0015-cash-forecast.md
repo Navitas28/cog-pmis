@@ -26,7 +26,7 @@ Finance reads the forecast to plan borrowing, so what each line rests on, which 
   Retention comes back in the release tranches of the terms (`retentionReleases`), at completion and at completion plus the defect liability period.
   Completion is the schedule's projected finish, else the project's planned end, else today.
   Retention held on bills not made yet is never released before the last of those bills is paid.
-  Retention received back is recorded (ADR 0031) and comes off the completion tranches first; only the rest is still expected.
+  Retention received back is recorded (ADR 0032) and comes off the completion tranches first; only the rest is still expected.
 - **What is left to bill.** Per allocation, the allocated quantity; per BOQ item, never more than its approved quantity (pending variation quantity is never forecast, ADR 0012), filled measured first, then reported, then the rest in allocation order (`remaining-work.ts`).
   Confirmed items use their rate history; items of a draft BOQ are forecast at their quantity and rate as the contract they are expected to become; proposed and cancelled items forecast nothing.
   Measured work is valued at the rate in force on each measurement's date, the rest at today's rate.

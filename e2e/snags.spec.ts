@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { login, pick, watchConsole } from "./helpers";
 
 /**
- * Snags (domain model 15.1, ADR 0032) on the seeded building project: the site engineer raises one with a photo and
+ * Snags (domain model 15.1, ADR 0033) on the seeded building project: the site engineer raises one with a photo and
  * records the fix, the project manager checks and closes it, and the report downloads.
  */
 const photo = async (name: string, colour: string) => ({

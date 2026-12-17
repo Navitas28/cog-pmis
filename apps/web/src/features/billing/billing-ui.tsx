@@ -372,7 +372,7 @@ export function TermsModal({ projectId, terms, onClose }: { projectId: string; t
 
 /**
  * Records money received against a certified bill, or (without a bill) a mobilisation advance. With the bill's issued
- * invoice the payment goes against the invoice, which settles the bill first and the tax after (ADR 0031).
+ * invoice the payment goes against the invoice, which settles the bill first and the tax after (ADR 0032).
  */
 export function ReceiptModal({ projectId, bill, invoice, onClose }: { projectId: string; bill?: BillSummary; invoice?: ClientInvoice; onClose: () => void }) {
   const L = useLabels();

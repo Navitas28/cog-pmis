@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { useState } from "react";
@@ -64,7 +65,7 @@ function InvoiceForm({ projectId, bill, existing, onClose }: { projectId: string
   );
 }
 
-/** The tax invoice of a certified running bill (ADR 0031), raised, issued and cancelled on the bill's own page. */
+/** The tax invoice of a certified running bill (ADR 0032), raised, issued and cancelled on the bill's own page. */
 export function InvoiceCard({ projectId, bill }: { projectId: string; bill: BillDetail }) {
   const L = useLabels();
   const { can } = useAccess();
@@ -74,7 +75,7 @@ export function InvoiceCard({ projectId, bill }: { projectId: string; bill: Bill
   const act = useAction();
   if (!enabled) return null;
   // A bill that certified nothing extra, or less than before, is not invoiced: a reduction is a credit note.
-  const invoiceable = Number(bill.thisBillCertified) > 0;
+  const invoiceable = decimal.cmp(bill.thisBillCertified ?? "0", "0") > 0;
   return (
     <Card>
       <CardHeader

@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Plus } from "lucide-react";
 import { useState } from "react";
@@ -131,7 +132,7 @@ export function VendorInvoicesTab({ projectId, openId, setOpenId }: { projectId:
               <td className="px-4 py-3 font-medium text-brand-600">
                 {i.code} <span className="font-normal text-ink">{i.vendorInvoiceNumber}</span>
                 {i.kind === "credit_note" && <Badge className="ml-2">Credit note</Badge>}
-                {Number(i.credited) > 0 && <p className="text-[0.8125rem] font-normal text-muted">{rupees(i.credited)} credited</p>}
+                {decimal.cmp(i.credited ?? "0", "0") > 0 && <p className="text-[0.8125rem] font-normal text-muted">{rupees(i.credited)} credited</p>}
               </td>
               <td className="px-4 py-3">{i.vendorName}</td>
               <td className="px-4 py-3 text-muted">{i.orderCode}</td>
@@ -188,7 +189,7 @@ function InvoiceDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
         </>
       }
     >
-      <Facts rows={[["Type", i.kind === "credit_note" ? "Credit note" : "Invoice"], ["Dated", formatDate(i.invoiceDate)], ["Due", formatDate(i.dueDate)], ["Amount", rupees(i.amount)], ["Tax", rupees(i.gst)], ["Total", rupees(i.total)], ["Paid", rupees(i.paid)], ["Less credit notes", Number(i.credited) > 0 ? rupees(i.credited) : null], ["Outstanding", rupees(i.outstanding)], ["Note", i.note]]} />
+      <Facts rows={[["Type", i.kind === "credit_note" ? "Credit note" : "Invoice"], ["Dated", formatDate(i.invoiceDate)], ["Due", formatDate(i.dueDate)], ["Amount", rupees(i.amount)], ["Tax", rupees(i.gst)], ["Total", rupees(i.total)], ["Paid", rupees(i.paid)], ["Less credit notes", decimal.cmp(i.credited ?? "0", "0") > 0 ? rupees(i.credited) : null], ["Outstanding", rupees(i.outstanding)], ["Note", i.note]]} />
       {i.match === "short" && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="size-4 shrink-0" /> Some lines bill more than has been received or executed so far.
@@ -221,7 +222,7 @@ function PaymentForm({ projectId, onClose }: { projectId: string; onClose: () =>
   const [invoiceId, setInvoiceId] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const open = (invoices.data ?? []).filter((i) => i.kind === "invoice" && i.status === "approved" && Number(i.outstanding) > 0);
+  const open = (invoices.data ?? []).filter((i) => i.kind === "invoice" && i.status === "approved" && decimal.cmp(i.outstanding ?? "0", "0") > 0);
   return (
     <FormModal title="Request a vendor payment" subtitle="Approved by the same people who approve money going out, then entered once paid." size="md" onClose={onClose} save={() => api.post(`/projects/${projectId}/vendor-payments`, { invoiceId, amount, note })}>
       <Field label="Invoice">

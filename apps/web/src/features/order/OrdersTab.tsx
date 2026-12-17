@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageCheck, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -49,7 +50,7 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
     setRequestId(id);
     if (!id) return;
     const r = await api.get<PurchaseRequest>(`/projects/${projectId}/purchase-requests/${id}`);
-    const open = (r.lines ?? []).filter((l) => Number(l.remaining) > 0);
+    const open = (r.lines ?? []).filter((l) => decimal.cmp(l.remaining, "0") > 0);
     if (open.length)
       setLines(open.map((l) => ({ key: keyNo++, requestLineId: l.id, boqItemId: l.boqItemId ?? "", costCode: l.costCode ?? "", description: l.description, unit: l.unit ?? "", quantity: l.remaining, rate: items.find((i) => i.id === l.boqItemId)?.budgetRate ?? "", gstPercent: "18" })));
   };

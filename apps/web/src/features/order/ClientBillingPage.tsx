@@ -328,7 +328,7 @@ function OrdersTab({ projectId }: { projectId: string }) {
 }
 
 /**
- * Proposals to the customer and the orders they placed (ADR 0031). Optional and off the menu: invoices and payments are
+ * Proposals to the customer and the orders they placed (ADR 0032). Optional and off the menu: invoices and payments are
  * on each running bill's page, so a link to one is sent there.
  */
 export function ClientBillingPage() {

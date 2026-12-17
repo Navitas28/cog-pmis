@@ -20,7 +20,7 @@ import { ExpensesService, VendorPaymentsService } from "./vendor-payments.servic
 import { VendorProposalsService } from "./vendor-proposals.service";
 
 /**
- * The Order stage and client billing (domain model 13 and 14, ADR 0031): purchase requests, vendor proposals, orders,
+ * The Order stage and client billing (domain model 13 and 14, ADR 0032): purchase requests, vendor proposals, orders,
  * invoices, payments and expenses on the buy side; client proposals, orders, invoices and payments on the sell side.
  * Staff record vendors' and customers' documents; nobody outside the company signs in or bids.
  */

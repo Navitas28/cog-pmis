@@ -1,3 +1,4 @@
+import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, ProgressBar } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -25,7 +26,7 @@ export function VendorScopeTab({ projectId }: { projectId: string }) {
             </p>
             <DataTable head={[{ label: "BOQ item" }, { label: "Orders", right: true }, { label: "Ordered quantity", right: true }, { label: "Budget quantity", right: true }, { label: "Ordered", right: true }, { label: "Budget", right: true }]}>
               {v.items.map((i) => {
-                const over = i.budget !== null && i.ordered !== null && Number(i.ordered) > Number(i.budget);
+                const over = i.budget !== null && i.ordered !== null && decimal.cmp(i.ordered, i.budget) > 0;
                 return (
                   <Row key={i.boqItemId}>
                     <td className="px-4 py-3">

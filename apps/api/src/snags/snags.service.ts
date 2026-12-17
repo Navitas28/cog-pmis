@@ -26,6 +26,7 @@ import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { boqItems, locationNodes, parties, snagEvents, snags, tasks, tenants } from "../db/schema";
 import { MediaService, type MediaOwner } from "../media/media.service";
+import { nextNumber } from "../procurement/common";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { StorageService } from "../storage/storage.service";
 import { TasksService } from "../tasks/tasks.service";
@@ -100,7 +101,7 @@ const iso = (v: unknown) => (v === null || v === undefined ? null : new Date(v a
 const named = (id: unknown, name: unknown): Named | null => (id ? { id: String(id), name: String(name) } : null);
 
 /**
- * Snags (domain model 15.1, ADR 0032). open -> resolved (with proof) -> closed by someone else, or back to open.
+ * Snags (domain model 15.1, ADR 0033). open -> resolved (with proof) -> closed by someone else, or back to open.
  * The assignee gets a task to fix it and a checker a task to check it; both follow the snag.
  */
 @Injectable()
@@ -267,14 +268,13 @@ export class SnagsService {
     await this.checkRefs(ctx, projectId, input);
     const id = await this.db.transaction(async (tx) => {
       // One raiser at a time per project, so numbers run without gaps or repeats.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`snag:${projectId}`}))`);
-      const max = await tx.execute(sql`select coalesce(max(number), 0)::int as n from snags where tenant_id = ${ctx.tenantId} and project_id = ${projectId}`);
+      const number = await nextNumber(tx, "snags", ctx.tenantId, projectId);
       const [snag] = await tx
         .insert(snags)
         .values({
           tenantId: ctx.tenantId,
           projectId,
-          number: Number(max.rows[0]!.n) + 1,
+          number,
           title: input.title,
           description: input.description || null,
           locationNodeId: input.locationNodeId,

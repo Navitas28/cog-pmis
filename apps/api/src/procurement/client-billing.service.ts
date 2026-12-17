@@ -128,7 +128,7 @@ export interface ClientPaymentView {
 }
 
 /**
- * Sell side around the running bills (domain model 13, ADR 0031): a proposal priced from BOQ items, the customer's order,
+ * Sell side around the running bills (domain model 13, ADR 0032): a proposal priced from BOQ items, the customer's order,
  * an invoice for each certified bill with tax, and the payments against it. Staff record the customer's decisions and
  * payments; the customer does not sign in. The running bill stays the claim; the invoice does not replace it.
  */
