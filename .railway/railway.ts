@@ -91,6 +91,9 @@ export default defineRailway(() => {
       // Phone sign-in stays off until the MSG91 account exists (backlog E1): then set "msg91" and add MSG91_AUTH_KEY,
       // MSG91_TEMPLATE_ID and MSG91_SENDER_ID as preserve(). Admins sign in with email and password meanwhile.
       SMS_PROVIDER: "none",
+      // Until SMS works, testers sign in by phone to the demo-marked test companies with the code shown on screen
+      // (ADR 0016). Only phones of demo companies get codes this way; set it back to "false" when testing ends.
+      DEMO_LOGIN_CODES: "true",
       // A build argument of the web build only (the Dockerfile declares it with ARG); public by nature.
       VITE_MAPTILER_KEY: preserve(),
     },
