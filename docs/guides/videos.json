@@ -113,8 +113,8 @@
         "height": 712
       },
       "contentHash": "1b92dc1c8e65d652",
-      "videoHash": "d9349dc7250cc8ff",
-      "durationSeconds": 137.941,
+      "videoHash": "ac05f960d1ee38ed",
+      "durationSeconds": 139.595,
       "chapters": [
         {
           "title": "Introduction",
@@ -122,23 +122,30 @@
         },
         {
           "title": "Sign in with a code",
-          "start": 11.894
+          "start": 11.689
         },
         {
           "title": "The sidebar",
-          "start": 44.49
+          "start": 45.185
         },
         {
           "title": "The project menu",
-          "start": 70.976
+          "start": 71.629
         },
         {
           "title": "Sign out",
-          "start": 102.789
+          "start": 104.887
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "m5pcXTrephs",
+        "videoHash": "ac05f960d1ee38ed",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "10df00028b006af5",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "1.2",
@@ -184,8 +191,8 @@
         "height": 900
       },
       "contentHash": "bf2d4bd332bde0e9",
-      "videoHash": "5b72c615787e3453",
-      "durationSeconds": 180.371,
+      "videoHash": "be784648529ddca6",
+      "durationSeconds": 172.472,
       "chapters": [
         {
           "title": "Introduction",
@@ -193,31 +200,38 @@
         },
         {
           "title": "What the Portfolio shows",
-          "start": 13.761
+          "start": 12.875
         },
         {
           "title": "Project status and the plan marker",
-          "start": 50.52
+          "start": 45.372
         },
         {
           "title": "Needs attention",
-          "start": 84.492
+          "start": 78.891
         },
         {
           "title": "Approvals waiting",
-          "start": 104.6
+          "start": 98.706
         },
         {
           "title": "Money position",
-          "start": 124.759
+          "start": 116.891
         },
         {
           "title": "Cash flow vs budget",
-          "start": 140.777
+          "start": 132.877
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "e4m9cOVCqgs",
+        "videoHash": "be784648529ddca6",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "098996907e1b2e64",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "1.3",
@@ -261,8 +275,8 @@
         "height": 730
       },
       "contentHash": "4697cd5bb7675b65",
-      "videoHash": "d6d38dd02ba6f916",
-      "durationSeconds": 151.223,
+      "videoHash": "b9d50ab512ed9e87",
+      "durationSeconds": 152.817,
       "chapters": [
         {
           "title": "Introduction",
@@ -270,27 +284,34 @@
         },
         {
           "title": "Status and projected finish",
-          "start": 13.372
+          "start": 12.826
         },
         {
           "title": "Milestones and hindrances",
-          "start": 47.436
+          "start": 46.019
         },
         {
           "title": "Floors by tower",
-          "start": 60.834
+          "start": 59.996
         },
         {
           "title": "The S-curve",
-          "start": 84.099
+          "start": 86.024
         },
         {
           "title": "Cash flow",
-          "start": 102.888
+          "start": 104.946
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "NmwWoKX-Ysc",
+        "videoHash": "b9d50ab512ed9e87",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "ebb3d0d98d490b98",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "1.4",
@@ -336,8 +357,8 @@
         "height": 700
       },
       "contentHash": "0d760d6189bee4f2",
-      "videoHash": "41f9fb8b32338706",
-      "durationSeconds": 161.051,
+      "videoHash": "af3470a1ae8dffe6",
+      "durationSeconds": 161.651,
       "chapters": [
         {
           "title": "Introduction",
@@ -349,27 +370,34 @@
         },
         {
           "title": "Mention a person",
-          "start": 38.97
+          "start": 38.958
         },
         {
           "title": "Make a task",
-          "start": 56.278
+          "start": 57.394
         },
         {
           "title": "The bell",
-          "start": 78.578
+          "start": 80.348
         },
         {
           "title": "Your tasks",
-          "start": 95.703
+          "start": 97.662
         },
         {
           "title": "Email settings",
-          "start": 118.924
+          "start": 119.682
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SF_lL1EjXGI",
+        "videoHash": "af3470a1ae8dffe6",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "f885c7d777c37acd",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.1",
