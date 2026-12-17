@@ -4,27 +4,37 @@ import { Card, CardBody, CardHeader, EmptyState, ErrorNote, PageLoading, Progres
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
+import { inSentence, useLabels } from "@/lib/labels";
 import { DataTable, qty, Row, rupees, StatusBadge, tdRight } from "./order-ui";
 import type { ProgressReportOrder, VendorScope } from "./types";
 
 /** Per vendor, which BOQ items they are ordered for, against the budget. */
 export function VendorScopeTab({ projectId }: { projectId: string }) {
+  const L = useLabels();
   const scope = useQuery({ queryKey: ["vendor-scope", projectId], queryFn: () => api.get<VendorScope[]>(`/projects/${projectId}/vendor-scope`) });
   if (scope.isLoading) return <PageLoading />;
   if (scope.error) return <ErrorNote error={scope.error} />;
   const vendors = scope.data!;
   return (
     <Card>
-      <CardHeader title="Vendor scope" subtitle="What each vendor is ordered for, by BOQ item, against the item's budget. Orders that are cancelled are left out." />
+      <CardHeader
+        title={`${L("vendor")} scope`}
+        subtitle={`What each ${inSentence(L("vendor"))} is ordered for, by ${inSentence(L("boq_item"))}, against the item's budget. ${L("vendor_order", "many")} that are cancelled are left out.`}
+      />
       <CardBody className="space-y-6 pt-2">
-        {vendors.length === 0 && <EmptyState title="No orders yet" body="Scope fills in as orders are placed against BOQ items." />}
+        {vendors.length === 0 && (
+          <EmptyState
+            title={`No ${inSentence(L("vendor_order", "many"))} yet`}
+            body={`Scope fills in as ${inSentence(L("vendor_order", "many"))} are placed against ${inSentence(L("boq_item", "many"))}.`}
+          />
+        )}
         {vendors.map((v) => (
           <div key={v.partyId}>
             <p className="mb-2 flex items-baseline justify-between text-sm font-medium">
               <span>{v.vendorName}</span>
               <span className="tabular text-muted">{rupees(v.ordered)} ordered</span>
             </p>
-            <DataTable head={[{ label: "BOQ item" }, { label: "Orders", right: true }, { label: "Ordered quantity", right: true }, { label: "Budget quantity", right: true }, { label: "Ordered", right: true }, { label: "Budget", right: true }]}>
+            <DataTable head={[{ label: L("boq_item") }, { label: L("vendor_order", "many"), right: true }, { label: "Ordered quantity", right: true }, { label: "Budget quantity", right: true }, { label: "Ordered", right: true }, { label: "Budget", right: true }]}>
               {v.items.map((i) => {
                 const over = i.budget !== null && i.ordered !== null && decimal.cmp(i.ordered, i.budget) > 0;
                 return (
@@ -52,15 +62,19 @@ export function VendorScopeTab({ projectId }: { projectId: string }) {
 
 /** How far each sent order is: share of value received or executed, and days late. */
 export function VendorProgressTab({ projectId }: { projectId: string }) {
+  const L = useLabels();
   const report = useQuery({ queryKey: ["vendor-progress-report", projectId], queryFn: () => api.get<ProgressReportOrder[]>(`/projects/${projectId}/vendor-progress-report`) });
   if (report.isLoading) return <PageLoading />;
   if (report.error) return <ErrorNote error={report.error} />;
   const orders = report.data!;
   return (
     <Card>
-      <CardHeader title="Vendor progress report" subtitle="Sent orders: what was received or executed against what was ordered, and how late each one is." />
+      <CardHeader
+        title={`${L("vendor")} ${inSentence(L("progress"))} report`}
+        subtitle={`Sent ${inSentence(L("vendor_order", "many"))}: what was received or executed against what was ordered, and how late each one is.`}
+      />
       <CardBody className="space-y-6 pt-2">
-        {orders.length === 0 && <EmptyState title="No sent orders yet" />}
+        {orders.length === 0 && <EmptyState title={`No sent ${inSentence(L("vendor_order", "many"))} yet`} />}
         {orders.map((o) => (
           <div key={o.orderId}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-3 text-sm">

@@ -5,7 +5,7 @@ import { Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, PageLoadin
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
 import { BoqSelect, DataTable, DetailModal, Facts, FormModal, NoteField, qty, RemoveButton, Row, rupees, StatusBadge, SubmitButton, tdRight, useAction, useBoqItems, useVendors } from "./order-ui";
 import type { PurchaseRequest, VendorProposal } from "./types";
@@ -23,6 +23,7 @@ const blank = (): LineDraft => ({ key: keyNo++, boqItemId: "", costCode: "", des
 
 /** Editable lines of a purchase request: a BOQ item or a cost code, what is needed and how much. */
 function RequestForm({ projectId, existing, onClose }: { projectId: string; existing?: PurchaseRequest; onClose: () => void }) {
+  const L = useLabels();
   const boq = useBoqItems(projectId);
   const [name, setName] = useState(existing?.name ?? "");
   const [dueDate, setDueDate] = useState(existing?.dueDate ?? "");
@@ -38,8 +39,8 @@ function RequestForm({ projectId, existing, onClose }: { projectId: string; exis
   const items = boq.data ?? [];
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "New purchase request"}
-      subtitle="What site needs, before it is ordered."
+      title={existing ? `Edit ${existing.code}` : `New ${inSentence(L("purchase_request"))}`}
+      subtitle={`What the ${inSentence(L("site_team"))} needs, before it is ordered.`}
       size="xl"
       onClose={onClose}
       save={() => {
@@ -67,7 +68,7 @@ function RequestForm({ projectId, existing, onClose }: { projectId: string; exis
             <BoqSelect items={items} value={l.boqItemId} onChange={(v) => pick(l.key, v, items)} optional />
             <Input placeholder="Cost code" value={l.costCode} onChange={(e) => set(l.key, { costCode: e.target.value })} aria-label="Cost code" />
             <Input placeholder="Description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} required aria-label="Description" />
-            <Input placeholder="Unit" value={l.unit} onChange={(e) => set(l.key, { unit: e.target.value })} aria-label="Unit" />
+            <Input placeholder={L("measure_unit")} value={l.unit} onChange={(e) => set(l.key, { unit: e.target.value })} aria-label={L("measure_unit")} />
             <Input placeholder="Quantity" inputMode="decimal" value={l.quantity} onChange={(e) => set(l.key, { quantity: e.target.value })} required aria-label="Quantity" />
             <button type="button" aria-label="Remove line" className="text-muted hover:text-bad" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
               <Trash2 className="size-4" />
@@ -95,19 +96,19 @@ export function PurchaseRequestsTab({ projectId, openId, setOpenId }: { projectI
     <Card>
       <CardHeader
         title={L("purchase_request", "many")}
-        subtitle="What site needs, approved before anything is ordered. An order against a request cannot exceed what was approved."
+        subtitle={`What the ${inSentence(L("site_team"))} needs, approved before anything is ordered. A ${inSentence(L("vendor_order"))} against a ${inSentence(L("purchase_request"))} cannot exceed what was approved.`}
         actions={
           can("purchase_requests", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> New request
+              <Plus className="size-4" /> New {inSentence(L("purchase_request"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Request" }, { label: "Raised" }, { label: "Needed by" }, { label: "Lines", right: true }, { label: "Estimate", right: true }, { label: "Fulfilment" }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No purchase requests yet", body: "Raise one for what site needs; orders are placed against approved requests." } : null}
+          head={[{ label: L("purchase_request") }, { label: "Raised" }, { label: "Needed by" }, { label: "Lines", right: true }, { label: "Estimate", right: true }, { label: "Fulfilment" }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("purchase_request", "many"))} yet`, body: `Raise one for what the ${inSentence(L("site_team"))} needs; ${inSentence(L("vendor_order", "many"))} are placed against approved ${inSentence(L("purchase_request", "many"))}.` } : null}
         >
           {rows.map((r) => (
             <Row key={r.id} onClick={() => setOpenId(r.id)}>
@@ -144,6 +145,7 @@ function RequestFormLoader({ projectId, form, onClose }: { projectId: string; fo
 }
 
 function RequestDetail({ projectId, id, onClose, onEdit }: { projectId: string; id: string; onClose: () => void; onEdit: (r: PurchaseRequest) => void }) {
+  const L = useLabels();
   const { can } = useAccess();
   const d = useQuery({ queryKey: ["purchase-request", projectId, id], queryFn: () => api.get<PurchaseRequest>(`/projects/${projectId}/purchase-requests/${id}`) });
   const cancel = useAction("Cancelled");
@@ -165,7 +167,7 @@ function RequestDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
           )}
           {r.status === "approved" && can("purchase_requests", "delete") && (
             <Button variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(() => api.post(`/projects/${projectId}/purchase-requests/${id}/cancel`, {}))}>
-              Cancel request
+              Cancel {inSentence(L("purchase_request"))}
             </Button>
           )}
           {r.status === "draft" && can("purchase_requests", "create") && <SubmitButton projectId={projectId} path="purchase-requests" id={id} />}
@@ -173,7 +175,7 @@ function RequestDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
       }
     >
       <Facts rows={[["Raised", formatDate(r.requestDate)], ["Needed by", formatDate(r.dueDate)], ["Estimate", rupees(r.estimate)], ["Fulfilment", r.fulfilment?.replace(/_/g, " ") ?? null], ["Note", r.note]]} />
-      <DataTable head={[{ label: "Item" }, { label: "Description" }, { label: "Quantity", right: true }, { label: "Ordered", right: true }, { label: "Remaining", right: true }]}>
+      <DataTable head={[{ label: L("boq_item") }, { label: "Description" }, { label: "Quantity", right: true }, { label: "Ordered", right: true }, { label: "Remaining", right: true }]}>
         {(r.lines ?? []).map((l) => (
           <Row key={l.id}>
             <td className="px-4 py-3">{l.itemCode ? `${l.itemCode} ${l.itemName}` : (l.costCode ?? "-")}</td>
@@ -193,6 +195,7 @@ function RequestDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
 // ---------- Proposals from vendors ----------
 
 function ProposalForm({ projectId, existing, onClose }: { projectId: string; existing?: VendorProposal; onClose: () => void }) {
+  const L = useLabels();
   const vendors = useVendors();
   const requests = useQuery({ queryKey: ["purchase-requests", projectId], queryFn: () => api.get<PurchaseRequest[]>(`/projects/${projectId}/purchase-requests`) });
   const [partyId, setPartyId] = useState(existing?.partyId ?? "");
@@ -206,8 +209,8 @@ function ProposalForm({ projectId, existing, onClose }: { projectId: string; exi
   const [note, setNote] = useState(existing?.note ?? "");
   return (
     <FormModal
-      title={existing ? `Edit ${existing.code}` : "Record a vendor proposal"}
-      subtitle="An offer the vendor sent. Staff record it here; the vendor does not sign in."
+      title={existing ? `Edit ${existing.code}` : `Record ${inSentence(L("vendor_proposal"))}`}
+      subtitle={`An offer the ${inSentence(L("vendor"))} sent. Staff record it here; the ${inSentence(L("vendor"))} does not sign in.`}
       onClose={onClose}
       save={() => {
         const body = { partyId, purchaseRequestId: requestId || undefined, title, amount, gstPercent: gst, receivedOn, validUntil: validUntil || undefined, reference, note };
@@ -215,9 +218,9 @@ function ProposalForm({ projectId, existing, onClose }: { projectId: string; exi
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Vendor">
+        <Field label={L("vendor")}>
           <Select value={partyId} onChange={(e) => setPartyId(e.target.value)} required>
-            <option value="">Choose vendor</option>
+            <option value="">Choose {inSentence(L("vendor"))}</option>
             {(vendors.data ?? []).map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -225,7 +228,7 @@ function ProposalForm({ projectId, existing, onClose }: { projectId: string; exi
             ))}
           </Select>
         </Field>
-        <Field label="Against request">
+        <Field label={`Against ${inSentence(L("purchase_request"))}`}>
           <Select value={requestId} onChange={(e) => setRequestId(e.target.value)}>
             <option value="">None</option>
             {(requests.data ?? []).filter((r) => r.status === "approved").map((r) => (
@@ -250,7 +253,7 @@ function ProposalForm({ projectId, existing, onClose }: { projectId: string; exi
         <Field label="Valid until">
           <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
         </Field>
-        <Field label="Vendor's reference" className="col-span-2">
+        <Field label={`${L("vendor")}'s reference`} className="col-span-2">
           <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} />
         </Field>
       </div>
@@ -272,19 +275,19 @@ export function VendorProposalsTab({ projectId, openId, setOpenId }: { projectId
     <Card>
       <CardHeader
         title={L("vendor_proposal", "many")}
-        subtitle="Offers vendors sent, recorded by staff and approved before an order is placed on them. Vendors do not bid here."
+        subtitle={`Offers ${inSentence(L("vendor", "many"))} sent, recorded by staff and approved before a ${inSentence(L("vendor_order"))} is placed on them. ${L("vendor", "many")} do not bid here.`}
         actions={
           can("vendor_proposals", "create") && (
             <Button variant="primary" onClick={() => setForm("new")}>
-              <Plus className="size-4" /> Record proposal
+              <Plus className="size-4" /> Record {inSentence(L("vendor_proposal"))}
             </Button>
           )
         }
       />
       <CardBody className="pt-2">
         <DataTable
-          head={[{ label: "Proposal" }, { label: "Vendor" }, { label: "Request" }, { label: "Received" }, { label: "Valid until" }, { label: "Total", right: true }, { label: "Status" }]}
-          empty={rows.length === 0 ? { title: "No vendor proposals yet" } : null}
+          head={[{ label: L("vendor_proposal") }, { label: L("vendor") }, { label: L("purchase_request") }, { label: "Received" }, { label: "Valid until" }, { label: "Total", right: true }, { label: "Status" }]}
+          empty={rows.length === 0 ? { title: `No ${inSentence(L("vendor_proposal", "many"))} yet` } : null}
         >
           {rows.map((r) => (
             <Row key={r.id} onClick={() => setOpenId(r.id)}>
@@ -322,7 +325,7 @@ export function VendorProposalsTab({ projectId, openId, setOpenId }: { projectId
             )
           }
         >
-          <Facts rows={[["Amount", rupees(open.amount)], ["Tax %", open.gstPercent], ["Total", rupees(open.total)], ["Received", formatDate(open.receivedOn)], ["Valid until", formatDate(open.validUntil)], ["Reference", open.reference], ["Request", open.requestCode], ["Note", open.note]]} />
+          <Facts rows={[["Amount", rupees(open.amount)], ["Tax %", open.gstPercent], ["Total", rupees(open.total)], ["Received", formatDate(open.receivedOn)], ["Valid until", formatDate(open.validUntil)], ["Reference", open.reference], [L("purchase_request"), open.requestCode], ["Note", open.note]]} />
         </DetailModal>
       )}
       {form && <ProposalForm projectId={projectId} existing={form === "new" ? undefined : form} onClose={() => setForm(null)} />}

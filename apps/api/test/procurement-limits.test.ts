@@ -10,7 +10,7 @@ interface Invoice {
 }
 
 /**
- * The money limits of the order stage (ADR 0031): what an invoice may bill, what may be paid on it, how much of a purchase
+ * The money limits of the order stage (ADR 0032): what an invoice may bill, what may be paid on it, how much of a purchase
  * request may be ordered, and that money going out reaches the cash records. The concurrent cases send two requests at
  * once: exactly one may pass.
  */

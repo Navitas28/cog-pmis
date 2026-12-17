@@ -4,7 +4,7 @@ import { Page } from "@/components/Page";
 import { HiddenForRole, Segmented } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import { ExpensesTab, VendorInvoicesTab, VendorPaymentsTab } from "./InvoicesTab";
 import { VendorOrdersTab } from "./OrdersTab";
 import { PurchaseRequestsTab, VendorProposalsTab } from "./RequestsTab";
@@ -48,17 +48,17 @@ export function OrderStagePage() {
     ["orders", L("vendor_order", "many"), can("vendor_orders", "view")],
     ["invoices", L("vendor_invoice", "many"), can("vendor_invoices", "view")],
     ["payments", L("vendor_payment", "many"), can("vendor_payments", "view")],
-    ["expenses", "Other expense", can("expenses", "view")],
-    ["scope", "Vendor scope", can("vendor_orders", "view")],
-    ["progress", "Vendor progress", can("vendor_orders", "view")],
+    ["expenses", L("expense", "many"), can("expenses", "view")],
+    ["scope", `${L("vendor")} scope`, can("vendor_orders", "view")],
+    ["progress", `${L("vendor")} ${inSentence(L("progress"))}`, can("vendor_orders", "view")],
   ];
   const tabs = allowed.filter(([, , ok]) => ok);
   const current = tabs.some(([t]) => t === tab) ? tab : tabs[0]?.[0];
   const props = { projectId, openId, setOpenId };
   return (
-    <Page title={L("order_stage")} subtitle="Buy side: what is needed, what is ordered from vendors, what they bill and what is paid.">
+    <Page title={L("order_stage")} subtitle={`Buy side: what is needed, what is ordered from ${inSentence(L("vendor", "many"))}, what they bill and what is paid.`}>
       {tabs.length === 0 || !current ? (
-        <HiddenForRole title="Your role has no access to the order stage" />
+        <HiddenForRole title={`Your role has no access to ${inSentence(L("order_stage"))}`} />
       ) : (
         <>
           <div className="overflow-x-auto">
