@@ -51,6 +51,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   daily_note: { one: "Daily note", many: "Daily notes" },
   design: { one: "Design", many: "Designs" },
   design_file: { one: "Design file", many: "Design files" },
+  drawing: { one: "Drawing", many: "Drawings" },
   design_freeze: { one: "Design freeze", many: "Design freezes" },
   running_bill: { one: "Running bill", many: "Running bills", short: "RA bill" },
   measurement_book: { one: "Measurement book", many: "Measurement book", short: "MB" },

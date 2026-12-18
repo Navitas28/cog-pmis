@@ -18,6 +18,18 @@ export default async function setup() {
   await admin.query(`alter database "${name}" set synchronous_commit = off`);
   await admin.end();
   // The seed writes design files to storage: into the bucket the tests read (vitest.config.mts), not the development one.
-  const env = { ...process.env, DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${name}`, S3_ENDPOINT: "http://localhost:9010", S3_BUCKET: "pmis-files-test" };
+  // All of the storage settings, not only the endpoint: a repo-root .env with keys for another bucket would otherwise
+  // reach the seed, the local server would refuse them, and the seed would skip the design files.
+  const env = {
+    ...process.env,
+    DATABASE_URL: `postgres://pmis:pmis@localhost:5440/${name}`,
+    S3_ENDPOINT: "http://localhost:9010",
+    S3_PUBLIC_ENDPOINT: "",
+    S3_REGION: "us-east-1",
+    S3_BUCKET: "pmis-files-test",
+    S3_ACCESS_KEY_ID: "pmis-dev-access",
+    S3_SECRET_ACCESS_KEY: "pmis-dev-secret-not-for-production",
+    S3_FORCE_PATH_STYLE: "true",
+  };
   execSync("npx tsx src/db/migrate.ts && npx tsx src/db/seed/index.ts", { cwd: `${__dirname}/..`, env, stdio: "pipe" });
 }

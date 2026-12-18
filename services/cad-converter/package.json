@@ -1,0 +1,24 @@
+{
+  "name": "@pmis/cad-converter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Turns DWG and DXF drawings into the CadDrawing document (ADR 0037). Stateless HTTP.",
+  "scripts": {
+    "build": "esbuild src/server.ts src/worker.ts --bundle --platform=node --format=esm --target=node22 --external:sharp --external:fflate --external:@mlightcad/libredwg-web --outdir=dist --log-level=warning",
+    "start": "node dist/server.js",
+    "dev": "npm run build && node dist/server.js",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "npm run build && vitest run"
+  },
+  "dependencies": {
+    "@mlightcad/libredwg-web": "^0.9.12",
+    "@pmis/shared": "*",
+    "fflate": "^0.8.4",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "vitest": "^5.1.2"
+  }
+}

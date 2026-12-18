@@ -3,24 +3,38 @@
  * versions with a review status, ending in a freeze of the whole design. Shared by the API and the web app.
  */
 import { z } from "zod";
+import { inSentence } from "./labels.js";
+
+/** Resolves a label key to the words this company uses (`useLabels` in the web app). */
+export type DesignLabeler = (key: string) => string;
 
 /** Status of one version. Review is optional; client rejection follows an approval. */
 export const DESIGN_STATUSES = ["draft", "reviewed", "approved", "rejected", "client_rejected"] as const;
 export type DesignStatus = (typeof DESIGN_STATUSES)[number];
-export const DESIGN_STATUS_NAMES: Record<DesignStatus, string> = {
-  draft: "Draft",
-  reviewed: "Reviewed",
-  approved: "Approved",
-  rejected: "Rejected",
-  client_rejected: "Client rejected",
-};
+/** The words for a status; the customer's rejection names the customer as this company does. */
+export const designStatusName = (status: DesignStatus, L: DesignLabeler): string =>
+  ({ draft: "Draft", reviewed: "Reviewed", approved: "Approved", rejected: "Rejected", client_rejected: `${L("customer")} rejected` })[status];
 
 /** Where the design as a whole stands: nothing yet, files under review, or frozen. */
 export const DESIGN_STAGES = ["pending", "in_review", "frozen"] as const;
 export type DesignStage = (typeof DESIGN_STAGES)[number];
-export const DESIGN_STAGE_NAMES: Record<DesignStage, string> = { pending: "Design pending", in_review: "Design review", frozen: "Design frozen" };
+export const designStageName = (stage: DesignStage, L: DesignLabeler): string => `${L("design")} ${{ pending: "pending", in_review: "review", frozen: "frozen" }[stage]}`;
 
-export const DESIGN_EVENT_KINDS = ["uploaded", "new_version", "reviewed", "approved", "rejected", "client_rejected", "edited"] as const;
+/** What a design event reads as in the history of a file. */
+export const designEventName = (kind: DesignEventKind, L: DesignLabeler): string =>
+  ({
+    uploaded: "Uploaded",
+    new_version: "New version uploaded",
+    reviewed: "Marked reviewed",
+    approved: "Approved",
+    rejected: "Rejected",
+    client_rejected: `Rejected by the ${inSentence(L("customer"))}`,
+    edited: "Details changed",
+    linked: `Linked to a ${inSentence(L("location"))}`,
+    unlinked: `Unlinked from a ${inSentence(L("location"))}`,
+  })[kind];
+
+export const DESIGN_EVENT_KINDS = ["uploaded", "new_version", "reviewed", "approved", "rejected", "client_rejected", "edited", "linked", "unlinked"] as const;
 export type DesignEventKind = (typeof DESIGN_EVENT_KINDS)[number];
 
 export const designCode = (number: number) => `DSG-${String(number).padStart(3, "0")}`;
@@ -101,3 +115,7 @@ export type DesignFileUpdateInput = z.infer<typeof designFileUpdateInput>;
 export const designDecisionInput = z.object({ note: z.string().trim().max(2000).optional() });
 /** For a rejection, a client rejection and a reopening: the reason is required. */
 export const designReasonInput = z.object({ note: z.string().trim().min(3, "Say why, in at least 3 characters").max(2000) });
+
+/** Which locations a design file is linked to (ADR 0039 to come, plan slice 4): the whole list, replacing the old one. */
+export const designNodesInput = z.object({ nodeIds: z.array(uuid).max(200) });
+export type DesignNodesInput = z.infer<typeof designNodesInput>;

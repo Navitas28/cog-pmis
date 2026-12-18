@@ -78,7 +78,7 @@ Route `/projects/$projectId/design` (tabs, sub-folder groups, filters, version b
 
 ## 7. Left out on purpose (docs/shortcuts.md 148 to 152)
 
-Pins on drawings, per-status view rights, a separate "mark reviewed" right, client sign-in for client approval, in-browser viewing of 3D models (DXF and DWG are drawn, ADR 0036), thumbnails, notification events per role, comments tied to one version.
+Pins on drawings, per-status view rights, a separate "mark reviewed" right, client sign-in for client approval, in-browser viewing of 3D models (DXF is drawn, ADR 0036; DWG downloads until the server converts it), thumbnails, notification events per role, comments tied to one version.
 
 ## 8. Order of work and acceptance
 

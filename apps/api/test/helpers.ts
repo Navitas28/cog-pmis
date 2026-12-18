@@ -10,6 +10,7 @@ import { DEMO_PASSWORD, demoUser } from "../src/db/seed/users";
 import { IMPORT_QUEUE_OPTIONS } from "../src/imports/imports.service";
 import type { GuideLibrary } from "../src/help/guides";
 import { GUIDE_LIBRARY } from "../src/help/help.service";
+import { CadConverter } from "../src/design/cad/cad-converter.port";
 import { JobsService } from "../src/jobs/jobs.service";
 import { configureApp } from "../src/main";
 import { systemRoleRows } from "../src/roles/access";
@@ -26,16 +27,17 @@ export const siteDay = (n: number) => new Date(Date.parse(`${siteToday()}T00:00:
  * The whole API on the test database. `sms` replaces the SMS adapter, which is the development one otherwise
  * (vitest.config.mts); `auth` overrides sign-in settings, such as DEMO_LOGIN_CODES, which is on otherwise;
  * `otpQueue` and `importQueue` replace the retry policies of the one-time code and import job queues; `guides`
- * replaces the tester guides read from docs/guides.
+ * replaces the tester guides read from docs/guides; `cad` replaces the CAD converter (ADR 0037).
  */
 export async function createTestApp(
-  options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions; importQueue?: QueueOptions; guides?: GuideLibrary } = {},
+  options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions; importQueue?: QueueOptions; guides?: GuideLibrary; cad?: CadConverter } = {},
 ): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] });
   if (options.otpQueue) builder.overrideProvider(OTP_QUEUE_OPTIONS).useValue(options.otpQueue);
   if (options.importQueue) builder.overrideProvider(IMPORT_QUEUE_OPTIONS).useValue(options.importQueue);
   if (options.sms) builder.overrideProvider(SMS_SENDER).useValue(options.sms);
   if (options.guides) builder.overrideProvider(GUIDE_LIBRARY).useValue(options.guides);
+  if (options.cad) builder.overrideProvider(CadConverter).useValue(options.cad);
   if (options.auth) builder.overrideProvider(AUTH_CONFIG).useValue({ ...authConfigFromEnv(process.env), ...options.auth });
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });

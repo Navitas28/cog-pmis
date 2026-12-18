@@ -1,0 +1,272 @@
+import { type PlacementView, fitPlacement, type PlansResponse, type SpaceModel, toLocal } from "@pmis/shared";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Modal, useToast } from "@/components/overlay";
+import { Button, Field, Input, Select } from "@/components/ui";
+import type { CadMarker } from "@/features/cad";
+import { usePlacePlan } from "@/features/space/hooks/useSpace";
+import { inSentence, useLabels } from "@/lib/labels";
+import { designContentUrl, designDerivedUrl } from "./design-ui";
+import type { DesignVersion } from "./types";
+
+const CadViewer2D = lazy(() => import("@/features/cad").then((m) => ({ default: m.CadViewer2D })));
+
+/** Units a drawing may be in, in metres per unit. */
+const UNITS: { label: string; metres: number }[] = [
+  { label: "Millimetres", metres: 0.001 },
+  { label: "Centimetres", metres: 0.01 },
+  { label: "Metres", metres: 1 },
+  { label: "Inches", metres: 0.0254 },
+  { label: "Feet", metres: 0.3048 },
+];
+
+interface RefRow {
+  name: string;
+  x: string;
+  y: string;
+  east: string;
+  north: string;
+}
+const emptyRef = (name: string): RefRow => ({ name, x: "", y: "", east: "", north: "" });
+const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
+
+/**
+ * Places a drawing on the levels of a tower (ADR 0039): the tower and its levels, the drawing's unit, an optional clip
+ * box and two reference points, each picked on the drawing and named on the tower. A reference point a tower already
+ * has keeps its place, so every plan of the tower lines up; a new one says where it is on the building, by a corner of
+ * the footprint or by typing east and north in metres.
+ */
+export function PlaceOnLevelsModal({
+  projectId,
+  fileId,
+  version,
+  model,
+  plans,
+  onClose,
+}: {
+  projectId: string;
+  fileId: string;
+  version: DesignVersion;
+  model: SpaceModel;
+  plans: PlansResponse;
+  onClose: () => void;
+}) {
+  const L = useLabels();
+  const toast = useToast();
+  const place = usePlacePlan(projectId);
+  const space = model.space.kind === "stack" ? model.space : null;
+  const towers = useMemo(() => (space ? model.nodes.filter((n) => n.nodeType === space.column) : []), [model.nodes, space]);
+  const levelsOf = (towerId: string) => {
+    if (!space) return [];
+    const byId = new Map(model.nodes.map((n) => [n.id, n]));
+    const under = (id: string) => {
+      for (let n = byId.get(id); n; n = n.parentId ? byId.get(n.parentId) : undefined) if (n.id === towerId) return true;
+      return false;
+    };
+    return model.nodes.filter((n) => n.nodeType === space.level && under(n.id));
+  };
+
+  const existing = plans.placements.find((p) => p.fileId === fileId);
+  const [tower, setTower] = useState(existing?.columnNodeId ?? towers[0]?.id ?? "");
+  const levels = useMemo(() => levelsOf(tower), [tower]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [from, setFrom] = useState(0);
+  const [to, setTo] = useState<number | null>(null);
+  const toIndex = to ?? Math.max(0, levels.length - 1);
+  const chosen = existing && existing.columnNodeId === tower && to === null && from === 0 ? levels.filter((l) => existing.levelNodeIds.includes(l.id)) : levels.slice(from, toIndex + 1);
+
+  const summary = version.derivation?.summary ?? null;
+  const [metres, setMetres] = useState<number>(existing?.transform.metresPerUnit ?? summary?.metresPerUnit ?? 0.001);
+  const [clip, setClip] = useState<string[]>(existing?.clip?.map(String) ?? ["", "", "", ""]);
+  const [rows, setRows] = useState<[RefRow, RefRow]>(() => [
+    existing?.references[0] ? { ...emptyRef(existing.references[0].name), x: String(existing.references[0].drawing[0]), y: String(existing.references[0].drawing[1]) } : emptyRef("A1"),
+    existing?.references[1] ? { ...emptyRef(existing.references[1].name), x: String(existing.references[1].drawing[0]), y: String(existing.references[1].drawing[1]) } : emptyRef("D4"),
+  ]);
+  const [picking, setPicking] = useState<0 | 1>(0);
+
+  const points = plans.referencePoints.filter((r) => r.columnNodeId === tower);
+  const known = (name: string) => points.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+  const corners = useMemo(() => {
+    const ring = model.nodes.find((n) => n.id === tower)?.shape?.footprint?.coordinates[0];
+    if (!ring || !model.origin) return [];
+    return ring.slice(0, -1).map((c) => toLocal(model.origin!, c));
+  }, [model, tower]);
+
+  const update = (i: 0 | 1, patch: Partial<RefRow>) => setRows((r) => (i === 0 ? [{ ...r[0], ...patch }, r[1]] : [r[0], { ...r[1], ...patch }]));
+  const markers: CadMarker[] = rows.flatMap((r) => (Number.isFinite(num(r.x)) && Number.isFinite(num(r.y)) ? [{ x: num(r.x), y: num(r.y), label: r.name || "?" }] : []));
+
+  // The same check the server makes, live: the unit is probably wrong when the two points disagree.
+  const worldOf = (r: RefRow): [number, number] | null => {
+    const k = known(r.name);
+    if (k) return [k.east, k.north];
+    const e = num(r.east);
+    const n = num(r.north);
+    return Number.isFinite(e) && Number.isFinite(n) ? [e, n] : null;
+  };
+  const drawingOf = (r: RefRow): [number, number] | null => (Number.isFinite(num(r.x)) && Number.isFinite(num(r.y)) ? [num(r.x), num(r.y)] : null);
+  const fitMessage = useMemo(() => {
+    const d = [drawingOf(rows[0]), drawingOf(rows[1])];
+    const w = [worldOf(rows[0]), worldOf(rows[1])];
+    if (!d[0] || !d[1] || !w[0] || !w[1]) return null;
+    const fit = fitPlacement(metres, d[0], d[1], w[0], w[1]);
+    if (fit.ok) return null;
+    return fit.suggestedMetresPerUnit ? `${fit.message} At ${Number(fit.suggestedMetresPerUnit.toPrecision(6))} m per unit they agree.` : fit.message;
+  }, [rows, metres, points]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clipBox = clip.every((c) => c.trim() !== "" && Number.isFinite(Number(c))) ? (clip.map(Number) as [number, number, number, number]) : null;
+  const complete = tower && chosen.length > 0 && rows.every((r) => r.name.trim() && drawingOf(r) && worldOf(r)) && !fitMessage;
+
+  const save = () =>
+    place.mutate(
+      {
+        fileId,
+        versionId: version.id,
+        columnNodeId: tower,
+        levelNodeIds: chosen.map((l) => l.id),
+        metresPerUnit: metres,
+        clip: clipBox,
+        references: rows.map((r) => ({ name: r.name.trim(), drawing: drawingOf(r)!, ...(known(r.name) ? {} : { world: worldOf(r)! }) })) as never,
+      },
+      {
+        onSuccess: () => {
+          toast("ok", "Plan placed");
+          onClose();
+        },
+        onError: (e) => toast("error", e.message),
+      },
+    );
+
+  if (!space) return null;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="xl"
+      title={`Place on ${inSentence(L(space.level, "many"))}`}
+      subtitle={`Pick two points on the drawing and say where they are on the ${inSentence(L(space.column))}. The plan then shows on each chosen ${inSentence(L(space.level))} in the 3D view.`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!complete} loading={place.isPending} onClick={save}>
+            Place the plan
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-5 lg:grid-cols-[1fr_22rem]">
+        <div>
+          <p className="mb-2 text-sm text-muted">
+            Click the drawing to set <strong>{rows[picking].name || "the point"}</strong>.{" "}
+            <button type="button" className="text-brand-600 hover:underline" onClick={() => setPicking(picking === 0 ? 1 : 0)}>
+              Pick {rows[picking === 0 ? 1 : 0].name || "the other point"} instead
+            </button>
+          </p>
+          <Suspense fallback={<p className="py-16 text-center text-sm text-muted">Loading the drawing</p>}>
+            <CadViewer2D
+              drawingUrl={designDerivedUrl(projectId, fileId, version.id, "drawing")}
+              thumbnailUrl={null}
+              downloadUrl={designContentUrl(projectId, fileId, version.id, true)}
+              title={`${version.fileName}, version ${version.version}`}
+              className="h-[46vh]"
+              markers={markers}
+              onPick={([x, y]) => update(picking, { x: String(Math.round(x * 1000) / 1000), y: String(Math.round(y * 1000) / 1000) })}
+            />
+          </Suspense>
+        </div>
+        <div className="space-y-4 text-sm">
+          <Field label={L(space.column)}>
+            <Select value={tower} onChange={(e) => { setTower(e.target.value); setFrom(0); setTo(null); }}>
+              {towers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={`From ${inSentence(L(space.level))}`}>
+              <Select value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+                {levels.map((l, i) => (
+                  <option key={l.id} value={i}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={`To ${inSentence(L(space.level))}`}>
+              <Select value={toIndex} onChange={(e) => setTo(Number(e.target.value))}>
+                {levels.map((l, i) => (
+                  <option key={l.id} value={i}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <p className="text-xs text-muted">{chosen.length} {inSentence(L(space.level, chosen.length === 1 ? "one" : "many"))} chosen.</p>
+          <Field label="Unit of the drawing" hint={summary?.unitName ? `The file says ${summary.unitName}.` : "The file does not say which unit it uses."}>
+            <Select value={String(metres)} onChange={(e) => setMetres(Number(e.target.value))}>
+              {!UNITS.some((u) => u.metres === metres) && <option value={String(metres)}>{metres} m per unit</option>}
+              {UNITS.map((u) => (
+                <option key={u.label} value={String(u.metres)}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {rows.map((r, i) => {
+            const k = known(r.name);
+            return (
+              <fieldset key={i} className={`space-y-2 rounded-lg border p-3 ${picking === i ? "border-brand-500" : "border-line"}`}>
+                <legend className="px-1 text-xs font-semibold">Reference point {i + 1}</legend>
+                <Input aria-label={`Name of reference point ${i + 1}`} list="ref-names" value={r.name} onChange={(e) => update(i as 0 | 1, { name: e.target.value })} placeholder="Name, for example A1" />
+                <div className="grid grid-cols-2 gap-2">
+                  <Input aria-label={`Drawing x of ${r.name}`} inputMode="decimal" value={r.x} onChange={(e) => update(i as 0 | 1, { x: e.target.value })} placeholder="Drawing x" onFocus={() => setPicking(i as 0 | 1)} />
+                  <Input aria-label={`Drawing y of ${r.name}`} inputMode="decimal" value={r.y} onChange={(e) => update(i as 0 | 1, { y: e.target.value })} placeholder="Drawing y" onFocus={() => setPicking(i as 0 | 1)} />
+                </div>
+                {k ? (
+                  <p className="text-xs text-muted">
+                    Already set on this {inSentence(L(space.column))}: {k.east.toFixed(2)} m east, {k.north.toFixed(2)} m north.
+                  </p>
+                ) : (
+                  <>
+                    {corners.length > 0 && (
+                      <Select aria-label={`Footprint corner for ${r.name}`} value="" onChange={(e) => { const c = corners[Number(e.target.value)]; if (c) update(i as 0 | 1, { east: c[0].toFixed(3), north: c[1].toFixed(3) }); }}>
+                        <option value="">Use a corner of the footprint</option>
+                        {corners.map((c, ci) => (
+                          <option key={ci} value={ci}>{`Corner ${ci + 1}: ${c[0].toFixed(1)} E, ${c[1].toFixed(1)} N`}</option>
+                        ))}
+                      </Select>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input aria-label={`East of ${r.name} in metres`} inputMode="decimal" value={r.east} onChange={(e) => update(i as 0 | 1, { east: e.target.value })} placeholder="East, m" />
+                      <Input aria-label={`North of ${r.name} in metres`} inputMode="decimal" value={r.north} onChange={(e) => update(i as 0 | 1, { north: e.target.value })} placeholder="North, m" />
+                    </div>
+                  </>
+                )}
+              </fieldset>
+            );
+          })}
+          <datalist id="ref-names">
+            {points.map((p) => (
+              <option key={p.id} value={p.name} />
+            ))}
+          </datalist>
+          {fitMessage && (
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {fitMessage}
+            </p>
+          )}
+          <details>
+            <summary className="cursor-pointer text-xs text-muted">Only part of the sheet (clip box, in drawing units)</summary>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {["x min", "y min", "x max", "y max"].map((label, i) => (
+                <Input key={label} aria-label={`Clip ${label}`} inputMode="decimal" value={clip[i]} placeholder={label} onChange={(e) => setClip((c) => c.map((v, k) => (k === i ? e.target.value : v)))} />
+              ))}
+            </div>
+          </details>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export type { PlacementView };

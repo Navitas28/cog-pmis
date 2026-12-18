@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import {
   can,
   DESIGN_FILE_TYPES,
@@ -6,6 +6,8 @@ import {
   type DesignEventKind,
   type DesignFileUpdateInput,
   designExtension,
+  type DerivationView,
+  type DerivedKind,
   type DesignFolderInput,
   type DesignNewFileInput,
   type DesignNewVersionInput,
@@ -22,6 +24,7 @@ import type { RequestContext } from "../common/request-context";
 import { designEvents, designFiles, designFolders, designFreezes, designVersions } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { designVersionKey, designVersionPrefix } from "../storage/keys";
+import { derivationView, DesignDerive, isCadFile } from "./cad/design-derive";
 import { StorageService } from "../storage/storage.service";
 import { TasksService } from "../tasks/tasks.service";
 
@@ -29,8 +32,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type FileRow = typeof designFiles.$inferSelect;
 type VersionRow = typeof designVersions.$inferSelect;
 
-/** Uploads not completed within this time are removed the next time someone uploads to the project. */
-const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
+/** Uploads not completed within this time are removed the next time someone uploads to the project, and by the daily sweep. */
+export const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface Named {
   id: string;
@@ -54,6 +57,8 @@ export interface DesignVersionView {
   decidedBy: Named | null;
   decidedAt: string | null;
   decisionNote: string | null;
+  /** What the server made of a DWG or DXF (ADR 0037); null for other files. */
+  derivation: DerivationView | null;
 }
 
 /** What the caller may do with one file now, so screens offer only that. */
@@ -65,6 +70,8 @@ export interface DesignFileRights {
   approve: boolean;
   reject: boolean;
   clientReject: boolean;
+  /** Link the file to locations: needs design edit, and is allowed while the design is frozen. */
+  link: boolean;
 }
 
 export interface DesignFileRow {
@@ -105,8 +112,31 @@ export interface DesignOverview {
   rights: { upload: boolean; folders: boolean; freeze: boolean; reopen: boolean };
 }
 
+/** A location a file is linked to. */
+export interface DesignNodeRef {
+  id: string;
+  name: string;
+  code: string;
+  nodeType: string;
+}
+
+/** A file as a location lists it: the latest version, and which of the locations at or below it the file is linked to. */
+export interface DesignNodeFile {
+  id: string;
+  number: number;
+  code: string;
+  name: string;
+  status: DesignStatus;
+  latestVersionId: string;
+  fileName: string;
+  hasThumbnail: boolean;
+  linkedTo: DesignNodeRef[];
+}
+
 export interface DesignFileDetail extends DesignFileRow {
   folderName: string;
+  /** The locations this file is linked to. */
+  nodes: DesignNodeRef[];
   events: { id: string; kind: DesignEventKind; version: number; note: string | null; actorName: string | null; createdAt: string }[];
 }
 
@@ -121,6 +151,8 @@ const DECIDABLE: DesignStatus[] = ["draft", "reviewed"];
  */
 @Injectable()
 export class DesignService {
+  private readonly log = new Logger("DesignService");
+
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
@@ -128,6 +160,7 @@ export class DesignService {
     private readonly refs: EntityRefs,
     private readonly tasks: TasksService,
     private readonly storage: StorageService,
+    private readonly derive: DesignDerive,
   ) {}
 
   // ---------- Reading ----------
@@ -180,6 +213,7 @@ export class DesignService {
       ...file,
       rights: this.rights(ctx, file, frozen),
       folderName: folder[0]?.name ?? "",
+      nodes: await this.linkedNodes(ctx, row.id),
       events: (events.rows as Record<string, unknown>[]).map((e) => ({
         id: String(e.id),
         kind: e.kind as DesignEventKind,
@@ -201,16 +235,19 @@ export class DesignService {
   }
 
   /** Files with at least one finished upload, each with every finished version, newest first. */
-  private async fileRows(ctx: RequestContext, projectId: string, onlyId?: string): Promise<Omit<DesignFileRow, "rights">[]> {
-    const res = await this.db.execute(sql`
+  private async fileRows(ctx: RequestContext, projectId: string, onlyId?: string, db: Db | Tx = this.db): Promise<Omit<DesignFileRow, "rights">[]> {
+    const res = await db.execute(sql`
       select f.id as file_id, f.number, f.name, f.file_type, f.folder_id,
              v.id, v.version, v.status, v.file_name, v.mime_type, v.size_bytes, v.note, v.uploaded_at, v.reviewed_at, v.decided_at, v.decision_note,
+             dv.status as dv_status, dv.error as dv_error, dv.summary as dv_summary,
+             exists (select 1 from design_artifacts da where da.version_id = v.id and da.tenant_id = v.tenant_id and da.kind = 'thumbnail') as dv_thumb,
              v.uploaded_by, u.name as uploaded_by_name, v.reviewed_by, r.name as reviewed_by_name, v.decided_by, d.name as decided_by_name
       from design_files f
       join design_versions v on v.file_id = f.id and v.tenant_id = f.tenant_id and v.ready
       left join identities u on u.id = v.uploaded_by
       left join identities r on r.id = v.reviewed_by
       left join identities d on d.id = v.decided_by
+      left join design_derivations dv on dv.version_id = v.id and dv.tenant_id = v.tenant_id
       where f.tenant_id = ${ctx.tenantId} and f.project_id = ${projectId} ${onlyId ? sql`and f.id = ${onlyId}` : sql``}
       order by f.number, v.version desc
     `);
@@ -233,6 +270,7 @@ export class DesignService {
         decidedBy: named(r.decided_by, r.decided_by_name),
         decidedAt: iso(r.decided_at),
         decisionNote: (r.decision_note as string) ?? null,
+        derivation: derivationView(r.dv_status ? { status: String(r.dv_status), error: (r.dv_error as string) ?? null, summary: r.dv_summary, thumbnail: Boolean(r.dv_thumb) } : null),
       };
       const key = String(r.file_id);
       const have = out.get(key);
@@ -288,6 +326,7 @@ export class DesignService {
       review: decidable && f.status === "draft" && can(ctx.access, "design", "approve"),
       approve: decidable && can(ctx.access, "design", "approve"),
       reject: decidable && can(ctx.access, "design", "reject"),
+      link: can(ctx.access, "design", "edit"),
       clientReject: !frozen && f.status === "approved" && f.latest.uploadedBy?.id !== ctx.identityId && can(ctx.access, "design", "approve"),
     };
   }
@@ -346,12 +385,13 @@ export class DesignService {
   /** Step 1 of a new file: records it with its first version (not finished) and returns the upload link. */
   async startFile(ctx: RequestContext, projectId: string, input: DesignNewFileInput) {
     await this.access.get(ctx, projectId);
+    const doomed: string[] = [];
     const created = await this.db.transaction(async (tx) => {
       await this.assertOpen(tx, ctx, projectId);
       await this.folder(tx, ctx, projectId, input.folderId);
-      await this.sweep(tx, ctx, projectId);
-      // One uploader at a time per project, so numbers run without gaps or repeats.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`design:${projectId}`}))`);
+      doomed.push(...(await this.sweep(tx, ctx, projectId)));
+      // One uploader at a time per project, so numbers run without gaps or repeats. This is not the freeze lock.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`design-number:${projectId}`}))`);
       const max = await tx.execute(sql`select coalesce(max(number), 0)::int as n from design_files where tenant_id = ${ctx.tenantId} and project_id = ${projectId}`);
       const [file] = await tx
         .insert(designFiles)
@@ -368,20 +408,23 @@ export class DesignService {
       const version = await this.insertVersion(tx, ctx, projectId, file!.id, 1, input.file, input.note ?? null);
       return { fileId: file!.id, ...version };
     });
+    await this.deleteBytes(doomed);
     return { fileId: created.fileId, versionId: created.versionId, upload: await this.uploadSlot(created.key, input.file) };
   }
 
   /** Step 1 of a new version of a file. */
   async startVersion(ctx: RequestContext, projectId: string, fileId: string, input: DesignNewVersionInput) {
     await this.access.get(ctx, projectId);
+    const doomed: string[] = [];
     const created = await this.db.transaction(async (tx) => {
       await this.assertOpen(tx, ctx, projectId);
       await this.find(ctx, projectId, fileId, tx);
       await tx.execute(sql`select 1 from design_files where id = ${fileId} and tenant_id = ${ctx.tenantId} for update`);
-      await this.sweep(tx, ctx, projectId);
+      doomed.push(...(await this.sweep(tx, ctx, projectId)));
       const max = await tx.execute(sql`select coalesce(max(version), 0)::int as n from design_versions where tenant_id = ${ctx.tenantId} and file_id = ${fileId}`);
       return this.insertVersion(tx, ctx, projectId, fileId, Number(max.rows[0]!.n) + 1, input.file, input.note ?? null);
     });
+    await this.deleteBytes(doomed);
     return { fileId, versionId: created.versionId, upload: await this.uploadSlot(created.key, input.file) };
   }
 
@@ -444,25 +487,43 @@ export class DesignService {
         );
         await this.event(tx, ctx, fileId, v.version, v.version === 1 ? "uploaded" : "new_version", v.note);
         await this.giveReviewTask(tx, ctx, file, v);
+        if (isCadFile(v.fileName)) await this.derive.enqueue(tx, ctx.tenantId, projectId, v.id);
         await this.audit.record(ctx, { action: v.version === 1 ? "upload_design_file" : "upload_design_version", entityType: "design_file", entityId: fileId, after: { version: v.version, fileName: v.fileName } }, tx);
       });
     }
     return this.file(ctx, projectId, fileId);
   }
 
-  /** Unfinished uploads older than a day, with whatever bytes reached storage, and files left with no version. */
-  private async sweep(tx: Tx, ctx: RequestContext, projectId: string) {
+  /**
+   * Removes unfinished uploads older than a day, and files left with no version. Returns the storage prefixes of the
+   * removed versions: the caller deletes those bytes after the transaction commits, never inside it.
+   */
+  private async sweep(tx: Tx, ctx: RequestContext, projectId: string): Promise<string[]> {
     const stale = await tx.execute(sql`
       select v.id from design_versions v join design_files f on f.id = v.file_id
       where v.tenant_id = ${ctx.tenantId} and f.project_id = ${projectId} and not v.ready and v.uploaded_at < ${new Date(Date.now() - PENDING_TTL_MS)}
     `);
     const ids = (stale.rows as { id: string }[]).map((r) => r.id);
-    for (const id of ids) await this.storage.deletePrefix(designVersionPrefix(ctx.tenantId, projectId, id));
     if (ids.length) await tx.delete(designVersions).where(and(eq(designVersions.tenantId, ctx.tenantId), inArray(designVersions.id, ids)));
     await tx.execute(sql`
       delete from design_files f where f.tenant_id = ${ctx.tenantId} and f.project_id = ${projectId}
         and not exists (select 1 from design_versions v where v.file_id = f.id)
     `);
+    return ids.map((id) => designVersionPrefix(ctx.tenantId, projectId, id));
+  }
+
+  /**
+   * Deletes stored bytes after the database change that made them unwanted has committed. A failed delete is logged and
+   * left for the daily sweep, which removes any design folder in storage that no version row points at.
+   */
+  private async deleteBytes(prefixes: string[]) {
+    for (const prefix of prefixes) {
+      try {
+        await this.storage.deletePrefix(prefix);
+      } catch (err) {
+        this.log.warn(`Could not delete ${prefix}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
   }
 
   /** Removes an upload that did not work: its row, its bytes, and the file when it was the only version. */
@@ -473,9 +534,9 @@ export class DesignService {
         delete from design_files f where f.id = ${v.fileId} and f.tenant_id = ${ctx.tenantId} and not exists (select 1 from design_versions x where x.file_id = f.id)
       `);
     };
-    // Bytes go first: a row left behind is swept later, bytes left behind would not be.
-    await this.storage.deletePrefix(designVersionPrefix(ctx.tenantId, projectId, v.id)).catch(() => undefined);
+    // The row goes first and the bytes after it commits: bytes with no row are found by the daily sweep.
     await run(tx ?? this.db);
+    if (!tx) await this.deleteBytes([designVersionPrefix(ctx.tenantId, projectId, v.id)]);
   }
 
   // ---------- Changing a file ----------
@@ -502,10 +563,11 @@ export class DesignService {
 
   async remove(ctx: RequestContext, projectId: string, id: string) {
     await this.access.get(ctx, projectId);
+    const doomed: string[] = [];
     await this.locked(ctx, projectId, id, async (tx, file) => {
       await this.assertOpen(tx, ctx, projectId);
       const versions = await tx.select({ id: designVersions.id }).from(designVersions).where(and(eq(designVersions.fileId, id), eq(designVersions.tenantId, ctx.tenantId)));
-      for (const v of versions) await this.storage.deletePrefix(designVersionPrefix(ctx.tenantId, projectId, v.id));
+      for (const v of versions) doomed.push(designVersionPrefix(ctx.tenantId, projectId, v.id));
       await tx.execute(sql`delete from comments where tenant_id = ${ctx.tenantId} and entity_type = 'design_file' and entity_id = ${id}`);
       // Its open tasks, its own and any made by hand on it, are cancelled and stay on record with their notifications.
       const open = await tx.execute(sql`select id from tasks where tenant_id = ${ctx.tenantId} and entity_type = 'design_file' and entity_id = ${id} and status = 'open'`);
@@ -517,6 +579,8 @@ export class DesignService {
       await tx.delete(designFiles).where(and(eq(designFiles.id, id), eq(designFiles.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_design_file", entityType: "design_file", entityId: id, before: file }, tx);
     });
+    // Only now that the rows are gone for good: a rolled back delete leaves its bytes in place.
+    await this.deleteBytes(doomed);
   }
 
   // ---------- Deciding ----------
@@ -571,7 +635,7 @@ export class DesignService {
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`design:${projectId}`}))`);
       if (await this.isFrozen(tx, ctx, projectId)) throw new ConflictException("The design is already frozen");
-      const blocked = freezeBlock(await this.fileRows(ctx, projectId));
+      const blocked = freezeBlock(await this.fileRows(ctx, projectId, undefined, tx));
       if (blocked) throw new ConflictException(blocked);
       const [row] = await tx.insert(designFreezes).values({ tenantId: ctx.tenantId, projectId, frozenBy: ctx.identityId, note: note || null }).returning();
       await this.audit.record(ctx, { action: "freeze_design", entityType: "project", entityId: projectId, after: { note, freezeId: row!.id } }, tx);
@@ -608,6 +672,113 @@ export class DesignService {
     return this.storage.downloadUrl(v.storageKey, { contentType: v.mimeType, fileName: v.fileName, attachment: download || !inline });
   }
 
+  /** A short-lived signed link to a file the server derived from a version (the drawing document, thumbnail or converted DXF). */
+  async derivedUrl(ctx: RequestContext, projectId: string, fileId: string, versionId: string, kind: DerivedKind) {
+    await this.access.get(ctx, projectId);
+    await this.find(ctx, projectId, fileId);
+    const [v] = isUuid(versionId)
+      ? await this.db.select({ id: designVersions.id }).from(designVersions).where(and(eq(designVersions.id, versionId), eq(designVersions.fileId, fileId), eq(designVersions.tenantId, ctx.tenantId), eq(designVersions.ready, true)))
+      : [];
+    const key = v ? await this.derive.artifactKey(ctx.tenantId, v.id, kind) : null;
+    if (!key) throw new NotFoundException("File not found");
+    const type = kind === "drawing" ? "application/gzip" : kind === "thumbnail" ? "image/png" : "application/dxf";
+    return this.storage.downloadUrl(key, { contentType: type, fileName: key.slice(key.lastIndexOf("/") + 1), attachment: false });
+  }
+
+  /** "Try again" for a derivation that failed or was not possible: starts it anew. Changes no design file, so it is allowed while frozen. */
+  async retryDerivation(ctx: RequestContext, projectId: string, fileId: string, versionId: string) {
+    await this.access.get(ctx, projectId);
+    await this.find(ctx, projectId, fileId);
+    const [v] = isUuid(versionId)
+      ? await this.db.select().from(designVersions).where(and(eq(designVersions.id, versionId), eq(designVersions.fileId, fileId), eq(designVersions.tenantId, ctx.tenantId), eq(designVersions.ready, true)))
+      : [];
+    if (!v || !isCadFile(v.fileName)) throw new NotFoundException("File not found");
+    await this.db.transaction(async (tx) => {
+      const [d] = (await tx.execute(sql`select status from design_derivations where version_id = ${v.id} and tenant_id = ${ctx.tenantId} for update`)).rows as { status: string }[];
+      if (d && (d.status === "queued" || d.status === "running" || d.status === "ready")) throw new ConflictException("The drawing is already being prepared or is ready");
+      await this.derive.enqueue(tx, ctx.tenantId, projectId, v.id);
+    });
+    return this.file(ctx, projectId, fileId);
+  }
+
+  /** The locations a file is linked to, by name. */
+  private async linkedNodes(ctx: RequestContext, fileId: string, db: Db | Tx = this.db): Promise<DesignNodeRef[]> {
+    const r = await db.execute(sql`
+      select n.id, n.name, n.code, n.node_type from design_file_nodes l join location_nodes n on n.id = l.node_id and n.tenant_id = l.tenant_id
+      where l.tenant_id = ${ctx.tenantId} and l.file_id = ${fileId} order by n.name, n.code
+    `);
+    return (r.rows as Record<string, unknown>[]).map((n) => ({ id: String(n.id), name: String(n.name), code: String(n.code), nodeType: String(n.node_type) }));
+  }
+
+  /**
+   * Replaces the locations a file is linked to (plan slice 4). Needs `design` edit and is allowed while the design is
+   * frozen: a link is not an upload, decision, move or delete. Every location added or removed is a history row.
+   */
+  async setNodes(ctx: RequestContext, projectId: string, fileId: string, nodeIds: string[]): Promise<DesignFileDetail> {
+    await this.access.get(ctx, projectId);
+    await this.find(ctx, projectId, fileId);
+    const wanted = [...new Set(nodeIds)];
+    if (wanted.some((id) => !isUuid(id))) throw new BadRequestException("Unknown location");
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from design_files where id = ${fileId} and tenant_id = ${ctx.tenantId} for update`);
+      const found = wanted.length
+        ? ((await tx.execute(sql`select id, name from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and id in (${sql.join(wanted.map((id) => sql`${id}`), sql`, `)})`)).rows as { id: string; name: string }[])
+        : [];
+      if (found.length !== wanted.length) throw new BadRequestException("Unknown location");
+      const before = await this.linkedNodes(ctx, fileId, tx);
+      const had = new Set(before.map((n) => n.id));
+      const want = new Set(wanted);
+      const added = found.filter((n) => !had.has(n.id));
+      const removed = before.filter((n) => !want.has(n.id));
+      for (const n of removed) await tx.execute(sql`delete from design_file_nodes where file_id = ${fileId} and node_id = ${n.id} and tenant_id = ${ctx.tenantId}`);
+      for (const n of added) await tx.execute(sql`insert into design_file_nodes (tenant_id, file_id, node_id, created_by) values (${ctx.tenantId}, ${fileId}, ${n.id}, ${ctx.identityId})`);
+      if (!added.length && !removed.length) return;
+      const latest = (await tx.execute(sql`select coalesce(max(version), 1)::int as n from design_versions where tenant_id = ${ctx.tenantId} and file_id = ${fileId} and ready`)).rows[0] as { n: number };
+      for (const n of added) await this.event(tx, ctx, fileId, latest.n, "linked", n.name);
+      for (const n of removed) await this.event(tx, ctx, fileId, latest.n, "unlinked", n.name);
+      await this.audit.record(ctx, { action: "link_design_file", entityType: "design_file", entityId: fileId, after: { added: added.map((n) => n.id), removed: removed.map((n) => n.id) } }, tx);
+    });
+    return this.file(ctx, projectId, fileId);
+  }
+
+  /** The files linked to a location or to anything below it, newest numbers last: what the Drawings tab lists. */
+  async filesAtNode(ctx: RequestContext, projectId: string, nodeId: string): Promise<DesignNodeFile[]> {
+    await this.access.get(ctx, projectId);
+    if (!isUuid(nodeId)) throw new NotFoundException("Not found");
+    const res = await this.db.execute(sql`
+      select f.id, f.number, f.name, v.id as version_id, v.version, v.status, v.file_name,
+             exists (select 1 from design_artifacts da where da.version_id = v.id and da.tenant_id = v.tenant_id and da.kind = 'thumbnail') as has_thumb,
+             n.id as node_id, n.name as node_name, n.code as node_code, n.node_type
+      from location_nodes root
+      join location_nodes n on n.tenant_id = root.tenant_id and n.project_id = root.project_id and n.path <@ root.path
+      join design_file_nodes l on l.node_id = n.id and l.tenant_id = n.tenant_id
+      join design_files f on f.id = l.file_id and f.tenant_id = l.tenant_id and f.project_id = root.project_id
+      join design_versions v on v.file_id = f.id and v.tenant_id = f.tenant_id and v.ready
+        and v.version = (select max(x.version) from design_versions x where x.file_id = f.id and x.tenant_id = f.tenant_id and x.ready)
+      where root.id = ${nodeId} and root.tenant_id = ${ctx.tenantId} and root.project_id = ${projectId}
+      order by f.number, n.name
+    `);
+    const out = new Map<string, DesignNodeFile>();
+    for (const r of res.rows as Record<string, unknown>[]) {
+      const ref = { id: String(r.node_id), name: String(r.node_name), code: String(r.node_code), nodeType: String(r.node_type) };
+      const have = out.get(String(r.id));
+      if (have) have.linkedTo.push(ref);
+      else
+        out.set(String(r.id), {
+          id: String(r.id),
+          number: Number(r.number),
+          code: designCode(Number(r.number)),
+          name: String(r.name),
+          status: r.status as DesignStatus,
+          latestVersionId: String(r.version_id),
+          fileName: String(r.file_name),
+          hasThumbnail: Boolean(r.has_thumb),
+          linkedTo: [ref],
+        });
+    }
+    return [...out.values()];
+  }
+
   // ---------- Inside ----------
 
   private async find(ctx: RequestContext, projectId: string, id: string, db: Db | Tx = this.db): Promise<FileRow> {
@@ -619,6 +790,9 @@ export class DesignService {
   /** Runs a change with the file's row locked, so two people cannot decide it at once. */
   private locked(ctx: RequestContext, projectId: string, id: string, run: (tx: Tx, f: FileRow) => Promise<void>) {
     return this.db.transaction(async (tx) => {
+      // The design lock always comes before a file's row, in every writer: a freeze waiting for the design lock must not
+      // be able to sit between a writer that holds a row and another that holds the design lock and wants that row.
+      await this.lockDesign(tx, projectId);
       await this.find(ctx, projectId, id, tx);
       await tx.execute(sql`select 1 from design_files where id = ${id} and tenant_id = ${ctx.tenantId} for update`);
       await run(tx, await this.find(ctx, projectId, id, tx));
@@ -649,8 +823,18 @@ export class DesignService {
     if (res.rows.length) throw new ConflictException(`There is already a folder called "${name}" here`);
   }
 
-  /** The design is frozen: nothing changes until it is reopened. */
+  /** The project's design lock in shared mode, held to the end of the transaction. Taking it again in the same transaction costs nothing. */
+  private async lockDesign(tx: Tx, projectId: string) {
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext(${`design:${projectId}`}))`);
+  }
+
+  /**
+   * The design is frozen: nothing changes until it is reopened. Every writer takes the project's design lock in shared
+   * mode first and `freeze` and `reopen` take it exclusively, so a freeze waits for changes in flight and sees them, and
+   * a change that starts after a freeze sees the freeze. Transaction-level advisory locks are safe on the pooler (ADR 0024).
+   */
   private async assertOpen(tx: Tx, ctx: RequestContext, projectId: string) {
+    await this.lockDesign(tx, projectId);
     if (await this.isFrozen(tx, ctx, projectId)) throw new ConflictException("The design is frozen. Reopen it to change it.");
   }
 

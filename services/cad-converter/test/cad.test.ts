@@ -1,0 +1,153 @@
+import { readFileSync, existsSync, readdirSync, writeFileSync } from "node:fs";
+import { type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import { unzipSync, strFromU8 } from "fflate";
+import { cadDrawingSchema } from "@pmis/shared";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { derive, Refusal, sniff } from "../src/derive.js";
+import { IsolationError, runIsolated } from "../src/isolate.js";
+import { cleanMText, normalise } from "../src/normalise.js";
+import { parseDxf } from "../src/dxf.js";
+
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const FIXTURE = readFileSync(here("./fixtures/plan.dxf"), "utf8");
+const GOLDEN = here("./fixtures/plan.golden.json");
+
+describe("normalise", () => {
+  const d = normalise({ text: FIXTURE, fileName: "plan.dxf", format: "dxf", converter: "test" });
+
+  it("matches the committed golden drawing (set UPDATE_GOLDEN=1 to rewrite it)", () => {
+    if (process.env.UPDATE_GOLDEN) writeFileSync(GOLDEN, JSON.stringify(d, null, 1) + "\n");
+    expect(JSON.parse(JSON.stringify(d))).toEqual(JSON.parse(readFileSync(GOLDEN, "utf8")));
+  });
+
+  it("is valid against the shared schema", () => {
+    expect(cadDrawingSchema.safeParse(d).success).toBe(true);
+  });
+
+  it("reads units, release and layers, with the off layer off", () => {
+    expect(d.units).toEqual({ insunits: 4, unitName: "millimetres", metresPerUnit: 0.001 });
+    expect(d.source.release).toBe("AC1027");
+    expect(d.layers.map((l) => [l.name, l.on])).toEqual([["WALLS", true], ["HIDDEN", false], ["ROOMS", true]]);
+  });
+
+  it("expands the block insert (a 2 x 1 array) and the dimension block", () => {
+    // Door: one line and one arc per instance, two instances: four paths, plus the dimension's line.
+    const walls = d.layers.findIndex((l) => l.name === "WALLS");
+    expect(d.paths.filter((p) => p.l === walls).length).toBeGreaterThanOrEqual(7);
+    expect(d.texts.map((t) => t.s)).toContain("4000");
+  });
+
+  it("cleans text codes", () => {
+    expect(d.texts.map((t) => t.s)).toContain("Living \u00d810");
+    expect(cleanMText("{\\fArial|b0;Hello}\\Pworld \\S1/2;")).toBe("Hello\nworld 1/2");
+  });
+
+  it("draws solids and hatches as fills and skips paper space", () => {
+    expect(d.fills).toHaveLength(2);
+    expect(d.paths.some((p) => p.p.length === 4 && p.p[0] === d.paths[0]!.p[0] && p.l === d.layers.findIndex((l) => l.name === "WALLS") && p.p[2]! - p.p[0]! === 9 - 0)).toBe(false);
+    expect(d.warnings.join(" ")).toMatch(/paper space/);
+    expect(d.layouts).toEqual(["Layout1"]);
+  });
+
+  it("reports what it cannot draw", () => {
+    expect(d.stats.unsupported).toEqual({ REGION: 1 });
+    expect(d.warnings.join(" ")).toMatch(/1 REGION/);
+  });
+
+  it("finds the closed room as a region and labels it with the text inside", () => {
+    const room = d.regions.find((r) => r.label === "Living \u00d810");
+    expect(room).toBeTruthy();
+    expect(room!.source).toBe("polyline");
+    expect(room!.area).toBeGreaterThan(10_000_000);
+  });
+
+  it("keeps numbers small with an offset and gives the viewer a fit box", () => {
+    expect(d.robustExtents).not.toBeNull();
+    expect(d.areas.length).toBeGreaterThan(0);
+    for (const p of d.paths) for (const v of p.p) expect(Math.abs(v)).toBeLessThan(100_000);
+  });
+
+  it("refuses text that is not a drawing", () => {
+    expect(() => parseDxf("hello\nworld\n")).toThrow();
+    expect(() => parseDxf("AutoCAD Binary DXF\r\n\x1a\0")).toThrow(/Binary/);
+  });
+});
+
+describe("derive", () => {
+  it("sniffs the formats", () => {
+    expect(sniff(Buffer.from("AC1018\0\0"))).toBe("dwg");
+    expect(sniff(Buffer.from("  0\nSECTION\n  2\nHEADER\n"))).toBe("dxf");
+    expect(sniff(Buffer.from("PK\x03\x04"))).toBeNull();
+  });
+
+  it("makes the drawing and a PNG thumbnail of a DXF", async () => {
+    const out = await derive(Buffer.from(FIXTURE), "plan.dxf");
+    expect(out.drawing.paths.length).toBeGreaterThan(5);
+    expect(Buffer.from(out.thumbnail.subarray(0, 4)).toString("hex")).toBe("89504e47");
+    expect(out.convertedDxf).toBeUndefined();
+  });
+
+  it("answers 415 for something that is not a drawing and 422 for a truncated one", async () => {
+    await expect(derive(Buffer.from("hello world"), "x.dxf")).rejects.toMatchObject({ status: 415 });
+    await expect(derive(Buffer.from("  0\nSECTION\n  2\nENTITIES\n  0\nLINE\n  8\n"), "x.dxf")).resolves.toBeTruthy();
+    await expect(derive(Buffer.concat([Buffer.from("AC1018"), Buffer.alloc(64, 7)]), "x.dwg")).rejects.toBeInstanceOf(Refusal);
+    await expect(derive(Buffer.concat([Buffer.from("AC1018"), Buffer.alloc(64, 7)]), "x.dwg")).rejects.toMatchObject({ status: 422 });
+  });
+
+  // The client DWG samples are not committed (docs/samples is ignored): this runs where they are, and skips elsewhere.
+  const samples = here("../../../docs/samples/cad/");
+  const dwg = existsSync(samples) ? readdirSync(samples).find((f) => /terrace.*\.dwg$/i.test(f)) : undefined;
+  it.skipIf(!dwg)("converts a real DWG, with its converted DXF", async () => {
+    const out = await derive(readFileSync(samples + dwg), dwg!);
+    expect(out.drawing.source).toMatchObject({ format: "dwg", release: "AC1018" });
+    expect(out.drawing.paths.length).toBeGreaterThan(1000);
+    expect(out.convertedDxf!.length).toBeGreaterThan(1_000_000);
+  }, 60_000);
+});
+
+describe("isolation", () => {
+  it("stops a worker that never finishes at the timeout", async () => {
+    const t0 = Date.now();
+    await expect(runIsolated(here("./fixtures/spin.mjs"), {}, { timeoutMs: 400, maxHeapMb: 128 })).rejects.toBeInstanceOf(IsolationError);
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+  it("stops a worker that eats memory", async () => {
+    await expect(runIsolated(here("./fixtures/hog.mjs"), {}, { timeoutMs: 20_000, maxHeapMb: 64 })).rejects.toThrow(/too large/);
+  });
+});
+
+describe("server", () => {
+  let base: string;
+  let close: () => void;
+  beforeAll(async () => {
+    // The built service, so the worker file sits beside it (npm test builds first).
+    // @ts-expect-error the built service has no type declarations
+    const mod = (await import("../dist/server.js")) as { server: import("node:http").Server };
+    await new Promise<void>((r) => mod.server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(mod.server.address() as AddressInfo).port}`;
+    close = () => mod.server.close();
+  });
+  afterAll(() => close());
+
+  it("answers health", async () => {
+    expect(await (await fetch(`${base}/health`)).json()).toEqual({ status: "ok" });
+  });
+
+  it("derives a DXF into a zip", async () => {
+    const res = await fetch(`${base}/derive?fileName=plan.dxf`, { method: "POST", body: FIXTURE });
+    expect(res.status).toBe(200);
+    const z = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    expect(Object.keys(z).sort()).toEqual(["drawing.v1.json", "thumbnail.png"]);
+    expect(cadDrawingSchema.safeParse(JSON.parse(strFromU8(z["drawing.v1.json"]!))).success).toBe(true);
+  });
+
+  it("refuses with a message for people: 415 and 422", async () => {
+    const a = await fetch(`${base}/derive?fileName=a.pdf`, { method: "POST", body: "%PDF-1.4" });
+    expect(a.status).toBe(415);
+    expect((await a.json()).message).toMatch(/not a DWG or DXF/);
+    const b = await fetch(`${base}/derive?fileName=b.dwg`, { method: "POST", body: Buffer.concat([Buffer.from("AC1018"), Buffer.alloc(64, 9)]) });
+    expect(b.status).toBe(422);
+    expect((await b.json()).message).toMatch(/could not be read/);
+  });
+});

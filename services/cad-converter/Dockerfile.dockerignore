@@ -1,0 +1,25 @@
+# Build context of the CAD converter image (services/cad-converter/Dockerfile, context = repo root).
+**/node_modules
+**/dist
+**/dist-e2e
+.git
+.github
+.claude
+.railway
+.vscode
+storage/
+test-results/
+docs/
+infra/
+e2e/
+tools/
+apps/api/src
+apps/api/test
+apps/api/drizzle
+apps/web/src
+apps/web/public
+services/schedule-converter
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

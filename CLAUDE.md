@@ -26,7 +26,7 @@ Team: the product owner (human) and Claude (architect and developer).
 
 Run from the repo root.
 
-- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, the local S3-compatible storage (SeaweedFS) on port 9010 and Mailpit, which catches all email (SMTP on 1035, inbox at http://localhost:8035). Tests use all three; the app uses this storage unless `S3_*` variables are set (ADR 0008), and `npm run dev` sends email to Mailpit (ADR 0020).
+- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, the CAD converter (ADR 0037, drawings are prepared by it) on port 9096, the local S3-compatible storage (SeaweedFS) on port 9010 and Mailpit, which catches all email (SMTP on 1035, inbox at http://localhost:8035). Tests use all three; the app uses this storage unless `S3_*` variables are set (ADR 0008), and `npm run dev` sends email to Mailpit (ADR 0020).
 - App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database; a git worktree reads only its own `.env`, never that of the checkout it sits in. Tests always use the local `pmis_test` database (`TEST_DATABASE_NAME=pmis_test_<x>` gives a parallel checkout its own).
   Remote databases are reached over verified TLS: Supabase against the pinned CA in `apps/api/certs`, any other host against `DATABASE_CA_CERT` (a PEM file path) or the system trust store.
   On Supabase, `DATABASE_URL` is the transaction pooler (port 6543) and `DIRECT_DATABASE_URL` the direct connection (or the session pooler, port 5432), used by pg-boss and `db:migrate` (ADR 0024). Pool sizes: `DATABASE_POOL_MAX`, `JOBS_POOL_MAX`. Never use named prepared statements.

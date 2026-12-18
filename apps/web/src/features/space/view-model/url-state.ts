@@ -17,6 +17,8 @@ export type SpaceSearch = {
   /** Road layer keys shown; missing (or empty, as the scene reads it) shows all. */
   layers?: string[];
   thread?: string;
+  /** Show the plans placed on levels on every level, not only on an isolated one (plan slice 5). */
+  plans?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,6 +48,7 @@ export function parseSpaceSearch(search: Record<string, unknown>): SpaceSearch {
   const layers = Array.isArray(search.layers) ? search.layers.filter((l): l is string => typeof l === "string" && l !== "") : [];
   if (layers.length) out.layers = layers;
   if (typeof search.thread === "string" && search.thread) out.thread = search.thread;
+  if (search.plans === true || search.plans === "true" || search.plans === 1 || search.plans === "1") out.plans = true;
   return out;
 }
 
@@ -60,5 +63,6 @@ export function serialiseSpaceSearch(state: SpaceSearch): SpaceSearch {
   if (explode) out.explode = explode;
   if (state.layers?.length) out.layers = state.layers;
   if (state.thread) out.thread = state.thread;
+  if (state.plans) out.plans = true;
   return out;
 }

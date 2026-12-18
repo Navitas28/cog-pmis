@@ -157,7 +157,7 @@ export const BUILDING_PACK: VerticalPack = {
   layers: [],
   labels: {},
   overview: { kind: "stack", column: "tower", level: "floor" },
-  space: { kind: "stack", column: "tower", level: "floor", groundLevel: "Ground" },
+  space: { kind: "stack", column: "tower", level: "floor", groundLevel: "Ground", regionTypes: ["unit", "zone"] },
   exampleProject: { name: "Lakeview Residences", code: "LVR-01" },
 };
 
