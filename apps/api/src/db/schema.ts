@@ -110,15 +110,33 @@ export const identities = pgTable(
   ],
 );
 
-export const parties = pgTable("parties", {
-  id: id(),
-  tenantId: tenantId(),
-  name: text("name").notNull(),
-  /** Role keys: own, customer, vendor, subcontractor, consultant. */
-  roles: text("roles").array().notNull().default(sql`'{}'::text[]`),
-  taxId: text("tax_id"),
-  createdAt: createdAt(),
-});
+export const parties = pgTable(
+  "parties",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: text("name").notNull(),
+    /** Role keys: own, customer, vendor, subcontractor, consultant. */
+    roles: text("roles").array().notNull().default(sql`'{}'::text[]`),
+    /** The GSTIN (the column keeps its old name, tax_id). Only a GSTIN is meant to be here; anything else shows a problem. Held once per tenant (parties_tenant_gstin). */
+    taxId: text("tax_id"),
+    /** What the GST records say about a GSTIN (ADR 0035): filled by the import's lookup, or typed in the sheet. */
+    legalName: text("legal_name"),
+    tradeName: text("trade_name"),
+    address: text("address"),
+    state: text("state"),
+    gstStatus: text("gst_status"),
+    /** Why the GSTIN is not good (no registration found, cancelled ...), set by the lookup and cleared when it passes. */
+    gstProblem: text("gst_problem"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // One party per GSTIN in a tenant, so a vendor cannot be added twice under two names. Other tax ids are free text.
+    uniqueIndex("parties_tenant_gstin")
+      .on(t.tenantId, t.taxId)
+      .where(sql`${t.taxId} ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'`),
+  ],
+);
 
 /**
  * A role (domain model 5, ADR 0019): module actions and field visibility, as tenant data. Every tenant has the three

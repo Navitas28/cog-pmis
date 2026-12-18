@@ -71,8 +71,12 @@ export const Row = ({ onClick, children }: { onClick?: () => void; children: Rea
 );
 
 /** The company's parties that can be hired: vendors and subcontractors. */
+/** The vendors and subcontractors to pick from: those whose GSTIN has no problem (a vendor with none is fine). Company settings, Parties lists all. */
 export function useVendors() {
-  return useQuery({ queryKey: ["parties", "vendors"], queryFn: async () => (await api.get<{ id: string; name: string; roles: string[] }[]>("/parties")).filter((p) => p.roles.includes("vendor") || p.roles.includes("subcontractor")) });
+  return useQuery({
+    queryKey: ["parties", "vendors"],
+    queryFn: async () => (await api.get<{ id: string; name: string; roles: string[]; gstProblem: string | null }[]>("/parties")).filter((p) => (p.roles.includes("vendor") || p.roles.includes("subcontractor")) && !p.gstProblem),
+  });
 }
 export function useBoqItems(projectId: string) {
   return useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });

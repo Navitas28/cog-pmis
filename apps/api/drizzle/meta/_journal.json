@@ -36,6 +36,20 @@
       "when": 1797494729470,
       "tag": "0004_task_managed_by",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797571971002,
+      "tag": "0005_party_gst_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797575046677,
+      "tag": "0006_party_gst_problem",
+      "breakpoints": true
     }
   ]
 }
