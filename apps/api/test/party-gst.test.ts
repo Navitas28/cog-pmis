@@ -1,0 +1,225 @@
+import ExcelJS from "exceljs";
+import { Client } from "pg";
+import { type INestApplication } from "@nestjs/common";
+import { gstinCheckChar } from "@pmis/shared";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { GstDetails } from "../src/gst/gst-details";
+import { GstLookupError } from "../src/gst/gst-lookup.client";
+import { createTestApp, loginAs } from "./helpers";
+
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+
+async function xlsx(rows: (string | null)[][]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Sheet1");
+  for (const r of rows) ws.addRow(r);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** A GSTIN with a correct check character, for a state code and a serial (letters of the PAN part are fixed). */
+const gstin = (state: string, serial: number) => {
+  const first14 = `${state}AAPFU${String(serial).padStart(4, "0")}F1Z`;
+  return first14 + gstinCheckChar(first14);
+};
+
+const unique = `G${Date.now().toString(36).toUpperCase()}`;
+const serial = Number(Date.now().toString().slice(-4));
+const ACME = gstin("27", serial);
+const BETA = gstin("29", serial);
+const CANCELLED = gstin("24", serial);
+const MISSING = gstin("33", serial);
+const FIXED = gstin("30", serial);
+
+const DETAILS: Record<string, GstDetails> = {
+  [ACME]: { legalName: "ACME CEMENT PRIVATE LIMITED", tradeName: "Acme Cement", address: "12 MG Road, Pune", state: "Maharashtra", status: "Active" },
+  [BETA]: { legalName: "BETA STEEL LLP", tradeName: null, address: "Ring Road, Bengaluru", state: "Karnataka", status: "Active" },
+  [FIXED]: { legalName: "DELTA PROJECTS", tradeName: null, address: null, state: "Goa", status: "Active" },
+  [CANCELLED]: { legalName: "GAMMA TRADERS", tradeName: null, address: null, state: "Gujarat", status: "Cancelled" },
+};
+const calls: string[] = [];
+const gstLookup = {
+  configured: true,
+  async lookup(g: string) {
+    calls.push(g);
+    const d = DETAILS[g];
+    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", false, true);
+    return d;
+  },
+};
+
+async function dryRun(agent: Agent, file: Buffer) {
+  const up = await agent.post("/api/v1/imports/party").attach("file", file, "vendors.xlsx").expect(201);
+  const res = await agent.post(`/api/v1/imports/batches/${up.body.batch.id}/dry-run`).send({ sheet: up.body.sheet, headerRow: up.body.headerRow, mapping: up.body.mapping }).expect(200);
+  return { id: up.body.batch.id as string, batch: res.body };
+}
+
+/** Vendor import with a GSTIN column: details filled from the lookup, optional GSTIN, one party per GSTIN (ADR 0035). */
+describe("party import with a GST lookup", () => {
+  let app: INestApplication;
+  let db: Client;
+  let admin: Agent;
+
+  beforeAll(async () => {
+    app = await createTestApp({ gstLookup });
+    db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    admin = await loginAs(app, "admin@navkar.demo");
+  });
+
+  afterAll(async () => {
+    await db.query(`delete from parties where name like $1`, [`${unique}%`]);
+    await db.end();
+    await app.close();
+  });
+
+  it("fills the details of rows with a GSTIN, leaves the others as they are and keeps what the sheet gives", async () => {
+    const file = await xlsx([
+      ["Company name", "Roles", "GSTIN", "State"],
+      [`${unique} Acme`, "Vendor", ` ${ACME.toLowerCase()} `, null],
+      [`${unique} Beta`, "Vendor", BETA, "Karnataka (sheet)"],
+      [`${unique} No number`, "Vendor", null, null],
+      [`${unique} PAN only`, "Vendor", "AAPFU0939F", null],
+    ]);
+    const { id, batch } = await dryRun(admin, file);
+    expect(batch.counts).toEqual({ create: 4, update: 0, skip: 0, error: 0 });
+    await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+
+    const rows = (await db.query(`select name, tax_id, legal_name, trade_name, address, state, gst_status from parties where name like $1 order by name`, [`${unique}%`])).rows;
+    expect(rows.find((r) => r.name === `${unique} Acme`)).toMatchObject({ tax_id: ACME, legal_name: "ACME CEMENT PRIVATE LIMITED", trade_name: "Acme Cement", address: "12 MG Road, Pune", state: "Maharashtra", gst_status: "Active" });
+    // The sheet's own state wins over the lookup's.
+    expect(rows.find((r) => r.name === `${unique} Beta`)).toMatchObject({ state: "Karnataka (sheet)", legal_name: "BETA STEEL LLP" });
+    expect(rows.find((r) => r.name === `${unique} No number`)).toMatchObject({ tax_id: null, legal_name: null });
+    expect(rows.find((r) => r.name === `${unique} PAN only`)).toMatchObject({ tax_id: "AAPFU0939F", legal_name: null });
+    expect(calls).not.toContain("AAPFU0939F");
+  });
+
+  it("refuses a second party under an existing GSTIN, in the file or already saved", async () => {
+    const file = await xlsx([
+      ["Company name", "Roles", "GSTIN"],
+      [`${unique} Acme Again`, "Vendor", ACME],
+      [`${unique} Twin A`, "Vendor", CANCELLED],
+      [`${unique} Twin B`, "Vendor", CANCELLED],
+    ]);
+    const { id, batch } = await dryRun(admin, file);
+    expect(batch.counts).toMatchObject({ create: 1, error: 2 });
+    const errors = (await admin.get(`/api/v1/imports/batches/${id}/rows?action=error`).expect(200)).body.rows;
+    expect(errors.map((r: { issues: { message: string; level?: string }[] }) => r.issues.find((i) => !i.level)!.message)).toEqual([expect.stringContaining(`${ACME} already belongs to party ${unique} Acme`), expect.stringContaining(`${CANCELLED} already belongs to party ${unique} Twin A`)]);
+  });
+
+  it("warns, and still imports the row, for a failed lookup, a bad check digit and a registration that is not active", async () => {
+    const wrongCheck = ACME.slice(0, 14) + (ACME[14] === "A" ? "B" : "A");
+    const file = await xlsx([
+      ["Company name", "Roles", "GSTIN"],
+      [`${unique} Cancelled`, "Vendor", CANCELLED],
+      [`${unique} Unknown`, "Vendor", MISSING],
+      [`${unique} Typo`, "Vendor", wrongCheck],
+    ]);
+    const { id, batch } = await dryRun(admin, file);
+    expect(batch.counts).toMatchObject({ create: 3, error: 0 });
+    const rows = (await admin.get(`/api/v1/imports/batches/${id}/rows`).expect(200)).body.rows as { issues: { message: string; level?: string }[] }[];
+    expect(rows.map((r) => r.issues[0]).map((i) => i?.level)).toEqual(["warning", "warning", "warning"]);
+    expect(rows[0]!.issues[0]!.message).toContain("cancelled");
+    expect(rows[1]!.issues[0]!.message).toContain("No registration was found");
+    expect(rows[2]!.issues[0]!.message).toContain("check digit");
+  });
+
+  it("asks the provider once for a GSTIN used twice in a file", async () => {
+    calls.length = 0;
+    const file = await xlsx([
+      ["Company name", "Roles", "GSTIN"],
+      [`${unique} Beta`, "Vendor", BETA],
+      [`${unique} Beta Two`, "Vendor", BETA],
+    ]);
+    await dryRun(admin, file);
+    expect(calls.filter((c) => c === BETA)).toHaveLength(1);
+  });
+});
+
+describe("party GST problems and removal", () => {
+  let app: INestApplication;
+  let db: Client;
+  let admin: Agent;
+  let pm: Agent;
+  const name = (s: string) => `${unique} ${s}`;
+
+  beforeAll(async () => {
+    app = await createTestApp({ gstLookup });
+    db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    [admin, pm] = await Promise.all(["admin@navkar.demo", "pm@navkar.demo"].map((e) => loginAs(app, e)));
+  });
+
+  afterAll(async () => {
+    await db.query(`delete from parties where name like $1`, [`${unique}%`]);
+    await db.end();
+    await app.close();
+  });
+
+  const list = async () => (await admin.get("/api/v1/parties").expect(200)).body as { id: string; name: string; gstProblem: string | null }[];
+  const importRows = async (rows: (string | null)[][]) => {
+    const { id } = await dryRun(admin, await xlsx([["Company name", "Roles", "GSTIN"], ...rows]));
+    await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+  };
+
+  it("keeps what is wrong with a GSTIN on the party, and clears it when a re-import fixes it", async () => {
+    const wrongCheck = ACME.slice(0, 14) + (ACME[14] === "A" ? "B" : "A");
+    await importRows([
+      [name("Good"), "Vendor", BETA],
+      [name("Unknown"), "Vendor", MISSING],
+      [name("Cancelled"), "Vendor", CANCELLED],
+      [name("Typo"), "Vendor", wrongCheck],
+      [name("PAN"), "Vendor", "ABCDE1234F"],
+    ]);
+    const by = Object.fromEntries((await list()).map((p) => [p.name, p.gstProblem]));
+    expect(by[name("Good")]).toBeNull();
+    expect(by[name("Unknown")]).toBe("No registration was found for this GSTIN.");
+    expect(by[name("Cancelled")]).toBe("The GST registration is cancelled, not active.");
+    expect(by[name("Typo")]).toContain("check digit");
+    expect(by[name("PAN")]).toContain("not a GSTIN");
+
+    // The same party with a GSTIN that is on the register: the problem goes, and the details come.
+    await importRows([[name("Unknown"), "Vendor", FIXED]]);
+    expect((await list()).find((p) => p.name === name("Unknown"))!.gstProblem).toBeNull();
+  });
+
+  it("shows a check digit problem for a party that was saved before the lookup existed", async () => {
+    const bad = FIXED.slice(0, 14) + (FIXED[14] === "A" ? "B" : "A");
+    await db.query(`insert into parties (id, tenant_id, name, roles, tax_id) select gen_random_uuid(), id, $1, '{vendor}', $2 from tenants where code = 'navkar'`, [name("Old"), bad]);
+    expect((await list()).find((p) => p.name === name("Old"))!.gstProblem).toContain("check digit");
+  });
+
+  it("lets an admin remove a party nobody uses, and records it", async () => {
+    const victim = (await list()).find((p) => p.name === name("Old"))!;
+    await admin.delete(`/api/v1/parties/${victim.id}`).expect(204);
+    expect((await list()).some((p) => p.id === victim.id)).toBe(false);
+    const audit = (await db.query(`select action from audit_log where entity_id = $1`, [victim.id])).rows;
+    expect(audit.map((r) => r.action)).toContain("delete_party");
+    await admin.delete(`/api/v1/parties/${victim.id}`).expect(404);
+  });
+
+  it("refuses to remove a party that is used, and the company's own, saying why", async () => {
+    const all = (await admin.get("/api/v1/parties").expect(200)).body as { id: string; name: string; roles: string[] }[];
+    const own = all.find((p) => p.roles.includes("own"))!;
+    expect((await admin.delete(`/api/v1/parties/${own.id}`).expect(409)).body.message).toContain("your own company");
+    const customer = all.find((p) => p.name === "Skyline Developers Pvt Ltd" || p.roles.includes("customer"))!;
+    const used = (await admin.delete(`/api/v1/parties/${customer.id}`).expect(409)).body.message as string;
+    expect(used).toContain(`${customer.name} is used by`);
+    expect(used).toContain("cannot be removed");
+  });
+
+  it("is for people who may change company settings only", async () => {
+    const p = (await list())[0]!;
+    await pm.delete(`/api/v1/parties/${p.id}`).expect(403);
+  });
+});
+
+describe("party import without a GST lookup", () => {
+  it("imports a GSTIN as it is and says the details were not filled", async () => {
+    const app = await createTestApp();
+    const admin = await loginAs(app, "admin@navkar.demo");
+    const { batch, id } = await dryRun(admin, await xlsx([["Company name", "Roles", "GSTIN"], [`${unique} Plain`, "Vendor", gstin("19", serial)]]));
+    expect(batch.counts).toMatchObject({ create: 1, error: 0 });
+    expect(batch.warnings ?? (await admin.get(`/api/v1/imports/batches/${id}`).expect(200)).body.warnings).toEqual([expect.stringContaining("GST lookup is not set up")]);
+    await app.close();
+  });
+});

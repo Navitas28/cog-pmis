@@ -1,9 +1,11 @@
 import { PARTY_ROLES, type PartyRole } from "@pmis/shared";
-import { useQuery } from "@tanstack/react-query";
-import { Building2, Search } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
-import { Badge, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
+import { Modal, useToast } from "@/components/overlay";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Input, PageLoading, Segmented } from "@/components/ui";
+import { useAccess } from "@/features/auth/session";
 import { ExportButton } from "@/features/exports/ExportButton";
 import { ImportButton } from "@/features/imports/ImportButton";
 import { api } from "@/lib/api";
@@ -15,6 +17,47 @@ interface PartyRow {
   name: string;
   roles: PartyRole[];
   taxId: string | null;
+  legalName: string | null;
+  tradeName: string | null;
+  address: string | null;
+  state: string | null;
+  gstStatus: string | null;
+  gstProblem: string | null;
+}
+
+/** Asks before removing a party nobody uses; the server refuses one that is used and says where (ADR 0035). */
+function RemovePartyModal({ party, onClose }: { party: PartyRow; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const remove = useMutation({
+    mutationFn: () => api.del(`/parties/${party.id}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["parties"] });
+      toast("ok", `${party.name} removed`);
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Remove ${party.name}?`}
+      subtitle="This cannot be undone. A party that a contract, project, order or person uses cannot be removed."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
+            <Trash2 className="size-4" /> Remove
+          </Button>
+        </>
+      }
+    >
+      {party.gstProblem && <p className="text-sm text-muted">GST problem: {party.gstProblem}</p>}
+      {remove.error && <ErrorNote error={remove.error} compact />}
+    </Modal>
+  );
 }
 
 /** Parties section of the company settings (domain model 6): the organisations the company deals with. */
@@ -22,6 +65,8 @@ export function PartiesPage() {
   const L = useLabels();
   const [role, setRole] = useState<PartyRole | "all">("all");
   const [search, setSearch] = useState("");
+  const [removing, setRemoving] = useState<PartyRow | null>(null);
+  const mayRemove = useAccess().can("settings", "edit");
   const parties = useQuery({
     queryKey: ["parties", "all"],
     queryFn: () => api.get<PartyRow[]>("/parties"),
@@ -76,7 +121,12 @@ export function PartiesPage() {
                   <tr className="border-b border-line text-left text-[0.8125rem] text-muted">
                     <th className="px-4 py-2.5 font-semibold">Name</th>
                     <th className="px-4 py-2.5 font-semibold">{L("role", "many")}</th>
-                    <th className="px-4 py-2.5 font-semibold">Tax id</th>
+                    <th className="px-4 py-2.5 font-semibold">GSTIN</th>
+                    <th className="px-4 py-2.5 font-semibold">Legal name</th>
+                    <th className="px-4 py-2.5 font-semibold">State</th>
+                    <th className="px-4 py-2.5 font-semibold">GST status</th>
+                    <th className="px-4 py-2.5 font-semibold">Problem</th>
+                    {mayRemove && <th className="w-px px-4 py-2.5" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -93,6 +143,21 @@ export function PartiesPage() {
                         </span>
                       </td>
                       <td className="tabular px-4 py-3 text-muted">{p.taxId ?? ""}</td>
+                      <td className="px-4 py-3 text-muted" title={p.address ?? undefined}>
+                        {p.legalName ?? ""}
+                      </td>
+                      <td className="px-4 py-3 text-muted">{p.state ?? ""}</td>
+                      <td className="px-4 py-3">{p.gstStatus ? <Badge tone={/^active$/i.test(p.gstStatus) ? "ok" : "warn"}>{p.gstStatus}</Badge> : ""}</td>
+                      <td className="max-w-64 px-4 py-3 text-[0.8125rem] text-bad">{p.gstProblem ?? ""}</td>
+                      {mayRemove && (
+                        <td className="px-4 py-3 text-right">
+                          {!p.roles.includes("own") && (
+                            <button type="button" aria-label={`Remove ${p.name}`} className="text-muted hover:text-bad" onClick={() => setRemoving(p)}>
+                              <Trash2 className="size-4" />
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -101,6 +166,7 @@ export function PartiesPage() {
           )}
         </CardBody>
       </Card>
+      {removing && <RemovePartyModal party={removing} onClose={() => setRemoving(null)} />}
     </Page>
   );
 }

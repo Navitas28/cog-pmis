@@ -135,6 +135,8 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
+  // Removing a party nobody uses (ADR 0035): company settings, which only admins may change.
+  "LookupsController.removeParty": ["admin"],
   // Taking a wrong payment back (needs delete on running bills).
   "BillsController.reverseReceipt": ["project_manager"],
   "BillsController.reopen": ["project_manager"],

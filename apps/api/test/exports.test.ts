@@ -155,7 +155,7 @@ describe("entity exports", () => {
   it("exports the company's parties, filtered by role", async () => {
     const customers = (await pm.get(`/api/v1/parties?role=customer`).expect(200)).body as { name: string }[];
     const file = await get(pm, `/parties/export?role=customer`);
-    expect(file.header).toEqual(["Name", "Roles", "Tax id"]);
+    expect(file.header).toEqual(["Name", "Roles", "GSTIN", "Legal name", "Trade name", "Address", "State", "GST status"]);
     expect(file.rows.map((r) => r.Name)).toEqual(customers.map((c) => c.name));
     expect(file.rows.every((r) => r.Roles === "Customer")).toBe(true);
     expect(await lastExport("party")).toMatchObject({ entity_id: null, after: { filters: { role: "customer" }, rows: customers.length } });
@@ -182,7 +182,7 @@ describe("entity exports", () => {
       expect(String(boq.rows[0]!.Category)).toMatch(/^Optional\. One of: Structure, Masonry, Finishes\. /);
       expect(boq.ws.getCell("D3").dataValidation).toMatchObject({ type: "list", formulae: ['"Structure,Masonry,Finishes"'] });
       expect(String((await get(pm, `/projects/${road}/boq/template`)).rows[0]!.Category)).toMatch(/^Optional\. Leave empty/);
-      expect((await get(pm, `/parties/template`)).header).toEqual(["Name", "Roles", "Tax id"]);
+      expect((await get(pm, `/parties/template`)).header).toEqual(["Name", "Roles", "GSTIN"]);
       expect((await get(pm, `/projects/${building}/activities/template`)).header).toEqual(["WBS", "Activity", "Planned start", "Planned finish", "Duration", "Predecessors", "Owner", "Location", "BOQ items", "Cost loading"]);
       expect((await get(pm, `/projects/${road}/allocations/template`)).header).toEqual(["BOQ item code", "Location code", "Quantity", "From chainage", "To chainage", "Side", "Layer"]);
     });

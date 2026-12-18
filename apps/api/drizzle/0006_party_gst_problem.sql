@@ -1,0 +1,1 @@
+ALTER TABLE "parties" ADD COLUMN "gst_problem" text;

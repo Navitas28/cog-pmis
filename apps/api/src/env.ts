@@ -116,3 +116,24 @@ export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): {
   if (t && !/^\d{3,7}$/.test(t)) throw new Error(`SCHEDULE_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
   return { url, timeoutMs: t ? Number(t) : SCHEDULE_CONVERTER_TIMEOUT_MS };
 }
+
+/** How long one GST lookup may take by default: the provider's own answers are slow, about six seconds. */
+export const GST_LOOKUP_TIMEOUT_MS = 20_000;
+/** The lookup provider's host when GST_LOOKUP_API_HOST is not set (ADR 0035). */
+export const GST_LOOKUP_DEFAULT_HOST = "gst-insights-api.p.rapidapi.com";
+
+/**
+ * GST_LOOKUP_API_KEY: the key of the GSTIN lookup provider (ADR 0035). Optional: without it a GSTIN in an import is
+ * stored as it is and the details are left for people to type. Secret; set it in the repo-root .env or the host's
+ * dashboard, never in code.
+ * GST_LOOKUP_API_HOST: the provider's host, a name without scheme or path (default GST_LOOKUP_DEFAULT_HOST).
+ * GST_LOOKUP_TIMEOUT_MS: how long one lookup may take, in milliseconds. Throws on a value that is not a host name or
+ * a number, so the API refuses to start.
+ */
+export function gstLookupConfig(env: NodeJS.ProcessEnv = process.env): { apiKey: string | null; host: string; timeoutMs: number } {
+  const host = env.GST_LOOKUP_API_HOST?.trim() || GST_LOOKUP_DEFAULT_HOST;
+  if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error(`GST_LOOKUP_API_HOST must be a host name such as ${GST_LOOKUP_DEFAULT_HOST}, not "${host}"`);
+  const t = env.GST_LOOKUP_TIMEOUT_MS?.trim();
+  if (t && !/^\d{3,6}$/.test(t)) throw new Error(`GST_LOOKUP_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
+  return { apiKey: env.GST_LOOKUP_API_KEY?.trim() || null, host, timeoutMs: t ? Number(t) : GST_LOOKUP_TIMEOUT_MS };
+}
