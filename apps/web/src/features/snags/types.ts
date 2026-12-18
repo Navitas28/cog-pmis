@@ -27,6 +27,8 @@ export interface SnagRow {
   createdAt: string;
   resolvedBy: Named | null;
   resolvedAt: string | null;
+  /** Who has the task to check the fix, while it is marked fixed. */
+  checker: Named | null;
   closedBy: Named | null;
   closedAt: string | null;
   photoId: string | null;
@@ -42,11 +44,13 @@ export interface SnagDetail extends SnagRow {
   boqItem: { id: string; code: string; name: string } | null;
   photos: Record<SnagPhotoStage, MediaSummary[]>;
   events: { id: string; kind: SnagEventKind; note: string | null; actorName: string | null; createdAt: string }[];
-  rights: { edit: boolean; resolve: boolean; close: boolean; sendBack: boolean; delete: boolean };
+  rights: { edit: boolean; resolve: boolean; close: boolean; sendBack: boolean; delete: boolean; changeChecker: boolean };
 }
 
 export interface SnagOptions {
   people: Named[];
+  /** Who may close snags, so may be given the check of a fix. */
+  checkers: Named[];
   parties: Named[];
   /** In tree order. */
   locations: { id: string; name: string; depth: number }[];

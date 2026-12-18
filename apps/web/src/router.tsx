@@ -30,6 +30,8 @@ import { RoleEditPage } from "@/features/settings/RoleEditPage";
 import { RolesPage } from "@/features/settings/RolesPage";
 import { UsersPage } from "@/features/settings/UsersPage";
 import { DailyReportPage, validateDailyReportSearch } from "@/features/daily-report/DailyReportPage";
+import { DesignFilePage } from "@/features/design/DesignFilePage";
+import { DesignPage } from "@/features/design/DesignPage";
 import { SnagPage } from "@/features/snags/SnagPage";
 import { SnagsPage } from "@/features/snags/SnagsPage";
 import { VariationPage } from "@/features/variations/VariationPage";
@@ -102,6 +104,8 @@ const approvalRoute = createRoute({ getParentRoute: () => projectRoute, path: "/
 const variationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations", component: VariationsPage });
 const variationRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations/$variationId", component: VariationPage });
 const dailyReportRoute = createRoute({ getParentRoute: () => projectRoute, path: "/daily-report", component: DailyReportPage, validateSearch: validateDailyReportSearch });
+const designRoute = createRoute({ getParentRoute: () => projectRoute, path: "/design", component: DesignPage });
+const designFileRoute = createRoute({ getParentRoute: () => projectRoute, path: "/design/$fileId", component: DesignFilePage });
 const snagsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/snags", component: SnagsPage });
 const snagRoute = createRoute({ getParentRoute: () => projectRoute, path: "/snags/$snagId", component: SnagPage });
 const measurementsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/measurements", component: MeasurementsPage });
@@ -131,7 +135,7 @@ const helpTeamRoute = createRoute({ getParentRoute: () => appRoute, path: "/help
 const guideRoute = createRoute({ getParentRoute: () => appRoute, path: "/help/$slug", component: GuidePage });
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, orderRoute, clientBillingRoute, cashForecastRoute, projectImportsRoute, spaceRoute, snagsRoute, snagRoute, dailyReportRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, orderRoute, clientBillingRoute, cashForecastRoute, projectImportsRoute, spaceRoute, snagsRoute, snagRoute, dailyReportRoute, designRoute, designFileRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

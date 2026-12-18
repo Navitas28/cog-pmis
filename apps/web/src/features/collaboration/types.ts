@@ -1,5 +1,5 @@
 /** What the collaboration API returns (ADR 0022): comments, tasks and notifications. */
-import type { EntityType, NotificationKind } from "@pmis/shared";
+import type { EntityType, NotificationKind, TaskManager, TaskStatus } from "@pmis/shared";
 
 export interface CommentView {
   id: string;
@@ -10,7 +10,7 @@ export interface CommentView {
   author: { id: string; name: string };
   mentions: { id: string; name: string }[];
   /** The task made from this comment, if any. */
-  task: { id: string; status: "open" | "done"; assigneeName: string | null } | null;
+  task: { id: string; status: TaskStatus; assigneeName: string | null } | null;
   createdAt: string;
 }
 
@@ -34,7 +34,7 @@ export interface RecordRef {
 export interface Task {
   id: string;
   title: string;
-  status: "open" | "done";
+  status: TaskStatus;
   dueDate: string | null;
   overdue: boolean;
   projectId: string | null;
@@ -50,6 +50,8 @@ export interface Task {
   description: string | null;
   entityLabelKey: string | null;
   entityName: string | null;
+  /** The record it is about was deleted: there is nothing to open. */
+  entityGone: boolean;
   sourceCommentId: string | null;
   createdById: string | null;
   createdByName: string | null;
@@ -58,8 +60,8 @@ export interface Task {
   closedById: string | null;
   closedByName: string | null;
   lastRemindedAt: string | null;
-  /** A snag's own task: it closes and changes with the snag. */
-  fromSnag: boolean;
+  /** The feature that made the task and keeps it in step (approval, period, snag), so it never changes by hand; null when a person made it. */
+  managedBy: TaskManager | null;
 }
 
 export interface NotificationView {

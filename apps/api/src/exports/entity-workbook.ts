@@ -7,6 +7,7 @@ import {
   allowedValues,
   type DefinitionContext,
   type EntityDefinition,
+  type ExportDefinition,
   exportFields,
   fieldGuidance,
   type FieldDef,
@@ -23,7 +24,7 @@ type Label = (key: string, form: "one" | "many") => string;
 const NUM_FMT: Partial<Record<FieldDef["type"], string>> = { money: "#,##0.00", quantity: "#,##0.####", integer: "0" };
 
 /** A sheet name Excel accepts: at most 31 characters, none of []:*?/\. */
-const sheetName = (def: EntityDefinition, label: Label) => withLabels(def.title, label).replace(/[[\]:*?/\\]/g, " ").slice(0, 31);
+const sheetName = (def: ExportDefinition, label: Label) => withLabels(def.title, label).replace(/[[\]:*?/\\]/g, " ").slice(0, 31);
 
 const newWorkbook = () => {
   const wb = new ExcelJS.Workbook();
@@ -56,7 +57,7 @@ function cellValue(field: FieldDef, v: unknown, label: Label): ExcelJS.CellValue
  * Rows of an entity as one sheet. Rows come in the order given (outline order for trees); tree rows are indented by
  * depth and parents are bold, with leaf-only fields empty. Computed fields missing from a row are worked out from it.
  */
-export async function entityWorkbook(def: EntityDefinition, rows: readonly Record<string, unknown>[], opts: { label: Label; visible: readonly SensitivityTag[] }): Promise<Buffer> {
+export async function entityWorkbook(def: ExportDefinition, rows: readonly Record<string, unknown>[], opts: { label: Label; visible: readonly SensitivityTag[] }): Promise<Buffer> {
   const columns = exportFields(def, opts.visible);
   const wb = newWorkbook();
   const ws = wb.addWorksheet(sheetName(def, opts.label), { views: [{ state: "frozen", ySplit: 1 }] });

@@ -19,7 +19,7 @@ export const SNAG_RESOLUTION_NAMES: Record<SnagResolution, string> = { fixed: "F
 export const SNAG_RAISED_FOR = ["own", "customer"] as const;
 export type SnagRaisedFor = (typeof SNAG_RAISED_FOR)[number];
 
-export const SNAG_EVENT_KINDS = ["raised", "edited", "assigned", "resolved", "closed", "sent_back", "reopened"] as const;
+export const SNAG_EVENT_KINDS = ["raised", "edited", "assigned", "resolved", "checker_changed", "closed", "sent_back", "reopened"] as const;
 export type SnagEventKind = (typeof SNAG_EVENT_KINDS)[number];
 
 /** Photos of the defect, and photos of the fix. */
@@ -72,6 +72,12 @@ export const snagResolveInput = z.object({
   remarks: z.string().trim().min(3, "Say what was done").max(2000),
 });
 export type SnagResolveInput = z.infer<typeof snagResolveInput>;
+
+/** Who checks a fix: someone on the project who may close snags, never the person who recorded the fix. */
+export const snagCheckerInput = z.object({ checkerId: uuid });
+
+/** Days a checker has to check a fix before they are reminded, counted from the day it is marked fixed. */
+export const SNAG_CHECK_DAYS = 3;
 
 export const snagCloseInput = z.object({ note: z.string().trim().max(2000).optional() });
 export const snagSendBackInput = z.object({ note: z.string().trim().min(3, "Say what still needs doing").max(2000) });

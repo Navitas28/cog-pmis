@@ -1,11 +1,12 @@
 import type { SnagRaisedFor } from "@pmis/shared";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { PhotoPicker } from "@/components/media/PhotoPicker";
 import { Modal, useToast } from "@/components/overlay";
 import { Button, ErrorNote, Field, Input, Segmented, Select, TreeSelect } from "@/components/ui";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
-import { PhotoPicker, uploadSnagPhotos, useSnagOptions, useSnagRefresh } from "./snag-ui";
+import { uploadSnagPhotos, useSnagOptions, useSnagRefresh } from "./snag-ui";
 import type { SnagDetail } from "./types";
 
 /** Raises a snag with its photos, or changes one (`snag` given). */

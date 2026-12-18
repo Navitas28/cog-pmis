@@ -1,4 +1,4 @@
-import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, GapRuleKey, HealthReason, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, VarianceReasonDef } from "@pmis/shared";
+import type { Access, ApprovalRequestStatus, ModuleKey, ApprovalStepDef, ApprovalStepStatus, AttentionKind, CostCurve, ForecastBasis, GapRuleKey, HealthReason, MediaSummary, PeriodRule, Permissions, ProjectHealth, RangeAction, RoleKey, SensitivityTag, Settings, Side, SettingsOverrides, TaskManager, TaskStatus, VarianceReasonDef } from "@pmis/shared";
 import type { FeatureCollection, Geometry, LineString } from "geojson";
 
 export interface Me {
@@ -591,7 +591,7 @@ export interface Member {
 export interface TaskRow {
   id: string;
   title: string;
-  status: "open" | "done";
+  status: TaskStatus;
   dueDate: string | null;
   overdue: boolean;
   projectId: string | null;
@@ -602,7 +602,8 @@ export interface TaskRow {
   entityType: string | null;
   entityId: string | null;
   periodId: string | null;
-  fromSnag: boolean;
+  /** The feature that keeps the task in step (approval, period, snag), so it never changes by hand. */
+  managedBy: TaskManager | null;
 }
 
 export interface HomeProject extends ProjectSummary {

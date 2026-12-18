@@ -2,10 +2,10 @@
  * Snag report (domain model 15.1): the list a team hands to a vendor or the customer. A PDF with summary tiles and, per
  * snag, the photos of the defect beside the photos of the fix; or the same list as an Excel sheet. No money in either.
  */
-import { SNAG_RESOLUTION_NAMES, SNAG_STATUS_NAMES } from "@pmis/shared";
-import ExcelJS from "exceljs";
+import { SNAG_EXPORT_DEFINITION, type SensitivityTag, SNAG_RESOLUTION_NAMES, SNAG_STATUS_NAMES } from "@pmis/shared";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { pdfmake } from "../common/pdf";
+import { entityWorkbook } from "../exports/entity-workbook";
 import type { SnagRow, SnagSummary } from "./snags.service";
 
 export interface SnagReportModel {
@@ -19,6 +19,8 @@ export interface SnagReportModel {
   snags: SnagRow[];
   /** Label helper with the project's terminology (ADR 0003). */
   label: (key: string, form?: "one" | "many") => string;
+  /** Sensitivity tags the caller's role sees, so the sheet leaves out the columns it must not show (ADR 0019). */
+  visible: readonly SensitivityTag[];
 }
 
 export type SnagReportPhotos = Map<string, { before: string[]; after: string[] }>;
@@ -103,32 +105,20 @@ export async function renderSnagReport(model: SnagReportModel, images: SnagRepor
   return pdfmake.createPdf(snagReportDocument(model, images)).getBuffer();
 }
 
+/** The snag list as one sheet, from the snag export definition (ADR 0021), with the columns the caller's role sees. */
 export async function renderSnagWorkbook(model: SnagReportModel): Promise<Buffer> {
-  const { snags, timezone, label } = model;
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(label("snag", "many").slice(0, 31), { views: [{ state: "frozen", ySplit: 1 }] });
-  const columns: [string, number, (s: SnagRow) => string | number][] = [
-    ["No.", 10, (s) => s.code],
-    ["Title", 36, (s) => s.title],
-    ["Description", 44, (s) => s.description ?? ""],
-    [label("location"), 30, (s) => s.locationName],
-    ["Exact spot", 22, (s) => s.spot ?? ""],
-    ["Raised for", 14, (s) => (s.raisedFor === "customer" ? label("customer") : "Own team")],
-    ["Company", 24, (s) => s.party?.name ?? ""],
-    ["Assignee", 18, (s) => s.assignee?.name ?? ""],
-    ["Raised by", 18, (s) => s.createdBy?.name ?? ""],
-    ["Raised on", 13, (s) => day(siteDay(s.createdAt, timezone))],
-    ["Expected closure", 16, (s) => day(s.dueDate)],
-    ["Status", 18, statusOf],
-    ["Overdue", 9, (s) => (s.overdue ? "Yes" : "")],
-    ["Resolution date", 15, (s) => day(siteDay(s.resolvedAt, timezone))],
-    ["Resolution remarks", 40, (s) => s.resolutionRemarks ?? ""],
-    ["Closed by", 18, (s) => s.closedBy?.name ?? ""],
-    ["Closed on", 13, (s) => day(siteDay(s.closedAt, timezone))],
-    ["Photos", 8, (s) => s.photoCount],
-  ];
-  ws.columns = columns.map(([header, width]) => ({ header, width }));
-  ws.getRow(1).font = { bold: true };
-  for (const s of snags) ws.addRow(columns.map(([, , value]) => value(s)));
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  const { snags, timezone, label, visible } = model;
+  const rows = snags.map((s) => ({
+    ...s,
+    locationName: s.locationName,
+    partyName: s.party?.name,
+    assigneeName: s.assignee?.name,
+    createdByName: s.createdBy?.name,
+    createdOn: siteDay(s.createdAt, timezone),
+    resolvedOn: siteDay(s.resolvedAt, timezone),
+    checkerName: s.status === "resolved" ? s.checker?.name : null,
+    closedByName: s.closedBy?.name,
+    closedOn: siteDay(s.closedAt, timezone),
+  }));
+  return entityWorkbook(SNAG_EXPORT_DEFINITION, rows, { label: (key, form) => label(key, form), visible });
 }

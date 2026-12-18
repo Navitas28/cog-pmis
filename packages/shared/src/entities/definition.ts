@@ -138,6 +138,12 @@ export interface EntityDefinition {
   customFields: { storage: string } | null;
 }
 
+/**
+ * What an Excel export needs of an entity: a title, its fields and, for trees, how rows nest. A record that is only
+ * exported, never imported or edited in a grid (the snag list), is described by this alone, without an entity key.
+ */
+export type ExportDefinition = Pick<EntityDefinition, "title" | "fields" | "tree">;
+
 /** What allowed values, labels and dates resolve against: the project's vertical pack, the label helper and the date order. */
 export interface DefinitionContext {
   pack?: VerticalPack | null;
@@ -176,7 +182,7 @@ export function sensitivityOf(def: EntityDefinition): Record<string, FieldTag> {
 }
 
 /** Columns of an export: exported fields the role sees, in definition order. A hidden field has no column at all. */
-export function exportFields(def: EntityDefinition, visible: readonly SensitivityTag[]): FieldDef[] {
+export function exportFields(def: ExportDefinition, visible: readonly SensitivityTag[]): FieldDef[] {
   return def.fields.filter((f) => f.exported !== false && seesDefinedField(f, visible));
 }
 

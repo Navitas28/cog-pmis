@@ -193,7 +193,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Cost overrun | Cost incurred to date (vendor invoices, or payments where they are more) minus the budget cost of the work done (done quantity, up to the allocated quantity, at the budget rate). |
 | Widget | One block of a home screen, from a fixed catalogue per screen. A widget showing sensitive money names the tag a role needs to see it (ADR 0023). |
 | Home layout | A company setting: the order of each home screen's widgets and which are hidden (ADR 0023). |
-| Task | A piece of work for one person, with a due date and status, linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Task | A piece of work for one person, with a due date and status (open, done or cancelled), linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
+| Managed task | A task made by a feature (an approval step, a recovery action, a snag) that the feature keeps in step and closes; it never changes by hand. Cancelled when the feature no longer needs it (ADR 0034). |
 | Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
 | Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
@@ -240,6 +241,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Receivable | Net amount payable on certified bills that has not been received yet. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
+| Design file | A drawing or specification in a design folder: a chain of versions V1 to Vn, each with its own status (draft, reviewed, approved, rejected, client rejected), numbered DSG-001 per project (16.1). |
+| Design freeze | The whole design of a project locked once every file's latest version is approved; reopened only with a reason, and kept in the history (16.1). |
 | Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
 | Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
@@ -822,13 +825,28 @@ Quality is continuous, not only a final snag stage.
 - **Correspondence:** formal letters logged with reference numbers and linked entities.
 - CAD and GIS files are documents too, with extra spatial processing (see [section 18](#18-spatial-viewer)).
 
+### 16.1 Design files (ADR 0035)
+
+The design side of a project, as RDash shows it: folder tabs, files with versions and a review status, and a freeze.
+
+- **Folders:** a tab per kind of file, each with sub-folders one level deep. Only an empty folder is deleted.
+- **File:** name, free-text type (suggestions: drawing, CAD file, layout, specification ...), folder, and a number DSG-001 per project. Its content and status are in its versions; the file shows its latest version's status.
+- **Version:** an uploaded revision, V1 to Vn, from an allowlist of file types up to 100 MB. A new version can be uploaded at any time until the design is frozen; earlier versions keep their status and cannot be decided any more.
+- **Statuses of a version:** draft, then optionally reviewed, then approved or rejected; an approved version can be marked client rejected, with a reason. Rejected and client rejected need a reason and give the uploader a rework task.
+- **Maker-checker:** nobody reviews, approves or rejects a version they uploaded. A new version gives a reviewer (someone who can approve, the project manager first) a task.
+- **Design freeze:** needs at least one file and every file's latest version approved. Frozen, nothing is uploaded, decided, moved or deleted. Reopening needs a reason; every freeze and reopening is kept.
+- **Design status of the project:** design pending (no files), design review, design frozen. Derived, not stored.
+- **Rights:** module `design` (view, create uploads, edit renames and moves, delete, approve marks reviewed, approves and records a customer rejection, reject) and module `design_freeze` (edit freezes and reopens). Default roles: project managers do everything, site engineers only look.
+- Comments with mentions are on the file (ADR 0022).
+
 ## 17. Collaboration and workflow
 
 - **Comment:** on any entity, with mentions and attachments, including pinned comments on a point in a photo or drawing.
   v1 (ADR 0022): plain-text comments on the records in `ENTITY_TYPES`, with mentions; reading, writing and being mentioned need view on the record's module. No attachments, pins or editing yet (shortcut 80).
 - **Task:** assignee, due date, status, description, link back to the exact entity and location.
   Any comment can become a task (one per comment); the task keeps the comment it came from.
-  Every task is created through one service that notifies the assignee, whether a person, the approval engine or the period review creates it.
+  Every task is created through one service that notifies the assignee, whether a person, the approval engine, the period review or a snag creates it.
+  A task a feature creates is managed by it (approval, period, snag) and never changes by hand; a managed task the feature no longer needs is cancelled, not deleted (ADR 0034).
 - **Approval workflow engine:** one generic engine for every approvable record (BOQ change, order, bill, measurement, document, inspection); see ADR 0011.
   - Workflow definitions are configured per tenant and record type: steps, approver rules (role, person, amount threshold), parallel or sequential, escalation timers.
   - Actions: approve, reject, hold, request changes, delegate.

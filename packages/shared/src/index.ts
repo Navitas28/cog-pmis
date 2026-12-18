@@ -24,3 +24,4 @@ export * from "./help-videos.js";
 export * from "./procurement.js";
 export * from "./snags.js";
 export * from "./daily-report.js";
+export * from "./design.js";

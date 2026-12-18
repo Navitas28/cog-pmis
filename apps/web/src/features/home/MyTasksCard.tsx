@@ -76,10 +76,19 @@ export function MyTasksCard({ projectId, withoutApprovals = false }: { projectId
                       {projectId ? "Due" : `${t.projectName} · due`} {formatDate(t.dueDate)} {t.overdue && <Badge tone="bad">Overdue</Badge>}
                     </p>
                   </div>
-                  {t.fromSnag && t.projectId && t.entityId ? (
+                  {t.managedBy === "snag" && t.projectId && t.entityId ? (
                     <Link
                       to="/projects/$projectId/snags/$snagId"
                       params={{ projectId: t.projectId, snagId: t.entityId }}
+                      aria-label={`Open: ${t.title}`}
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-brand-600 hover:bg-brand-50"
+                    >
+                      <ChevronRight className="size-4" />
+                    </Link>
+                  ) : t.managedBy === "design" && t.projectId && t.entityId ? (
+                    <Link
+                      to="/projects/$projectId/design/$fileId"
+                      params={{ projectId: t.projectId, fileId: t.entityId }}
                       aria-label={`Open: ${t.title}`}
                       className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-brand-600 hover:bg-brand-50"
                     >

@@ -4,6 +4,7 @@ import {
   type MediaEntityType,
   type MediaSummary,
   type MediaVariant,
+  SNAG_CHECK_DAYS,
   snagCode,
   type SnagEventKind,
   type SnagFilter,
@@ -24,8 +25,9 @@ import { EntityRefs, memberName } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
-import { boqItems, locationNodes, parties, snagEvents, snags, tasks, tenants } from "../db/schema";
+import { boqItems, locationNodes, parties, snagEvents, snags, tenants } from "../db/schema";
 import { MediaService, type MediaOwner } from "../media/media.service";
+import { addDays } from "../periods/period-math";
 import { nextNumber } from "../procurement/common";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { StorageService } from "../storage/storage.service";
@@ -63,6 +65,8 @@ export interface SnagRow {
   createdAt: string;
   resolvedBy: Named | null;
   resolvedAt: string | null;
+  /** Who has the task to check the fix, while the snag is marked fixed. */
+  checker: Named | null;
   closedBy: Named | null;
   closedAt: string | null;
   /** The first photo of the defect, for lists. */
@@ -85,6 +89,8 @@ export interface SnagRights {
   close: boolean;
   sendBack: boolean;
   delete: boolean;
+  /** Give the check of a fix to someone else. */
+  changeChecker: boolean;
 }
 
 export interface SnagDetail extends SnagRow {
@@ -161,8 +167,9 @@ export class SnagsService {
 
   async options(ctx: RequestContext, projectId: string) {
     await this.access.get(ctx, projectId);
-    const [people, companies, locations, items] = await Promise.all([
+    const [people, checkers, companies, locations, items] = await Promise.all([
       this.refs.people(ctx.tenantId, projectId, "snags"),
+      this.refs.people(ctx.tenantId, projectId, "snags", "approve"),
       this.db.select({ id: parties.id, name: parties.name, roles: parties.roles }).from(parties).where(eq(parties.tenantId, ctx.tenantId)).orderBy(parties.name),
       this.db.execute(sql`
         select id, name, nlevel(path) - 1 as depth from location_nodes
@@ -179,6 +186,8 @@ export class SnagsService {
     ]);
     return {
       people: people.map((p) => ({ id: p.id, name: p.name })),
+      // Who may be given the check of a fix: the people who may close snags.
+      checkers: checkers.map((p) => ({ id: p.id, name: p.name })),
       // Whoever can be asked to fix something; the customer is who we hand over to.
       parties: companies.filter((c) => c.roles.some((r) => r !== "customer")).map((c) => ({ id: c.id, name: c.name })),
       locations: (locations.rows as { id: string; name: string; depth: number }[]).map((l) => ({ id: l.id, name: l.name, depth: Number(l.depth) })),
@@ -191,7 +200,7 @@ export class SnagsService {
       select s.id, s.number, s.title, s.description, s.status, s.resolution, s.resolution_remarks, s.raised_for, s.location_node_id, s.spot,
              s.party_id, p.name as party_name, s.assignee_id, a.name as assignee_name, s.due_date::text as due_date,
              s.created_by, c.name as created_by_name, s.created_at, s.resolved_by, r.name as resolved_by_name, s.resolved_at,
-             s.closed_by, x.name as closed_by_name, s.closed_at,
+             s.closed_by, x.name as closed_by_name, s.closed_at, ck.assignee_id as checker_id, ci.name as checker_name,
              (select string_agg(up.name, ' > ' order by nlevel(up.path)) from location_nodes up
                where up.tenant_id = s.tenant_id and up.project_id = s.project_id and up.path @> n.path and (nlevel(up.path) > 1 or nlevel(n.path) = 1)) as location_name,
              ph.first_id as photo_id, coalesce(ph.n, 0) as photo_count
@@ -202,6 +211,8 @@ export class SnagsService {
       left join identities c on c.id = s.created_by
       left join identities r on r.id = s.resolved_by
       left join identities x on x.id = s.closed_by
+      left join tasks ck on ck.id = s.check_task_id and ck.tenant_id = s.tenant_id and ck.status = 'open'
+      left join identities ci on ci.id = ck.assignee_id
       left join lateral (
         select (array_agg(m.id order by m.created_at, m.id))[1] as first_id, count(*)::int as n
         from media_links l join media m on m.id = l.media_id and m.tenant_id = l.tenant_id
@@ -232,6 +243,7 @@ export class SnagsService {
       createdAt: iso(r.created_at)!,
       resolvedBy: named(r.resolved_by, r.resolved_by_name),
       resolvedAt: iso(r.resolved_at),
+      checker: named(r.checker_id, r.checker_name),
       closedBy: named(r.closed_by, r.closed_by_name),
       closedAt: iso(r.closed_at),
       photoId: (r.photo_id as string) ?? null,
@@ -258,6 +270,7 @@ export class SnagsService {
       close: s.status === "resolved" && s.resolvedBy !== ctx.identityId && can(ctx.access, "snags", "approve"),
       sendBack: s.status !== "open" && can(ctx.access, "snags", "reject"),
       delete: s.status !== "closed" && can(ctx.access, "snags", "delete"),
+      changeChecker: s.status === "resolved" && this.mayEdit(ctx, s),
     };
   }
 
@@ -308,13 +321,14 @@ export class SnagsService {
       const who = after!.assigneeId ? await memberName(tx, ctx.tenantId, after!.assigneeId) : null;
       await this.event(tx, ctx, before.id, reassigned ? "assigned" : "edited", reassigned ? (who ?? "No one") : null);
       if (after!.status === "open") await this.syncFixTask(tx, ctx, after!);
+      if (after!.status === "resolved" && after!.checkTaskId) await this.tasks.change(tx, ctx.tenantId, after!.checkTaskId, { title: checkTitle(after!) }, ctx.identityId);
       await this.audit.record(ctx, { action: "update_snag", entityType: "snag", entityId: before.id, before, after: changes }, tx);
     });
     return this.get(ctx, projectId, id);
   }
 
   async resolve(ctx: RequestContext, projectId: string, id: string, input: SnagResolveInput): Promise<SnagDetail> {
-    await this.access.get(ctx, projectId);
+    const project = await this.access.get(ctx, projectId);
     await this.locked(ctx, projectId, id, async (tx, s) => {
       if (s.status !== "open") throw new ConflictException(`${snagCode(s.number)} is not open`);
       if (!this.mayResolve(ctx, s)) throw new ForbiddenException("Only the assignee, or someone whose role edits these, can mark it fixed");
@@ -334,8 +348,8 @@ export class SnagsService {
         .set({ status: "resolved", resolution: input.resolution, resolutionRemarks: input.remarks, resolvedBy: ctx.identityId, resolvedAt: sql`now()` })
         .where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
       await this.event(tx, ctx, s.id, "resolved", input.remarks);
-      await this.finishTask(tx, ctx, s.fixTaskId);
-      await this.giveCheckTask(tx, ctx, s);
+      await this.tasks.finish(tx, ctx, [s.fixTaskId]);
+      await this.giveCheckTask(tx, ctx, s, input.remarks, addDays(todayIn(project.timezone), SNAG_CHECK_DAYS));
       await this.audit.record(ctx, { action: "resolve_snag", entityType: "snag", entityId: s.id, after: input }, tx);
     });
     return this.get(ctx, projectId, id);
@@ -348,7 +362,7 @@ export class SnagsService {
       if (s.resolvedBy === ctx.identityId) throw new ForbiddenException("Someone else has to check a fix you recorded");
       await tx.update(snags).set({ status: "closed", closedBy: ctx.identityId, closedAt: sql`now()` }).where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
       await this.event(tx, ctx, s.id, "closed", note || null);
-      await this.finishTask(tx, ctx, s.checkTaskId);
+      await this.tasks.finish(tx, ctx, [s.checkTaskId]);
       await this.audit.record(ctx, { action: "close_snag", entityType: "snag", entityId: s.id, after: { note } }, tx);
     });
     return this.get(ctx, projectId, id);
@@ -358,16 +372,16 @@ export class SnagsService {
     await this.access.get(ctx, projectId);
     await this.locked(ctx, projectId, id, async (tx, s) => {
       if (s.status === "open") throw new ConflictException(`${snagCode(s.number)} is already open`);
-      await this.finishTask(tx, ctx, s.checkTaskId);
-      // A new task, so the assignee is told again.
-      await this.dropTask(tx, ctx, s.fixTaskId);
+      // The check was not passed: its task is cancelled, not done. The fix task was done when the fix was marked and
+      // stays as it is; a new one follows, so the assignee is told again.
+      await this.tasks.cancel(tx, ctx, [s.checkTaskId, s.fixTaskId]);
       const [after] = await tx
         .update(snags)
         .set({ status: "open", resolution: null, resolutionRemarks: null, resolvedBy: null, resolvedAt: null, closedBy: null, closedAt: null, reopenedAt: sql`now()`, fixTaskId: null, checkTaskId: null })
         .where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)))
         .returning();
       await this.event(tx, ctx, s.id, s.status === "closed" ? "reopened" : "sent_back", note);
-      await this.syncFixTask(tx, ctx, after!, note);
+      await this.syncFixTask(tx, ctx, after!);
       await this.audit.record(ctx, { action: "send_back_snag", entityType: "snag", entityId: s.id, before: s, after: { note } }, tx);
     });
     return this.get(ctx, projectId, id);
@@ -377,13 +391,55 @@ export class SnagsService {
     await this.access.get(ctx, projectId);
     await this.locked(ctx, projectId, id, async (tx, s) => {
       if (s.status === "closed") throw new ConflictException(`${snagCode(s.number)} is closed and stays on record`);
-      // Its photos go first, while the snag still says who they belong to; comments, tasks and history follow.
+      // Its photos go first, while the snag still says who they belong to; comments and history follow. Its open tasks,
+      // its own and any made by hand on it, are cancelled and stay on record with their notifications.
       await this.media.deleteOwned(ctx, owner(s.id));
       await tx.execute(sql`delete from comments where tenant_id = ${ctx.tenantId} and entity_type = 'snag' and entity_id = ${s.id}`);
-      await tx.execute(sql`delete from tasks where tenant_id = ${ctx.tenantId} and entity_type = 'snag' and entity_id = ${s.id}`);
+      const open = await tx.execute(sql`select id from tasks where tenant_id = ${ctx.tenantId} and entity_type = 'snag' and entity_id = ${s.id} and status = 'open'`);
+      await this.tasks.cancel(
+        tx,
+        ctx,
+        (open.rows as { id: string }[]).map((t) => t.id),
+      );
       await tx.delete(snags).where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_snag", entityType: "snag", entityId: s.id, before: s }, tx);
     });
+  }
+
+  /** Gives the check of a fix to someone else who may close snags; the new checker is told through the task. */
+  async changeChecker(ctx: RequestContext, projectId: string, id: string, checkerId: string): Promise<SnagDetail> {
+    await this.access.get(ctx, projectId);
+    await this.locked(ctx, projectId, id, async (tx, s) => {
+      if (s.status !== "resolved") throw new ConflictException(`${snagCode(s.number)} is not waiting to be checked`);
+      if (!this.mayEdit(ctx, s)) throw new ForbiddenException("Only the person who raised it, or someone whose role edits these, can change who checks it");
+      if (checkerId === s.resolvedBy) throw new BadRequestException("Someone else has to check a fix: not the person who recorded it");
+      const may = await this.refs.people(ctx.tenantId, projectId, "snags", "approve");
+      if (!may.some((p) => p.id === checkerId)) throw new BadRequestException("The checker must be a member of this project whose role closes these");
+      const who = await memberName(tx, ctx.tenantId, checkerId);
+      if (s.checkTaskId) {
+        await this.tasks.change(tx, ctx.tenantId, s.checkTaskId, { assigneeId: checkerId }, ctx.identityId);
+      } else {
+        // Marked fixed before check tasks were given out, or its task was lost: give one now.
+        const project = await this.access.get(ctx, projectId);
+        const [taskId] = await this.tasks.create(tx, ctx.tenantId, [
+          {
+            projectId,
+            title: checkTitle(s),
+            description: s.resolutionRemarks,
+            assigneeId: checkerId,
+            dueDate: addDays(todayIn(project.timezone), SNAG_CHECK_DAYS),
+            entityType: "snag",
+            entityId: s.id,
+            createdBy: ctx.identityId,
+            managedBy: "snag",
+          },
+        ]);
+        await tx.update(snags).set({ checkTaskId: taskId }).where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
+      }
+      await this.event(tx, ctx, s.id, "checker_changed", who ?? null);
+      await this.audit.record(ctx, { action: "change_snag_checker", entityType: "snag", entityId: s.id, after: { checkerId } }, tx);
+    });
+    return this.get(ctx, projectId, id);
   }
 
   // ---------- Photos ----------
@@ -427,6 +483,7 @@ export class SnagsService {
       summary: summarize(inOrder),
       snags: inOrder,
       label,
+      visible: ctx.access.fields,
     };
     const stem = `${label("snag", "many")}-${project.code}-${model.date}`.replace(/[^A-Za-z0-9._-]+/g, "-");
     await this.audit.record(ctx, { action: "export_snags", entityType: "project", entityId: projectId, after: { format, count: inOrder.length, ...filter } });
@@ -524,46 +581,60 @@ export class SnagsService {
     await tx.insert(snagEvents).values({ tenantId: ctx.tenantId, snagId, kind, note, actorId: ctx.identityId });
   }
 
-  /** Keeps the assignee's task to fix an open snag in step with it: made, changed, or removed with the assignment. */
-  private async syncFixTask(tx: Tx, ctx: RequestContext, s: Row, redo?: string) {
+  /**
+   * Keeps the assignee's task to fix an open snag in step with it: made, changed, or cancelled when no one is assigned.
+   * Its description is the snag's, after what still needs doing when it was sent back.
+   */
+  private async syncFixTask(tx: Tx, ctx: RequestContext, s: Row) {
     if (!s.assigneeId) {
-      await this.dropTask(tx, ctx, s.fixTaskId);
+      await this.tasks.cancel(tx, ctx, [s.fixTaskId]);
+      if (s.fixTaskId) await tx.update(snags).set({ fixTaskId: null }).where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
       return;
     }
     const title = `Fix ${snagCode(s.number)}: ${s.title}`;
+    const description = await this.fixDescription(tx, ctx, s);
     if (s.fixTaskId) {
-      await this.tasks.change(tx, ctx.tenantId, s.fixTaskId, { title, assigneeId: s.assigneeId, dueDate: s.dueDate }, ctx.identityId);
+      await this.tasks.change(tx, ctx.tenantId, s.fixTaskId, { title, description, assigneeId: s.assigneeId, dueDate: s.dueDate }, ctx.identityId);
       return;
     }
     const [taskId] = await this.tasks.create(tx, ctx.tenantId, [
-      { projectId: s.projectId, title, description: redo ?? s.description, assigneeId: s.assigneeId, dueDate: s.dueDate, entityType: "snag", entityId: s.id, createdBy: ctx.identityId },
+      { projectId: s.projectId, title, description, assigneeId: s.assigneeId, dueDate: s.dueDate, entityType: "snag", entityId: s.id, createdBy: ctx.identityId, managedBy: "snag" },
     ]);
     await tx.update(snags).set({ fixTaskId: taskId }).where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
   }
 
-  /** A task to check the fix, for one person who may close it: the raiser if they can, else a project manager. */
-  private async giveCheckTask(tx: Tx, ctx: RequestContext, s: Row) {
+  /** The snag's description, after the note of the last send back when it was sent back. */
+  private async fixDescription(tx: Tx, ctx: RequestContext, s: Row) {
+    let redo: string | null = null;
+    if (s.reopenedAt) {
+      const res = await tx.execute(sql`
+        select note from snag_events where tenant_id = ${ctx.tenantId} and snag_id = ${s.id} and kind in ('sent_back', 'reopened')
+        order by created_at desc, id desc limit 1
+      `);
+      redo = ((res.rows[0] as { note: string | null } | undefined)?.note ?? null) || null;
+    }
+    return [redo ? `Still to do: ${redo}` : null, s.description].filter(Boolean).join("\n\n") || null;
+  }
+
+  /**
+   * A task to check the fix, due a few days on, for one person who may close it: the raiser if they can, else a project
+   * manager. Refused when no one but the person who marked it fixed may close it, so a fix never waits unseen.
+   */
+  private async giveCheckTask(tx: Tx, ctx: RequestContext, s: Row, remarks: string, dueDate: string) {
     const checkers = (await this.refs.people(ctx.tenantId, s.projectId, "snags", "approve")).filter((p) => p.id !== ctx.identityId);
     const checker = checkers.find((p) => p.id === s.createdBy) ?? checkers.find((p) => p.role === "project_manager") ?? checkers[0];
-    if (!checker) return;
+    if (!checker) {
+      const { label } = await projectLabels(tx, ctx.tenantId, s.projectId);
+      throw new ConflictException(`No one else on this project may close ${label("snag", "many").toLowerCase()}, so no one could check this fix. Ask an admin to give someone that right first.`);
+    }
     const [taskId] = await this.tasks.create(tx, ctx.tenantId, [
-      { projectId: s.projectId, title: `Check the fix of ${snagCode(s.number)}: ${s.title}`, assigneeId: checker.id, entityType: "snag", entityId: s.id, createdBy: ctx.identityId },
+      { projectId: s.projectId, title: checkTitle(s), description: remarks, assigneeId: checker.id, dueDate, entityType: "snag", entityId: s.id, createdBy: ctx.identityId, managedBy: "snag" },
     ]);
     await tx.update(snags).set({ checkTaskId: taskId }).where(and(eq(snags.id, s.id), eq(snags.tenantId, ctx.tenantId)));
   }
-
-  private async finishTask(tx: Tx, ctx: RequestContext, taskId: string | null) {
-    if (!taskId) return;
-    await tx
-      .update(tasks)
-      .set({ status: "done", doneAt: sql`now()`, closedBy: ctx.identityId })
-      .where(and(eq(tasks.id, taskId), eq(tasks.tenantId, ctx.tenantId), eq(tasks.status, "open")));
-  }
-
-  private async dropTask(tx: Tx, ctx: RequestContext, taskId: string | null) {
-    if (taskId) await tx.delete(tasks).where(and(eq(tasks.id, taskId), eq(tasks.tenantId, ctx.tenantId)));
-  }
 }
+
+const checkTitle = (s: Row) => `Check the fix of ${snagCode(s.number)}: ${s.title}`;
 
 /** Photos of each side of a snag the PDF report shows. */
 const REPORT_PHOTOS = 4;
