@@ -394,7 +394,7 @@
         "videoHash": "af3470a1ae8dffe6",
         "playlistId": "PLJz2SfgtFDgA",
         "playlistItemId": "UExKejJTZmd0RkRnQS41MjE1MkI0OTQ2QzJGNzNG",
-        "metadataHash": "f885c7d777c37acd",
+        "metadataHash": "fbf90c587cb4d3ee",
         "replaced": []
       },
       "status": "in-playlist"
@@ -442,8 +442,8 @@
         "height": 700
       },
       "contentHash": "2f6d0bdb3a00bfce",
-      "videoHash": "3182de9c0f66e128",
-      "durationSeconds": 145.992,
+      "videoHash": "eec88f0ca84a5739",
+      "durationSeconds": 143.955,
       "chapters": [
         {
           "title": "Introduction",
@@ -451,23 +451,30 @@
         },
         {
           "title": "The Users page",
-          "start": 10.694
+          "start": 10.695
         },
         {
           "title": "Add a person",
-          "start": 45.403
+          "start": 45.092
         },
         {
           "title": "Choose their projects",
-          "start": 64.127
+          "start": 63.03
         },
         {
           "title": "What each person sees",
-          "start": 101.653
+          "start": 99.578
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Q1k4ApsfqnE",
+        "videoHash": "eec88f0ca84a5739",
+        "playlistId": "PLOOEIk7d9Ig0",
+        "playlistItemId": "UExPT0VJazdkOUlnMC41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "313d88e4d2880958",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.2",
@@ -513,8 +520,8 @@
         "height": 1000
       },
       "contentHash": "650a30791fb906bc",
-      "videoHash": "28d0dce625ca391d",
-      "durationSeconds": 160.703,
+      "videoHash": "dbd595cf2797d2c7",
+      "durationSeconds": 162.725,
       "chapters": [
         {
           "title": "Introduction",
@@ -522,27 +529,34 @@
         },
         {
           "title": "The three built-in roles",
-          "start": 11.107
+          "start": 11.734
         },
         {
           "title": "What a role may do",
-          "start": 44.546
+          "start": 46.617
         },
         {
           "title": "Amounts a role sees",
-          "start": 69.704
+          "start": 71.767
         },
         {
           "title": "Make a new role",
-          "start": 88.083
+          "start": 90.791
         },
         {
           "title": "Seeing it as that person",
-          "start": 118.685
+          "start": 121.202
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "nozCKr08aZw",
+        "videoHash": "dbd595cf2797d2c7",
+        "playlistId": "PLOOEIk7d9Ig0",
+        "playlistItemId": "UExPT0VJazdkOUlnMC4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "83c205a058b6bd2c",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.3",
@@ -587,8 +601,8 @@
         "height": 969
       },
       "contentHash": "b9b15e67552b41ee",
-      "videoHash": "71366fe499209414",
-      "durationSeconds": 153.642,
+      "videoHash": "1c0dc25a78b1fbff",
+      "durationSeconds": 153.753,
       "chapters": [
         {
           "title": "Introduction",
@@ -596,19 +610,26 @@
         },
         {
           "title": "The default: one step",
-          "start": 12.884
+          "start": 13.443
         },
         {
           "title": "Add a step from an amount",
-          "start": 55.754
+          "start": 54.643
         },
         {
           "title": "The submitter never approves",
-          "start": 95.925
+          "start": 95.56
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "KODK-3wLFPY",
+        "videoHash": "1c0dc25a78b1fbff",
+        "playlistId": "PLOOEIk7d9Ig0",
+        "playlistItemId": "UExPT0VJazdkOUlnMC4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "c27f5057f0358c31",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.4",
@@ -874,8 +895,8 @@
         "height": 632
       },
       "contentHash": "23e1ed9a570b8bb6",
-      "videoHash": "35917a5349a50578",
-      "durationSeconds": 165.242,
+      "videoHash": "d4dbc1c11f5aeca6",
+      "durationSeconds": 162.311,
       "chapters": [
         {
           "title": "Introduction",
@@ -883,34 +904,36 @@
         },
         {
           "title": "Open the BOQ",
-          "start": 11.881
+          "start": 11.882
         },
         {
           "title": "Choose your file",
-          "start": 26.187
+          "start": 25.121
         },
         {
           "title": "Match the columns",
-          "start": 38.641
+          "start": 36.913
         },
         {
           "title": "Check the rows",
-          "start": 61.995
+          "start": 60.131
         },
         {
           "title": "Import and review",
-          "start": 103.41
+          "start": 99.907
         }
       ],
       "youtube": {
-        "id": "tHGEIeYbQ28",
-        "videoHash": "2c281eb668b9a074",
+        "id": "bBEk2K9_8ms",
+        "videoHash": "d4dbc1c11f5aeca6",
         "playlistId": "PLEodbCw78E8k",
-        "playlistItemId": "UExFb2RiQ3c3OEU4ay41NkI0NEY2RDEwNTU3Q0M2",
-        "metadataHash": "93fe8360330b7341",
-        "replaced": []
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "fd17a0b9930911ff",
+        "replaced": [
+          "tHGEIeYbQ28"
+        ]
       },
-      "status": "rendered"
+      "status": "in-playlist"
     },
     {
       "id": "3.4",
