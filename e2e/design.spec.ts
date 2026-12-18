@@ -67,17 +67,3 @@ test("a drawing is uploaded, versioned, approved by someone else, with the freez
   qs.noErrors();
   await qs.page.close();
 });
-
-test("a DXF drawing is drawn in the browser, with layers that can be switched off", async ({ browser }) => {
-  const pm = await as(browser, "pm@navkar.demo");
-  await pm.page.getByRole("link", { name: "Staircase detail", exact: true }).click();
-  await expect(pm.page.getByRole("heading", { name: "Staircase detail" })).toBeVisible();
-  const drawing = pm.page.getByRole("img", { name: /staircase-detail\.dxf/ });
-  await expect(drawing.locator("canvas").first()).toBeVisible();
-  await expect(pm.page.getByRole("button", { name: "Fit the drawing to the view" })).toBeVisible();
-  await pm.page.getByRole("button", { name: /Layers \(4\)/ }).click();
-  await pm.page.getByRole("list", { name: "Layers" }).getByLabel("STAIR").uncheck();
-  await expect(pm.page.getByRole("alert")).toHaveCount(0);
-  pm.noErrors();
-  await pm.page.close();
-});

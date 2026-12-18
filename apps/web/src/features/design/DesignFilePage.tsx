@@ -1,7 +1,7 @@
-import { DESIGN_FILE_TYPE_SUGGESTIONS, type DesignEventKind, designExtension } from "@pmis/shared";
+import { DESIGN_FILE_TYPE_SUGGESTIONS, designEventName, designExtension, inSentence } from "@pmis/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Check, ChevronLeft, Download, FileQuestion, Pencil, ShieldX, ThumbsDown, Trash2, Upload } from "lucide-react";
+import { Check, ChevronLeft, Download, FileQuestion, Loader2, Pencil, RotateCw, ShieldX, ThumbsDown, Trash2, Upload } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
@@ -11,34 +11,33 @@ import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
+import { useLabels } from "@/lib/labels";
+import { OpenIn3dLink } from "@/features/space/ui/OpenIn3dLink";
 import { FolderOptions, UploadModal } from "./design-modals";
-import { DesignStatusBadge, designContentUrl, formatBytes, useDesignRefresh } from "./design-ui";
+import { LinkNodesModal } from "./LinkNodesModal";
+import { PlacementCard } from "./PlacementCard";
+import { DesignStatusBadge, designContentUrl, designDerivedUrl, formatBytes, useDesignRefresh } from "./design-ui";
 import type { DesignFileDetail, DesignOverview, DesignVersion } from "./types";
 
-const HAPPENED: Record<DesignEventKind, string> = {
-  uploaded: "Uploaded",
-  new_version: "New version uploaded",
-  reviewed: "Marked reviewed",
-  approved: "Approved",
-  rejected: "Rejected",
-  client_rejected: "Rejected by the customer",
-  edited: "Details changed",
-};
-
-const DxfViewerPane = lazy(() => import("./DxfViewerPane"));
+// The viewer brings the shared 3D library, so it loads when a drawing is opened (ADR 0038).
+const CadViewer2D = lazy(() => import("@/features/cad").then((m) => ({ default: m.CadViewer2D })));
 
 const textarea = "w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100";
 
-type Dialog = "upload" | "edit" | "delete" | "review" | "approve" | "reject" | "client-reject" | null;
+type Dialog = "upload" | "edit" | "link" | "delete" | "review" | "approve" | "reject" | "client-reject" | null;
 
 /** One design file: the version shown, the next decision the caller may take, what happened, and the thread. */
 export function DesignFilePage() {
+  const L = useLabels();
   const projectId = useProjectId();
   const { fileId } = useParams({ strict: false }) as { fileId: string };
   const toast = useToast();
   const navigate = useNavigate();
   const refresh = useDesignRefresh(projectId);
-  const file = useQuery({ queryKey: ["design-file", projectId, fileId], queryFn: () => api.get<DesignFileDetail>(`/projects/${projectId}/design/files/${fileId}`) });
+  const file = useQuery({ queryKey: ["design-file", projectId, fileId], queryFn: () => api.get<DesignFileDetail>(`/projects/${projectId}/design/files/${fileId}`),
+    // A drawing that is being prepared turns up here when it is ready.
+    refetchInterval: (q) => (q.state.data?.versions.some((v) => v.derivation?.status === "queued" || v.derivation?.status === "running") ? 3000 : false),
+  });
   const overview = useQuery({ queryKey: ["design", projectId], queryFn: () => api.get<DesignOverview>(`/projects/${projectId}/design`) });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -90,7 +89,7 @@ export function DesignFilePage() {
           )}
           {rights.clientReject && (
             <Button onClick={() => setDialog("client-reject")}>
-              <ShieldX className="size-4" /> Customer rejected
+              <ShieldX className="size-4" /> {L("customer")} rejected
             </Button>
           )}
           {rights.review && (
@@ -132,7 +131,7 @@ export function DesignFilePage() {
             }
           />
           <CardBody className="pt-2">
-            <Viewer projectId={projectId} fileId={f.id} version={shown} />
+            <Viewer projectId={projectId} fileId={f.id} version={shown} canRetry={rights.newVersion} />
           </CardBody>
         </Card>
         <Card>
@@ -163,6 +162,40 @@ export function DesignFilePage() {
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title={`Linked ${inSentence(L("location", "many"))}`}
+          actions={
+            <span className="flex items-center gap-2">
+              {f.nodes[0] && <OpenIn3dLink projectId={projectId} node={f.nodes[0].id} />}
+              {rights.link && (
+                <Button size="sm" onClick={() => setDialog("link")}>
+                  {f.nodes.length ? "Change links" : "Link"}
+                </Button>
+              )}
+            </span>
+          }
+        />
+        <CardBody className="pt-2">
+          {f.nodes.length === 0 ? (
+            <p className="text-sm text-muted">Not linked to a {inSentence(L("location"))} yet. A linked file shows in the {inSentence(L("drawing", "many"))} of that {inSentence(L("location"))} in the 3D view.</p>
+          ) : (
+            <ul aria-label={`Linked ${inSentence(L("location", "many"))}`} className="flex flex-wrap gap-2">
+              {f.nodes.map((n) => (
+                <li key={n.id} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm">
+                  <Link to="/projects/$projectId/space" params={{ projectId }} search={{ node: n.id }} className="text-brand-600 hover:underline" title="Show in the 3D view">
+                    {n.name}
+                  </Link>
+                  <span className="text-xs text-muted">{L(n.nodeType)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
+      <PlacementCard projectId={projectId} file={f} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -195,7 +228,7 @@ export function DesignFilePage() {
               {f.events.map((e) => (
                 <li key={e.id}>
                   <p className="font-medium">
-                    {HAPPENED[e.kind]} <span className="font-normal text-muted">(V{e.version})</span>
+                    {designEventName(e.kind, L)} <span className="font-normal text-muted">(V{e.version})</span>
                   </p>
                   <p className="text-[0.8125rem] text-muted">
                     {e.actorName ?? "-"}, {formatDate(e.createdAt)}
@@ -211,6 +244,7 @@ export function DesignFilePage() {
       <CommentsPanel projectId={projectId} entityType="design_file" entityId={f.id} className="max-w-3xl" />
 
       {dialog === "upload" && <UploadModal projectId={projectId} folders={folders} file={f} onClose={done} onDone={() => { done(); setPicked(null); }} />}
+      {dialog === "link" && <LinkNodesModal projectId={projectId} file={f} onClose={done} />}
       {dialog === "edit" && <EditModal projectId={projectId} file={f} folders={folders} onClose={done} />}
       {(dialog === "review" || dialog === "approve" || dialog === "reject" || dialog === "client-reject") && <DecideModal projectId={projectId} file={f} action={dialog} onClose={done} />}
       {dialog === "delete" && (
@@ -246,14 +280,57 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** The version in the browser when it is a PDF or a photo; otherwise a download, since the browser cannot show it. */
-function Viewer({ projectId, fileId, version }: { projectId: string; fileId: string; version: DesignVersion }) {
+/** The version in the browser when it is a PDF, a photo or a drawing; otherwise a download, since the browser cannot show it. */
+function Viewer({ projectId, fileId, version, canRetry }: { projectId: string; fileId: string; version: DesignVersion; canRetry: boolean }) {
   const src = designContentUrl(projectId, fileId, version.id);
-  if (["dxf", "dwg"].includes(designExtension(version.fileName))) {
+  const ext = designExtension(version.fileName);
+  const refresh = useDesignRefresh(projectId);
+  const toast = useToast();
+  const retry = useMutation({
+    mutationFn: () => api.post(`/projects/${projectId}/design/files/${fileId}/versions/${version.id}/derive`, {}),
+    onSuccess: () => refresh(),
+    onError: (e) => toast("error", e.message),
+  });
+  if (ext === "dxf" || ext === "dwg") {
+    const d = version.derivation;
+    const download = designContentUrl(projectId, fileId, version.id, true);
+    if (d?.status === "ready") {
+      return (
+        <Suspense fallback={<p className="py-16 text-center text-sm text-muted">Loading the viewer</p>}>
+          <CadViewer2D
+            key={version.id}
+            drawingUrl={designDerivedUrl(projectId, fileId, version.id, "drawing")}
+            thumbnailUrl={d.hasThumbnail ? designDerivedUrl(projectId, fileId, version.id, "thumbnail") : null}
+            downloadUrl={download}
+            title={`${version.fileName}, version ${version.version}`}
+          />
+        </Suspense>
+      );
+    }
+    if (d?.status === "queued" || d?.status === "running") {
+      return (
+        <div role="status" className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-brand-200 px-6 py-16 text-center">
+          <Loader2 className="size-8 animate-spin text-brand-600" />
+          <p className="font-medium">Preparing the drawing</p>
+          <p className="text-sm text-muted">It appears here as soon as it is ready. Big drawings can take a minute.</p>
+        </div>
+      );
+    }
     return (
-      <Suspense fallback={<p className="py-16 text-center text-sm text-muted">Loading the viewer</p>}>
-        <DxfViewerPane key={version.id} dwg={designExtension(version.fileName) === "dwg"} url={src} title={`${version.fileName}, version ${version.version}`} />
-      </Suspense>
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-brand-200 px-6 py-16 text-center">
+        <FileQuestion className="size-9 text-brand-600" />
+        <p className="font-medium">{d?.error ?? "The drawing preview is not available for this version."}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {canRetry && (
+            <Button loading={retry.isPending} onClick={() => retry.mutate()}>
+              <RotateCw className="size-4" /> Try again
+            </Button>
+          )}
+          <a href={download} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+            <Download className="size-4" /> Download {version.fileName}
+          </a>
+        </div>
+      </div>
     );
   }
   if (!version.inline) {
@@ -277,6 +354,8 @@ function Viewer({ projectId, fileId, version }: { projectId: string; fileId: str
 /** Review, approve, reject and the customer's rejection. Rejections need the reason. */
 function DecideModal({ projectId, file, action, onClose }: { projectId: string; file: DesignFileDetail; action: "review" | "approve" | "reject" | "client-reject"; onClose: () => void }) {
   const toast = useToast();
+  const L = useLabels();
+  const customer = inSentence(L("customer"));
   const refresh = useDesignRefresh(projectId);
   const [note, setNote] = useState("");
   const needsReason = action === "reject" || action === "client-reject";
@@ -284,7 +363,7 @@ function DecideModal({ projectId, file, action, onClose }: { projectId: string; 
     review: { title: "Mark as reviewed", done: "Marked reviewed", hint: "It still needs approving.", button: "Mark reviewed" },
     approve: { title: "Approve", done: "Approved", hint: "The uploader is not asked to change anything.", button: "Approve" },
     reject: { title: "Reject", done: "Rejected", hint: "The uploader gets a task to rework it, with your reason.", button: "Reject" },
-    "client-reject": { title: "Record the customer's rejection", done: "Customer rejection recorded", hint: "The uploader gets a task to rework it.", button: "Record" },
+    "client-reject": { title: `Record the ${customer}'s rejection`, done: `${L("customer")} rejection recorded`, hint: "The uploader gets a task to rework it.", button: "Record" },
   }[action];
   const save = useMutation({
     mutationFn: () => api.post(`/projects/${projectId}/design/files/${file.id}/${action}`, { note: note.trim() || undefined }),

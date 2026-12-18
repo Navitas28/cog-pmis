@@ -32,15 +32,15 @@ Sign-in is a one-time code to the phone; the demo screen shows it. Roles can be 
 
 **1. Look around.** Sign in as Vikram, choose Whitefield Residences, open **Design** under Plan. Click the tabs, then the V2 badge on Ground floor plan to see the previous version. Use the filters (name, type, uploaded by, status, date); **Clear** resets them.
 
-**2. Open a file.** Click a name. A PDF, a picture or a CAD drawing (DXF or DWG) shows in the viewer; other files offer a download. In a drawing, drag to pan, scroll to zoom, **Fit** resets the view and **Layers** switches layers on and off. A DWG is converted in the browser first, which takes a moment on a large file. The right side lists the versions: click one to view it. History shows every step, and Comments takes mentions like anywhere else.
+**2. Open a file.** Click a name. A PDF, a picture or a DXF drawing shows in the viewer; other files, a DWG included, offer a download. In a drawing, drag to pan, scroll to zoom, **Fit** resets the view and **Layers** switches layers on and off. The right side lists the versions: click one to view it. History shows every step, and Comments takes mentions like anywhere else.
 
 **3. View a CAD drawing.** Open **Staircase detail** (Working drawings). The stair plan is drawn in the page from a DXF file:
 - drag to pan and scroll to zoom,
 - **Fit** brings the whole drawing back into view,
 - **Layers** lists the drawing's layers (WALLS, STAIR, COLUMNS, TEXT); untick one to hide it.
 
-A **.dwg** upload opens the same way: the browser converts it to DXF first (about 8 MB of converter, fetched once the first time a DWG is opened), so a large drawing takes a moment. The demo data has no DWG, so upload one of your own to try it.
-If a drawing cannot be read, the page says so and the file can still be downloaded. This can happen with very old or very new DWG versions, and 3D content is not drawn.
+A **.dwg** upload is kept and can be downloaded, but it is not drawn in the browser yet: DWG is closed, and the server step that converts it comes later (docs/plans/unified-cad-viewer.md).
+If a DXF drawing cannot be read, the page says so and the file can still be downloaded. 3D content in a drawing is not drawn.
 
 **4. Upload.** Click **Upload file**, pick a PDF, a photo or a drawing file (up to 100 MB), choose the folder, give it a name and a type (or leave the name empty to use the file name). It starts as **V1, Draft**. To revise it, open it and click **New version**, and say what changed.
 

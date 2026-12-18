@@ -7,11 +7,13 @@ import { cn } from "@/lib/cn";
  * "Open in 3D": a pill link to the project's 3D view, Light on purpose: screens outside
  * the 3D view import it, and three.js must stay out of their bundle (ADR 0027).
  */
-export function OpenIn3dLink({ projectId, floating, className }: { projectId: string; floating?: boolean; className?: string }): ReactNode {
+/** `node` opens the view with that location selected. */
+export function OpenIn3dLink({ projectId, node, floating, className }: { projectId: string; node?: string; floating?: boolean; className?: string }): ReactNode {
   return (
     <Link
       to="/projects/$projectId/space"
       params={{ projectId }}
+      search={node ? { node } : {}}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-medium text-brand-600 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
         floating

@@ -1,6 +1,9 @@
 import { type INestApplication } from "@nestjs/common";
 import type request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AuditService } from "../src/common/audit.service";
+import { StorageService } from "../src/storage/storage.service";
 import { createTestApp, loginAs } from "./helpers";
 
 type Agent = ReturnType<typeof request.agent>;
@@ -265,5 +268,117 @@ describe("design", () => {
     expect(reopened.stage.history.map((h) => h.kind)).toEqual(["frozen", "reopened"]);
     await qs.post(url("/reopen")).send({ note: "Again" }).expect(409);
     await upload(pm, PDF, "After reopening.pdf");
+  });
+
+  it("makes a freeze wait for a change in flight, then refuses the changes that follow", async () => {
+    // Everything still waiting is decided or removed, so the design can be frozen.
+    for (const f of (await overview(pm)).files.filter((x) => x.status !== "approved")) {
+      if (["draft", "reviewed"].includes(f.status)) await qs.post(url(`/files/${f.id}/approve`)).send({}).expect(201);
+      else await pm.delete(url(`/files/${f.id}`)).expect(204);
+    }
+    expect((await overview(pm)).stage.blockedBecause).toBeNull();
+
+    // A writer in flight holds the project's design lock in shared mode, as every change does until it commits.
+    const writer = new Client({ connectionString: process.env.DATABASE_URL });
+    await writer.connect();
+    try {
+      await writer.query("begin");
+      await writer.query("select pg_advisory_xact_lock_shared(hashtext($1))", [`design:${project}`]);
+      let settled = false;
+      const freezing = pm
+        .post(url("/freeze"))
+        .send({})
+        .then((r) => {
+          settled = true;
+          return r;
+        });
+      await new Promise((r) => setTimeout(r, 600));
+      expect(settled).toBe(false);
+      await writer.query("commit");
+      expect((await freezing).status).toBe(201);
+    } finally {
+      await writer.end();
+    }
+    expect((await overview(pm)).stage.status).toBe("frozen");
+    await pm.post(url("/folders")).send({ name: "Too late" }).expect(409);
+    await qs.post(url("/reopen")).send({ note: "Lock test done" }).expect(201);
+  });
+
+  it("never freezes a design whose latest version is unapproved, whichever of an upload, a decision and a freeze lands first", async () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    /** Holds a file's row, as a change in flight would, so what follows queues up behind it in a known order. */
+    async function holdRow(fileId: string) {
+      const c = new Client({ connectionString: process.env.DATABASE_URL });
+      await c.connect();
+      await c.query("begin");
+      await c.query("select 1 from design_files where id = $1 for update", [fileId]);
+      return { release: async () => (await c.query("commit"), c.end()) };
+    }
+    const track = <T,>(p: PromiseLike<T>) => {
+      const s = { done: false };
+      return { s, p: Promise.resolve(p).then((v) => ((s.done = true), v)) };
+    };
+
+    // A design with one approved file.
+    for (const f of (await overview(pm)).files.filter((x) => x.status !== "approved")) {
+      if (["draft", "reviewed"].includes(f.status)) await qs.post(url(`/files/${f.id}/approve`)).send({}).expect(201);
+      else await pm.delete(url(`/files/${f.id}`)).expect(204);
+    }
+    const a = (await overview(pm)).files[0]!;
+    expect(a.status).toBe("approved");
+
+    // 1. An upload completing while a freeze is asked for: the completion is first in line, so the freeze meets the new draft and is refused.
+    const bytes = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n% race");
+    const started = (await pm.post(url(`/files/${a.id}/versions/uploads`)).send({ file: { fileName: "race.pdf", size: bytes.length } }).expect(201)).body as {
+      upload: { url: string; headers: Record<string, string> };
+      versionId: string;
+    };
+    expect((await fetch(started.upload.url, { method: "PUT", body: new Uint8Array(bytes), headers: started.upload.headers })).status).toBe(200);
+    let held = await holdRow(a.id);
+    const completing = track(pm.post(url(`/files/${a.id}/versions/${started.versionId}/complete`)));
+    await wait(500);
+    const freezing = track(pm.post(url("/freeze")).send({}));
+    await wait(500);
+    expect([completing.s.done, freezing.s.done]).toEqual([false, false]);
+    await held.release();
+    expect((await completing.p).status).toBe(201);
+    expect((await freezing.p).status).toBe(409);
+    expect((await overview(pm)).stage.status).not.toBe("frozen");
+    expect((await file(pm, a.id)).latest.status).toBe("draft");
+
+    // 2. A decision in flight while a freeze is asked for: the approval is first in line, so the freeze then goes through, on an approved version.
+    held = await holdRow(a.id);
+    const approving = track(qs.post(url(`/files/${a.id}/approve`)).send({}));
+    await wait(500);
+    const freezingAgain = track(pm.post(url("/freeze")).send({}));
+    await wait(500);
+    expect([approving.s.done, freezingAgain.s.done]).toEqual([false, false]);
+    await held.release();
+    expect((await approving.p).status).toBe(201);
+    expect((await freezingAgain.p).status).toBe(201);
+    const after = await overview(pm);
+    expect(after.stage.status).toBe("frozen");
+    expect(after.files.every((x) => x.latest.status === "approved")).toBe(true);
+    await qs.post(url("/reopen")).send({ note: "Race test done" }).expect(201);
+  });
+
+  it("deletes a file's bytes only after its rows are gone: a rolled back delete leaves them in place", async () => {
+    const made = await upload(pm, PDF, "Rollback.pdf");
+    const storage = app.get(StorageService);
+    const audit = app.get(AuditService);
+    const deleted = vi.spyOn(storage, "deletePrefix");
+    // The delete's own audit record fails, so the whole transaction rolls back.
+    const failing = vi.spyOn(audit, "record").mockRejectedValueOnce(new Error("simulated failure"));
+    try {
+      await pm.delete(url(`/files/${made.id}`)).expect(500);
+      expect(deleted).not.toHaveBeenCalled();
+      expect((await file(pm, made.id)).id).toBe(made.id);
+    } finally {
+      failing.mockRestore();
+    }
+    await pm.delete(url(`/files/${made.id}`)).expect(204);
+    expect(deleted).toHaveBeenCalledTimes(1);
+    deleted.mockRestore();
+    await pm.get(url(`/files/${made.id}`)).expect(404);
   });
 });

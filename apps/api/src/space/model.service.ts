@@ -48,6 +48,11 @@ export class SpaceModelService {
     };
   }
 
+  /** The origin of the project's local frame (the same as `get` gives), or null when nothing is placed yet. */
+  async origin(ctx: RequestContext, projectId: string) {
+    return (await this.get(ctx, projectId)).origin;
+  }
+
   /**
    * PUT /projects/:id/space/buildings/:nodeId. Stores the footprint on the column node and regenerates the `generated`
    * shapes of its level children in sort order (stackLevels): levels before the ground level go below ground. Shapes

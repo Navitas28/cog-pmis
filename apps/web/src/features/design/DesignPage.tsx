@@ -1,4 +1,4 @@
-import { DESIGN_STAGE_NAMES, DESIGN_STATUS_NAMES, DESIGN_STATUSES, type DesignStatus } from "@pmis/shared";
+import { DESIGN_STATUSES, type DesignStatus, designStageName, designStatusName, inSentence } from "@pmis/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, Download, Lock, LockOpen, PencilRuler, Plus, Trash2, Upload } from "lucide-react";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import { FolderModal, UploadModal } from "./design-modals";
-import { DesignStatusBadge, designContentUrl, formatBytes, useDesignRefresh } from "./design-ui";
+import { DesignStatusBadge, designContentUrl, designDerivedUrl, formatBytes, useDesignRefresh } from "./design-ui";
 import type { DesignFile, DesignFolder, DesignOverview } from "./types";
 
 const textarea = "w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100";
@@ -78,7 +78,7 @@ export function DesignPage() {
         <span className="inline-flex items-center gap-2">
           <Badge tone={frozen ? "ok" : stage.status === "pending" ? "neutral" : "brand"}>
             {frozen && <Lock className="size-3.5" />}
-            {DESIGN_STAGE_NAMES[stage.status]}
+            {designStageName(stage.status, L)}
           </Badge>
           {stage.history.length > 0 && (
             <button type="button" className="text-[0.8125rem] text-brand-600 hover:underline" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
@@ -92,12 +92,12 @@ export function DesignPage() {
         <>
           {rights.freeze && (
             <Button onClick={() => setDialog("freeze")} disabled={Boolean(stage.blockedBecause)} title={stage.blockedBecause ?? undefined}>
-              <Lock className="size-4" /> Freeze design
+              <Lock className="size-4" /> Freeze {inSentence(L("design"))}
             </Button>
           )}
           {rights.reopen && (
             <Button onClick={() => setDialog("reopen")}>
-              <LockOpen className="size-4" /> Reopen design
+              <LockOpen className="size-4" /> Reopen {inSentence(L("design"))}
             </Button>
           )}
           {rights.upload && tab && (
@@ -111,10 +111,10 @@ export function DesignPage() {
       {showHistory && (
         <Card>
           <CardBody className="pt-5">
-            <ol aria-label="Design status history" className="space-y-3 border-l border-line pl-5 text-sm">
+            <ol aria-label={`${L("design")} status history`} className="space-y-3 border-l border-line pl-5 text-sm">
               {stage.history.map((h, i) => (
                 <li key={i}>
-                  <p className="font-medium">{h.kind === "frozen" ? "Design frozen" : "Design reopened"}</p>
+                  <p className="font-medium">{h.kind === "frozen" ? designStageName("frozen", L) : `${L("design")} reopened`}</p>
                   <p className="text-[0.8125rem] text-muted">
                     {h.by ?? "-"}, {formatDate(h.at)}
                   </p>
@@ -185,7 +185,7 @@ export function DesignPage() {
                     <option value="">Every status</option>
                     {DESIGN_STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {DESIGN_STATUS_NAMES[s]} ({counts[s]})
+                        {designStatusName(s, L)} ({counts[s]})
                       </option>
                     ))}
                   </Select>
@@ -307,10 +307,17 @@ function FileRows({ projectId, file: f }: { projectId: string; file: DesignFile 
     <>
       <tr className="border-t border-line hover:bg-slate-50/60">
         <td className="px-4 py-2.5">
-          <Link to="/projects/$projectId/design/$fileId" params={{ projectId, fileId: f.id }} className="font-medium text-brand-600 hover:underline">
-            {f.name}
-          </Link>
-          <p className="text-[0.8125rem] text-muted">{f.code}</p>
+          <div className="flex items-center gap-3">
+            {f.latest.derivation?.hasThumbnail && (
+              <img src={designDerivedUrl(projectId, f.id, f.latest.id, "thumbnail")} alt="" loading="lazy" className="size-10 shrink-0 rounded border border-line bg-white object-contain" />
+            )}
+            <div>
+              <Link to="/projects/$projectId/design/$fileId" params={{ projectId, fileId: f.id }} className="font-medium text-brand-600 hover:underline">
+                {f.name}
+              </Link>
+              <p className="text-[0.8125rem] text-muted">{f.code}</p>
+            </div>
+          </div>
         </td>
         <td className="px-4 py-2.5">{f.fileType ? <Badge>{f.fileType}</Badge> : "-"}</td>
         <td className="px-4 py-2.5">{f.latest.uploadedBy?.name ?? "-"}</td>
@@ -366,13 +373,14 @@ function FileRows({ projectId, file: f }: { projectId: string; file: DesignFile 
 /** Freezing, with an optional note; reopening, with the reason. */
 function FreezeModal({ projectId, action, onClose }: { projectId: string; action: "freeze" | "reopen"; onClose: () => void }) {
   const toast = useToast();
+  const L = useLabels();
   const refresh = useDesignRefresh(projectId);
   const [note, setNote] = useState("");
   const freezing = action === "freeze";
   const save = useMutation({
     mutationFn: () => api.post(`/projects/${projectId}/design/${action}`, { note: note.trim() || undefined }),
     onSuccess: async () => {
-      toast("ok", freezing ? "Design frozen" : "Design reopened");
+      toast("ok", freezing ? designStageName("frozen", L) : `${L("design")} reopened`);
       await refresh();
       onClose();
     },

@@ -242,6 +242,14 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
 | Design file | A drawing or specification in a design folder: a chain of versions V1 to Vn, each with its own status (draft, reviewed, approved, rejected, client rejected), numbered DSG-001 per project (16.1). |
+| Drawing document | Our own versioned form of a CAD drawing, made on the server from a DWG or DXF (ADR 0037); every screen reads it, never the original file. |
+| Derived file | A file the server makes from a design file version (the drawing document, its thumbnail, a converted DXF), kept beside the version and removed with it. |
+| Derivation | The server's processing of one design file version into its derived files, with a status: queued, running, ready, failed or unsupported. |
+| Node link | A link from a design file to a location; a file can link to many locations, and a location shows the files linked to it and to what is below it (the Drawings tab of the 3D view). |
+| Model mapping | The link from a layer of a placed plan (rooms, backdrop or hidden) and from each region on each placed level to a location node; saving it writes the nodes' shapes (ADR 0039). |
+| Plan placement | A design file version placed on one or more levels of one tower, with the drawing's unit, an optional clip box and two reference points, so the plan is drawn on those levels in the 3D view (ADR 0039). |
+| Reference point | A named point of a tower (for example a grid intersection) with its east and north in metres from the project origin, set once so every plan of the tower lines up. |
+| Plan region | A closed outline in a drawing (polyline, circle or hatch boundary) that can later become a location's shape; not the same as the zone location type. |
 | Design freeze | The whole design of a project locked once every file's latest version is approved; reopened only with a reason, and kept in the history (16.1). |
 | Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
 | Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
@@ -837,6 +845,11 @@ The design side of a project, as RDash shows it: folder tabs, files with version
 - **Design freeze:** needs at least one file and every file's latest version approved. Frozen, nothing is uploaded, decided, moved or deleted. Reopening needs a reason; every freeze and reopening is kept.
 - **Design status of the project:** design pending (no files), design review, design frozen. Derived, not stored.
 - **Rights:** module `design` (view, create uploads, edit renames and moves, delete, approve marks reviewed, approves and records a customer rejection, reject) and module `design_freeze` (edit freezes and reopens). Default roles: project managers do everything, site engineers only look.
+- **Links to locations:** a file is linked to any number of locations of its project (needs `design` edit; allowed while the design is frozen, since a link changes no file); every location added or removed is a history row. A location's Drawings tab in the 3D view lists the latest version of the files linked to it or to anything below it, and the file page has "Open in 3D" for a linked location.
+- **Plans on levels (ADR 0039):** a ready DWG or DXF is placed on levels of a tower from its file page (needs `locations` edit; open while the design is frozen); the plan then shows on those levels in the 3D view, on an isolated level or with the Plans toggle. A version that is not approved may be placed and is badged.
+- **Mapping regions (ADR 0039):** the rooms of a placed plan are matched by name to the units and zones of each level and confirmed; saving gives those nodes a shape in the 3D view. A new version of the drawing is applied to the placement by "Update to V3", which keeps the mapping by region key and lists rooms that are gone.
+- **Picked rooms (ADR 0039):** where a plan draws rooms as loose wall lines, a room is picked by clicking inside it (layers taken as walls and the width of an opening to close are set by the person); it is named from the text inside, kept with the plan and mapped like any region.
+- **Drawings (ADR 0037, 0038):** a DWG or DXF version is turned by the server into a drawing document, with a thumbnail, and shown in the browser; the page says "Preparing the drawing" until then, and a failure shows its reason with "Try again". Preparing changes no design file, so it works while the design is frozen. Without a converter, drawings still upload and download.
 - Comments with mentions are on the file (ADR 0022).
 
 ## 17. Collaboration and workflow

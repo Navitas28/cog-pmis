@@ -1,10 +1,13 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import {
+  derivedKinds,
+  type DerivedKind,
   designDecisionInput,
   designFileUpdateInput,
   designFolderInput,
   designFolderUpdateInput,
   designNewFileInput,
+  designNodesInput,
   designNewVersionInput,
   designReasonInput,
 } from "@pmis/shared";
@@ -55,6 +58,20 @@ export class DesignController {
     return this.design.startFile(ctx, projectId, parseInput(designNewFileInput, body));
   }
 
+  /** The files linked to a location or to anything below it (the Drawings tab of the 3D view). */
+  @Get("files")
+  @Permission("design", "view")
+  atNode(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("node") node: unknown) {
+    return this.design.filesAtNode(ctx, projectId, typeof node === "string" ? node : "");
+  }
+
+  /** Replaces the locations a file is linked to. Allowed while the design is frozen. */
+  @Put("files/:id/nodes")
+  @Permission("design", "edit")
+  setNodes(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
+    return this.design.setNodes(ctx, projectId, id, parseInput(designNodesInput, body).nodeIds);
+  }
+
   @Get("files/:id")
   @Permission("design", "view")
   file(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string) {
@@ -102,6 +119,31 @@ export class DesignController {
     const url = await this.design.contentUrl(ctx, projectId, id, versionId, download === "1");
     res.setHeader("Cache-Control", `private, max-age=${DOWNLOAD_URL_TTL_S - 60}`);
     res.redirect(302, url);
+  }
+
+  /** The drawing document, thumbnail or converted DXF of a CAD version: a redirect to a short signed link. */
+  @Get("files/:id/versions/:versionId/derived/:kind")
+  @Header("Vary", "Cookie")
+  @Permission("design", "view")
+  async derived(
+    @Ctx() ctx: RequestContext,
+    @Param("projectId") projectId: string,
+    @Param("id") id: string,
+    @Param("versionId") versionId: string,
+    @Param("kind") kind: string,
+    @Res() res: Response,
+  ) {
+    if (!(derivedKinds as readonly string[]).includes(kind)) throw new NotFoundException("File not found");
+    const url = await this.design.derivedUrl(ctx, projectId, id, versionId, kind as DerivedKind);
+    res.setHeader("Cache-Control", `private, max-age=${DOWNLOAD_URL_TTL_S - 60}`);
+    res.redirect(302, url);
+  }
+
+  /** Try again, for a drawing that could not be prepared. */
+  @Post("files/:id/versions/:versionId/derive")
+  @Permission("design", "create")
+  derive(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Param("versionId") versionId: string) {
+    return this.design.retryDerivation(ctx, projectId, id, versionId);
   }
 
   @Post("files/:id/review")

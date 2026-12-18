@@ -2,7 +2,7 @@
 
 Status: accepted (ADR 0030); the code changes of section 4.4 are merged, the images and `.railway/railway.ts` are written, nothing is deployed yet.
 Date: 2026-12-15.
-Scope: the production images for the `app` service (API, web and job workers in one Node process) and the `schedule-converter` service (Java), how they run on Railway, and how the same images run on any other container platform.
+Scope: the production images for the `app` service (API, web and job workers in one Node process) the `schedule-converter` service (Java) and the `cad-converter` service (Node, ADR 0037), how they run on Railway, and how the same images run on any other container platform.
 Local development and tests keep `docker-compose.yml` as it is; nothing here depends on it.
 The images and the configuration are built to production standards, but the first Railway deployment is a hosted development environment, not production: it shares the Supabase database and the bucket with local development (decided 2026-12-15, section 13.9).
 A real production environment later gets its own Supabase project and bucket, in Singapore (`ap-southeast-1`, shortcut 121).
@@ -673,3 +673,11 @@ Still open:
 
 - Which SMTP provider and sender domain, when email is switched on (backlog F3).
 - The customer domain, and who manages its DNS.
+
+## 14. The `cad-converter` service (ADR 0037)
+
+- Image: `services/cad-converter/Dockerfile`, built from the repo root because it bundles `packages/shared`; `Dockerfile.dockerignore` beside it keeps the context small. Node 22 on the same pinned base as `app`, `tini` as PID 1, non-root user 10001, production dependencies only (`sharp`, `@mlightcad/libredwg-web`).
+- Compose: `cad-converter` on `127.0.0.1:9096`, `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, `pids_limit`, `mem_limit: 2g`, no DNS.
+- Railway: a third service in `.railway/railway.ts`, private network only (no domain), `dockerfilePath: services/cad-converter/Dockerfile`, watch patterns `services/cad-converter/**`, `packages/shared/**`, `package.json`, `package-lock.json`; `PORT=9096`, `MAX_HEAP_MB=1536`. Set the service's memory limit to 2 GB in the dashboard. `CAD_CONVERTER_URL` on `app` is a reference to its private domain. Like the schedule converter it runs without the compose hardening (shortcut 113).
+- Variables of the converter: `PORT` (9096), `TIMEOUT_SECONDS` (120), `MAX_HEAP_MB` (1536), `MAX_CONCURRENT` (2). Variables of `app`: `CAD_CONVERTER_URL` (optional; without it drawings are not prepared) and `CAD_CONVERTER_TIMEOUT_MS` (150000).
+- The `app` image's `.dockerignore` lets in `services/cad-converter/package.json`: `npm ci` needs a manifest for every workspace.

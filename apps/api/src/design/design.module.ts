@@ -1,8 +1,17 @@
 import { Module } from "@nestjs/common";
+import { cadConverterConfig } from "../env";
 import { TasksModule } from "../tasks/tasks.module";
+import { CadConverter } from "./cad/cad-converter.port";
+import { HttpCadConverter } from "./cad/cad-converter.http";
+import { DesignDerive } from "./cad/design-derive";
 import { DesignController } from "./design.controller";
 import { DesignService } from "./design.service";
+import { DesignSweep } from "./design-sweep";
 
 /** Design files, their versions and the design freeze (domain model 16, ADR 0035): review work is handed out as tasks. */
-@Module({ imports: [TasksModule], controllers: [DesignController], providers: [DesignService] })
+@Module({
+  imports: [TasksModule],
+  controllers: [DesignController],
+  providers: [DesignService, DesignSweep, DesignDerive, { provide: CadConverter, useFactory: () => new HttpCadConverter(cadConverterConfig()) }],
+})
 export class DesignModule {}

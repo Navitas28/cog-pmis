@@ -1,4 +1,4 @@
-// Railway Infrastructure as Code for cog-pmis: two services from one repository (ADR 0030,
+// Railway Infrastructure as Code for cog-pmis: three services from one repository (ADR 0030,
 // docs/plans/docker-deployment.md, section 7). Preview with `railway config plan`, apply with `railway config apply`.
 // Option names follow https://docs.railway.com/infrastructure-as-code/reference; the `deploy` fields use the names of
 // https://docs.railway.com/config-as-code/reference. Settings this file cannot hold (memory limits, the pre-deploy
@@ -38,6 +38,30 @@ export default defineRailway(() => {
     },
   });
 
+  // DWG and DXF to the drawing document (ADR 0037): private network only, like the schedule converter. It is built from
+  // the repo root, because it bundles packages/shared; its watch patterns name what it reads.
+  const cad = service("cad-converter", {
+    source: github(REPO, { branch: "main" }),
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "services/cad-converter/Dockerfile",
+      watchPatterns: ["/services/cad-converter/**", "/packages/shared/**", "/package.json", "/package-lock.json"],
+    },
+    healthcheck: "/health",
+    healthcheckTimeout: 60,
+    replicas: { [REGION]: 1 },
+    deploy: {
+      // A hostile drawing stops its own thread; one that stops the process is restarted by this policy.
+      restartPolicyType: "ON_FAILURE",
+      restartPolicyMaxRetries: 10,
+    },
+    env: {
+      PORT: "9096",
+      // The memory a derivation may use, below the service's limit set in the dashboard (runbook, section 13: 2 GB).
+      MAX_HEAP_MB: "1536",
+    },
+  });
+
   // API, built web app and pg-boss workers in one Node process (ADR 0030).
   const app = service("app", {
     source: github(REPO, { branch: "main" }),
@@ -73,6 +97,7 @@ export default defineRailway(() => {
       APP_URL: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
       // Renders ${{schedule-converter.RAILWAY_PRIVATE_DOMAIN}} and ${{schedule-converter.PORT}}: the private network.
       SCHEDULE_CONVERTER_URL: `http://${converter.env.RAILWAY_PRIVATE_DOMAIN}:${converter.env.PORT}`,
+      CAD_CONVERTER_URL: `http://${cad.env.RAILWAY_PRIVATE_DOMAIN}:${cad.env.PORT}`,
       // Generated once per environment and kept on later applies; changing it signs everybody out.
       SESSION_SECRET: { generator: "${{secret(64)}}", isSealed: true },
       // Set by hand in the dashboard: secrets are sealed there and never in git (runbook, section 13).
@@ -105,5 +130,5 @@ export default defineRailway(() => {
     },
   });
 
-  return project("cog-pmis", { resources: [converter, app] });
+  return project("cog-pmis", { resources: [converter, cad, app] });
 });

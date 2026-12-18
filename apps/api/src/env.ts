@@ -23,6 +23,8 @@ const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   JOBS_POOL_MAX: "2",
   // The schedule converter from docker compose (ADR 0025); when it is not running, MS Project XML still imports.
   SCHEDULE_CONVERTER_URL: "http://localhost:9095",
+  // The CAD converter from docker compose (ADR 0037); when it is not running, drawings still upload and download.
+  CAD_CONVERTER_URL: "http://localhost:9096",
 };
 
 /** The repo root: the directory whose package.json declares the npm workspaces. */
@@ -115,4 +117,30 @@ export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): {
   const t = env.SCHEDULE_CONVERTER_TIMEOUT_MS?.trim();
   if (t && !/^\d{3,7}$/.test(t)) throw new Error(`SCHEDULE_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
   return { url, timeoutMs: t ? Number(t) : SCHEDULE_CONVERTER_TIMEOUT_MS };
+}
+
+/** How long the API waits for the CAD converter by default: a little longer than the converter's own limit of 120 s. */
+export const CAD_CONVERTER_TIMEOUT_MS = 150_000;
+
+/**
+ * CAD_CONVERTER_URL: the cad-converter service (ADR 0037), for example http://localhost:9096. Optional: without it,
+ * drawings upload and download, and the version says the preview is not available.
+ * CAD_CONVERTER_TIMEOUT_MS: how long one derivation may take. Throws on a value that is not a URL or a number.
+ */
+export function cadConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
+  const raw = env.CAD_CONVERTER_URL?.trim();
+  let url: string | null = null;
+  if (raw) {
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw new Error(`CAD_CONVERTER_URL must be an http or https URL, not "${raw}"`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`CAD_CONVERTER_URL must be an http or https URL, not "${raw}"`);
+    url = raw.replace(/\/+$/, "");
+  }
+  const t = env.CAD_CONVERTER_TIMEOUT_MS?.trim();
+  if (t && !/^\d{3,7}$/.test(t)) throw new Error(`CAD_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
+  return { url, timeoutMs: t ? Number(t) : CAD_CONVERTER_TIMEOUT_MS };
 }

@@ -1,5 +1,5 @@
 /** Design files as the API returns them (domain model 16, ADR 0035). */
-import type { DesignEventKind, DesignStage, DesignStatus } from "@pmis/shared";
+import type { DerivationView, DesignEventKind, DesignStage, DesignStatus } from "@pmis/shared";
 
 interface Named {
   id: string;
@@ -22,6 +22,8 @@ export interface DesignVersion {
   decidedBy: Named | null;
   decidedAt: string | null;
   decisionNote: string | null;
+  /** What the server made of a DWG or DXF; null for other files. */
+  derivation: DerivationView | null;
 }
 
 export interface DesignFileRights {
@@ -32,6 +34,7 @@ export interface DesignFileRights {
   approve: boolean;
   reject: boolean;
   clientReject: boolean;
+  link: boolean;
 }
 
 export interface DesignFile {
@@ -47,8 +50,29 @@ export interface DesignFile {
   rights: DesignFileRights;
 }
 
+export interface DesignNodeRef {
+  id: string;
+  name: string;
+  code: string;
+  nodeType: string;
+}
+
+export interface DesignNodeFile {
+  id: string;
+  number: number;
+  code: string;
+  name: string;
+  status: DesignStatus;
+  latestVersionId: string;
+  fileName: string;
+  hasThumbnail: boolean;
+  linkedTo: DesignNodeRef[];
+}
+
 export interface DesignFileDetail extends DesignFile {
   folderName: string;
+  /** The locations this file is linked to. */
+  nodes: DesignNodeRef[];
   events: { id: string; kind: DesignEventKind; version: number; note: string | null; actorName: string | null; createdAt: string }[];
 }
 

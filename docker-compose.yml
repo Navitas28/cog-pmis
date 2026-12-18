@@ -82,6 +82,40 @@ services:
       start_period: 10s
       retries: 3
 
+  # Turns DWG and DXF drawings into the drawing document (ADR 0037, services/cad-converter).
+  # Stateless and locked down like the schedule converter: a hostile file can only stop its own thread, or this
+  # container, which then restarts clean. Bound to localhost; no DNS, nothing to call out to.
+  cad-converter:
+    build:
+      context: .
+      dockerfile: services/cad-converter/Dockerfile
+    image: pmis-cad-converter:local
+    ports:
+      - "127.0.0.1:9096:9096"
+    environment:
+      PORT: "9096"
+      TIMEOUT_SECONDS: "120"
+      MAX_HEAP_MB: "1536"
+      MAX_CONCURRENT: "2"
+    mem_limit: 2g
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    dns:
+      - 127.0.0.1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9096/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
 volumes:
   pmis-db:
   pmis-s3:

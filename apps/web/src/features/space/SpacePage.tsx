@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
-import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Ruler, Table2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
@@ -15,7 +15,7 @@ import { ViewPresets } from "./CameraRig";
 import { buildMassing } from "./geometry/massing";
 import { useImmersiveMode } from "./hooks/useImmersiveMode";
 import { usePlayback } from "./hooks/usePlayback";
-import { spaceKeys, useSpaceModel, useSpaceNode, useSpaceTimeline } from "./hooks/useSpace";
+import { spaceKeys, usePlans, useSpaceModel, useSpaceNode, useSpaceTimeline } from "./hooks/useSpace";
 import { useSpaceSearch } from "./hooks/useSpaceSearch";
 import { PillButton, PillGroup } from "./page/chrome";
 import { LayerChips, type RoadGround, RoadTools } from "./page/RoadControls";
@@ -198,6 +198,7 @@ function SpaceView({
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const [immersive, setImmersive] = useImmersiveMode();
   const road = model.space.kind === "corridor";
+  const plans = usePlans(model.projectId, !road);
   const [section, setSection] = useState<number | null>(null);
   const [flying, setFlying] = useState(false);
   const [ground, setGround] = useState<RoadGround>("terrain");
@@ -209,6 +210,7 @@ function SpaceView({
   const mode = search.mode ?? "progress";
   const view = search.view ?? "3d";
   const explode = search.explode ?? 0;
+  const showPlans = search.plans === true;
   const layers = search.layers ?? [];
 
   const frames = useMemo(() => timeline?.frames.map((f) => f.date) ?? [], [timeline]);
@@ -327,6 +329,8 @@ function SpaceView({
         view={intro ? (view === "top" ? "south" : "top") : view}
         reframe={reframe}
         explode={explode}
+        plans={plans.data?.placements}
+        showPlans={showPlans}
         layers={layers}
         settings={settings}
         selectedId={selectedId}
@@ -364,6 +368,7 @@ function SpaceView({
               <div className="flex flex-col items-end gap-2">
                 <ViewPresets view={view} onChange={setView} className="pointer-events-auto" />
                 <PillGroup label="View tools" className="pointer-events-auto">
+                  {!road && !!plans.data?.placements.length && <PillButton icon={Ruler} label="Plans" pressed={showPlans} onClick={() => update({ plans: !showPlans })} testId="space-plans" />}
                   {!road && <PillButton icon={Layers} label="Explode" pressed={explode > 0} onClick={toggleExplode} shortcut="E" testId="space-explode" />}
                   <PillButton icon={Table2} label="Table" iconOnly pressed={tableOpen} onClick={() => setTableOpen((o) => !o)} shortcut="T" testId="space-table-toggle" />
                   <PillButton
