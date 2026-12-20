@@ -928,7 +928,7 @@
         "videoHash": "d4dbc1c11f5aeca6",
         "playlistId": "PLEodbCw78E8k",
         "playlistItemId": "UExFb2RiQ3c3OEU4ay4yODlGNEE0NkRGMEEzMEQy",
-        "metadataHash": "fd17a0b9930911ff",
+        "metadataHash": "c85f948c765cefc3",
         "replaced": [
           "tHGEIeYbQ28"
         ]
@@ -1005,8 +1005,15 @@
           "start": 108.902
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "M8oiMVtv57U",
+        "videoHash": "f3352f0263ebb23d",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "528a3035a816fce6",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.5",
@@ -1076,8 +1083,15 @@
           "start": 86.798
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "l-WaArX_wG0",
+        "videoHash": "b46ca1ba5d80f27a",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "8d2ed48ea2872898",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.6",
@@ -1149,8 +1163,15 @@
           "start": 88.234
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "vik_Wu1iYTw",
+        "videoHash": "fa33883c9094d486",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4wOTA3OTZBNzVEMTUzOTMy",
+        "metadataHash": "664ad436ea494d42",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.7",
@@ -1225,8 +1246,15 @@
           "start": 91.92
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "0-5mfwuBXbI",
+        "videoHash": "250cc68e6f22e355",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4xMkVGQjNCMUM1N0RFNEUx",
+        "metadataHash": "f12515d78eeff09c",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.8",
