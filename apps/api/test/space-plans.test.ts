@@ -1,5 +1,6 @@
 import { type INestApplication } from "@nestjs/common";
-import type request from "supertest";
+import { Client } from "pg";
+import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FixtureCadConverter } from "../src/design/cad/cad-converter.fixture";
 import { createTestApp, drainJobs, loginAs } from "./helpers";
@@ -48,6 +49,28 @@ describe("plans on levels", () => {
     ],
     ...over,
   });
+
+  /** A new member of this project whose own role edits locations and cannot see design files. */
+  async function withoutDesignView(): Promise<Agent> {
+    const admin = await loginAs(app, "admin@navkar.demo");
+    const permissions = { projects: ["view"], locations: ["view", "edit"] };
+    const role = (await admin.post("/api/v1/roles").send({ name: `Locations only ${Date.now().toString(36)}`, allProjects: false, permissions, fields: [] }).expect(201)).body.key as string;
+    const phone = "+919000000741";
+    const db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    try {
+      const tenant = (await db.query(`select id from tenants where code = 'navkar'`)).rows[0].id;
+      const identity = (await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, 'locations-only@navkar.demo', $2, 'Lata Rao') returning id`, [tenant, phone])).rows[0].id;
+      const membership = (await db.query(`insert into memberships (tenant_id, identity_id, role) values ($1, $2, $3) returning id`, [tenant, identity, role])).rows[0].id;
+      await db.query(`insert into project_members (project_id, membership_id, tenant_id) values ($1, $2, $3)`, [project, membership, tenant]);
+    } finally {
+      await db.end();
+    }
+    const agent = request.agent(app.getHttpServer());
+    const sent = await agent.post("/api/v1/auth/otp/request").send({ phone }).expect(200);
+    await agent.post("/api/v1/auth/otp/verify").send({ phone, code: sent.body.devCode }).expect(200);
+    return agent;
+  }
 
   beforeAll(async () => {
     app = await createTestApp({ cad });
@@ -133,6 +156,16 @@ describe("plans on levels", () => {
     await site.put(space()).send(body(d)).expect(403);
     await outsider.get(space()).expect(404);
     await outsider.put(space()).send(body(d)).expect(404);
+  });
+
+  it("needs design view to take a plan off", async () => {
+    const d = await drawing("Unseen plan");
+    const placed = (await pm.put(space()).send(body(d, { levelNodeIds: [levels[0]] })).expect(200)).body as Plans;
+    const id = placed.placements.find((p) => p.fileId === d.fileId)!.id;
+    const blind = await withoutDesignView();
+    await blind.delete(space(`/${id}`)).expect(403);
+    expect(((await pm.get(space()).expect(200)).body as Plans).placements.some((p) => p.id === id)).toBe(true);
+    await pm.delete(space(`/${id}`)).expect(200);
   });
 
   it("goes with the file", async () => {

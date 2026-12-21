@@ -104,19 +104,21 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
         <p className="py-8 text-center text-sm text-muted">Reading the drawing</p>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
-          <div className="space-y-4 text-sm">
+          <div className="min-w-0 space-y-4 text-sm">
             <Field label="Name pattern" hint="{label} is the text in the room, {level} the number in the level's name. For example {level}{label} turns 01 on Floor 3 into 301.">
               <Input aria-label="Name pattern" value={currentPattern} onChange={(e) => setPattern(e.target.value)} />
             </Field>
-            <fieldset className="space-y-1.5">
+            {/* A fieldset is as wide as its longest line unless told otherwise, and would cover the table. */}
+            <fieldset className="min-w-0 space-y-1.5">
               <legend className="mb-1 text-xs font-semibold">Layers with outlines</legend>
               {data.layers.map((l) => (
                 <label key={l.name} className="flex items-center gap-2">
                   <span className="size-3 shrink-0 rounded-sm border border-line" style={{ background: l.color === "#ffffff" ? "#222" : l.color }} />
-                  <span className="min-w-0 flex-1 truncate" title={l.name}>
-                    {l.name} <span className="text-xs text-muted">{l.regions} outlines, {l.labelled} named</span>
+                  <span className="min-w-0 flex-1" title={l.name}>
+                    <span className="block truncate">{l.name}</span>
+                    <span className="block truncate text-xs text-muted">{l.regions} outlines, {l.labelled} named</span>
                   </span>
-                  <select aria-label={`Role of ${l.name}`} className="h-7 rounded border border-line bg-white px-1 text-xs" value={roles[l.name] ?? l.role} onChange={(e) => setRoles((r) => ({ ...r, [l.name]: e.target.value as LayerRole }))}>
+                  <select aria-label={`Role of ${l.name}`} className="h-7 shrink-0 rounded border border-line bg-white px-1 text-xs" value={roles[l.name] ?? l.role} onChange={(e) => setRoles((r) => ({ ...r, [l.name]: e.target.value as LayerRole }))}>
                     {LAYER_ROLES.map((r) => (
                       <option key={r} value={r}>
                         {ROLE_NAME[r]}

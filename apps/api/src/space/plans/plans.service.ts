@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { can, fitPlacement, getPack, type PlacementInput, type PlansResponse, type PlanTransform } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../../common/audit.service";
+import { projectLabels } from "../../common/labels";
 import { InjectDb, type Db } from "../../common/db.module";
 import { isUuid } from "../../common/ids";
 import type { RequestContext } from "../../common/request-context";
@@ -71,6 +72,8 @@ export class SpacePlansService {
     if (a.name.toLowerCase() === b.name.toLowerCase()) throw new BadRequestException("The two reference points need different names");
 
     await this.db.transaction(async (tx) => {
+      const { label } = await projectLabels(tx, ctx.tenantId, projectId);
+      const columnName = label(space.column).toLowerCase();
       const version = (await tx.execute(sql`
         select v.id, v.file_name, d.status as derivation
         from design_versions v
@@ -84,7 +87,7 @@ export class SpacePlansService {
 
       const column = (await tx.execute(sql`select id, node_type from location_nodes where id = ${input.columnNodeId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId}`)).rows[0] as { node_type: string } | undefined;
       if (!column) throw new NotFoundException("Location not found");
-      if (column.node_type !== space.column) throw new BadRequestException("A plan is placed on the levels of one tower, not on this location");
+      if (column.node_type !== space.column) throw new BadRequestException(`A plan is placed on the levels of one ${columnName}, not on this location`);
 
       const levelIds = [...new Set(input.levelNodeIds)];
       const levels = (await tx.execute(sql`
@@ -92,7 +95,7 @@ export class SpacePlansService {
         where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId} and l.node_type = ${space.level} and l.path <@ c.path and l.id <> c.id
           and l.id in (${sql.join(levelIds.map((id) => sql`${id}`), sql`, `)})
       `)).rows;
-      if (levels.length !== levelIds.length) throw new BadRequestException("Every level must belong to the chosen tower");
+      if (levels.length !== levelIds.length) throw new BadRequestException(`Every ${label(space.level).toLowerCase()} must belong to the chosen ${columnName}`);
 
       // Reference points: the column's own point of that name wins; a new name needs its place on the building.
       const known = (await tx.execute(sql`select name, east_m, north_m from reference_points where tenant_id = ${ctx.tenantId} and column_node_id = ${input.columnNodeId} for update`)).rows as { name: string; east_m: string; north_m: string }[];
@@ -102,7 +105,7 @@ export class SpacePlansService {
           const e = Number(have.east_m);
           const n = Number(have.north_m);
           if (r.world && Math.hypot(r.world[0] - e, r.world[1] - n) > SAME_PLACE_M) {
-            throw new ConflictException(`"${r.name}" is already set on this tower, at ${e.toFixed(2)} m east and ${n.toFixed(2)} m north. Every plan uses the same point; leave its place out to use it.`);
+            throw new ConflictException(`"${r.name}" is already set on this ${columnName}, at ${e.toFixed(2)} m east and ${n.toFixed(2)} m north. Every plan uses the same point; leave its place out to use it.`);
           }
           return { name: have.name, point: [e, n] as [number, number], isNew: false };
         }
@@ -140,6 +143,7 @@ export class SpacePlansService {
   /** Takes a plan off its levels. The reference points of the column stay. */
   async remove(ctx: RequestContext, projectId: string, placementId: string): Promise<PlansResponse> {
     await this.access.get(ctx, projectId);
+    if (!can(ctx.access, "design", "view")) throw new ForbiddenException("You cannot see design files");
     if (!isUuid(placementId)) throw new NotFoundException("Placement not found");
     await this.db.transaction(async (tx) => {
       const gone = (await tx.execute(sql`delete from model_placements where id = ${placementId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId} returning file_id`)).rows[0] as { file_id: string } | undefined;

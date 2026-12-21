@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
-import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Ruler, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, Plus, RotateCw, Ruler, Table2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
@@ -26,6 +26,7 @@ import { useShortcuts } from "./page/useShortcuts";
 import { FLOATING_SHADOW } from "./scene-utils";
 import { Scene } from "./Scene";
 import { SectionSlicer } from "./SectionSlicer";
+import { columnsOf } from "./setup/answers";
 import { Breadcrumbs, trailOf } from "./ui/Breadcrumbs";
 import { ModeSwitch } from "./ui/ModeSwitch";
 import { NodePanel } from "./ui/NodePanel";
@@ -202,6 +203,8 @@ function SpaceView({
   const [section, setSection] = useState<number | null>(null);
   const [flying, setFlying] = useState(false);
   const [ground, setGround] = useState<RoadGround>("terrain");
+  // Columns with no outline yet are not drawn, so the view says how many are missing and offers to add them.
+  const unplaced = useMemo(() => columnsOf(model).filter((c) => !c.shape?.footprint), [model]);
 
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
   const selectedId = search.node && nodeById.has(search.node) ? search.node : null;
@@ -397,6 +400,17 @@ function SpaceView({
                     <PillButton icon={HelpCircle} label="Keyboard shortcuts" iconOnly pressed={helpOpen} onClick={() => setHelpOpen((o) => !o)} shortcut="?" />
                   </span>
                 </PillGroup>
+                {onEditModel && model.space.kind === "stack" && unplaced.length > 0 && (
+                  <PillGroup label="Missing from the model" className="pointer-events-auto">
+                    <PillButton
+                      icon={Plus}
+                      label={`${unplaced.length} ${inSentence(L(model.space.column, unplaced.length === 1 ? "one" : "many"))} not placed - add`}
+                      // One left opens straight on its outline; several open the list to pick from.
+                      onClick={() => onEditModel(unplaced.length === 1 ? unplaced[0]!.id : null)}
+                      testId="space-add-columns"
+                    />
+                  </PillGroup>
+                )}
               </div>
               {road && model.crossSection && (
                 <>

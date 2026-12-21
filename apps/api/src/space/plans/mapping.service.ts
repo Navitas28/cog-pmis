@@ -123,7 +123,7 @@ export class SpaceMappingService {
     if (!origin) throw new BadRequestException("This project has no place on the map yet");
     const next = (await this.db.execute(sql`
       select v.id from design_versions v join design_derivations d on d.version_id = v.id and d.tenant_id = v.tenant_id and d.status = 'ready'
-      where v.file_id = ${placement.fileId} and v.tenant_id = ${ctx.tenantId} and v.ready and v.version > (select version from design_versions where id = ${placement.versionId})
+      where v.file_id = ${placement.fileId} and v.tenant_id = ${ctx.tenantId} and v.ready and v.version > (select version from design_versions where id = ${placement.versionId} and tenant_id = ${ctx.tenantId})
       order by v.version desc limit 1
     `)).rows[0] as { id: string } | undefined;
     if (!next) throw new ConflictException("There is no newer version with a prepared drawing");
@@ -146,7 +146,7 @@ export class SpaceMappingService {
     const count = ((await this.db.execute(sql`select count(*)::int as n from plan_regions where placement_id = ${placementId} and tenant_id = ${ctx.tenantId}`)).rows[0] as { n: number }).n;
     // Rounded to a hundredth of a unit, so picking the same room twice finds the same region.
     const key = `m${createHash("sha1").update(input.ring.map((v) => Math.round(v * 100)).join(",")).digest("hex").slice(0, 11)}`;
-    const have = (await this.db.execute(sql`select 1 from plan_regions where placement_id = ${placementId} and key = ${key}`)).rows.length > 0;
+    const have = (await this.db.execute(sql`select 1 from plan_regions where placement_id = ${placementId} and tenant_id = ${ctx.tenantId} and key = ${key}`)).rows.length > 0;
     if (!have && count >= MAX_MANUAL_REGIONS) throw new BadRequestException(`A plan can hold ${MAX_MANUAL_REGIONS} rooms picked by hand`);
     await this.db.execute(sql`
       insert into plan_regions (tenant_id, project_id, placement_id, key, ring, label, created_by)
