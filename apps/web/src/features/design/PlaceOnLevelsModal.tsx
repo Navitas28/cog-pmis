@@ -68,18 +68,28 @@ export function PlaceOnLevelsModal({
   const existing = plans.placements.find((p) => p.fileId === fileId);
   const [tower, setTower] = useState(existing?.columnNodeId ?? towers[0]?.id ?? "");
   const levels = useMemo(() => levelsOf(tower), [tower]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [from, setFrom] = useState(0);
-  const [to, setTo] = useState<number | null>(null);
-  const toIndex = to ?? Math.max(0, levels.length - 1);
-  const chosen = existing && existing.columnNodeId === tower && to === null && from === 0 ? levels.filter((l) => existing.levelNodeIds.includes(l.id)) : levels.slice(from, toIndex + 1);
+  // Null until the person ticks: the levels already placed, else all of them.
+  const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null);
+  const before = existing && existing.columnNodeId === tower ? existing.levelNodeIds : null;
+  const chosen = levels.filter((l) => (ticked ? ticked.has(l.id) : before ? before.includes(l.id) : true));
+  const tick = (id: string) => {
+    const next = new Set(chosen.map((l) => l.id));
+    if (!next.delete(id)) next.add(id);
+    setTicked(next);
+  };
 
   const summary = version.derivation?.summary ?? null;
   const [metres, setMetres] = useState<number>(existing?.transform.metresPerUnit ?? summary?.metresPerUnit ?? 0.001);
   const [clip, setClip] = useState<string[]>(existing?.clip?.map(String) ?? ["", "", "", ""]);
-  const [rows, setRows] = useState<[RefRow, RefRow]>(() => [
-    existing?.references[0] ? { ...emptyRef(existing.references[0].name), x: String(existing.references[0].drawing[0]), y: String(existing.references[0].drawing[1]) } : emptyRef("A1"),
-    existing?.references[1] ? { ...emptyRef(existing.references[1].name), x: String(existing.references[1].drawing[0]), y: String(existing.references[1].drawing[1]) } : emptyRef("D4"),
-  ]);
+  // A tower that already has points offers their names, so every plan of it uses the same two.
+  const nameFor = (towerId: string, i: 0 | 1) => plans.referencePoints.filter((r) => r.columnNodeId === towerId)[i]?.name ?? (i === 0 ? "A1" : "D4");
+  const [rows, setRows] = useState<[RefRow, RefRow]>(() => {
+    const row = (i: 0 | 1): RefRow => {
+      const r = existing?.references[i];
+      return r ? { ...emptyRef(r.name), x: String(r.drawing[0]), y: String(r.drawing[1]) } : emptyRef(nameFor(tower, i));
+    };
+    return [row(0), row(1)];
+  });
   const [picking, setPicking] = useState<0 | 1>(0);
 
   const points = plans.referencePoints.filter((r) => r.columnNodeId === tower);
@@ -173,7 +183,7 @@ export function PlaceOnLevelsModal({
         </div>
         <div className="space-y-4 text-sm">
           <Field label={L(space.column)}>
-            <Select value={tower} onChange={(e) => { setTower(e.target.value); setFrom(0); setTo(null); }}>
+            <Select value={tower} onChange={(e) => { const t = e.target.value; setTower(t); setTicked(null); setRows((r) => [{ ...r[0], name: nameFor(t, 0) }, { ...r[1], name: nameFor(t, 1) }]); }}>
               {towers.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -181,27 +191,26 @@ export function PlaceOnLevelsModal({
               ))}
             </Select>
           </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={`From ${inSentence(L(space.level))}`}>
-              <Select value={from} onChange={(e) => setFrom(Number(e.target.value))}>
-                {levels.map((l, i) => (
-                  <option key={l.id} value={i}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={`To ${inSentence(L(space.level))}`}>
-              <Select value={toIndex} onChange={(e) => setTo(Number(e.target.value))}>
-                {levels.map((l, i) => (
-                  <option key={l.id} value={i}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <p className="text-xs text-muted">{chosen.length} {inSentence(L(space.level, chosen.length === 1 ? "one" : "many"))} chosen.</p>
+          <fieldset>
+            <legend className="mb-1 font-medium">{L(space.level, "many")} that show this plan</legend>
+            <div className="mb-1 flex gap-3 text-xs">
+              <button type="button" className="text-brand-600 hover:underline" onClick={() => setTicked(new Set(levels.map((l) => l.id)))}>
+                All
+              </button>
+              <button type="button" className="text-brand-600 hover:underline" onClick={() => setTicked(new Set())}>
+                None
+              </button>
+              <span className="ml-auto text-muted">{chosen.length} chosen</span>
+            </div>
+            <div className="grid max-h-44 grid-cols-2 gap-x-3 gap-y-1 overflow-auto rounded-lg border border-line p-2">
+              {levels.map((l) => (
+                <label key={l.id} className="flex items-center gap-2">
+                  <input type="checkbox" className="size-4 accent-brand-600" checked={chosen.some((c) => c.id === l.id)} onChange={() => tick(l.id)} />
+                  <span className="truncate">{l.name}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <Field label="Unit of the drawing" hint={summary?.unitName ? `The file says ${summary.unitName}.` : "The file does not say which unit it uses."}>
             <Select value={String(metres)} onChange={(e) => setMetres(Number(e.target.value))}>
               {!UNITS.some((u) => u.metres === metres) && <option value={String(metres)}>{metres} m per unit</option>}

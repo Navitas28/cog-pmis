@@ -35,6 +35,9 @@ export function PlacementCard({ projectId, file }: { projectId: string; file: De
   const regionType = model.data.space.kind === "stack" ? (model.data.space.regionTypes[0] ?? "") : "";
   const mine = plans.data.placements.filter((p) => p.fileId === file.id);
   const nodes = new Map(model.data.nodes.map((n) => [n.id, n]));
+  // Linking only files the drawing against a location; the 3D view draws placed plans, so say which links draw nothing.
+  const column = model.data.space.kind === "stack" ? model.data.space.column : "";
+  const unplaced = file.nodes.filter((n) => n.nodeType === column && !mine.some((p) => p.columnNodeId === n.id));
   return (
     <Card>
       <CardHeader
@@ -46,6 +49,11 @@ export function PlacementCard({ projectId, file }: { projectId: string; file: De
         }
       />
       <CardBody className="pt-2">
+        {unplaced.length > 0 && (
+          <p role="status" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Linked but not in the 3D view: {unplaced.map((n) => n.name).join(", ")}. A link only files the drawing there. Place it on their {inSentence(L(level, "many"))} to see it.
+          </p>
+        )}
         {mine.length === 0 ? (
           <p className="text-sm text-muted">Not placed yet. A placed plan is drawn on its levels in the 3D view, lined up with the building.</p>
         ) : (

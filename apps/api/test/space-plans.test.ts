@@ -168,6 +168,101 @@ describe("plans on levels", () => {
     await pm.delete(space(`/${id}`)).expect(200);
   });
 
+  describe("built from a drawing", () => {
+    const rect = (x: number, y: number) => ({ box: [x, y, x + 20000, y + 30000], ring: [[x, y], [x + 20000, y], [x + 20000, y + 30000], [x, y + 30000]] });
+    const build = (d: { fileId: string; versionId: string }, over: Record<string, unknown> = {}) => ({
+      fileId: d.fileId,
+      versionId: d.versionId,
+      metresPerUnit: 0.001,
+      pivot: [30000, 15000],
+      anchor: { lon: 77.75, lat: 12.97 },
+      rotationDeg: 0,
+      groundLevelHeightM: 3.6,
+      typicalLevelHeightM: 3,
+      belowGroundLevelHeightM: 3.3,
+      blocks: [
+        { columnNodeId: tower, groundLevelNodeId: levels[0], ...rect(0, 0) },
+        { columnNodeId: tower2, groundLevelNodeId: towerBLevel, ...rect(40000, 0) },
+      ],
+      ...over,
+    });
+    interface Model {
+      origin: { lon: number; lat: number };
+      nodes: { id: string; shape: { source: string; footprint: unknown; heightM: number | null } | null }[];
+    }
+    /** Where a drawing point of a placement lands, metres from the first tower's lower left corner. */
+    const at = (p: Plans["placements"][number], x: number, y: number) => {
+      const t = p.transform;
+      const [c, s] = [Math.cos(t.rotation), Math.sin(t.rotation)];
+      return [c * x * t.metresPerUnit - s * y * t.metresPerUnit + t.east, s * x * t.metresPerUnit + c * y * t.metresPerUnit + t.north];
+    };
+
+    it("writes the traced outlines, stacks the levels and places the sheet on each ground level", async () => {
+      const d = await drawing("Site plan");
+      const res = (await pm.put(space("/from-drawing")).send(build(d)).expect(200)).body as { model: Model; removed: { fileName: string }[] };
+      const shape = (id: string) => res.model.nodes.find((n) => n.id === id)!.shape!;
+      expect(shape(tower).source).toBe("generated");
+      expect(shape(tower).footprint).toBeTruthy();
+      expect(shape(levels[0]!).heightM).toBe(3.6);
+      expect(shape(levels[1]!).heightM).toBe(3);
+      // The plans the earlier tests placed on Tower 1 cannot be lined up with a new outline, so they are named as removed.
+      expect(res.removed.length).toBeGreaterThan(0);
+      const list = (await pm.get(space()).expect(200)).body as Plans;
+      const mine = list.placements.filter((p) => p.fileId === d.fileId);
+      expect(mine.map((p) => p.columnNodeId).sort()).toEqual([tower, tower2].sort());
+      expect(mine.find((p) => p.columnNodeId === tower)!.levelNodeIds).toEqual([levels[0]]);
+      // The two buildings keep the 40 m between them that the sheet draws.
+      const [a, b] = ([[tower, 0], [tower2, 40000]] as const).map(([c, x]) => at(mine.find((p) => p.columnNodeId === c)!, x, 0));
+      expect(Math.hypot(b![0]! - a![0]!, b![1]! - a![1]!)).toBeCloseTo(40, 2);
+    });
+
+    it("moves other plans of a building along when the sheet is built again somewhere else", async () => {
+      const d = await drawing("Site plan again");
+      await pm.put(space("/from-drawing")).send(build(d)).expect(200);
+      const other = await drawing("Upper plan");
+      // The same two spots of the building, drawn elsewhere on another sheet.
+      await pm.put(space()).send(body(other, { levelNodeIds: [levels[2]], references: [{ name: "SW", drawing: [500, 500] }, { name: "SE", drawing: [20500, 500] }] })).expect(200);
+      const gap = async () => {
+        const list = (await pm.get(space()).expect(200)).body as Plans;
+        const on = (f: string) => list.placements.find((p) => p.fileId === f && p.columnNodeId === tower)!;
+        const [g, u] = [at(on(d.fileId), 0, 0), at(on(other.fileId), 500, 500)];
+        return Math.hypot(g[0]! - u[0]!, g[1]! - u[1]!);
+      };
+      expect(await gap()).toBeLessThan(0.02);
+      const res = (await pm.put(space("/from-drawing")).send(build(d, { anchor: { lon: 77.751, lat: 12.971 }, rotationDeg: 30 })).expect(200)).body as { removed: unknown[] };
+      expect(res.removed).toHaveLength(0);
+      expect(await gap()).toBeLessThan(0.02);
+    });
+
+    it("places the other sheets of the set, lined up by their shift, on the levels named", async () => {
+      const main = await drawing("Set ground");
+      const upper = await drawing("Set typical");
+      await pm.put(space("/from-drawing")).send(build(main, {
+        sheets: [{ fileId: upper.fileId, versionId: upper.versionId, shift: [-500000, 70000], levels: [{ columnNodeId: tower, levelNodeIds: [levels[1], levels[3]] }] }],
+      })).expect(200);
+      const list = (await pm.get(space()).expect(200)).body as Plans;
+      const g = list.placements.find((p) => p.fileId === main.fileId && p.columnNodeId === tower)!;
+      const u = list.placements.filter((p) => p.fileId === upper.fileId);
+      expect(u).toHaveLength(1);
+      expect(u[0]!.levelNodeIds.sort()).toEqual([levels[1], levels[3]].sort());
+      // The same spot of the building on both sheets lands in the same place.
+      const [a, b] = [at(g, 1000, 2000), at(u[0]!, -499000, 72000)];
+      expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeLessThan(0.02);
+      await pm.put(space("/from-drawing")).send(build(main, {
+        sheets: [{ fileId: upper.fileId, versionId: upper.versionId, shift: [0, 0], levels: [{ columnNodeId: tower, levelNodeIds: [towerBLevel] }] }],
+      })).expect(400);
+    });
+
+    it("refuses an outline that crosses itself, and a role without locations edit", async () => {
+      const d = await drawing("Bad plan");
+      const bow = { columnNodeId: tower, groundLevelNodeId: levels[0], box: [0, 0, 1000, 1000], ring: [[0, 0], [1000, 1000], [1000, 0], [0, 1000]] };
+      const res = await pm.put(space("/from-drawing")).send(build(d, { blocks: [bow] })).expect(400);
+      expect(JSON.stringify(res.body)).toMatch(/crosses itself/);
+      await site.put(space("/from-drawing")).send(build(d)).expect(403);
+      await outsider.put(space("/from-drawing")).send(build(d)).expect(404);
+    });
+  });
+
   it("goes with the file", async () => {
     const d = await drawing("Deleted plan");
     await pm.put(space()).send(body(d, { levelNodeIds: [levels[0]] })).expect(200);

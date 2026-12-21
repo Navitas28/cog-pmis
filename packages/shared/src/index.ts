@@ -28,5 +28,6 @@ export * from "./design.js";
 export * from "./cad-drawing.js";
 export * from "./cad-geometry.js";
 export * from "./space-frame.js";
+export * from "./space-from-drawing.js";
 export * from "./cad-placement.js";
 export * from "./cad-regions.js";

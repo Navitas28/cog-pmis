@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { cadConverterUrl } from "./converter";
 import { login, pick, watchConsole } from "./helpers";
 
@@ -16,6 +16,12 @@ const skipWithoutConverter = async () => {
   const up = await fetch(`${cadConverterUrl()}/health`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.ok, () => false);
   test.skip(!up, `The CAD converter is not answering at ${cadConverterUrl()}. Start it with \`docker compose up -d\` (service cad-converter).`);
 };
+
+/** Ticks only the first `count` levels in the placement form. */
+async function tickLevels(form: Locator, count: number) {
+  await form.getByRole("button", { name: "None" }).click();
+  for (let i = 0; i < count; i++) await form.locator("fieldset").first().getByRole("checkbox").nth(i).check();
+}
 
 test.describe("design viewer", () => {
   test.beforeAll(skipWithoutConverter);
@@ -163,7 +169,7 @@ test.describe("plans on levels", () => {
     const form = page.getByRole("dialog");
     await expect(form.getByTestId("cad-viewer")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
     // Levels 1 to 3 of the first tower; two reference points typed, three metres apart on the drawing (millimetres) and on the building.
-    await form.getByLabel(/^To /).selectOption({ index: 2 });
+    await tickLevels(form, 3);
     await form.getByLabel("Drawing x of A1").fill("0");
     await form.getByLabel("Drawing y of A1").fill("0");
     await form.getByLabel("East of A1 in metres").fill("10");
@@ -221,7 +227,7 @@ test.describe("plans on levels", () => {
     await page.getByRole("button", { name: /^Place on / }).click();
     const form = page.getByRole("dialog");
     await expect(form.getByTestId("cad-viewer")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
-    await form.getByLabel(/^To /).selectOption({ index: 1 });
+    await tickLevels(form, 2);
     await form.getByLabel("Drawing x of A1").fill("0");
     await form.getByLabel("Drawing y of A1").fill("0");
     // The tower keeps the reference points an earlier plan set: only a new name asks where it is.
@@ -282,7 +288,7 @@ test.describe("plans on levels", () => {
     await page.getByRole("button", { name: /^Place on / }).click();
     const form = page.getByRole("dialog");
     await expect(form.getByTestId("cad-viewer")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
-    await form.getByLabel(/^To /).selectOption({ index: 0 });
+    await tickLevels(form, 1);
     await form.getByLabel("Drawing x of A1").fill("0");
     await form.getByLabel("Drawing y of A1").fill("0");
     await form.getByLabel("Drawing x of D4").fill("3000");

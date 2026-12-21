@@ -2,7 +2,8 @@ import { type LayerRole, LAYER_ROLES, type MappingInput, type MappingResult, typ
 import { useMemo, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Button, ErrorNote, Field, Input, Select } from "@/components/ui";
-import { useMapping, useRemoveRegion, useSaveMapping } from "@/features/space/hooks/useSpace";
+import { useMapping, useRemoveRegion, useSaveMapping, useSpaceModel } from "@/features/space/hooks/useSpace";
+import { type CreatedRoom, FindRoomsPanel } from "./FindRoomsPanel";
 import { PickInsidePanel } from "./PickInsidePanel";
 import { inSentence, useLabels } from "@/lib/labels";
 
@@ -21,6 +22,8 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
   const save = useSaveMapping(projectId, placement.id);
   const removeRegion = useRemoveRegion(projectId, placement.id);
   const [pickOpen, setPickOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const model = useSpaceModel(projectId);
   const [pattern, setPattern] = useState<string | null>(null);
   const [levelId, setLevelId] = useState<string | null>(null);
   // What the person chose, by level and region key; a blank "" leaves a region out, a missing key takes the match.
@@ -75,6 +78,14 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
     if (!input) return;
     save.mutate(input, { onSuccess: (r) => { setResult(r); toast("ok", `${r.written} ${inSentence(regionTypeLabel)} shaped`); }, onError: (e) => toast("error", e.message) });
   };
+  // The rooms just made are saved with everything already chosen, so they are drawn at once.
+  const saveCreated = (rooms: CreatedRoom[]) => {
+    const input = body();
+    if (!input) return;
+    const fresh = new Set(rooms.map((r) => `${r.levelNodeId}:${r.regionKey}`));
+    const regions = [...input.regions.filter((r) => !fresh.has(`${r.levelNodeId}:${r.regionKey}`)), ...rooms];
+    save.mutate({ ...input, regions }, { onSuccess: (r) => { setResult(r); setFindOpen(false); toast("ok", `${r.written} ${inSentence(regionTypeLabel)} shaped`); }, onError: (e) => toast("error", e.message) });
+  };
   const mappedHere = data && level ? data.regions.filter((r) => valueOf(r.key)).length : 0;
 
   return (
@@ -93,6 +104,13 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
         </>
       }
     >
+      {data && level && model.data && (
+        <details className="mb-2 rounded-lg border border-line px-3 py-2" open={findOpen} onToggle={(e) => setFindOpen((e.target as HTMLDetailsElement).open)}>
+          <summary className="cursor-pointer text-sm font-medium">Find rooms from their names on the plan</summary>
+          <p className="my-2 text-xs text-muted">Each room found becomes a location on {level.name} and takes its own progress. Check the list first.</p>
+          {findOpen && <FindRoomsPanel projectId={projectId} placement={placement} model={model.data} level={level} onCreated={saveCreated} />}
+        </details>
+      )}
       {data && (
         <details className="mb-4 rounded-lg border border-line px-3 py-2" open={pickOpen} onToggle={(e) => setPickOpen((e.target as HTMLDetailsElement).open)}>
           <summary className="cursor-pointer text-sm font-medium">Pick rooms by clicking inside them{data.regions.some((r) => r.manual) ? ` (${data.regions.filter((r) => r.manual).length} picked)` : ""}</summary>

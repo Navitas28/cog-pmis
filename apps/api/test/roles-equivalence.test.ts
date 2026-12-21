@@ -262,6 +262,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "SpacePlansController.removeRegion": ["project_manager"],
   "SpacePlansController.updateVersion": ["project_manager"],
   "SpacePlansController.place": ["project_manager"],
+  "SpacePlansController.fromDrawing": ["project_manager"],
   "SpacePlansController.remove": ["project_manager"],
   "DesignController.atNode": "any",
   "DesignController.setNodes": ["project_manager"],

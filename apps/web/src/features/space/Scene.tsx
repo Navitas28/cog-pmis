@@ -163,12 +163,18 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
     }
     return out;
   }, [isolatedId, selectedId, prisms, model.nodes, regionNodes]);
-  // Plans show on every level with the toggle, else on the isolated node's levels.
+  // Plans show on the isolated node's levels, else on every level with the toggle.
   const planLevels = useMemo(() => {
-    if (showPlans) return new Set(prisms.map((p) => p.nodeId));
-    if (!isolatedId) return new Set<string>();
-    return subtreeLevels(isolatedId, prisms, new Map(model.nodes.map((n) => [n.id, n])));
+    // Something shown on its own keeps only its own plans: the others would be drawn over it.
+    if (isolatedId) return subtreeLevels(isolatedId, prisms, new Map(model.nodes.map((n) => [n.id, n])));
+    return showPlans ? new Set(prisms.map((p) => p.nodeId)) : new Set<string>();
   }, [showPlans, isolatedId, prisms, model.nodes]);
+  // Walls stand up only when one level is on its own: on a stack they would be buried in the level above.
+  const wallLevel = useMemo(() => {
+    if (!isolatedId) return null;
+    const ids = [...subtreeLevels(isolatedId, prisms, new Map(model.nodes.map((n) => [n.id, n])))];
+    return ids.length === 1 ? ids[0]! : null;
+  }, [isolatedId, prisms, model.nodes]);
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
   const site = useMemo<Vec3[] | null>(() => (model.origin && model.site ? model.site.coordinates[0]!.map((p) => toLocal(model.origin!, p as [number, number])).map(([x, y]) => [x, 0.02, -y]) : null), [model]);
 
@@ -263,7 +269,7 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
             onMesh={onMesh}
           />
         )}
-        {plans && plans.length > 0 && <PlanLayers projectId={model.projectId} placements={plans} prisms={prisms} visible={planLevels} liftRef={liftRef} />}
+        {plans && plans.length > 0 && <PlanLayers projectId={model.projectId} placements={plans} prisms={prisms} visible={planLevels} walls={wallLevel} liftRef={liftRef} />}
         <ContactShadows position={[0, CONTACT_Y, 0]} scale={radius * 3} resolution={1024} blur={2.6} far={Math.max(4, radius * 0.6)} opacity={0.5} color="#2b2750" />
         <CameraRig bounds={bounds} view={view} focus={focus} reframe={reframe} insetRight={rightInset} labelRoom={labelRoom} insetY={insetY} />
         <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />

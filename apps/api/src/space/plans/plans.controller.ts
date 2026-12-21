@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
-import { type LayerRole, manualRegionInput, mappingInput, placementInput } from "@pmis/shared";
+import { type LayerRole, fromDrawingInput, manualRegionInput, mappingInput, placementInput } from "@pmis/shared";
 import { parseInput } from "../../common/errors";
 import { Ctx, Permission, type RequestContext } from "../../common/request-context";
+import { FromDrawingService } from "./from-drawing.service";
 import { SpaceMappingService } from "./mapping.service";
 import { SpacePlansService } from "./plans.service";
 
@@ -11,6 +12,7 @@ export class SpacePlansController {
   constructor(
     private readonly plans: SpacePlansService,
     private readonly mapping: SpaceMappingService,
+    private readonly drawing: FromDrawingService,
   ) {}
 
   @Get()
@@ -23,6 +25,13 @@ export class SpacePlansController {
   @Permission("locations", "edit")
   place(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
     return this.plans.place(ctx, projectId, parseInput(placementInput, body));
+  }
+
+  /** Builds the outlines, the levels and the plans from one sheet that shows every building. */
+  @Put("from-drawing")
+  @Permission("locations", "edit")
+  fromDrawing(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.drawing.build(ctx, projectId, parseInput(fromDrawingInput, body));
   }
 
   @Delete(":id")

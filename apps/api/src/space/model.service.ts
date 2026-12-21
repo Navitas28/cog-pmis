@@ -48,6 +48,13 @@ export class SpaceModelService {
     };
   }
 
+  /** The origin as `get` would give it from inside a transaction that is changing shapes. */
+  async originIn(tx: Tx, tenantId: string, projectId: string) {
+    const [nodes, place] = await Promise.all([this.nodes(tenantId, projectId, tx), this.place(tenantId, projectId, tx)]);
+    const first = nodes.find((n) => n.shape?.footprint)?.shape?.footprint ?? null;
+    return place.origin ?? (first ? await this.centroid(first, tx) : null);
+  }
+
   /** The origin of the project's local frame (the same as `get` gives), or null when nothing is placed yet. */
   async origin(ctx: RequestContext, projectId: string) {
     return (await this.get(ctx, projectId)).origin;
@@ -198,8 +205,8 @@ export class SpaceModelService {
   }
 
   /** Every location node of the project in tree order (siblings by sort), with its shape and resolved footprint. */
-  private async nodes(tenantId: string, projectId: string): Promise<SpaceNode[]> {
-    const res = await this.db.execute(sql`
+  private async nodes(tenantId: string, projectId: string, db: Db | Tx = this.db): Promise<SpaceNode[]> {
+    const res = await db.execute(sql`
       select n.id, n.parent_id, n.node_type, n.code, n.name, n.sort, nlevel(n.path) - 1 as depth,
              n.from_chainage::float8 as from_chainage, n.to_chainage::float8 as to_chainage, n.side,
              s.source, ST_AsGeoJSON(s.footprint, 7) as footprint, s.base_elevation_m::float8 as base, s.height_m::float8 as height
@@ -237,8 +244,8 @@ export class SpaceModelService {
    * The site polygon, the alignment (first by name, as SpatialService and ProgressService.linear take it) with its
    * cross-section, the origin from the site or the alignment, and the bounds of everything placed.
    */
-  private async place(tenantId: string, projectId: string) {
-    const res = await this.db.execute(sql`
+  private async place(tenantId: string, projectId: string, db: Db | Tx = this.db) {
+    const res = await db.execute(sql`
       select GeometryType(p.geom) as site_type, ST_AsGeoJSON(p.geom, 7) as site, ST_AsGeoJSON(ST_Centroid(p.geom), 7) as site_centre,
              a.id as alignment_id, a.name, a.start_chainage::float8 as s, a.end_chainage::float8 as e,
              GeometryType(a.geom) as line_type, ST_AsGeoJSON(a.geom, 7) as line, ST_Length(a.geom::geography) as length_m,
@@ -293,14 +300,14 @@ export class SpaceModelService {
     };
   }
 
-  private async assertValid(tx: Tx, geojson: string) {
+  async assertValid(tx: Tx, geojson: string) {
     const r = await tx.execute(sql`select ST_IsValid(g) as ok, ST_IsValidReason(g) as why from (select ST_SetSRID(ST_GeomFromGeoJSON(${geojson}), 4326) as g) x`);
     const row = r.rows[0] as { ok: boolean; why: string };
     if (!row.ok) throw new BadRequestException({ message: `The footprint is not valid: ${row.why}`, code: INVALID_FOOTPRINT });
   }
 
-  private async centroid(polygon: SpacePolygon) {
-    const res = await this.db.execute(sql`select ST_AsGeoJSON(ST_Centroid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(polygon)}), 4326)), 7) as c`);
+  private async centroid(polygon: SpacePolygon, db: Db | Tx = this.db) {
+    const res = await db.execute(sql`select ST_AsGeoJSON(ST_Centroid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(polygon)}), 4326)), 7) as c`);
     const g = jsonOrNull((res.rows[0] as Record<string, unknown>).c) as { coordinates: [number, number] };
     return { lon: g.coordinates[0], lat: g.coordinates[1] };
   }

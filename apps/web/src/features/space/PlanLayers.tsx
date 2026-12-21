@@ -1,6 +1,7 @@
 import type { PlacementView } from "@pmis/shared";
-import { type RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 import { CadPlanLayer } from "@/features/cad/plan/CadPlanLayer";
+import { CadWallLayer } from "@/features/cad/plan/CadWallLayer";
 import type { LevelPrism } from "./geometry/massing";
 
 /** A hair above a level's top, so a plan never fights the slab it lies on. */
@@ -11,24 +12,30 @@ export const planDrawingUrl = (projectId: string, p: Pick<PlacementView, "fileId
 /**
  * The plans placed on levels (plan slice 5): one drawing on each of its placement's levels, shown for the levels in
  * `visible` (an isolated level, or every level when the plans toggle is on). The drawing loads once however many levels
- * show it. Outside the picking structure of the building, so plan lines are never raycast.
+ * show it. Outside the picking structure of the building, so plan lines are never raycast. `walls` names the one level,
+ * shown alone, whose wall lines also stand up.
  */
-export function PlanLayers({ projectId, placements, prisms, visible, liftRef }: { projectId: string; placements: PlacementView[]; prisms: LevelPrism[]; visible: ReadonlySet<string>; liftRef: RefObject<Map<string, number>> }) {
+export function PlanLayers({ projectId, placements, prisms, visible, walls, liftRef }: { projectId: string; placements: PlacementView[]; prisms: LevelPrism[]; visible: ReadonlySet<string>; walls?: string | null; liftRef: RefObject<Map<string, number>> }) {
   return (
     <>
       {placements.flatMap((p) =>
         prisms
           .filter((l) => p.levelNodeIds.includes(l.nodeId) && visible.has(l.nodeId))
-          .map((l) => (
-            <CadPlanLayer
-              key={`${p.id}:${l.nodeId}`}
-              drawingUrl={planDrawingUrl(projectId, p)}
-              clip={p.clip}
-              transform={p.transform}
-              y={l.topM + PLAN_LIFT_M}
-              lift={() => liftRef.current.get(l.nodeId) ?? 0}
-            />
-          )),
+          .map((l) => {
+            const at = {
+              drawingUrl: planDrawingUrl(projectId, p),
+              clip: p.clip,
+              transform: p.transform,
+              y: l.topM + PLAN_LIFT_M,
+              lift: () => liftRef.current.get(l.nodeId) ?? 0,
+            };
+            return (
+              <Fragment key={`${p.id}:${l.nodeId}`}>
+                <CadPlanLayer {...at} />
+                {walls === l.nodeId && <CadWallLayer {...at} />}
+              </Fragment>
+            );
+          }),
       )}
     </>
   );

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
-import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, Plus, RotateCw, Ruler, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, Box, FileUp, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, Plus, RotateCw, Ruler, Table2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
@@ -27,6 +27,7 @@ import { FLOATING_SHADOW } from "./scene-utils";
 import { Scene } from "./Scene";
 import { SectionSlicer } from "./SectionSlicer";
 import { columnsOf } from "./setup/answers";
+import { FromDrawingModal } from "./setup/FromDrawingModal";
 import { Breadcrumbs, trailOf } from "./ui/Breadcrumbs";
 import { ModeSwitch } from "./ui/ModeSwitch";
 import { NodePanel } from "./ui/NodePanel";
@@ -53,6 +54,7 @@ export function SpacePage(): ReactNode {
   const { can } = useAccess();
   const [setup, setSetup] = useState<{ columnNodeId: string | null } | null>(null);
   const [intro, setIntro] = useState(false);
+  const [fromDrawing, setFromDrawing] = useState(false);
   // The first setup was closed: an empty state offers it again.
   const [dismissed, setDismissed] = useState(false);
   const L = useLabels();
@@ -88,6 +90,20 @@ export function SpacePage(): ReactNode {
 
   const settings = project.data.settings;
   const canEdit = can("locations", "edit");
+  const canTrace = canEdit && can("design", "view") && model.data.space.kind === "stack";
+  const drawingModal = fromDrawing && (
+    <FromDrawingModal
+      projectId={projectId}
+      model={model.data}
+      onClose={() => setFromDrawing(false)}
+      onBuilt={() => {
+        setFromDrawing(false);
+        setSetup(null);
+        setDismissed(false);
+        setIntro(true);
+      }}
+    />
+  );
   if (needsSetup && (!canEdit || (dismissed && !setup))) {
     return (
       <Frame>
@@ -111,6 +127,14 @@ export function SpacePage(): ReactNode {
   if (setup || needsSetup) {
     return (
       <Frame>
+        {drawingModal}
+        {canTrace && (
+          <div className="absolute bottom-16 right-4 z-20">
+            <Button size="sm" onClick={() => setFromDrawing(true)} data-testid="space-from-drawing">
+              <FileUp className="size-4" /> Build from a drawing instead
+            </Button>
+          </div>
+        )}
         <SpaceSetup
           projectId={projectId}
           model={model.data}
@@ -132,6 +156,7 @@ export function SpacePage(): ReactNode {
 
   return (
     <Frame>
+      {drawingModal}
       <SpaceView
         project={project.data}
         model={model.data}
@@ -142,6 +167,7 @@ export function SpacePage(): ReactNode {
         intro={intro}
         onIntroDone={() => setIntro(false)}
         onEditModel={canEdit ? (columnNodeId) => setSetup({ columnNodeId }) : undefined}
+        onFromDrawing={canTrace ? () => setFromDrawing(true) : undefined}
       />
     </Frame>
   );
@@ -176,6 +202,7 @@ function SpaceView({
   intro,
   onIntroDone,
   onEditModel,
+  onFromDrawing,
 }: {
   project: Project;
   model: SpaceModel;
@@ -186,6 +213,7 @@ function SpaceView({
   intro: boolean;
   onIntroDone: () => void;
   onEditModel?: (columnNodeId: string | null) => void;
+  onFromDrawing?: () => void;
 }) {
   const L = useLabels();
   const qc = useQueryClient();
@@ -193,7 +221,10 @@ function SpaceView({
   const [reframe, setReframe] = useState(0);
   const introTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(introTimer.current), []);
-  const [isolatedRaw, setIsolatedId] = useState<string | null>(null);
+  // Arriving from "Show in 3D" (plans on, a level selected) shows that level alone, else the levels above hide its plan.
+  const [isolatedRaw, setIsolatedId] = useState<string | null>(() =>
+    search.plans && search.node && model.space.kind === "stack" && model.nodes.some((n) => n.id === search.node && n.nodeType === (model.space as { level: string }).level) ? search.node : null,
+  );
   const [tableOpen, setTableOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
@@ -383,6 +414,7 @@ function SpaceView({
                     shortcut="F"
                     testId="space-immersive"
                   />
+                  {onFromDrawing && <PillButton icon={FileUp} label="Build from a drawing" iconOnly onClick={onFromDrawing} testId="space-from-drawing" />}
                   {onEditModel && (
                     <PillButton
                       icon={PencilRuler}
