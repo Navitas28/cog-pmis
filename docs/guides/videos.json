@@ -1251,7 +1251,7 @@
         "videoHash": "250cc68e6f22e355",
         "playlistId": "PLEodbCw78E8k",
         "playlistItemId": "UExFb2RiQ3c3OEU4ay4xMkVGQjNCMUM1N0RFNEUx",
-        "metadataHash": "f12515d78eeff09c",
+        "metadataHash": "4eca8c1ccdda04f4",
         "replaced": []
       },
       "status": "in-playlist"
@@ -1303,8 +1303,8 @@
         "height": 675
       },
       "contentHash": "42d96da0d8f1c371",
-      "videoHash": "21f2bb7e6915e973",
-      "durationSeconds": 136.43,
+      "videoHash": "21156d553d261097",
+      "durationSeconds": 134.994,
       "chapters": [
         {
           "title": "Introduction",
@@ -1312,23 +1312,30 @@
         },
         {
           "title": "Submit for approval",
-          "start": 14.029
+          "start": 13.66
         },
         {
           "title": "Who decides",
-          "start": 40.129
+          "start": 39.147
         },
         {
           "title": "Approve",
-          "start": 70.703
+          "start": 70.123
         },
         {
           "title": "Confirmed items",
-          "start": 99.118
+          "start": 98.145
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SHhMUfuawjY",
+        "videoHash": "21156d553d261097",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay41MzJCQjBCNDIyRkJDN0VD",
+        "metadataHash": "7af0dc076c6ecfef",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.9",
@@ -1371,8 +1378,8 @@
         "height": 702
       },
       "contentHash": "783cbd520e3d82a5",
-      "videoHash": "067fc522e144b4cb",
-      "durationSeconds": 125.871,
+      "videoHash": "988b015dcad42396",
+      "durationSeconds": 126.702,
       "chapters": [
         {
           "title": "Introduction",
@@ -1380,23 +1387,30 @@
         },
         {
           "title": "Company default or project's own",
-          "start": 12.227
+          "start": 12.097
         },
         {
           "title": "Review period and close day",
-          "start": 32.195
+          "start": 31.306
         },
         {
           "title": "Thresholds",
-          "start": 62.964
+          "start": 62.073
         },
         {
           "title": "Customer",
-          "start": 91.46
+          "start": 91.964
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "xJ_blTM3u-o",
+        "videoHash": "988b015dcad42396",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay5DQUNERDQ2NkIzRUQxNTY1",
+        "metadataHash": "53433bdcebf47ecb",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.1",
@@ -1445,8 +1459,8 @@
         "height": 822
       },
       "contentHash": "fea6dde3c2ea5779",
-      "videoHash": "69c88dd22a4c8cce",
-      "durationSeconds": 185.688,
+      "videoHash": "7838dcdff325d96b",
+      "durationSeconds": 184.216,
       "chapters": [
         {
           "title": "Introduction",
@@ -1454,27 +1468,34 @@
         },
         {
           "title": "Upload the file",
-          "start": 13.802
+          "start": 13.584
         },
         {
           "title": "What each outline level is",
-          "start": 49.536
+          "start": 49.06
         },
         {
           "title": "Issues to check",
-          "start": 99.601
+          "start": 97.627
         },
         {
           "title": "Preview",
-          "start": 122.477
+          "start": 120.317
         },
         {
           "title": "Create",
-          "start": 146.087
+          "start": 143.605
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "-KtzIo6a0co",
+        "videoHash": "7838dcdff325d96b",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "d9e941b8b8f5cb03",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.2",
@@ -1520,8 +1541,8 @@
         "height": 716
       },
       "contentHash": "9fa1d453e569b348",
-      "videoHash": "d2b362c196667495",
-      "durationSeconds": 133.135,
+      "videoHash": "8329936b48f83ab1",
+      "durationSeconds": 133.198,
       "chapters": [
         {
           "title": "Introduction",
@@ -1529,23 +1550,30 @@
         },
         {
           "title": "To fix and warnings",
-          "start": 12.908
+          "start": 12.269
         },
         {
           "title": "What each gap blocks",
-          "start": 34.771
+          "start": 33.245
         },
         {
           "title": "Fix links",
-          "start": 62.215
+          "start": 61.736
         },
         {
           "title": "Set the customer",
-          "start": 83.789
+          "start": 83.375
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "dY3YmmaHnxE",
+        "videoHash": "8329936b48f83ab1",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "14600fd2ca44e568",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.3",
