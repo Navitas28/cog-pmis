@@ -110,7 +110,7 @@ export type TaskUpdateInput = z.infer<typeof taskUpdateInput>;
 // ---------- Notifications ----------
 
 /** Why someone is notified. */
-export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder"] as const;
+export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder", "gst_lookup_done"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /**
@@ -121,7 +121,8 @@ export const NOTIFICATION_CHANNELS = ["email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /** Per kind, whether it also goes by email. The tenant (or project) setting `notificationEmail` has this shape. */
-export const notificationEmailSetting = z.object(Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, z.boolean()])) as Record<NotificationKind, z.ZodBoolean>);
+export const notificationEmailSetting = // A kind added later reads as on for a company whose saved setting does not mention it yet.
+z.object(Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, z.boolean().default(true)])) as Record<NotificationKind, z.ZodDefault<z.ZodBoolean>>);
 export type NotificationEmailSetting = z.infer<typeof notificationEmailSetting>;
 
 /** A person's own choices, each overriding the setting for that kind; a kind left out follows the setting. */

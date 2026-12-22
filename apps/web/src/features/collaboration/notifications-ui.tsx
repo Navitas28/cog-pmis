@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { NotificationKind } from "@pmis/shared";
-import { AtSign, Bell, CalendarClock, CheckCheck, ListTodo, Settings2 } from "lucide-react";
+import { AtSign, Bell, CalendarClock, CheckCheck, FileCheck2, ListTodo, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Spinner } from "@/components/ui";
@@ -16,7 +16,7 @@ import type { NotificationPage, NotificationView } from "./types";
 /** How often the unread count is fetched again while the app is open. */
 const POLL_MS = 30_000;
 
-const KIND_ICON: Record<NotificationKind, typeof Bell> = { mention: AtSign, task_assigned: ListTodo, task_reminder: CalendarClock };
+const KIND_ICON: Record<NotificationKind, typeof Bell> = { mention: AtSign, task_assigned: ListTodo, task_reminder: CalendarClock, gst_lookup_done: FileCheck2 };
 
 export function useUnreadCount() {
   return useQuery({

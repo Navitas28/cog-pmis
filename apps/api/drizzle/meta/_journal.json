@@ -57,6 +57,27 @@
       "when": 1797914702071,
       "tag": "0007_import_batch_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797932772885,
+      "tag": "0008_party_gst_background_fetch",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797935973869,
+      "tag": "0009_gst_fetch_cooldown",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797938168445,
+      "tag": "0010_party_gst_batch_index",
+      "breakpoints": true
     }
   ]
 }

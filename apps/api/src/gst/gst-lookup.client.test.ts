@@ -55,9 +55,13 @@ describe("GstLookupClient", () => {
     reply(200, { success: false, message: "API key not found" });
     await expect(client.lookup("27AAPFU0939F1Z8")).rejects.toMatchObject({ aboutGstin: false });
     // Any other "success: false" is the provider's own trouble, not a fact about the GSTIN, and is asked again.
+    const odd = reply(200, { success: false, message: "Gateway busy" });
+    odd.mockClear();
+    await expect(client.lookup("27AAPFU0939F1Z6")).rejects.toMatchObject({ aboutGstin: false, quota: false, message: "The GST lookup failed: Gateway busy" });
+    // A used-up plan is told apart, so callers stop asking and try again later; it is no fact about the GSTIN either.
     const trouble = reply(200, { success: false, message: "Monthly quota exceeded" });
     trouble.mockClear();
-    await expect(client.lookup("27AAPFU0939F1Z7")).rejects.toMatchObject({ aboutGstin: false, message: "The GST lookup failed: Monthly quota exceeded" });
+    await expect(client.lookup("27AAPFU0939F1Z7")).rejects.toMatchObject({ aboutGstin: false, quota: true });
     await expect(client.lookup("27AAPFU0939F1Z7")).rejects.toBeInstanceOf(GstLookupError);
     expect(trouble).toHaveBeenCalledTimes(2);
     reply(200, { success: true, data: { unknown: 1 } });
