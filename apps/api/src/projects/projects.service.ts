@@ -226,8 +226,8 @@ export class ProjectsService {
       if (!party) throw new NotFoundException("Party not found");
       const { label } = await tenantLabels(tx, ctx.tenantId);
       if (party.roles.includes("own")) throw new ConflictException(`${party.name} is your own company and cannot be removed.`);
-      const where = await partyUses(tx, ctx.tenantId, id, label);
-      if (where.length) throw new ConflictException(`${party.name} is used by ${[...new Set(where)].join(", ")}, so it cannot be removed. Remove or change those first.`);
+      const where = (await partyUses(tx, ctx.tenantId, [id], label)).get(id);
+      if (where) throw new ConflictException(`${party.name} is in use (${where.join(", ")}), so it cannot be removed. Remove or change those first.`);
       await tx.delete(parties).where(and(eq(parties.id, id), eq(parties.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_party", entityType: "party", entityId: id, before: party }, tx);
     });

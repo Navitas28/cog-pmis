@@ -19,7 +19,7 @@ export class GstLookupError extends Error {
 const CACHE_MS = 60 * 60 * 1000;
 const CACHE_MAX = 2000;
 /** What the provider says when it has no registration for a GSTIN. */
-const NOT_FOUND = /invalid gst|no gst details|not found|no registration/i;
+const NOT_FOUND = /invalid gst number|no gst details found/i;
 
 /**
  * The GSTIN lookup (ADR 0035): `GET https://{host}/getGSTDetailsUsingGST/{gstin}` with the provider's key in the

@@ -84,8 +84,8 @@ export class PartyImportAdapter implements ImportAdapter {
    * writes the problem itself: whatever a "GST problem" column holds is dropped here.
    * When a party's GSTIN changes, what was saved from the old one is emptied first, also what the sheet repeats of it
    * (an export of the parties, one GSTIN edited, then imported again), so it cannot outlive its number.
-   * The check step keeps what it looked up with the batch, and the commit reads that instead of asking the provider
-   * again inside its transaction, so the commit saves what the check showed.
+   * The check step keeps what it looked up with the batch, and the commit reads that and never asks the provider
+   * inside its transaction, so the commit saves what the check showed.
    */
   async prepare(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[], db: DbOrTx): Promise<string[]> {
     const warn = (r: ValidatedRow, message: string) => r.issues.push({ field: "taxId", column: null, message, level: "warning" });
@@ -98,7 +98,8 @@ export class PartyImportAdapter implements ImportAdapter {
       const typed = typeof r.row.taxId === "string" ? r.row.taxId.trim() : "";
       if (gstinOf(typed)) r.row.taxId = gstinOf(typed);
       const old = saved.get(String(r.row.name).trim().toLowerCase());
-      const changed = !!old && (gstinOf(old.values.taxId) ?? "") !== (gstinOf(typed) ?? typed);
+      // Both sides the same way, so an unchanged tax id that is not a GSTIN (a PAN kept as typed) is not a change.
+      const changed = !!old && normalizeGstin(String(old.values.taxId ?? "")) !== normalizeGstin(typed);
       if (changed) {
         for (const [field] of GST_FIELDS) if (blank(r.row[field]) || r.row[field] === old!.values[field]) r.row[field] = null;
       }
@@ -115,7 +116,8 @@ export class PartyImportAdapter implements ImportAdapter {
     const kept = scope.phase === "commit" ? await this.keptLookups(scope, db) : {};
     const found = new Map<string, GstDetails | GstLookupError>();
     for (const [g, k] of Object.entries(kept)) found.set(g, "details" in k ? k.details : new GstLookupError(k.error, k.aboutGstin));
-    const todo = [...new Set(valid.map((r) => String(r.row.taxId)))].filter((g) => !found.has(g));
+    // The commit never calls the provider, inside its transaction: a GSTIN the check did not reach imports without details, as the check showed.
+    const todo = scope.phase === "commit" ? [] : [...new Set(valid.map((r) => String(r.row.taxId)))].filter((g) => !found.has(g));
     const warnings: string[] = [];
     if (todo.length > MAX_LOOKUPS) warnings.push(`Details were fetched for the first ${MAX_LOOKUPS} GSTINs only; import the rest in another file.`);
     const queue = todo.slice(0, MAX_LOOKUPS);
@@ -210,9 +212,10 @@ export class PartyImportAdapter implements ImportAdapter {
       if (r.member) return `${party} ${r.name} has people who work for it.`;
     }
     // Anything else that points at a party (an order, a proposal, an expense, a snag) would stop the delete with a raw database error.
+    const used = await partyUses(tx, scope.ctx.tenantId, created.map((r) => r.id), scope.label);
     for (const r of created) {
-      const uses = await partyUses(tx, scope.ctx.tenantId, r.id, scope.label);
-      if (uses.length) return `${party} ${r.name} is used by ${uses.join(", ")}.`;
+      const uses = used.get(r.id);
+      if (uses) return `${party} ${r.name} is in use (${uses.join(", ")}).`;
     }
     return null;
   }

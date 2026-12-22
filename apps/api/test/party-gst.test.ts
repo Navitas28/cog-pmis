@@ -54,6 +54,8 @@ const DETAILS: Record<string, GstDetails> = {
   [LAPSED]: { legalName: "LAPSED TRADERS", tradeName: null, address: null, state: "Tamil Nadu", status: "Cancelled" },
   [CANCELLED]: { legalName: "GAMMA TRADERS", tradeName: null, address: null, state: "Gujarat", status: "Cancelled" },
 };
+/** GSTINs the fake provider knows for the big-file test. */
+const bulk = new Set<string>();
 const calls: string[] = [];
 /** While true the provider does not answer in time. */
 let down = false;
@@ -62,7 +64,7 @@ const gstLookup = {
   async lookup(g: string) {
     calls.push(g);
     if (down) throw new GstLookupError("The GST lookup did not answer in time.");
-    const d = DETAILS[g];
+    const d = DETAILS[g] ?? (bulk.has(g) ? { legalName: `BULK ${g}`, tradeName: null, address: null, state: "Bihar", status: "Active" } : undefined);
     if (!d) throw new GstLookupError("No registration was found for this GSTIN.", true);
     return d;
   },
@@ -284,6 +286,27 @@ describe("party GST problems and removal", () => {
     expect(await partyRow("Once")).toMatchObject({ tax_id: G7, legal_name: "SEVEN LTD" });
   });
 
+  it("keeps the details of a party whose tax id is not a GSTIN when it is imported again unchanged", async () => {
+    await importRows([[name("Pan holder"), "Vendor", "ABCDE1234F"]]);
+    await db.query(`update parties set legal_name = 'PAN HOLDER LTD', address = '9 Ninth Road', state = 'Goa', gst_status = 'Active' where name = $1`, [name("Pan holder")]);
+    await importRows([[name("Pan holder"), "Vendor", "ABCDE1234F"]]);
+    expect(await partyRow("Pan holder")).toMatchObject({ tax_id: "ABCDE1234F", legal_name: "PAN HOLDER LTD", address: "9 Ninth Road" });
+  });
+
+  it("never calls the provider in the commit: GSTINs past the limit import without details and say so", async () => {
+    const ids = Array.from({ length: 205 }, (_, i) => gstin("10", 5000 + i));
+    for (const g of ids) bulk.add(g);
+    const rows = ids.map((g, i) => [name(`Bulk ${i}`), "Vendor", g]);
+    calls.length = 0;
+    const { id, batch } = await dryRun(admin, await xlsx([["Name", "Roles", "GSTIN"], ...rows]));
+    expect(calls.length).toBe(200);
+    expect(batch.warnings.join(" ")).toContain("first 200");
+    await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+    expect(calls.length).toBe(200);
+    const left = (await db.query(`select count(*)::int as n from parties where name like $1 and legal_name is null`, [`${unique} Bulk %`])).rows[0].n;
+    expect(left).toBe(5);
+  });
+
   it("shows a check digit problem for a party that was saved before the lookup existed", async () => {
     const bad = FIXED.slice(0, 14) + (FIXED[14] === "A" ? "B" : "A");
     await db.query(`insert into parties (id, tenant_id, name, roles, tax_id) select gen_random_uuid(), id, $1, '{vendor}', $2 from tenants where code = 'navkar'`, [name("Old"), bad]);
@@ -305,7 +328,7 @@ describe("party GST problems and removal", () => {
     expect((await admin.delete(`/api/v1/parties/${own.id}`).expect(409)).body.message).toContain("your own company");
     const customer = all.find((p) => p.name === "Skyline Developers Pvt Ltd" || p.roles.includes("customer"))!;
     const used = (await admin.delete(`/api/v1/parties/${customer.id}`).expect(409)).body.message as string;
-    expect(used).toContain(`${customer.name} is used by`);
+    expect(used).toContain(`${customer.name} is in use (`);
     expect(used).toContain("cannot be removed");
   });
 

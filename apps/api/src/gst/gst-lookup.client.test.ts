@@ -49,8 +49,11 @@ describe("GstLookupClient", () => {
     // A wrong path or host is not a fact about the GSTIN.
     reply(404, {});
     await expect(client.lookup("27AAPFU0939F1Z3")).rejects.toMatchObject({ aboutGstin: false });
-    reply(200, { success: false, message: "GSTIN not found" });
-    await expect(client.lookup("27AAPFU0939F1Z4")).rejects.toMatchObject({ aboutGstin: true, message: "GSTIN not found" });
+    reply(200, { success: false, message: "Invalid GST number! or No GST Details found " });
+    await expect(client.lookup("27AAPFU0939F1Z4")).rejects.toMatchObject({ aboutGstin: true, message: "Invalid GST number! or No GST Details found" });
+    // A fault that happens to say "not found" is still the provider's trouble.
+    reply(200, { success: false, message: "API key not found" });
+    await expect(client.lookup("27AAPFU0939F1Z8")).rejects.toMatchObject({ aboutGstin: false });
     // Any other "success: false" is the provider's own trouble, not a fact about the GSTIN, and is asked again.
     const trouble = reply(200, { success: false, message: "Monthly quota exceeded" });
     trouble.mockClear();
