@@ -46,6 +46,24 @@ interface PlacementRow {
   pattern: string;
 }
 
+function toPlacement(row: Record<string, unknown>): PlacementRow {
+  return {
+    id: String(row.id),
+    fileId: String(row.file_id),
+    versionId: String(row.version_id),
+    transform: row.transform as PlanTransform,
+    clip: (row.clip as PlacementRow["clip"]) ?? null,
+    pattern: String(row.region_pattern ?? DEFAULT_REGION_PATTERN),
+  };
+}
+
+/** Rounded to a hundredth of a unit, so picking the same room twice finds the same region. */
+function manualKey(ring: number[]) {
+  return `m${createHash("sha1").update(ring.map((v) => Math.round(v * 100)).join(",")).digest("hex").slice(0, 11)}`;
+}
+
+const offsetShift = (from: CadDrawing, to: CadDrawing): [number, number] => [from.offset[0] - to.offset[0], from.offset[1] - to.offset[1]];
+
 /**
  * Model mapping of a placed plan (ADR 0039, plan slice 6): which layers hold rooms, which region becomes which location
  * node on each placed level, and the shapes that follow. Saving writes `dxf` node shapes with the placement as their
@@ -97,15 +115,7 @@ export class SpaceMappingService {
       for (const r of input.regions) {
         await tx.execute(sql`insert into model_mappings (tenant_id, placement_id, kind, source_key, level_node_id, node_id) values (${ctx.tenantId}, ${placementId}, 'region', ${r.regionKey}, ${r.levelNodeId}, ${r.nodeId})`);
       }
-      try {
-        result = await this.apply(tx, ctx.tenantId, projectId, { ...placement, pattern: input.pattern }, drawing, origin);
-      } catch (e) {
-        const pg = (e as { code?: string; cause?: { code?: string } }).cause ?? (e as { code?: string });
-        if (pg.code === "23505") {
-          throw new ConflictException("A level already gets its regions from another plan. Take that plan off the level first.");
-        }
-        throw e;
-      }
+      result = await this.apply(tx, ctx.tenantId, projectId, { ...placement, pattern: input.pattern }, drawing, origin);
       await this.audit.record(ctx, { action: "map_plan_regions", entityType: "design_file", entityId: placement.fileId, after: { placement: placementId, regions: nodes.length, written: result.written } }, tx);
     });
     const space2 = (await this.load(ctx, projectId, placementId)).space;
@@ -114,11 +124,11 @@ export class SpaceMappingService {
 
   /**
    * "Update to the newest version": moves the placement to the file's latest ready version whose drawing is prepared,
-   * keeps the transform, and applies the saved mapping again by region key. Rooms that are not in the new drawing are
+   * keeps it where it is on the ground, and applies the saved mapping again by region key. Rooms that are not in the new drawing are
    * listed in `removed`, and their shapes go; new rooms are listed unmatched by the mapping screen.
    */
   async update(ctx: RequestContext, projectId: string, placementId: string): Promise<MappingResult> {
-    const { placement, space } = await this.load(ctx, projectId, placementId);
+    const { placement, drawing: old, space } = await this.load(ctx, projectId, placementId);
     const origin = await this.model.origin(ctx, projectId);
     if (!origin) throw new BadRequestException("This project has no place on the map yet");
     const next = (await this.db.execute(sql`
@@ -127,11 +137,13 @@ export class SpaceMappingService {
       order by v.version desc limit 1
     `)).rows[0] as { id: string } | undefined;
     if (!next) throw new ConflictException("There is no newer version with a prepared drawing");
-    const moved = { ...placement, versionId: next.id };
     const drawing = await this.drawing(ctx.tenantId, projectId, next.id);
+    const shift = offsetShift(old, drawing);
     let result!: { written: number; skipped: MappingResult["skipped"] };
+    let moved!: PlacementRow;
     await this.db.transaction(async (tx) => {
-      await tx.execute(sql`update model_placements set version_id = ${next.id}, updated_at = now() where id = ${placementId} and tenant_id = ${ctx.tenantId}`);
+      // Every version has its own drawing offset, so everything kept in drawing units moves by the difference.
+      moved = await this.rebase(tx, ctx.tenantId, { ...placement, versionId: next.id }, shift);
       result = await this.apply(tx, ctx.tenantId, projectId, moved, drawing, origin);
       await this.audit.record(ctx, { action: "update_plan_version", entityType: "design_file", entityId: placement.fileId, after: { placement: placementId, version: next.id } }, tx);
     });
@@ -144,8 +156,7 @@ export class SpaceMappingService {
     const area = Math.abs(ringArea(input.ring));
     if (!(area > 0)) throw new BadRequestException("That outline has no area");
     const count = ((await this.db.execute(sql`select count(*)::int as n from plan_regions where placement_id = ${placementId} and tenant_id = ${ctx.tenantId}`)).rows[0] as { n: number }).n;
-    // Rounded to a hundredth of a unit, so picking the same room twice finds the same region.
-    const key = `m${createHash("sha1").update(input.ring.map((v) => Math.round(v * 100)).join(",")).digest("hex").slice(0, 11)}`;
+    const key = manualKey(input.ring);
     const have = (await this.db.execute(sql`select 1 from plan_regions where placement_id = ${placementId} and tenant_id = ${ctx.tenantId} and key = ${key}`)).rows.length > 0;
     if (!have && count >= MAX_MANUAL_REGIONS) throw new BadRequestException(`A plan can hold ${MAX_MANUAL_REGIONS} rooms picked by hand`);
     await this.db.execute(sql`
@@ -169,7 +180,57 @@ export class SpaceMappingService {
     return this.build(ctx.tenantId, projectId, placement, drawing, space.regionTypes);
   }
 
+  // ---------- For the other ways a placement changes ----------
+
+  /** How far a drawing coordinate of one version lies from the same spot in another, to add to what was kept from the first. */
+  async versionShift(tenantId: string, projectId: string, fromVersionId: string, toVersionId: string): Promise<[number, number]> {
+    if (fromVersionId === toVersionId) return [0, 0];
+    return offsetShift(await this.drawing(tenantId, projectId, fromVersionId), await this.drawing(tenantId, projectId, toVersionId));
+  }
+
+  /** Moves the rooms picked by hand by `shift`. Their key comes from the outline, so it and the saved match move with it. */
+  async shiftRegions(tx: Tx, tenantId: string, placementId: string, [dx, dy]: [number, number]) {
+    if (!dx && !dy) return;
+    for (const m of await this.manual(tx, tenantId, placementId)) {
+      const ring = m.ring.map((v, i) => Math.round((v + (i % 2 ? dy : dx)) * 1000) / 1000);
+      const key = manualKey(ring);
+      await tx.execute(sql`update plan_regions set ring = ${JSON.stringify(ring)}::jsonb, key = ${key} where placement_id = ${placementId} and tenant_id = ${tenantId} and key = ${m.key}`);
+      await tx.execute(sql`update model_mappings set source_key = ${key} where placement_id = ${placementId} and tenant_id = ${tenantId} and kind = 'region' and source_key = ${m.key}`);
+    }
+  }
+
+  /** Writes the room shapes again after a placement changed, from the matches already saved. */
+  async reapply(tx: Tx, ctx: RequestContext, projectId: string, placementId: string) {
+    const row = (await tx.execute(sql`
+      select id, file_id, version_id, transform, clip, region_pattern from model_placements where id = ${placementId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId}
+    `)).rows[0] as Record<string, unknown>;
+    const mapped = await tx.execute(sql`select 1 from model_mappings where placement_id = ${placementId} and tenant_id = ${ctx.tenantId} and kind = 'region' limit 1`);
+    const origin = await this.model.originIn(tx, ctx.tenantId, projectId);
+    if (!mapped.rows.length || !origin) return;
+    const placement = toPlacement(row);
+    await this.apply(tx, ctx.tenantId, projectId, placement, await this.drawing(ctx.tenantId, projectId, placement.versionId), origin);
+  }
+
   // ---------- Inside ----------
+
+  /** Moves what the placement keeps in drawing units by `shift`, so it stays where it is on the ground. */
+  private async rebase(tx: Tx, tenantId: string, placement: PlacementRow, shift: [number, number]): Promise<PlacementRow> {
+    const [dx, dy] = shift;
+    // The new drawing's (0, 0) is the old drawing's (-dx, -dy).
+    const [east, north] = applyPlacement(placement.transform, -dx, -dy);
+    const transform = { ...placement.transform, east, north };
+    const c = placement.clip;
+    const clip: PlacementRow["clip"] = c ? [c[0] + dx, c[1] + dy, c[2] + dx, c[3] + dy] : null;
+    const refs = ((await tx.execute(sql`select "references" as refs from model_placements where id = ${placement.id} and tenant_id = ${tenantId}`)).rows[0] as { refs: { name: string; drawing: [number, number] }[] }).refs;
+    const movedRefs = refs.map((r) => ({ ...r, drawing: [r.drawing[0] + dx, r.drawing[1] + dy] }));
+    await tx.execute(sql`
+      update model_placements set version_id = ${placement.versionId}, transform = ${JSON.stringify(transform)}::jsonb, clip = ${clip ? JSON.stringify(clip) : null}::jsonb,
+        "references" = ${JSON.stringify(movedRefs)}::jsonb, updated_at = now()
+      where id = ${placement.id} and tenant_id = ${tenantId}
+    `);
+    await this.shiftRegions(tx, tenantId, placement.id, shift);
+    return { ...placement, transform, clip };
+  }
 
   private async manual(db: Db | Tx, tenantId: string, placementId: string) {
     const r = await db.execute(sql`select key, ring, label from plan_regions where placement_id = ${placementId} and tenant_id = ${tenantId} order by created_at`);
@@ -186,14 +247,7 @@ export class SpaceMappingService {
       select id, file_id, version_id, transform, clip, region_pattern from model_placements where id = ${placementId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId}
     `)).rows[0] as Record<string, unknown> | undefined;
     if (!row) throw new NotFoundException("Placement not found");
-    const placement: PlacementRow = {
-      id: String(row.id),
-      fileId: String(row.file_id),
-      versionId: String(row.version_id),
-      transform: row.transform as PlanTransform,
-      clip: (row.clip as PlacementRow["clip"]) ?? null,
-      pattern: String(row.region_pattern ?? DEFAULT_REGION_PATTERN),
-    };
+    const placement = toPlacement(row);
     return { placement, drawing: await this.drawing(ctx.tenantId, projectId, placement.versionId), space };
   }
 
@@ -302,7 +356,12 @@ export class SpaceMappingService {
   private async apply(tx: Tx, tenantId: string, projectId: string, placement: PlacementRow, drawing: CadDrawing, origin: { lon: number; lat: number }) {
     const regions = new Map<string, { ring: number[] }>([...drawing.regions.map((r) => [r.key, r] as const), ...(await this.manual(tx, tenantId, placement.id)).map((m) => [m.key, m] as const)]);
     await tx.execute(sql`delete from node_shapes where placement_id = ${placement.id} and tenant_id = ${tenantId}`);
-    const rows = (await tx.execute(sql`select source_key, level_node_id, node_id from model_mappings where placement_id = ${placement.id} and tenant_id = ${tenantId} and kind = 'region' and node_id is not null`)).rows as {
+    // A match on a level the plan has since left is kept, but gives no shape.
+    const rows = (await tx.execute(sql`
+      select m.source_key, m.level_node_id, m.node_id from model_mappings m
+      join model_placement_levels pl on pl.placement_id = m.placement_id and pl.level_node_id = m.level_node_id and pl.tenant_id = m.tenant_id
+      where m.placement_id = ${placement.id} and m.tenant_id = ${tenantId} and m.kind = 'region' and m.node_id is not null
+    `)).rows as {
       source_key: string;
       level_node_id: string;
       node_id: string;
@@ -346,7 +405,13 @@ export class SpaceMappingService {
       }
     }
     await tx.execute(sql`update model_placement_levels set provides_regions = false where placement_id = ${placement.id} and tenant_id = ${tenantId}`);
-    for (const level of withShapes) await tx.execute(sql`update model_placement_levels set provides_regions = true where placement_id = ${placement.id} and level_node_id = ${level} and tenant_id = ${tenantId}`);
+    try {
+      for (const level of withShapes) await tx.execute(sql`update model_placement_levels set provides_regions = true where placement_id = ${placement.id} and level_node_id = ${level} and tenant_id = ${tenantId}`);
+    } catch (e) {
+      const pg = (e as { code?: string; cause?: { code?: string } }).cause ?? (e as { code?: string });
+      if (pg.code === "23505") throw new ConflictException("A level already gets its regions from another plan. Take that plan off the level first.");
+      throw e;
+    }
     return { written, skipped };
   }
 }

@@ -7,6 +7,7 @@ import { InjectDb, type Db } from "../../common/db.module";
 import { isUuid } from "../../common/ids";
 import type { RequestContext } from "../../common/request-context";
 import { ProjectAccessService } from "../../projects/project-access.service";
+import { SpaceMappingService } from "./mapping.service";
 
 /** Metres two stated places of a reference point may differ by before they count as different places. */
 const SAME_PLACE_M = 0.01;
@@ -23,6 +24,7 @@ export class SpacePlansService {
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly mapping: SpaceMappingService,
   ) {}
 
   /** Every placement of the project and the reference points of its columns. Empty for a role that cannot see design files. */
@@ -126,6 +128,7 @@ export class SpacePlansService {
         { name: world[0]!.name, drawing: a.drawing },
         { name: world[1]!.name, drawing: b.drawing },
       ];
+      const before = (await tx.execute(sql`select version_id from model_placements where file_id = ${input.fileId} and column_node_id = ${input.columnNodeId} and tenant_id = ${ctx.tenantId} for update`)).rows[0] as { version_id: string } | undefined;
       const saved = (await tx.execute(sql`
         insert into model_placements (tenant_id, project_id, kind, file_id, version_id, column_node_id, metres_per_unit, clip, "references", transform, created_by)
         values (${ctx.tenantId}, ${projectId}, 'plan', ${input.fileId}, ${input.versionId}, ${input.columnNodeId}, ${input.metresPerUnit}, ${input.clip ? JSON.stringify(input.clip) : null}::jsonb, ${JSON.stringify(refs)}::jsonb, ${JSON.stringify(fit.transform)}::jsonb, ${ctx.identityId})
@@ -135,6 +138,11 @@ export class SpacePlansService {
       `)).rows[0] as { id: string };
       await tx.execute(sql`delete from model_placement_levels where placement_id = ${saved.id} and tenant_id = ${ctx.tenantId}`);
       for (const id of levelIds) await tx.execute(sql`insert into model_placement_levels (tenant_id, placement_id, level_node_id) values (${ctx.tenantId}, ${saved.id}, ${id})`);
+      // Placed again: the room shapes follow the new place, version and levels.
+      if (before) {
+        await this.mapping.shiftRegions(tx, ctx.tenantId, saved.id, await this.mapping.versionShift(ctx.tenantId, projectId, before.version_id, input.versionId));
+        await this.mapping.reapply(tx, ctx, projectId, saved.id);
+      }
       await this.audit.record(ctx, { action: "place_plan", entityType: "design_file", entityId: input.fileId, after: { version: input.versionId, column: input.columnNodeId, levels: levelIds.length } }, tx);
     });
     return this.list(ctx, projectId);

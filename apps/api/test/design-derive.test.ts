@@ -1,7 +1,7 @@
 import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import type request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CadConversionError } from "../src/design/cad/cad-converter.port";
 import { FixtureCadConverter } from "../src/design/cad/cad-converter.fixture";
 import { DesignDerive } from "../src/design/cad/design-derive";
@@ -92,6 +92,36 @@ describe("design derivation", () => {
       expect(bytes.status).toBe(200);
     }
     await pm.get(url(`/files/${f.id}/versions/${v.id}/derived/model`)).expect(404);
+  });
+
+  it("ends as failed, not running, when the derived files cannot be stored on the last try", async () => {
+    const f = await upload(DXF, "unstored.dxf");
+    const put = vi.spyOn(app.get(StorageService), "put").mockRejectedValue(new Error("storage is down"));
+    try {
+      await app.get(DesignDerive).run({ tenantId, projectId: project, versionId: f.latest.id }, { retryCount: 99 });
+    } finally {
+      put.mockRestore();
+    }
+    expect((await file(f.id)).latest.derivation).toMatchObject({ status: "failed", error: "The drawing could not be prepared." });
+    await drainJobs(app);
+  });
+
+  it("records an upload once when it is completed twice at the same time", async () => {
+    const started = await pm.post(url("/files/uploads")).send({ folderId: folder, file: { fileName: "twice.dxf", size: DXF.length } }).expect(201);
+    const { upload: slot, versionId, fileId } = started.body as { upload: { url: string; headers: Record<string, string> }; versionId: string; fileId: string };
+    await fetch(slot.url, { method: "PUT", body: new Uint8Array(DXF), headers: slot.headers });
+    const complete = () => pm.post(url(`/files/${fileId}/versions/${versionId}/complete`)).expect(201);
+    await Promise.all([complete(), complete(), complete()]);
+    const db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    try {
+      const count = async (from: string) => (await db.query<{ n: number }>(`select count(*)::int as n from ${from}`, [fileId])).rows[0]!.n;
+      expect(await count("design_events where file_id = $1")).toBe(1);
+      expect(await count("tasks where entity_id = $1")).toBe(1);
+    } finally {
+      await db.end();
+    }
+    await drainJobs(app);
   });
 
   it("does not queue anything for other files", async () => {

@@ -474,7 +474,13 @@ export class DesignService {
         // A freeze that lands in this very moment leaves the unfinished row for the sweep.
         await this.assertOpen(tx, ctx, projectId);
         await tx.execute(sql`select 1 from design_files where id = ${fileId} and tenant_id = ${ctx.tenantId} for update`);
-        await tx.update(designVersions).set({ ready: true, uploadedAt: sql`now()` }).where(and(eq(designVersions.id, v.id), eq(designVersions.tenantId, ctx.tenantId)));
+        // `v.ready` was read before the lock: only the call that flips it records the upload and starts what follows.
+        const [completed] = await tx
+          .update(designVersions)
+          .set({ ready: true, uploadedAt: sql`now()` })
+          .where(and(eq(designVersions.id, v.id), eq(designVersions.tenantId, ctx.tenantId), eq(designVersions.ready, false)))
+          .returning({ id: designVersions.id });
+        if (!completed) return;
         const earlier = await tx
           .select()
           .from(designVersions)

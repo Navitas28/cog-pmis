@@ -37,8 +37,11 @@ export class FixtureCadConverter extends CadConverter {
   readonly calls: { fileName: string; size: number }[] = [];
   /** Rooms (label and ring in drawing units) a drawing of this name has; none by default. */
   rooms: (fileName: string) => { label: string; ring: number[] }[] = () => [];
+  /** The drawing offset a drawing of this name was normalised with. */
+  offset: (fileName: string) => [number, number] = () => [0, 0];
   behave: (fileName: string) => Promise<DerivedBundle> | DerivedBundle = (fileName) => {
     const drawing = fixtureDrawing(fileName, /\.dwg$/i.test(fileName) ? "dwg" : "dxf", this.rooms(fileName));
+    drawing.offset = this.offset(fileName);
     return { drawing, drawingJson: Buffer.from(JSON.stringify(drawing)), thumbnail: PNG, ...(drawing.source.format === "dwg" ? { convertedDxf: Buffer.from("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n") } : {}) };
   };
 

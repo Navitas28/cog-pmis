@@ -8,7 +8,7 @@ import { inTransaction } from "../../jobs/in-transaction";
 import { JobsService, type JobInfo } from "../../jobs/jobs.service";
 import { designDerivedKey, designVersionPrefix, DERIVED_FILES } from "../../storage/keys";
 import { StorageService } from "../../storage/storage.service";
-import { CadConversionError, CadConverter, type DerivedBundle } from "./cad-converter.port";
+import { CadConversionError, CadConverter } from "./cad-converter.port";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -103,12 +103,48 @@ export class DesignDerive implements OnApplicationBootstrap {
     `)).rows as { storage_key: string; file_name: string }[];
     // The version was deleted while the job waited: nothing to do.
     if (!v) return;
-    await this.db.execute(sql`update design_derivations set status = 'running', started_at = now(), error = null where version_id = ${versionId} and tenant_id = ${tenantId}`);
-
-    let bundle: DerivedBundle;
+    // Everything after this point is inside the `try`: a failure in storage or in the database must end as `queued` or
+    // `failed` too, or the row stays `running` and "Try again" is refused.
     try {
+      await this.db.execute(sql`update design_derivations set status = 'running', started_at = now(), error = null where version_id = ${versionId} and tenant_id = ${tenantId}`);
+
       const bytes = await this.storage.get(v.storage_key);
-      bundle = await this.converter.derive(bytes, v.file_name);
+      const bundle = await this.converter.derive(bytes, v.file_name);
+
+      const files = [
+        { kind: "drawing" as const, body: gzipSync(bundle.drawingJson), type: "application/gzip" },
+        { kind: "thumbnail" as const, body: bundle.thumbnail, type: "image/png" },
+        ...(bundle.convertedDxf ? [{ kind: "converted_dxf" as const, body: bundle.convertedDxf, type: "application/dxf" }] : []),
+      ];
+      for (const f of files) await this.storage.put(designDerivedKey(tenantId, projectId, versionId, f.kind), f.body, f.type);
+
+      const summary = summaryOf(bundle.drawing);
+      const kept = await this.db.transaction(async (tx) => {
+        // The row is locked while the artifacts are written: a version deleted right now removes them with its prefix.
+        const live = (await tx.execute(sql`select 1 from design_versions where id = ${versionId} and tenant_id = ${tenantId} for share`)).rows.length > 0;
+        if (!live) return false;
+        for (const f of files) {
+          await tx.execute(sql`
+            insert into design_artifacts (tenant_id, version_id, kind, storage_key, size_bytes, sha256)
+            values (${tenantId}, ${versionId}, ${f.kind}, ${designDerivedKey(tenantId, projectId, versionId, f.kind)}, ${f.body.length}, ${createHash("sha256").update(f.body).digest("hex")})
+            on conflict (version_id, kind) do update set storage_key = excluded.storage_key, size_bytes = excluded.size_bytes, sha256 = excluded.sha256
+          `);
+        }
+        // A re-derived DWG no longer has a converted DXF when the new run made none: drop the stale row.
+        if (!bundle.convertedDxf) await tx.execute(sql`delete from design_artifacts where version_id = ${versionId} and tenant_id = ${tenantId} and kind = 'converted_dxf'`);
+        await tx.execute(sql`
+          update design_derivations set status = 'ready', error = null, converter = ${bundle.drawing.source.converter}, summary = ${JSON.stringify(summary)}::jsonb, finished_at = now()
+          where version_id = ${versionId} and tenant_id = ${tenantId}
+        `);
+        return true;
+      });
+      if (!kept) {
+        try {
+          await this.storage.deletePrefix(`${designVersionPrefix(tenantId, projectId, versionId)}derived/`);
+        } catch (e) {
+          this.log.warn(`Could not remove derived files of deleted version ${versionId}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
     } catch (e) {
       const err = e instanceof CadConversionError ? e : new CadConversionError("The drawing could not be prepared.", true);
       if (err.retryable && (info?.retryCount ?? 0) < LAST_RETRY) {
@@ -119,41 +155,6 @@ export class DesignDerive implements OnApplicationBootstrap {
       const status: DerivationStatus = err.status === 415 ? "unsupported" : "failed";
       await this.db.execute(sql`update design_derivations set status = ${status}, error = ${err.message}, finished_at = now() where version_id = ${versionId} and tenant_id = ${tenantId}`);
       return;
-    }
-
-    const files = [
-      { kind: "drawing" as const, body: gzipSync(bundle.drawingJson), type: "application/gzip" },
-      { kind: "thumbnail" as const, body: bundle.thumbnail, type: "image/png" },
-      ...(bundle.convertedDxf ? [{ kind: "converted_dxf" as const, body: bundle.convertedDxf, type: "application/dxf" }] : []),
-    ];
-    for (const f of files) await this.storage.put(designDerivedKey(tenantId, projectId, versionId, f.kind), f.body, f.type);
-
-    const summary = summaryOf(bundle.drawing);
-    const kept = await this.db.transaction(async (tx) => {
-      // The row is locked while the artifacts are written: a version deleted right now removes them with its prefix.
-      const live = (await tx.execute(sql`select 1 from design_versions where id = ${versionId} and tenant_id = ${tenantId} for share`)).rows.length > 0;
-      if (!live) return false;
-      for (const f of files) {
-        await tx.execute(sql`
-          insert into design_artifacts (tenant_id, version_id, kind, storage_key, size_bytes, sha256)
-          values (${tenantId}, ${versionId}, ${f.kind}, ${designDerivedKey(tenantId, projectId, versionId, f.kind)}, ${f.body.length}, ${createHash("sha256").update(f.body).digest("hex")})
-          on conflict (version_id, kind) do update set storage_key = excluded.storage_key, size_bytes = excluded.size_bytes, sha256 = excluded.sha256
-        `);
-      }
-      // A re-derived DWG no longer has a converted DXF when the new run made none: drop the stale row.
-      if (!bundle.convertedDxf) await tx.execute(sql`delete from design_artifacts where version_id = ${versionId} and tenant_id = ${tenantId} and kind = 'converted_dxf'`);
-      await tx.execute(sql`
-        update design_derivations set status = 'ready', error = null, converter = ${bundle.drawing.source.converter}, summary = ${JSON.stringify(summary)}::jsonb, finished_at = now()
-        where version_id = ${versionId} and tenant_id = ${tenantId}
-      `);
-      return true;
-    });
-    if (!kept) {
-      try {
-        await this.storage.deletePrefix(`${designVersionPrefix(tenantId, projectId, versionId)}derived/`);
-      } catch (e) {
-        this.log.warn(`Could not remove derived files of deleted version ${versionId}: ${e instanceof Error ? e.message : String(e)}`);
-      }
     }
   }
 

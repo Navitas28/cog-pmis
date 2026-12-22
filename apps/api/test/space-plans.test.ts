@@ -222,6 +222,10 @@ describe("plans on levels", () => {
       const other = await drawing("Upper plan");
       // The same two spots of the building, drawn elsewhere on another sheet.
       await pm.put(space()).send(body(other, { levelNodeIds: [levels[2]], references: [{ name: "SW", drawing: [500, 500] }, { name: "SE", drawing: [20500, 500] }] })).expect(200);
+      // A further point of the building, 20 m up the sheet from its corner.
+      const mainPlan = async () => ((await pm.get(space()).expect(200)).body as Plans).placements.find((p) => p.fileId === d.fileId && p.columnNodeId === tower)!;
+      const door = await drawing("Door plan");
+      await pm.put(space()).send(body(door, { levelNodeIds: [levels[3]], references: [{ name: "SW", drawing: [0, 0] }, { name: "Door", drawing: [0, 20000], world: at(await mainPlan(), 0, 20000) }] })).expect(200);
       const gap = async () => {
         const list = (await pm.get(space()).expect(200)).body as Plans;
         const on = (f: string) => list.placements.find((p) => p.fileId === f && p.columnNodeId === tower)!;
@@ -232,6 +236,10 @@ describe("plans on levels", () => {
       const res = (await pm.put(space("/from-drawing")).send(build(d, { anchor: { lon: 77.751, lat: 12.971 }, rotationDeg: 30 })).expect(200)).body as { removed: unknown[] };
       expect(res.removed).toHaveLength(0);
       expect(await gap()).toBeLessThan(0.02);
+      // The origin moved with the building, and the point is still on the same spot of it.
+      const point = ((await pm.get(space()).expect(200)).body as Plans).referencePoints.find((r) => r.name === "Door" && r.columnNodeId === tower)!;
+      const [east, north] = at(await mainPlan(), 0, 20000);
+      expect(Math.hypot(point.east - east!, point.north - north!)).toBeLessThan(0.02);
     });
 
     it("places the other sheets of the set, lined up by their shift, on the levels named", async () => {

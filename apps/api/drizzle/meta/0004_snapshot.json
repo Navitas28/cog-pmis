@@ -1,5 +1,5 @@
 {
-  "id": "0412ab3d-143b-4797-8a62-4ec51bcd86d4",
+  "id": "1681d197-91f0-4355-85fa-01c5ca822b34",
   "prevId": "eb488b3b-007a-42f0-bb76-147391c2b239",
   "version": "7",
   "dialect": "postgresql",
@@ -3636,177 +3636,6 @@
           "value": "\"cross_sections\".\"carriageway_width_m\" > 0 and \"cross_sections\".\"median_width_m\" >= 0 and \"cross_sections\".\"shoulder_width_m\" >= 0"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.daily_notes": {
-      "name": "daily_notes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note_date": {
-          "name": "note_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "today_work": {
-          "name": "today_work",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "blockers": {
-          "name": "blockers",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tomorrow_plan": {
-          "name": "tomorrow_plan",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "daily_notes_project_date_author": {
-          "name": "daily_notes_project_date_author",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "note_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "daily_notes_project_date": {
-          "name": "daily_notes_project_date",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "note_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "daily_notes_tenant_id_tenants_id_fk": {
-          "name": "daily_notes_tenant_id_tenants_id_fk",
-          "tableFrom": "daily_notes",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "daily_notes_project_id_projects_id_fk": {
-          "name": "daily_notes_project_id_projects_id_fk",
-          "tableFrom": "daily_notes",
-          "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "daily_notes_created_by_identities_id_fk": {
-          "name": "daily_notes_created_by_identities_id_fk",
-          "tableFrom": "daily_notes",
-          "tableTo": "identities",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.expenses": {
@@ -9643,6 +9472,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "managed_by": {
+          "name": "managed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9828,7 +9663,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "tasks_status": {
+          "name": "tasks_status",
+          "value": "\"tasks\".\"status\" in ('open', 'done', 'cancelled')"
+        },
+        "tasks_managed_by": {
+          "name": "tasks_managed_by",
+          "value": "\"tasks\".\"managed_by\" in ('approval', 'period', 'snag')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.tenants": {

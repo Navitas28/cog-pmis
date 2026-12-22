@@ -9,6 +9,7 @@ import { numOrNull } from "../../common/row-values";
 import { ProjectAccessService } from "../../projects/project-access.service";
 import { stackLevels } from "../model-stack";
 import { SpaceModelService } from "../model.service";
+import { SpaceMappingService } from "./mapping.service";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Pt = [number, number];
@@ -17,6 +18,7 @@ type Origin = { lon: number; lat: number };
 interface OldPlacement {
   id: string;
   file_id: string;
+  version_id: string;
   file_name: string;
   transform: PlanTransform;
   refs: { name: string; drawing: Pt }[];
@@ -41,6 +43,7 @@ export class FromDrawingService {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly models: SpaceModelService,
+    private readonly mapping: SpaceMappingService,
   ) {}
 
   async build(ctx: RequestContext, projectId: string, input: FromDrawingInput): Promise<FromDrawingResponse> {
@@ -69,7 +72,7 @@ export class FromDrawingService {
       for (const block of input.blocks) {
         const name = names.get(block.columnNodeId)!;
         const old = (await tx.execute(sql`
-          select p.id, p.file_id, f.name as file_name, p.transform, p."references" as refs
+          select p.id, p.file_id, p.version_id, f.name as file_name, p.transform, p."references" as refs
           from model_placements p join design_files f on f.id = p.file_id and f.tenant_id = p.tenant_id
           where p.column_node_id = ${block.columnNodeId} and p.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId}
         `)).rows as unknown as OldPlacement[];
@@ -84,10 +87,13 @@ export class FromDrawingService {
         const points = (await tx.execute(sql`select id, name, east_m, north_m from reference_points where column_node_id = ${block.columnNodeId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; name: string; east_m: string; north_m: string }[];
         if (mine) {
           // The same sheet was here before: a spot on it goes from its old place to its new one, and takes all the rest along.
+          // A newer version of the sheet has its own drawing offset.
+          const [sx, sy] = await this.mapping.versionShift(ctx.tenantId, projectId, mine.version_id, input.versionId);
+          await this.mapping.shiftRegions(tx, ctx.tenantId, mine.id, [sx, sy]);
+          // `reframe` leaves the traced buildings alone, so their points are still in the frame of `mine.transform`.
           const move = ([e, n]: Pt): Pt => {
-            const at = before ? (toLocal(before, toLonLat(after, [e, n])) as Pt) : ([e, n] as Pt);
-            // `mine.transform` is in the old frame; `at` is the point in that frame.
-            return applyPlacement(fit.transform, ...unapplyPlacement(mine.transform, ...at));
+            const [x, y] = unapplyPlacement(mine.transform, e, n);
+            return applyPlacement(fit.transform, x + sx, y + sy);
           };
           for (const p of points) {
             const [e, n] = move([Number(p.east_m), Number(p.north_m)]);
@@ -95,7 +101,7 @@ export class FromDrawingService {
           }
           for (const p of others) {
             const [a, b] = p.refs;
-            const w = [a!, b!].map((r) => applyPlacement(fit.transform, ...unapplyPlacement(mine.transform, ...applyPlacement(p.transform, ...r.drawing)))) as [Pt, Pt];
+            const w = [a!, b!].map((r) => move(applyPlacement(p.transform, ...r.drawing))) as [Pt, Pt];
             const moved = fitPlacement(p.transform.metresPerUnit, a!.drawing, b!.drawing, w[0], w[1]);
             if (moved.ok) await tx.execute(sql`update model_placements set transform = ${JSON.stringify(moved.transform)}::jsonb, updated_at = now() where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
           }

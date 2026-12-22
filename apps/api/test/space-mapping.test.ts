@@ -182,6 +182,44 @@ describe("plan regions and model mapping", () => {
     await pm.post(space(`/plans/${plan.id}/regions`)).send({ ring: [0, 0, 1, 1] }).expect(400);
   });
 
+  it("placing a plan again moves its room shapes with it, and keeps its claim on the level", async () => {
+    const footprint = async () => (await shapeOf(units["101"]!))!.footprint!.coordinates[0]!;
+    const was = await footprint();
+    const list = ((await pm.get(space("/plans")).expect(200)).body as PlansResponse).placements.find((p) => p.id === plan.id)!;
+    // The same two spots on the drawing 1 m further along, so the plan sits 1 m back.
+    await pm
+      .put(space("/plans"))
+      .send({ fileId: list.fileId, versionId: list.versionId, columnNodeId: tower, levelNodeIds: [levels[0]], metresPerUnit: 0.001, references: [{ name: "A1", drawing: [1000, 0] }, { name: "D4", drawing: [13000, 0] }] })
+      .expect(200);
+    const now = await footprint();
+    expect(now[0]![0]).toBeLessThan(was[0]![0]!);
+    // Level 2 was left, so its rooms have no shape there any more.
+    expect(await shapeOf(units["201"]!)).toBeNull();
+    const other = ((await pm.get(space("/plans")).expect(200)).body as PlansResponse).placements.find((p) => p.id !== plan.id)!;
+    await pm.put(space(`/plans/${other.id}/mapping`)).send({ pattern: "{label}", layerRoles: {}, regions: [{ levelNodeId: levels[0], regionKey: "room-01", nodeId: units["104"] }] }).expect(409);
+  });
+
+  it("a new version drawn with another offset leaves the plan and its picked rooms where they were on the ground", async () => {
+    const ring = [0, 6000, 3000, 6000, 3000, 9000, 0, 9000];
+    const added = (await pm.post(space(`/plans/${plan.id}/regions`)).send({ ring, label: "Store" }).expect(201)).body as MappingView;
+    const picked = added.regions.find((r) => r.manual)!;
+    await pm.put(space(`/plans/${plan.id}/mapping`)).send({ pattern: "{level}{label}", layerRoles: { WALLS: "regions" }, regions: [{ levelNodeId: levels[0], regionKey: "room-01", nodeId: units["101"] }, { levelNodeId: levels[0], regionKey: picked.key, nodeId: units["104"] }] }).expect(200);
+    const corner = async (id: string) => (await shapeOf(id))!.footprint!.coordinates[0]![0]!;
+    const [room, hand] = [await corner(units["101"]!), await corner(units["104"]!)];
+    // The converter centres each version on its own extents: the same rooms come out 2 m and 1 m lower in numbers.
+    cad.offset = (name) => (/v3/.test(name) ? [2000, 1000] : [0, 0]);
+    const rooms = cad.rooms;
+    cad.rooms = (name) => (/v3/.test(name) ? [{ label: "01", ring: square(-2000, -1000) }] : rooms(name));
+    await upload("typical-v3", drawing.fileId);
+    const res = (await pm.post(space(`/plans/${plan.id}/update`)).expect(201)).body as MappingResult;
+    expect(res.skipped).toEqual([]);
+    for (const [id, was] of [[units["101"]!, room], [units["104"]!, hand]] as const) {
+      const now = await corner(id);
+      expect(now[0]).toBeCloseTo(was[0]!, 7);
+      expect(now[1]).toBeCloseTo(was[1]!, 7);
+    }
+  });
+
   it("deleting the design file takes its shapes with it", async () => {
     await pm.delete(design(`/files/${drawing.fileId}`)).expect(204);
     expect(await shapeOf(units["101"]!)).toBeNull();
