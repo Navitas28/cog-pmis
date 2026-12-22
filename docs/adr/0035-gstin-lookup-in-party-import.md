@@ -32,7 +32,8 @@ Later work needs the state (place of supply, shortcut 136).
   What the sheet repeats of the old details (an export of the parties, one GSTIN edited, then imported again) is emptied too: a detail the sheet gives wins only when it differs from the saved one.
   The lookup then fills them again if it can.
 - **The commit saves what the check showed.** The check step keeps its lookups with the batch (`import_batches.lookups`).
-  The commit reads them instead of asking the provider again inside its transaction, and looks up only a GSTIN the check did not reach.
+  The commit reads them and never asks the provider inside its transaction.
+  A GSTIN the check did not reach (past the 200 per file) imports without details, with a warning on its row.
   A check run again looks everything up again, so a lookup that failed can be retried.
 - **The problem is never read from a file.** `gst_problem` is written only by the import's prepare step, and a column of that name in a file is dropped.
 - **Failures are warnings, never errors.** A value that is not a GSTIN, a GSTIN that fails its check digit (`isValidGstin` in `@pmis/shared`, no call made), a failed or empty lookup, a lookup that is not set up and a registration that is not active are warnings on their row.
