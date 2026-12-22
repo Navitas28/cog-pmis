@@ -34,6 +34,10 @@ const G2 = gstin("34", serial);
 const G3 = gstin("35", serial);
 const G4 = gstin("31", serial);
 const LAPSED = gstin("36", serial);
+const G5 = gstin("37", serial);
+const G6 = gstin("38", serial);
+const G7 = gstin("19", serial);
+const G8 = gstin("20", serial);
 
 const DETAILS: Record<string, GstDetails> = {
   [ACME]: { legalName: "ACME CEMENT PRIVATE LIMITED", tradeName: "Acme Cement", address: "12 MG Road, Pune", state: "Maharashtra", status: "Active" },
@@ -43,6 +47,10 @@ const DETAILS: Record<string, GstDetails> = {
   [G2]: { legalName: "TWO LTD", tradeName: null, address: "2 Second Road", state: "Puducherry", status: "Active" },
   [G3]: { legalName: "THREE LTD", tradeName: null, address: null, state: "Andhra Pradesh", status: "Active" },
   [G4]: { legalName: "FOUR LTD", tradeName: null, address: null, state: "Lakshadweep", status: "Active" },
+  [G5]: { legalName: "FIVE LTD", tradeName: null, address: "5 Fifth Road", state: "Andhra Pradesh", status: "Active" },
+  [G6]: { legalName: "SIX LTD", tradeName: null, address: "6 Sixth Road", state: "Ladakh", status: "Active" },
+  [G7]: { legalName: "SEVEN LTD", tradeName: null, address: null, state: "West Bengal", status: "Active" },
+  [G8]: { legalName: "EIGHT LTD", tradeName: null, address: null, state: "Jharkhand", status: "Cancelled" },
   [LAPSED]: { legalName: "LAPSED TRADERS", tradeName: null, address: null, state: "Tamil Nadu", status: "Cancelled" },
   [CANCELLED]: { legalName: "GAMMA TRADERS", tradeName: null, address: null, state: "Gujarat", status: "Cancelled" },
 };
@@ -53,9 +61,9 @@ const gstLookup = {
   configured: true,
   async lookup(g: string) {
     calls.push(g);
-    if (down) throw new GstLookupError("The GST lookup did not answer in time.", true);
+    if (down) throw new GstLookupError("The GST lookup did not answer in time.");
     const d = DETAILS[g];
-    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", false, true);
+    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", true);
     return d;
   },
 };
@@ -232,6 +240,48 @@ describe("party GST problems and removal", () => {
     expect(res.status).toBe(409);
     expect(res.body.message).toContain(`GSTIN ${G3} is now held by party ${name("Taker")}`);
     expect((await partyRow("Holder")).tax_id).toBe(G4);
+  });
+
+  it("does not carry old details over when an export is edited to another GSTIN and imported again", async () => {
+    await importRows([[name("Exported"), "Vendor", G5]]);
+    expect(await partyRow("Exported")).toMatchObject({ legal_name: "FIVE LTD", address: "5 Fifth Road" });
+    // The export lists the details; one GSTIN is edited and the file imported again, the provider not answering.
+    const edited = await xlsx([
+      ["Name", "Roles", "GSTIN", "Legal name", "Address", "State"],
+      [name("Exported"), "Vendor", G6, "FIVE LTD", "5 Fifth Road", "Andhra Pradesh"],
+    ]);
+    down = true;
+    try {
+      const { id } = await dryRun(admin, edited);
+      await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+    } finally {
+      down = false;
+    }
+    expect(await partyRow("Exported")).toMatchObject({ tax_id: G6, legal_name: null, address: null });
+  });
+
+  it("never reads the GST problem from a file", async () => {
+    await importRows([[name("Lapsed two"), "Vendor", G8]]);
+    const problem = (await partyRow("Lapsed two")).gst_problem;
+    expect(problem).toBeTruthy();
+    const { id } = await dryRun(admin, await xlsx([["Name", "Roles", "GST problem"], [name("Lapsed two"), "Vendor", null], [name("Typed problem"), "Vendor", "Made up"]]));
+    await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+    expect((await partyRow("Lapsed two")).gst_problem).toBe(problem);
+    expect((await partyRow("Typed problem")).gst_problem).toBeNull();
+  });
+
+  it("saves in the commit what the check showed, without asking the provider again", async () => {
+    const { id } = await dryRun(admin, await xlsx([["Name", "Roles", "GSTIN"], [name("Once"), "Vendor", G7]]));
+    const asked = calls.length;
+    // The provider stops answering after the check: the commit still saves the details the check showed.
+    down = true;
+    try {
+      await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+    } finally {
+      down = false;
+    }
+    expect(calls.length).toBe(asked);
+    expect(await partyRow("Once")).toMatchObject({ tax_id: G7, legal_name: "SEVEN LTD" });
   });
 
   it("shows a check digit problem for a party that was saved before the lookup existed", async () => {

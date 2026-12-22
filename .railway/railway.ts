@@ -85,6 +85,10 @@ export default defineRailway(() => {
       S3_BUCKET: preserve(),
       S3_ACCESS_KEY_ID: preserve(),
       S3_SECRET_ACCESS_KEY: preserve(),
+      // The GSTIN lookup of the party import (ADR 0035): the RapidAPI key is a secret set in the dashboard; the host and the timeout are optional.
+      GST_LOOKUP_API_KEY: preserve(),
+      GST_LOOKUP_API_HOST: preserve(),
+      GST_LOOKUP_TIMEOUT_MS: preserve(),
       // No SMTP account yet: every email job fails and shows as failed, never silently dropped (ADR 0020). With an
       // account, set "smtp" and add SMTP_URL and EMAIL_FROM as preserve(); the API refuses to start with "smtp" alone.
       EMAIL_PROVIDER: "none",

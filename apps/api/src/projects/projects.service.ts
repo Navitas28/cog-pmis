@@ -4,24 +4,12 @@ import { and, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { projectLabels, tenantLabels } from "../common/labels";
+import { partyUses } from "./party-uses";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
 import { projectAlignment } from "../spatial/project-alignment";
 import { ProjectAccessService } from "./project-access.service";
-
-/**
- * How a table that points at a party reads in the message that refuses its removal: the label key of what the row is,
- * so the company's own words are used. A table not listed reads as "other records".
- */
-const PARTY_USES: Record<string, string> = {
-  contracts: "contract",
-  projects: "project",
-  vendor_orders: "vendor_order",
-  vendor_invoices: "vendor_invoice",
-  vendor_proposals: "vendor_proposal",
-  vendor_payments: "vendor_payment",
-};
 
 /** Why a project code cannot be used again: another project has it, or an archived one keeps it reserved. */
 export function projectCodeTaken(code: string, status: string, projectLabel: string) {
@@ -238,23 +226,7 @@ export class ProjectsService {
       if (!party) throw new NotFoundException("Party not found");
       const { label } = await tenantLabels(tx, ctx.tenantId);
       if (party.roles.includes("own")) throw new ConflictException(`${party.name} is your own company and cannot be removed.`);
-      const refs = await tx.execute(sql`
-        select c.conrelid::regclass::text as tbl, a.attname as col,
-          exists (select 1 from pg_attribute t where t.attrelid = c.conrelid and t.attname = 'tenant_id' and not t.attisdropped) as has_tenant
-        from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-        where c.contype = 'f' and c.confrelid = 'parties'::regclass
-      `);
-      const where: string[] = [];
-      for (const r of refs.rows as { tbl: string; col: string; has_tenant: boolean }[]) {
-        // Table and column names come from the catalogue, never from the request; every table that has a tenant is searched within this one.
-        const inTenant = r.has_tenant ? sql`and tenant_id = ${ctx.tenantId}` : sql``;
-        const hit = await tx.execute(sql`select 1 from ${sql.raw(r.tbl)} where ${sql.raw(`"${r.col}"`)} = ${id} ${inTenant} limit 1`);
-        if (!hit.rows.length) continue;
-        const table = r.tbl.replace(/"/g, "");
-        if (table === "memberships") where.push("people who work for it");
-        else if (PARTY_USES[table]) where.push(`a ${label(PARTY_USES[table]!, "one").toLowerCase()}`);
-        else where.push("other records");
-      }
+      const where = await partyUses(tx, ctx.tenantId, id, label);
       if (where.length) throw new ConflictException(`${party.name} is used by ${[...new Set(where)].join(", ")}, so it cannot be removed. Remove or change those first.`);
       await tx.delete(parties).where(and(eq(parties.id, id), eq(parties.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_party", entityType: "party", entityId: id, before: party }, tx);

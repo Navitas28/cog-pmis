@@ -34,7 +34,7 @@ export const PARTY_DEFINITION = defineEntity({
     { key: "tradeName", label: "Trade name", type: "text", source: "input", validation: { maxLength: 200 }, width: 28, aliases: ["trade name", "business name"], importHidden: true, lookedUp: true },
     { key: "address", label: "Address", type: "text", source: "input", validation: { maxLength: 500 }, width: 40, aliases: ["principal address", "registered address", "business address"], importHidden: true, lookedUp: true },
     { key: "state", label: "State", type: "text", source: "input", validation: { maxLength: 60 }, width: 20, aliases: ["place of supply", "gst state"], importHidden: true, lookedUp: true },
-    // gstProblem is what is wrong with the GSTIN (not found, cancelled, ...), set by the lookup; never read from a file or exported.
+    // gstProblem is what is wrong with the GSTIN (not found, cancelled, ...). Only the import's prepare step writes it: a column of that name in a file is dropped there. Never exported.
     { key: "gstProblem", label: "GST problem", type: "text", source: "input", validation: { maxLength: 200 }, importHidden: true, exported: false },
     { key: "gstStatus", label: "GST status", type: "text", source: "input", validation: { maxLength: 40 }, width: 16, aliases: ["gstin status", "registration status"], importHidden: true, lookedUp: true },
   ],

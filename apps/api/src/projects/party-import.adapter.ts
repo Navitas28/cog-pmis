@@ -5,7 +5,8 @@ import { newId } from "../common/tree";
 import type { GstDetails } from "../gst/gst-details";
 import { GstLookupClient, GstLookupError } from "../gst/gst-lookup.client";
 import { uuidArray } from "../imports/sql";
-import { parties } from "../db/schema";
+import { partyUses } from "./party-uses";
+import { importBatches, parties } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 import type { ValidatedRow } from "../imports/engine";
 
@@ -30,6 +31,12 @@ function columns(values: Record<string, unknown>): Columns {
   }
   return out;
 }
+
+/** The normalised GSTIN a value holds, or null when it is empty or is not shaped like one. */
+const gstinOf = (v: unknown): string | null => (typeof v === "string" && looksLikeGstin(v) ? normalizeGstin(v) : null);
+
+/** One lookup's outcome as the batch keeps it between the check and the commit. */
+type Stored = { details: GstDetails } | { error: string; aboutGstin: boolean };
 
 const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
 /** Most lookups one import makes; the rest keep what the sheet gives and say so. */
@@ -73,21 +80,28 @@ export class PartyImportAdapter implements ImportAdapter {
    * A stored GST problem changes only on what the lookup says: it is set when the provider has no registration for
    * the GSTIN or the registration is not active, and cleared when the lookup passes or the GSTIN changes. A lookup
    * that fails for another reason (no key, a timeout, a used-up plan) leaves it as it was. The problems that the
-   * number alone shows (not a GSTIN, a wrong check digit) are never stored; the list works them out.
-   * When a party's GSTIN changes, what was saved from the old one is emptied first, so it cannot outlive its number.
+   * number alone shows (not a GSTIN, a wrong check digit) are never stored; the list works them out. A file never
+   * writes the problem itself: whatever a "GST problem" column holds is dropped here.
+   * When a party's GSTIN changes, what was saved from the old one is emptied first, also what the sheet repeats of it
+   * (an export of the parties, one GSTIN edited, then imported again), so it cannot outlive its number.
+   * The check step keeps what it looked up with the batch, and the commit reads that instead of asking the provider
+   * again inside its transaction, so the commit saves what the check showed.
    */
-  async prepare(_scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[]): Promise<string[]> {
+  async prepare(scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[], db: DbOrTx): Promise<string[]> {
     const warn = (r: ValidatedRow, message: string) => r.issues.push({ field: "taxId", column: null, message, level: "warning" });
     const saved = new Map(existing.map((e) => [String(e.values.name).trim().toLowerCase(), e]));
     const valid: (ValidatedRow & { row: Record<string, unknown> })[] = [];
     for (const r of rows) {
+      delete r.row.gstProblem;
       // A file with no GSTIN column says nothing about it: the party keeps its details and its problem.
       if (!("taxId" in r.row)) continue;
       const typed = typeof r.row.taxId === "string" ? r.row.taxId.trim() : "";
-      if (typed && looksLikeGstin(typed)) r.row.taxId = normalizeGstin(typed);
-      const before = saved.get(String(r.row.name).trim().toLowerCase())?.values.taxId;
-      const changed = !!saved.has(String(r.row.name).trim().toLowerCase()) && normalizeGstin(String(before ?? "")) !== normalizeGstin(typed);
-      if (changed) for (const [field] of GST_FIELDS) if (blank(r.row[field])) r.row[field] = null;
+      if (gstinOf(typed)) r.row.taxId = gstinOf(typed);
+      const old = saved.get(String(r.row.name).trim().toLowerCase());
+      const changed = !!old && (gstinOf(old.values.taxId) ?? "") !== (gstinOf(typed) ?? typed);
+      if (changed) {
+        for (const [field] of GST_FIELDS) if (blank(r.row[field]) || r.row[field] === old!.values[field]) r.row[field] = null;
+      }
       if (changed || !typed || !isValidGstin(typed)) r.row.gstProblem = null;
       if (!typed) continue;
       if (!looksLikeGstin(typed)) warn(r, `"${typed.slice(0, 30)}" is not a GSTIN, so no details were fetched. Only a 15-character GSTIN is accepted.`);
@@ -97,8 +111,11 @@ export class PartyImportAdapter implements ImportAdapter {
     if (!valid.length) return [];
     if (!this.gst.configured) return [`${valid.length === 1 ? "1 row has" : `${valid.length} rows have`} a GSTIN, but the GST lookup is not set up, so their details were not filled in.`];
 
+    // The commit reads what the check kept; the check asks again, so a lookup that failed then can be retried.
+    const kept = scope.phase === "commit" ? await this.keptLookups(scope, db) : {};
     const found = new Map<string, GstDetails | GstLookupError>();
-    const todo = [...new Set(valid.map((r) => String(r.row.taxId)))];
+    for (const [g, k] of Object.entries(kept)) found.set(g, "details" in k ? k.details : new GstLookupError(k.error, k.aboutGstin));
+    const todo = [...new Set(valid.map((r) => String(r.row.taxId)))].filter((g) => !found.has(g));
     const warnings: string[] = [];
     if (todo.length > MAX_LOOKUPS) warnings.push(`Details were fetched for the first ${MAX_LOOKUPS} GSTINs only; import the rest in another file.`);
     const queue = todo.slice(0, MAX_LOOKUPS);
@@ -108,11 +125,12 @@ export class PartyImportAdapter implements ImportAdapter {
           try {
             found.set(g, await this.gst.lookup(g));
           } catch (e) {
-            found.set(g, e instanceof GstLookupError ? e : new GstLookupError("The GST lookup failed.", true));
+            found.set(g, e instanceof GstLookupError ? e : new GstLookupError("The GST lookup failed."));
           }
         }
       }),
     );
+    if (scope.phase !== "commit") await this.keepLookups(scope, db, found);
     for (const r of valid) {
       const hit = found.get(String(r.row.taxId));
       if (hit === undefined) warn(r, "Details were not fetched for this GSTIN: too many in one file.");
@@ -131,14 +149,29 @@ export class PartyImportAdapter implements ImportAdapter {
     return warnings;
   }
 
+  private async keptLookups(scope: ImportScope, db: DbOrTx): Promise<Record<string, Stored>> {
+    const [b] = await db.select({ lookups: importBatches.lookups }).from(importBatches).where(and(eq(importBatches.id, scope.batchId), eq(importBatches.tenantId, scope.ctx.tenantId)));
+    return (b?.lookups ?? {}) as Record<string, Stored>;
+  }
+
+  /** Keeps the check's answers with the batch, replacing those of an earlier check. */
+  private async keepLookups(scope: ImportScope, db: DbOrTx, found: Map<string, GstDetails | GstLookupError>) {
+    const lookups: Record<string, Stored> = {};
+    for (const [g, v] of found) lookups[g] = v instanceof GstLookupError ? { error: v.message, aboutGstin: v.aboutGstin } : { details: v };
+    await db.update(importBatches).set({ lookups }).where(and(eq(importBatches.id, scope.batchId), eq(importBatches.tenantId, scope.ctx.tenantId)));
+  }
+
   /** One party per GSTIN: a row whose GSTIN already belongs to another party, or to an earlier row, is refused. */
   check(scope: ImportScope, rows: PlannedRow[], existing: ExistingRecord[]): void {
     // A party's id, or `row:<n>` for a row of the file that would create one.
     const owner = new Map<string, { id: string; name: string }>();
-    for (const e of existing) if (typeof e.values.taxId === "string" && looksLikeGstin(e.values.taxId)) owner.set(normalizeGstin(e.values.taxId), { id: e.id, name: String(e.values.name) });
+    for (const e of existing) {
+      const g = gstinOf(e.values.taxId);
+      if (g) owner.set(g, { id: e.id, name: String(e.values.name) });
+    }
     for (const r of rows) {
       if (r.action !== "create" && r.action !== "update" && r.action !== "skip") continue;
-      const g = typeof r.row.taxId === "string" && looksLikeGstin(r.row.taxId) ? normalizeGstin(r.row.taxId) : null;
+      const g = gstinOf(r.row.taxId);
       if (!g) continue;
       const me = r.recordId ?? `row:${r.rowNumber}`;
       const held = owner.get(g);
@@ -154,7 +187,7 @@ export class PartyImportAdapter implements ImportAdapter {
   async usage(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<string | null> {
     // A revert puts an old GSTIN back; another party may hold it by now, and the unique index would refuse it.
     for (const u of records.updated) {
-      const g = typeof u.before.taxId === "string" && looksLikeGstin(u.before.taxId) ? normalizeGstin(u.before.taxId) : null;
+      const g = gstinOf(u.before.taxId);
       if (!g) continue;
       const res = await tx.execute(sql`select name from parties where tenant_id = ${scope.ctx.tenantId} and tax_id = ${g} and id <> ${u.id} limit 1`);
       const held = (res.rows as { name: string }[])[0];
@@ -162,7 +195,7 @@ export class PartyImportAdapter implements ImportAdapter {
     }
     if (!records.created.length) return null;
     const res = await tx.execute(sql`
-      select p.name,
+      select p.id, p.name,
         exists (select 1 from memberships m where m.party_id = p.id and m.tenant_id = p.tenant_id) as member,
         exists (select 1 from projects pr where pr.customer_party_id = p.id and pr.tenant_id = p.tenant_id) as customer,
         exists (select 1 from contracts c where c.party_id = p.id and c.tenant_id = p.tenant_id) as contract
@@ -170,10 +203,16 @@ export class PartyImportAdapter implements ImportAdapter {
       where p.tenant_id = ${scope.ctx.tenantId} and p.id = any(${uuidArray(records.created)})
     `);
     const party = scope.label("party", "one");
-    for (const r of res.rows as { name: string; member: boolean; customer: boolean; contract: boolean }[]) {
+    const created = res.rows as { id: string; name: string; member: boolean; customer: boolean; contract: boolean }[];
+    for (const r of created) {
       if (r.customer) return `${party} ${r.name} is the ${scope.label("customer", "one").toLowerCase()} of a ${scope.label("project", "one").toLowerCase()}.`;
       if (r.contract) return `${party} ${r.name} is named on a ${scope.label("contract", "one").toLowerCase()}.`;
       if (r.member) return `${party} ${r.name} has people who work for it.`;
+    }
+    // Anything else that points at a party (an order, a proposal, an expense, a snag) would stop the delete with a raw database error.
+    for (const r of created) {
+      const uses = await partyUses(tx, scope.ctx.tenantId, r.id, scope.label);
+      if (uses.length) return `${party} ${r.name} is used by ${uses.join(", ")}.`;
     }
     return null;
   }

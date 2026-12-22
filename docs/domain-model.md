@@ -297,7 +297,8 @@ Rules:
 - One **Party** entity for every organisation: the tenant's own company, customers, vendors, subcontractors, consultants.
 - A party has roles (customer, vendor, subcontractor, consultant) and can hold several.
 - A party has billing entities (legal name, tax registration, address), because one company can bill from several registrations.
-- A party keeps what the GST records say about its GSTIN: legal name, trade name, address, state and status. The party import fills them from a lookup when a row has a GSTIN; a GSTIN is never required (ADR 0035).
+- A party keeps what the GST records say about its GSTIN: legal name, trade name, address, state and status.
+- The party import fills them from a lookup when a row has a GSTIN; a GSTIN is never required (ADR 0035).
 - A party is added to a project with a project role and a scope (for example "Orders", "Snags").
 - Vendor-level data: rate contracts, performance history (quality issues, delays), documents.
 

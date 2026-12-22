@@ -29,7 +29,12 @@ Later work needs the state (place of supply, shortcut 136).
   The client keeps answers for an hour per process, and so keeps "no such registration", so the provider is asked once.
   At most 200 GSTINs are looked up per file; the rest keep what the sheet gives and say so.
 - **A changed GSTIN starts clean.** When a party's GSTIN in the file differs from the saved one, the saved details and problem are emptied first, so they cannot outlive their number.
+  What the sheet repeats of the old details (an export of the parties, one GSTIN edited, then imported again) is emptied too: a detail the sheet gives wins only when it differs from the saved one.
   The lookup then fills them again if it can.
+- **The commit saves what the check showed.** The check step keeps its lookups with the batch (`import_batches.lookups`).
+  The commit reads them instead of asking the provider again inside its transaction, and looks up only a GSTIN the check did not reach.
+  A check run again looks everything up again, so a lookup that failed can be retried.
+- **The problem is never read from a file.** `gst_problem` is written only by the import's prepare step, and a column of that name in a file is dropped.
 - **Failures are warnings, never errors.** A value that is not a GSTIN, a GSTIN that fails its check digit (`isValidGstin` in `@pmis/shared`, no call made), a failed or empty lookup, a lookup that is not set up and a registration that is not active are warnings on their row.
   The row imports with what the sheet gave.
 - **Problems stay on the party.** `parties.gst_problem` holds only what the provider says about the GSTIN: no registration found, or a registration that is not active.
@@ -48,6 +53,7 @@ Later work needs the state (place of supply, shortcut 136).
   The API does not refuse an order for such a vendor, and Company settings, Parties lists everyone.
 - **Removing a party.** `DELETE /api/v1/parties/:id` needs the `settings` edit action (admins by default).
   It removes a party only when nothing points at it.
+  The same catalogue check (`partyUses`) also stops an import's revert from deleting a created party that something now uses.
   The company's own party, and any party named by a contract, project, order or person, are refused with the places that use it, in the company's own labels.
   Every foreign key to `parties` is checked from the database catalogue within the company, so a table added later is covered.
   The removal is audited (`delete_party`), and the Parties list offers it with a confirmation.
@@ -56,7 +62,8 @@ Later work needs the state (place of supply, shortcut 136).
   `mapGstDetails` reads the answer as it was checked on 18 December 2026.
   `data` is a list of one registration with `legalName`, `tradeName`, `status` and `principalAddress.address`, where the state's name is in `stateCode`.
   The state comes from the GSTIN's state code when the answer gives none, and an answer with no name is refused, never stored.
-  A GSTIN the provider does not know answers HTTP 200 with `success: false` and a `message`, and only that answer counts as a fact about the GSTIN.
+  A GSTIN the provider does not know answers HTTP 200 with `success: false` and a `message` of "Invalid GST number! or No GST Details found", and only that answer counts as a fact about the GSTIN.
+  Any other `success: false` (a quota, an outage) is shown as a failed lookup, never cached and never kept against a party.
   A 400 or 404 is a wrong path or host and is never kept against a party.
   The free plan allows 100 calls a month, and an answer takes 2 to 3 seconds.
   Another provider is a change to these two files.

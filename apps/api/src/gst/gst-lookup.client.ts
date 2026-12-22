@@ -2,13 +2,12 @@ import { Logger } from "@nestjs/common";
 import { type GstDetails, mapGstDetails } from "./gst-details";
 
 /**
- * A lookup that gave no details. `message` is for people; `retryable` says whether asking again later can help;
- * `aboutGstin` says the provider found the GSTIN itself wanting (no such registration), not the key, the plan or the line.
+ * A lookup that gave no details. `message` is for people; `aboutGstin` says the provider found the GSTIN itself
+ * wanting (no such registration), not the key, the plan or the line.
  */
 export class GstLookupError extends Error {
   constructor(
     message: string,
-    readonly retryable: boolean,
     readonly aboutGstin = false,
   ) {
     super(message);
@@ -19,6 +18,8 @@ export class GstLookupError extends Error {
 /** How long an answer is reused, so the dry run and the commit of one import ask the provider once (ADR 0035). */
 const CACHE_MS = 60 * 60 * 1000;
 const CACHE_MAX = 2000;
+/** What the provider says when it has no registration for a GSTIN. */
+const NOT_FOUND = /invalid gst|no gst details|not found|no registration/i;
 
 /**
  * The GSTIN lookup (ADR 0035): `GET https://{host}/getGSTDetailsUsingGST/{gstin}` with the provider's key in the
@@ -40,7 +41,7 @@ export class GstLookupClient {
 
   /** The details of a GSTIN. Throws GstLookupError, never anything else. */
   async lookup(gstin: string): Promise<GstDetails> {
-    if (!this.config.apiKey) throw new GstLookupError("The GST lookup is not set up.", false);
+    if (!this.config.apiKey) throw new GstLookupError("The GST lookup is not set up.");
     const hit = this.cache.get(gstin);
     if (hit && Date.now() - hit.at < CACHE_MS) {
       if (hit.result instanceof GstLookupError) throw hit.result;
@@ -58,7 +59,7 @@ export class GstLookupClient {
       text = await res.text();
     } catch (e) {
       this.log.warn(`GST lookup unreachable: ${(e as Error).name}`);
-      throw new GstLookupError("The GST lookup did not answer in time.", true);
+      throw new GstLookupError("The GST lookup did not answer in time.");
     }
     if (status === 401 || status === 403) {
       // The gateway says why in `message` ("You are not subscribed to this API."); it holds no data of ours.
@@ -69,23 +70,27 @@ export class GstLookupClient {
       } catch {
         /* a refusal without a JSON body */
       }
-      throw new GstLookupError(`The GST lookup refused the key.${why}`, false);
+      throw new GstLookupError(`The GST lookup refused the key.${why}`);
     }
-    if (status === 429) throw new GstLookupError("The GST lookup limit for this plan is used up.", true);
+    if (status === 429) throw new GstLookupError("The GST lookup limit for this plan is used up.");
     // The provider answers an unknown GSTIN with HTTP 200 and `success: false` (below). A 400 or 404 is a wrong path or
     // host, not a fact about the GSTIN, so it is never kept against a party.
-    if (status === 400 || status === 404) throw new GstLookupError(`The GST lookup does not accept this request (${status}). Check GST_LOOKUP_API_HOST.`, false);
-    if (status >= 400) throw new GstLookupError(`The GST lookup failed (${status}).`, true);
+    if (status === 400 || status === 404) throw new GstLookupError(`The GST lookup does not accept this request (${status}). Check GST_LOOKUP_API_HOST.`);
+    if (status >= 400) throw new GstLookupError(`The GST lookup failed (${status}).`);
 
     let body: unknown;
     try {
       body = JSON.parse(text);
     } catch {
-      throw new GstLookupError("The GST lookup answered with something unreadable.", true);
+      throw new GstLookupError("The GST lookup answered with something unreadable.");
     }
     const o = body as { success?: unknown; data?: unknown; message?: unknown };
     if (o?.success === false) {
-      const error = new GstLookupError(typeof o.message === "string" && o.message.trim() ? o.message.trim() : "No registration was found for this GSTIN.", false, true);
+      const message = typeof o.message === "string" && o.message.trim() ? o.message.trim().slice(0, 200) : "";
+      // Only the provider's "no such registration" is a fact about the GSTIN (it says "Invalid GST number! or No GST Details found").
+      // Any other `success: false` (a quota, an outage) is the provider's own trouble: shown, never kept against a party or cached.
+      if (!NOT_FOUND.test(message)) throw new GstLookupError(message ? `The GST lookup failed: ${message}` : "The GST lookup failed.");
+      const error = new GstLookupError(message, true);
       this.remember(gstin, error);
       throw error;
     }
@@ -94,7 +99,7 @@ export class GstLookupClient {
       // Names the keys only, never values, so the shape can be fixed without logging anyone's data.
       const keys = o?.data && typeof o.data === "object" ? Object.keys(o.data as object).join(",") : "none";
       this.log.warn(`GST lookup answer not recognised, data keys: ${keys}`);
-      throw new GstLookupError("The GST lookup answered, but without the registration's name.", false);
+      throw new GstLookupError("The GST lookup answered, but without the registration's name.");
     }
     this.remember(gstin, details);
     return details;

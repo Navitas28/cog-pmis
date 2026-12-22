@@ -1501,6 +1501,8 @@ export const importBatches = pgTable(
     errorCount: integer("error_count").notNull().default(0),
     /** Warnings of the dry run that are not about one row (ignored columns). */
     warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
+    /** What the dry run looked up outside the database (party import: a GSTIN's details), kept so the commit saves what the check showed. */
+    lookups: jsonb("lookups").$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     validatedAt: timestamp("validated_at", { withTimezone: true }),
     committedAt: timestamp("committed_at", { withTimezone: true }),
