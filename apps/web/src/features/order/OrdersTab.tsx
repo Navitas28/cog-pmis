@@ -28,7 +28,7 @@ const blank = (): LineDraft => ({ key: keyNo++, requestLineId: "", boqItemId: ""
 
 function OrderForm({ projectId, existing, onClose }: { projectId: string; existing?: VendorOrder; onClose: () => void }) {
   const L = useLabels();
-  const vendors = useVendors();
+  const vendors = useVendors(existing?.partyId);
   const boq = useBoqItems(projectId);
   const requests = useQuery({ queryKey: ["purchase-requests", projectId], queryFn: () => api.get<PurchaseRequest[]>(`/projects/${projectId}/purchase-requests`) });
   const [partyId, setPartyId] = useState(existing?.partyId ?? "");

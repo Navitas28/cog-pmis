@@ -70,9 +70,17 @@ export const Row = ({ onClick, children }: { onClick?: () => void; children: Rea
   </tr>
 );
 
-/** The company's parties that can be hired: vendors and subcontractors. */
-export function useVendors() {
-  return useQuery({ queryKey: ["parties", "vendors"], queryFn: async () => (await api.get<{ id: string; name: string; roles: string[] }[]>("/parties")).filter((p) => p.roles.includes("vendor") || p.roles.includes("subcontractor")) });
+/**
+ * The vendors and subcontractors to pick from: those whose GSTIN has no problem (a vendor with no GSTIN is fine).
+ * `keepId` is the vendor a record already has, which stays in the list even when it has a problem since, so an
+ * open draft still shows its vendor. Company settings, Parties lists everyone.
+ */
+export function useVendors(keepId?: string | null) {
+  return useQuery({
+    queryKey: ["parties", "vendors"],
+    queryFn: async () => (await api.get<{ id: string; name: string; roles: string[]; gstProblem: string | null }[]>("/parties")).filter((p) => p.roles.includes("vendor") || p.roles.includes("subcontractor")),
+    select: (parties) => parties.filter((p) => !p.gstProblem || p.id === keepId),
+  });
 }
 export function useBoqItems(projectId: string) {
   return useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });

@@ -196,7 +196,7 @@ function RequestDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
 
 function ProposalForm({ projectId, existing, onClose }: { projectId: string; existing?: VendorProposal; onClose: () => void }) {
   const L = useLabels();
-  const vendors = useVendors();
+  const vendors = useVendors(existing?.partyId);
   const requests = useQuery({ queryKey: ["purchase-requests", projectId], queryFn: () => api.get<PurchaseRequest[]>(`/projects/${projectId}/purchase-requests`) });
   const [partyId, setPartyId] = useState(existing?.partyId ?? "");
   const [requestId, setRequestId] = useState(existing?.requestId ?? "");

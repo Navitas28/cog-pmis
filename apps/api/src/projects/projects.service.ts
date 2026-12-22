@@ -1,9 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { ARCHIVED_PROJECT_STATUS, getPack, inSentence, type VerticalKey, withLabels } from "@pmis/shared";
+import { ARCHIVED_PROJECT_STATUS, getPack, gstinProblemOf, inSentence, type VerticalKey, withLabels } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
-import { projectLabels } from "../common/labels";
+import { projectLabels, tenantLabels } from "../common/labels";
+import { partyUses } from "./party-uses";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, contracts, locationNodes, parties, portfolioGroups, projectMembers, projects } from "../db/schema";
@@ -198,7 +199,38 @@ export class ProjectsService {
 
   async parties(ctx: RequestContext, role?: string) {
     const rows = await this.db.query.parties.findMany({ where: eq(parties.tenantId, ctx.tenantId), orderBy: (p, { asc }) => asc(p.name) });
-    return rows.filter((p) => !role || p.roles.includes(role)).map((p) => ({ id: p.id, name: p.name, roles: p.roles, taxId: p.taxId }));
+    return rows
+      .filter((p) => !role || p.roles.includes(role))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        roles: p.roles,
+        taxId: p.taxId,
+        legalName: p.legalName,
+        tradeName: p.tradeName,
+        address: p.address,
+        state: p.state,
+        gstStatus: p.gstStatus,
+        // What the lookup found wrong with the GSTIN, or what its check digit shows without a lookup (ADR 0035).
+        gstProblem: p.gstProblem ?? gstinProblemOf(p.taxId),
+      }));
+  }
+
+  /**
+   * Removes a party nobody uses (ADR 0035): refused for the company's own party and for a party named anywhere
+   * else (a contract, a project's customer, an order, a person who works for it), saying where. Audited.
+   */
+  async removeParty(ctx: RequestContext, id: string) {
+    await this.db.transaction(async (tx) => {
+      const party = await tx.query.parties.findFirst({ where: and(eq(parties.id, id), eq(parties.tenantId, ctx.tenantId)) });
+      if (!party) throw new NotFoundException("Party not found");
+      const { label } = await tenantLabels(tx, ctx.tenantId);
+      if (party.roles.includes("own")) throw new ConflictException(`${party.name} is your own company and cannot be removed.`);
+      const where = (await partyUses(tx, ctx.tenantId, [id], label)).get(id);
+      if (where) throw new ConflictException(`${party.name} is in use (${where.join(", ")}), so it cannot be removed. Remove or change those first.`);
+      await tx.delete(parties).where(and(eq(parties.id, id), eq(parties.tenantId, ctx.tenantId)));
+      await this.audit.record(ctx, { action: "delete_party", entityType: "party", entityId: id, before: party }, tx);
+    });
   }
 
   async portfolioGroups(ctx: RequestContext) {
