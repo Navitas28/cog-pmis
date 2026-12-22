@@ -835,6 +835,7 @@ Quality is continuous, not only a final snag stage.
 - **Rules:** the uploader cannot decide on their own document. A verified document cannot be deleted, and an approval holding one cannot be deleted.
 - **Access:** module `statutory`. Everyone on the project can view; create uploads, approve verifies, reject rejects. By default the project manager and the site engineer upload and verify.
 - **Place:** the Execution group of the project sidebar.
+- **Notifications:** reviewers are told of a submitted document, the uploader of its verification or rejection, and everyone on the project when an approval is set to Approved. A deleted document takes its notifications with it.
 - Not on the generic approval engine yet ([ADR 0035](adr/0035-statutory-approvals.md)).
 
 ## 17. Collaboration and workflow
@@ -852,7 +853,7 @@ Quality is continuous, not only a final snag stage.
   - v1 (ADR 0011): sequential steps; approve, reject and request changes. An admin may decide any step, never their own submission.
 - **Notifications:** in-app, email and WhatsApp, with reminders until a task closes.
   Channels and frequency are user and tenant settings.
-  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder) by the `notificationEmail` setting, which each person can override for themselves.
+  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder, statutory document to verify, statutory document decided, statutory approval granted) by the `notificationEmail` setting, where a kind missing from a saved setting takes its default, which each person can override for themselves.
   Emails are sent by background jobs. Reminders go once a day per overdue task, in the project's timezone, until it closes.
   WhatsApp (shortcut 79) and configurable frequency or digests (shortcut 81) come later.
 - **Automations:** simple rules ("no progress on an activity for 5 days, escalate to project manager").

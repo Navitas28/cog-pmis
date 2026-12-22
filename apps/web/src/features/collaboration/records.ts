@@ -3,7 +3,7 @@
  * Records with a screen of their own open there; the rest open on their list screen with the record's comment thread
  * in a drawer (the `thread` search parameter, read by RecordThreadDrawer in the app shell).
  */
-import { APPROVAL_TASK_ENTITY, type EntityType, isEntityType } from "@pmis/shared";
+import { APPROVAL_TASK_ENTITY, type EntityType, isEntityType, STATUTORY_APPROVAL_ENTITY, STATUTORY_DOCUMENT_ENTITY } from "@pmis/shared";
 import type { NotificationView, Task } from "./types";
 
 export interface Target {
@@ -60,6 +60,9 @@ function onList(to: string, projectId: string, type: EntityType, id: string): Ta
 /** The screen of a record, or null when its type is not one the app opens. */
 export function recordTarget(projectId: string, entityType: string, entityId: string): Target | null {
   if (entityType === APPROVAL_TASK_ENTITY) return { to: "/projects/$projectId/approvals/$requestId", params: { projectId, requestId: entityId } };
+  // Statutory approvals open with their documents drawer (ADR 0035).
+  if (entityType === STATUTORY_APPROVAL_ENTITY) return { to: "/projects/$projectId/statutory", params: { projectId }, search: { open: entityId } };
+  if (entityType === STATUTORY_DOCUMENT_ENTITY) return { to: "/projects/$projectId/statutory", params: { projectId }, search: { document: entityId } };
   return isEntityType(entityType) ? OPENS[entityType](projectId, entityId) : null;
 }
 

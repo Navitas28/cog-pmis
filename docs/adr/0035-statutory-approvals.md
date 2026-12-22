@@ -33,6 +33,12 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
 
 ## Consequences
 
-- Reviewers get no notification or task for a waiting document; the page shows a waiting count (shortcuts 147 to 153 list what is left).
+- Notifications, in the app (email off by default, each kind switchable in settings):
+  - a submitted document tells the people who may verify it on the project (admins only when nobody else can);
+  - a verified or rejected document tells its uploader, never the reviewer;
+  - when one reviewer decides, the other reviewers' "new document" notifications are marked read;
+  - an approval set to Approved tells everyone on the project except who set it;
+  - deleting a document, or an approval with its documents, deletes their notifications.
+  No tasks are made for reviewers; the page also shows a waiting count. Shortcuts 148 to 153 list what is left.
 - Files are evidence, so verified ones stay for the life of the approval.
 - Moving onto the approval engine later needs a migration of the review fields into approval requests.

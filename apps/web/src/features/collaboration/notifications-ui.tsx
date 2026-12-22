@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { NotificationKind } from "@pmis/shared";
-import { AtSign, Bell, CalendarClock, CheckCheck, ListTodo, Settings2 } from "lucide-react";
+import { AtSign, Bell, CalendarClock, CheckCheck, FileCheck, Landmark, ListTodo, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Spinner } from "@/components/ui";
@@ -16,7 +16,14 @@ import type { NotificationPage, NotificationView } from "./types";
 /** How often the unread count is fetched again while the app is open. */
 const POLL_MS = 30_000;
 
-const KIND_ICON: Record<NotificationKind, typeof Bell> = { mention: AtSign, task_assigned: ListTodo, task_reminder: CalendarClock };
+const KIND_ICON: Record<NotificationKind, typeof Bell> = {
+  mention: AtSign,
+  task_assigned: ListTodo,
+  task_reminder: CalendarClock,
+  statutory_document_submitted: Landmark,
+  statutory_document_reviewed: FileCheck,
+  statutory_approved: Landmark,
+};
 
 export function useUnreadCount() {
   return useQuery({
@@ -47,7 +54,7 @@ export function NotificationItem({ n, onOpen, compact }: { n: NotificationView; 
       aria-label={`${n.read ? "" : "Unread: "}${n.title}`}
       className={cn("flex w-full items-start gap-3 rounded-xl text-left transition-colors hover:bg-slate-50", compact ? "px-3 py-3" : "px-4 py-4", !n.read && "bg-brand-50/50")}
     >
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", n.kind === "task_reminder" ? "bg-red-50 text-bad" : "bg-brand-100 text-brand-600")}>
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", n.kind === "task_reminder" ? "bg-red-50 text-bad" : n.kind === "statutory_approved" ? "bg-green-50 text-ok" : "bg-brand-100 text-brand-600")}>
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1">

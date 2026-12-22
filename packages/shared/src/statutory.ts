@@ -39,6 +39,13 @@ export const STATUTORY_DOCUMENT_STATUS_NAMES: Record<StatutoryDocumentStatus, st
   rejected: "Rejected",
 };
 
+/**
+ * What statutory notifications point at (`notifications.entity_type`). Not comment records, so not in ENTITY_TYPES;
+ * the web opens them on the statutory approvals screen.
+ */
+export const STATUTORY_APPROVAL_ENTITY = "statutory_approval";
+export const STATUTORY_DOCUMENT_ENTITY = "statutory_document";
+
 export const STATUTORY_DOC_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
 export type StatutoryDocMimeType = (typeof STATUTORY_DOC_MIME_TYPES)[number];
 export const MAX_STATUTORY_DOC_BYTES = 25 * 1024 * 1024;

@@ -1,7 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import {
+  ADMIN_ROLE,
   can,
+  STATUTORY_APPROVAL_ENTITY,
   STATUTORY_DOC_EXTENSIONS,
+  STATUTORY_DOCUMENT_ENTITY,
+  STATUTORY_DOCUMENT_KIND_NAMES,
   type StatutoryApproval,
   type StatutoryApprovalInput,
   type StatutoryApprovalUpdateInput,
@@ -10,12 +14,16 @@ import {
   type StatutoryDocumentUploadInput,
 } from "@pmis/shared";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
+import { formatDate } from "../common/dates";
 import { InjectDb, type Db } from "../common/db.module";
+import { memberName } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
-import { statutoryApprovals, statutoryDocuments } from "../db/schema";
+import { notifications, statutoryApprovals, statutoryDocuments } from "../db/schema";
+import { NotificationsService } from "../notifications/notifications.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { statutoryApprovalPrefix, statutoryDocumentKey } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
@@ -24,6 +32,7 @@ import { StorageService } from "../storage/storage.service";
 const UPLOADING_TTL_MS = 24 * 60 * 60 * 1000;
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type ApprovalRow = typeof statutoryApprovals.$inferSelect;
 type DocumentRow = typeof statutoryDocuments.$inferSelect;
 
@@ -40,6 +49,8 @@ export function documentTypeOf(bytes: Buffer): StatutoryDocMimeType | null {
  * Statutory approvals of a project and the documents behind them (domain model 16.1, ADR 0035).
  * Documents are uploaded straight to object storage with signed links (ADR 0008), checked by their bytes, and then
  * verified or rejected by a second person: whoever uploaded a document never decides on it.
+ * Notifications (ADR 0035): reviewers hear of a submitted document, its uploader of the decision, and everyone on the
+ * project of an approval granted. A deleted document takes its notifications with it.
  */
 @Injectable()
 export class StatutoryService implements OnModuleInit, OnModuleDestroy {
@@ -51,6 +62,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -119,6 +131,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       if (!row) throw new NotFoundException("Statutory approval not found");
       const old = Object.fromEntries(Object.keys(changes).map((k) => [k, before[k as keyof ApprovalRow]]));
       await this.audit.record(ctx, { action: "update_statutory_approval", entityType: "statutory_approval", entityId: id, before: old, after: changes }, tx);
+      if (row.status === "approved" && before.status !== "approved") await this.tellApproved(tx, ctx, row);
       return approvalView(row);
     });
   }
@@ -134,6 +147,12 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       .limit(1);
     if (verified.length) throw new ConflictException("This approval has verified documents and cannot be deleted");
     await this.db.transaction(async (tx) => {
+      const docs = await tx
+        .select({ id: statutoryDocuments.id })
+        .from(statutoryDocuments)
+        .where(and(eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.approvalId, id)));
+      await this.forget(tx, ctx.tenantId, STATUTORY_APPROVAL_ENTITY, [id]);
+      await this.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, docs.map((d) => d.id));
       await tx.delete(statutoryApprovals).where(and(eq(statutoryApprovals.id, id), eq(statutoryApprovals.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_statutory_approval", entityType: "statutory_approval", entityId: id, before: { name: row.name, authority: row.authority, status: row.status } }, tx);
     });
@@ -211,6 +230,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
         { action: "submit_statutory_document", entityType: "statutory_document", entityId: documentId, after: { approvalId: row.approvalId, kind: row.kind, referenceNo: row.referenceNo, fileName: row.fileName, replacesId: row.replacesId } },
         tx,
       );
+      await this.tellReviewers(tx, ctx, row);
     });
     return this.documentById(ctx, documentId);
   }
@@ -233,7 +253,28 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
         { action: decision === "verified" ? "verify_statutory_document" : "reject_statutory_document", entityType: "statutory_document", entityId: documentId, before: { status: "submitted" }, after: { status: decision, comment } },
         tx,
       );
+      await this.tellUploader(tx, ctx, row, decision, comment);
+      // The other reviewers' "new document" notifications are done with: they stay as history, read.
+      await tx
+        .update(notifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(notifications.tenantId, ctx.tenantId),
+            eq(notifications.kind, "statutory_document_submitted"),
+            eq(notifications.entityType, STATUTORY_DOCUMENT_ENTITY),
+            eq(notifications.entityId, documentId),
+            sql`${notifications.readAt} is null`,
+          ),
+        );
     });
+    return this.documentById(ctx, documentId);
+  }
+
+  /** One document of the project, with the approval it belongs to (a notification opens it). */
+  async getDocument(ctx: RequestContext, projectId: string, documentId: string): Promise<StatutoryDocument> {
+    await this.access.get(ctx, projectId);
+    await this.document(ctx, projectId, documentId);
     return this.documentById(ctx, documentId);
   }
 
@@ -254,8 +295,13 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     const own = row.uploadedBy === ctx.identityId;
     if (!own && !can(ctx.access, "statutory", "delete")) throw new ForbiddenException("You can delete only documents you uploaded");
     if (row.status === "verified") throw new ConflictException("A verified document cannot be deleted");
-    await this.removeRow(row);
-    await this.audit.record(ctx, { action: "delete_statutory_document", entityType: "statutory_document", entityId: documentId, before: { approvalId: row.approvalId, fileName: row.fileName, status: row.status } });
+    await this.db.transaction(async (tx) => {
+      await tx.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, ctx.tenantId)));
+      // Nobody is left to review or hear about a document that is gone, so its notifications go too.
+      await this.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, [row.id]);
+      await this.audit.record(ctx, { action: "delete_statutory_document", entityType: "statutory_document", entityId: documentId, before: { approvalId: row.approvalId, fileName: row.fileName, status: row.status } }, tx);
+    });
+    await this.removeFiles(row).catch((e) => this.log.warn(`File of statutory document ${row.id} was not deleted: ${e}`));
   }
 
   /** Removes uploads that were never completed, with any bytes that reached storage. */
@@ -314,9 +360,111 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async removeRow(row: DocumentRow) {
+    await this.removeFiles(row);
+    await this.db.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, row.tenantId)));
+  }
+
+  private async removeFiles(row: DocumentRow) {
     const base = row.storageKey.slice(0, row.storageKey.lastIndexOf("/") + 1);
     if (base) await this.storage.deletePrefix(base);
-    await this.db.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, row.tenantId)));
+  }
+
+  // ---------- Notifications ----------
+
+  /** Tells the people who may verify a document that one was submitted. */
+  private async tellReviewers(tx: Tx, ctx: RequestContext, doc: DocumentRow) {
+    const approval = await this.approvalName(tx, ctx.tenantId, doc.approvalId);
+    const { label } = await projectLabels(tx, ctx.tenantId, doc.projectId);
+    const uploader = (await memberName(tx, ctx.tenantId, doc.uploadedBy)) ?? "Someone";
+    await this.notifications.notify(tx, {
+      tenantId: ctx.tenantId,
+      kind: "statutory_document_submitted",
+      recipientIds: await this.reviewers(tx, ctx.tenantId, doc.projectId),
+      projectId: doc.projectId,
+      entityType: STATUTORY_DOCUMENT_ENTITY,
+      entityId: doc.id,
+      actorId: ctx.identityId,
+      title: `${uploader} uploaded ${doc.fileName} for ${approval}`,
+      body: [`${STATUTORY_DOCUMENT_KIND_NAMES[doc.kind as keyof typeof STATUTORY_DOCUMENT_KIND_NAMES]}, waiting for verification.`, doc.referenceNo ? `Ref ${doc.referenceNo}` : null, `Open the ${label("statutory_document", "many").toLowerCase()} to verify or reject it.`]
+        .filter(Boolean)
+        .join("\n\n"),
+    });
+  }
+
+  /** Tells the uploader that their document was verified or rejected. Never themselves: they cannot decide their own. */
+  private async tellUploader(tx: Tx, ctx: RequestContext, doc: DocumentRow, decision: "verified" | "rejected", comment: string | null) {
+    const approval = await this.approvalName(tx, ctx.tenantId, doc.approvalId);
+    const reviewer = (ctx.identityId && (await memberName(tx, ctx.tenantId, ctx.identityId))) || "Someone";
+    await this.notifications.notify(tx, {
+      tenantId: ctx.tenantId,
+      kind: "statutory_document_reviewed",
+      recipientIds: [doc.uploadedBy],
+      projectId: doc.projectId,
+      entityType: STATUTORY_DOCUMENT_ENTITY,
+      entityId: doc.id,
+      actorId: ctx.identityId,
+      title: `${reviewer} ${decision} ${doc.fileName} (${approval})`,
+      body: comment,
+    });
+  }
+
+  /** Tells everyone on the project that an approval was granted. */
+  private async tellApproved(tx: Tx, ctx: RequestContext, a: ApprovalRow) {
+    await this.notifications.notify(tx, {
+      tenantId: ctx.tenantId,
+      kind: "statutory_approved",
+      recipientIds: await this.projectPeople(tx, ctx.tenantId, a.projectId),
+      projectId: a.projectId,
+      entityType: STATUTORY_APPROVAL_ENTITY,
+      entityId: a.id,
+      actorId: ctx.identityId,
+      title: `${a.name} approved by ${a.authority}`,
+      body: [a.referenceNo ? `Ref ${a.referenceNo}` : null, a.approvedOn ? `Approved on ${formatDate(a.approvedOn)}` : null, a.validUntil ? `Valid until ${formatDate(a.validUntil)}` : null].filter(Boolean).join("\n") || null,
+    });
+  }
+
+  /** Deletes the notifications that point at these records. */
+  private async forget(tx: Tx, tenantId: string, entityType: string, ids: string[]) {
+    if (!ids.length) return;
+    await tx.delete(notifications).where(and(eq(notifications.tenantId, tenantId), eq(notifications.entityType, entityType), inArray(notifications.entityId, ids)));
+  }
+
+  private async approvalName(tx: Tx, tenantId: string, id: string): Promise<string> {
+    const [a] = await tx.select({ name: statutoryApprovals.name }).from(statutoryApprovals).where(and(eq(statutoryApprovals.id, id), eq(statutoryApprovals.tenantId, tenantId)));
+    return a?.name ?? "an approval";
+  }
+
+  /**
+   * People who can open the project (same rule as approvers in approvals.service.ts): the admin role, a role over
+   * every project, or a member of this one. Only active memberships.
+   */
+  private onProject(tenantId: string, projectId: string) {
+    return sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
+  }
+
+  /**
+   * Who may verify documents on the project: roles with approve on statutory. Admins are asked only when nobody
+   * else can, as for approval steps, so they are not told about every project's documents.
+   */
+  private async reviewers(tx: Tx, tenantId: string, projectId: string): Promise<string[]> {
+    const res = await tx.execute(sql`
+      select m.identity_id as id, r.key = ${ADMIN_ROLE} as admin
+      from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
+      where m.tenant_id = ${tenantId} and m.active and ${this.onProject(tenantId, projectId)}
+        and (r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> 'statutory', '[]'::jsonb) @> '["approve"]'::jsonb)
+    `);
+    const rows = res.rows as { id: string; admin: boolean }[];
+    const named = rows.filter((r) => !r.admin);
+    return (named.length ? named : rows).map((r) => r.id);
+  }
+
+  private async projectPeople(tx: Tx, tenantId: string, projectId: string): Promise<string[]> {
+    const res = await tx.execute(sql`
+      select m.identity_id as id
+      from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
+      where m.tenant_id = ${tenantId} and m.active and ${this.onProject(tenantId, projectId)}
+    `);
+    return (res.rows as { id: string }[]).map((r) => r.id);
   }
 }
 

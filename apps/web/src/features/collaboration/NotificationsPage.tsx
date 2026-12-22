@@ -132,6 +132,9 @@ const KIND_TEXT: Record<NotificationKind, (L: ReturnType<typeof useLabels>) => {
   mention: (L) => ({ title: "Mentions", body: `Someone mentions you in a ${inSentence(L("comment"))}.` }),
   task_assigned: (L) => ({ title: `${L("task", "many")} given to you`, body: `Someone gives you a ${inSentence(L("task"))}, or a ${inSentence(L("task"))} is passed on to you.` }),
   task_reminder: (L) => ({ title: "Overdue reminders", body: `Once a day while a ${inSentence(L("task"))} of yours is past its due date.` }),
+  statutory_document_submitted: (L) => ({ title: `${L("statutory_document", "many")} to verify`, body: `Someone uploads a ${inSentence(L("statutory_document"))} you may verify.` }),
+  statutory_document_reviewed: (L) => ({ title: `Your ${inSentence(L("statutory_document", "many"))} reviewed`, body: `A ${inSentence(L("statutory_document"))} you uploaded is verified or rejected.` }),
+  statutory_approved: (L) => ({ title: `${L("statutory_approval", "many")} granted`, body: `A ${inSentence(L("statutory_approval"))} of your project is approved by the ${inSentence(L("authority"))}.` }),
 };
 
 type Choice = "default" | "on" | "off";

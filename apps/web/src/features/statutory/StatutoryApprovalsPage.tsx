@@ -10,6 +10,7 @@ import {
   type StatutoryDocumentKind,
 } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, ExternalLink, FileText, Landmark, Plus, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
@@ -71,6 +72,16 @@ function DocumentCounts({ counts }: { counts: StatutoryApproval["documents"] }) 
   );
 }
 
+/** `?open=<approval id>` opens an approval's documents; `?document=<id>` opens the approval of that document (notifications link here). */
+export interface StatutorySearch {
+  open?: string;
+  document?: string;
+}
+export const validateStatutorySearch = (s: Record<string, unknown>): StatutorySearch => ({
+  open: typeof s.open === "string" ? s.open : undefined,
+  document: typeof s.document === "string" ? s.document : undefined,
+});
+
 /** Statutory approvals register of a project and the documents behind each (domain model 16.1). */
 export function StatutoryApprovalsPage() {
   const projectId = useProjectId();
@@ -80,7 +91,30 @@ export function StatutoryApprovalsPage() {
   const toast = useToast();
   const list = useQuery({ queryKey: approvalsKey(projectId), queryFn: () => api.get<StatutoryApproval[]>(`/projects/${projectId}/statutory-approvals`) });
   const [editing, setEditing] = useState<StatutoryApproval | "new" | null>(null);
-  const [documentsOf, setDocumentsOf] = useState<string | null>(null);
+  const search = useSearch({ strict: false }) as StatutorySearch;
+  const navigate = useNavigate();
+  const linked = useQuery({
+    queryKey: ["statutory", projectId, "document", search.document],
+    queryFn: () =>
+      api.get<StatutoryDocument>(`/projects/${projectId}/statutory-approvals/documents/${search.document}`).catch((e: unknown) => {
+        toast("error", `This ${inSentence(L("statutory_document"))} is no longer here`);
+        throw e;
+      }),
+    enabled: !!search.document,
+    retry: false,
+  });
+  // The drawer shows the approval picked on the page, else the one the link names until it is closed.
+  const [picked, setPicked] = useState<string | null>(null);
+  const linkKey = search.open ?? search.document ?? null;
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  if (linkKey === null && dismissed !== null) setDismissed(null);
+  const documentsOf = picked ?? (linkKey && linkKey !== dismissed ? (search.open ?? linked.data?.approvalId ?? null) : null);
+  const setDocumentsOf = setPicked;
+  const closeDocuments = () => {
+    setPicked(null);
+    setDismissed(linkKey);
+    if (search.open || search.document) void navigate({ to: "/projects/$projectId/statutory", params: { projectId }, search: {}, replace: true });
+  };
 
   const setStatus = useMutation({
     mutationFn: (v: { id: string; status: StatutoryApprovalStatus }) => api.patch(`/projects/${projectId}/statutory-approvals/${v.id}`, { status: v.status }),
@@ -194,7 +228,7 @@ export function StatutoryApprovalsPage() {
       </Card>
 
       {editing && <ApprovalFormDrawer projectId={projectId} approval={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-      <Drawer open={!!open} onClose={() => setDocumentsOf(null)} title={open?.name ?? L("statutory_document", "many")} subtitle={open ? `${open.authority} - ${L("statutory_document", "many")}` : undefined}>
+      <Drawer open={!!open} onClose={closeDocuments} title={open?.name ?? L("statutory_document", "many")} subtitle={open ? `${open.authority} - ${L("statutory_document", "many")}` : undefined}>
         {open && <ApprovalDocuments projectId={projectId} approvalId={open.id} />}
       </Drawer>
     </Page>

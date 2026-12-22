@@ -110,8 +110,18 @@ export type TaskUpdateInput = z.infer<typeof taskUpdateInput>;
 // ---------- Notifications ----------
 
 /** Why someone is notified. */
-export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder"] as const;
+export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder", "statutory_document_submitted", "statutory_document_reviewed", "statutory_approved"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** Whether each kind goes by email when nobody chose otherwise. Statutory approval kinds stay in the app unless switched on. */
+export const NOTIFICATION_EMAIL_DEFAULTS: Record<NotificationKind, boolean> = {
+  mention: true,
+  task_assigned: true,
+  task_reminder: true,
+  statutory_document_submitted: false,
+  statutory_document_reviewed: false,
+  statutory_approved: false,
+};
 
 /**
  * Channels a notification goes out on besides the app. In-app notifications are always kept: they are the record of
@@ -120,8 +130,13 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const NOTIFICATION_CHANNELS = ["email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
-/** Per kind, whether it also goes by email. The tenant (or project) setting `notificationEmail` has this shape. */
-export const notificationEmailSetting = z.object(Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, z.boolean()])) as Record<NotificationKind, z.ZodBoolean>);
+/**
+ * Per kind, whether it also goes by email. The tenant (or project) setting `notificationEmail` has this shape. A kind
+ * missing from a stored setting (one saved before the kind existed) takes its default.
+ */
+export const notificationEmailSetting = z.object(
+  Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, z.boolean().default(NOTIFICATION_EMAIL_DEFAULTS[k])])) as Record<NotificationKind, z.ZodDefault<z.ZodBoolean>>,
+);
 export type NotificationEmailSetting = z.infer<typeof notificationEmailSetting>;
 
 /** A person's own choices, each overriding the setting for that kind; a kind left out follows the setting. */

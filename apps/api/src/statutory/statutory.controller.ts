@@ -74,6 +74,13 @@ export class StatutoryController {
     return this.statutory.decide(ctx, projectId, documentId, "rejected", parseInput(statutoryRejectInput, body).comment);
   }
 
+  /** One document, with the approval it belongs to: where a notification about it opens. */
+  @Get("documents/:documentId")
+  @Permission("statutory", "view")
+  getDocument(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("documentId") documentId: string) {
+    return this.statutory.getDocument(ctx, projectId, documentId);
+  }
+
   /** Redirects to a short-lived signed link; `download=1` saves the file instead of opening it. */
   @Get("documents/:documentId/file")
   @Header("Vary", "Cookie")

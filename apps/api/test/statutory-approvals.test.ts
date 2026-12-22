@@ -184,4 +184,76 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
     await site.post(url(`/documents/${id}/complete`)).expect(404);
     expect(await app.get(StorageService).head(u.url.split("/pmis-files-test/")[1]!.split("?")[0]!)).toBeNull();
   });
+  describe("notifications", () => {
+    type Note = { kind: string; entityType: string | null; entityId: string | null; read: boolean; title: string; body: string | null };
+    const notes = async (agent: Agent, entityId: string) => ((await agent.get("/api/v1/notifications?limit=100").expect(200)).body.items as Note[]).filter((n) => n.entityId === entityId);
+
+    /** Uploads and submits a document as `agent`; returns its id. */
+    async function submitted(agent: Agent, approvalId: string, name: string) {
+      const pdf = demoPdf(name);
+      const { id, upload: u } = await upload(agent, approvalId, pdf, { fileName: `${name}.pdf`, referenceNo: "INW/9" });
+      await put(u, pdf);
+      await agent.post(url(`/documents/${id}/complete`)).expect(200);
+      return id;
+    }
+
+    it("tells reviewers of a submitted document, and takes the notification back when it is deleted", async () => {
+      const approvalId = await addApproval("Signage permit");
+      const id = await submitted(site, approvalId, "Signage application");
+      const [note] = await notes(pm, id);
+      expect(note).toMatchObject({ kind: "statutory_document_submitted", entityType: "statutory_document", read: false });
+      expect(note!.title).toContain("Signage application.pdf for Signage permit");
+      expect(note!.body).toContain("Ref INW/9");
+      // Never the uploader, and not a view-only role.
+      expect(await notes(site, id)).toEqual([]);
+      expect(await notes(planner, id)).toEqual([]);
+
+      await site.delete(url(`/documents/${id}`)).expect(204);
+      expect(await notes(pm, id)).toEqual([]);
+    });
+
+    it("tells the uploader of a rejection or a verification, and marks the reviewers' notifications read", async () => {
+      const approvalId = await addApproval("Road cutting permit");
+      const rejected = await submitted(site, approvalId, "Road cutting form");
+      await pm.post(url(`/documents/${rejected}/reject`)).send({ comment: "Unsigned" }).expect(200);
+      expect(await notes(site, rejected)).toEqual([expect.objectContaining({ kind: "statutory_document_reviewed", body: "Unsigned", read: false })]);
+      expect((await notes(site, rejected))[0]!.title).toMatch(/rejected Road cutting form\.pdf \(Road cutting permit\)/);
+      expect(await notes(pm, rejected)).toEqual([expect.objectContaining({ kind: "statutory_document_submitted", read: true })]);
+
+      const verified = await submitted(site, approvalId, "Road cutting form signed");
+      await pm.post(url(`/documents/${verified}/verify`)).send({}).expect(200);
+      expect(await notes(site, verified)).toEqual([expect.objectContaining({ kind: "statutory_document_reviewed" })]);
+      expect((await notes(site, verified))[0]!.title).toMatch(/verified/);
+      // The reviewer is not told of their own decision.
+      expect((await notes(pm, verified)).map((n) => n.kind)).toEqual(["statutory_document_submitted"]);
+
+      // A document opens through its own link, to everyone on the project and nobody else.
+      expect((await planner.get(url(`/documents/${verified}`)).expect(200)).body).toMatchObject({ id: verified, approvalId, status: "verified" });
+      await other.get(url(`/documents/${verified}`)).expect(404);
+    });
+
+    it("tells everyone on the project once when an approval is granted, but not the person who set it", async () => {
+      const approvalId = await addApproval("Sewer connection");
+      await pm.patch(url(`/${approvalId}`)).send({ status: "approved", referenceNo: "SEW/1", validUntil: "2030-12-31" }).expect(200);
+      const [toSite] = await notes(site, approvalId);
+      expect(toSite).toMatchObject({ kind: "statutory_approved", entityType: "statutory_approval", title: "Sewer connection approved by Test authority" });
+      expect(toSite!.body).toContain("Ref SEW/1");
+      expect(await notes(planner, approvalId)).toHaveLength(1);
+      expect(await notes(pm, approvalId)).toEqual([]);
+      // Saving it again as approved is no news.
+      await pm.patch(url(`/${approvalId}`)).send({ status: "approved", note: "Connection made" }).expect(200);
+      expect(await notes(site, approvalId)).toHaveLength(1);
+    });
+
+    it("forgets the notifications of an approval and its documents when the approval is deleted", async () => {
+      const approvalId = await addApproval("Hoarding renewal");
+      const id = await submitted(site, approvalId, "Hoarding renewal form");
+      await pm.patch(url(`/${approvalId}`)).send({ status: "approved" }).expect(200);
+      expect(await notes(pm, id)).toHaveLength(1);
+      expect(await notes(site, approvalId)).toHaveLength(1);
+      await pm.delete(url(`/${approvalId}`)).expect(204);
+      expect(await notes(pm, id)).toEqual([]);
+      expect(await notes(site, approvalId)).toEqual([]);
+    });
+  });
 });

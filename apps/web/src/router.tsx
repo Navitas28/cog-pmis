@@ -31,7 +31,7 @@ import { RolesPage } from "@/features/settings/RolesPage";
 import { UsersPage } from "@/features/settings/UsersPage";
 import { SnagPage } from "@/features/snags/SnagPage";
 import { SnagsPage } from "@/features/snags/SnagsPage";
-import { StatutoryApprovalsPage } from "@/features/statutory/StatutoryApprovalsPage";
+import { StatutoryApprovalsPage, validateStatutorySearch } from "@/features/statutory/StatutoryApprovalsPage";
 import { VariationPage } from "@/features/variations/VariationPage";
 import { VariationsPage } from "@/features/variations/VariationsPage";
 import { BillPage } from "@/features/billing/BillPage";
@@ -100,7 +100,7 @@ const projectSettingsRoute = createRoute({ getParentRoute: () => projectRoute, p
 const itemPositionRoute = createRoute({ getParentRoute: () => projectRoute, path: "/item-position", component: ItemPositionPage });
 const approvalRoute = createRoute({ getParentRoute: () => projectRoute, path: "/approvals/$requestId", component: ApprovalPage });
 const variationsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations", component: VariationsPage });
-const statutoryRoute = createRoute({ getParentRoute: () => projectRoute, path: "/statutory", component: StatutoryApprovalsPage });
+const statutoryRoute = createRoute({ getParentRoute: () => projectRoute, path: "/statutory", component: StatutoryApprovalsPage, validateSearch: validateStatutorySearch });
 const variationRoute = createRoute({ getParentRoute: () => projectRoute, path: "/variations/$variationId", component: VariationPage });
 const snagsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/snags", component: SnagsPage });
 const snagRoute = createRoute({ getParentRoute: () => projectRoute, path: "/snags/$snagId", component: SnagPage });

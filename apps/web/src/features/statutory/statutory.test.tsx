@@ -1,8 +1,9 @@
 import type { StatutoryApproval, StatutoryDocument } from "@pmis/shared";
 import type { Action } from "@pmis/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordTarget } from "@/features/collaboration/records";
 import { makeMe, renderAt } from "@/test/render";
-import { ApprovalDocuments, StatutoryApprovalsPage, statutoryKpis } from "./StatutoryApprovalsPage";
+import { ApprovalDocuments, StatutoryApprovalsPage, statutoryKpis, validateStatutorySearch } from "./StatutoryApprovalsPage";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -114,6 +115,19 @@ describe("statutory KPIs", () => {
   it("shows the tiles on the page", async () => {
     const html = await renderPage(["view"]);
     for (const label of ["Total statutory approvals", "Approved", "Waiting for approval", "Overdue", "Rejected"]) expect(html).toContain(label);
+  });
+});
+
+describe("opened from a notification", () => {
+  // The drawer itself needs a browser (it renders into document.body), so this checks what opens it.
+  it("reads which approval or document to open from the address", () => {
+    expect(validateStatutorySearch({ open: "a1", document: 5 })).toEqual({ open: "a1", document: undefined });
+    expect(validateStatutorySearch({ document: "d1" })).toEqual({ open: undefined, document: "d1" });
+  });
+
+  it("links statutory notifications to the register", () => {
+    expect(recordTarget(PROJECT, "statutory_approval", "a1")).toEqual({ to: "/projects/$projectId/statutory", params: { projectId: PROJECT }, search: { open: "a1" } });
+    expect(recordTarget(PROJECT, "statutory_document", "d1")).toEqual({ to: "/projects/$projectId/statutory", params: { projectId: PROJECT }, search: { document: "d1" } });
   });
 });
 

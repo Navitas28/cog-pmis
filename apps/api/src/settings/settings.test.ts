@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, keyFromLabel, resolveSettings, settingsOverrides, varianceReasonLabel } from "@pmis/shared";
+import { DEFAULT_SETTINGS, keyFromLabel, resolveSettings, type SettingsOverrides, settingsOverrides, varianceReasonLabel } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 
 describe("settings resolution", () => {
@@ -21,6 +21,19 @@ describe("settings resolution", () => {
   it("replaces a structured setting whole, never field by field", () => {
     const s = resolveSettings({ period: { kind: "week", closeDay: "fri" } }, { period: { kind: "month", closeDay: 25 } });
     expect(s.period).toEqual({ kind: "month", closeDay: 25 });
+  });
+
+  it("reads a stored notification email setting saved before newer kinds existed, the new kinds at their defaults", () => {
+    const old = { notificationEmail: { mention: false, task_assigned: true, task_reminder: true } } as unknown as SettingsOverrides;
+    expect(resolveSettings(old).notificationEmail).toEqual({
+      mention: false,
+      task_assigned: true,
+      task_reminder: true,
+      statutory_document_submitted: false,
+      statutory_document_reviewed: false,
+      statutory_approved: false,
+    });
+    expect(settingsOverrides.safeParse(old).success).toBe(true);
   });
 
   it("rejects a result where the critical threshold is not above the delayed one", () => {

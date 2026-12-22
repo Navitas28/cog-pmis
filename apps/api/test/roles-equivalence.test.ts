@@ -319,6 +319,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "StatutoryController.complete": ["project_manager", "site_engineer"],
   "StatutoryController.verify": ["project_manager", "site_engineer"],
   "StatutoryController.reject": ["project_manager", "site_engineer"],
+  "StatutoryController.getDocument": "any",
   "StatutoryController.file": "any",
   "StatutoryController.removeDocument": ["project_manager", "site_engineer"],
 };
