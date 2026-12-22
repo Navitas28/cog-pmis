@@ -23,12 +23,12 @@ Open **3D view**. With nothing modelled yet, click **Build from a drawing instea
 ## 3. Box each building
 
 1. Choose the sheet that shows **every** building, usually the ground floor, and check its unit (often millimetres).
-2. For each building, click **Box it**, scroll to zoom in, and click two opposite corners around **only that building**.
+2. Where the drawing writes a building's name once, as it is in Locations (for example "BLOCK A"), its box is already proposed. Check each one. For any building without a box, or with a wrong one, click **Box it** (or **Box again**), scroll to zoom in, and click two opposite corners around **only that building**. A yellow note appears on a box that holds another building's name or covers much the same ground as another box.
 3. Check the area shown under each name. It should be about the size of one building's floor (a few hundred m² on the Mantri Flora set).
 
 A site plan draws every building's floor side by side. Each building takes only its own part. Do not select the whole sheet for each building: that puts them all in the same place, each the size of the site.
 
-**Use the box** replaces the traced outline with your plain rectangle. Use it only when the traced outline is wrong. **Leave out** drops a building from this build.
+**Flatten to a rectangle** throws the traced outline away and keeps a plain rectangle; you do not need it to accept a box. Use it only when the traced outline is wrong. **Leave out** drops a building from this build.
 
 ## 4. Add the other sheets
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { drawingToLonLat, type FromDrawingInput, type FromDrawingResponse, LEVEL_HEIGHT_DEFAULTS, type SpaceModel, type SpacePolygon } from "@pmis/shared";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Button, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { useCadDrawing } from "@/features/cad";
@@ -12,6 +12,7 @@ import { planKeys, spaceKeys } from "../hooks/useSpace";
 import type { Alignment, SheetText } from "./align";
 import { buildingAnswersFor, columnsOf, levelsOf } from "./answers";
 import { boxOf, boxTrace, OUTLINE_LAYERS, traceBlock, type Trace } from "./from-drawing";
+import { boxProblems, proposeBoxes } from "./propose-boxes";
 import { proposeLevels } from "./sheet-levels";
 import { SheetRow } from "./SheetRow";
 import { SiteMap } from "./SiteMap";
@@ -136,6 +137,10 @@ export function FromDrawingModal({ projectId, model, onClose, onBuilt }: { proje
     });
   };
 
+  // Which drawing and unit were already proposed for, so a building left out stays out.
+  const proposedFor = useRef("");
+  const problems = boxProblems(blocks, columns);
+
   if (!space) return null;
   const column = inSentence(L(space.column));
   const replaced = columns.filter((c) => blocks[c.id] && c.shape?.footprint);
@@ -218,6 +223,12 @@ export function FromDrawingModal({ projectId, model, onClose, onBuilt }: { proje
                 {!active ? `Pick a ${column} on the right, then click two opposite corners round it.` : corner ? "Now click the opposite corner." : "Click one corner of a box round it. Scroll to zoom first."}
               </p>
               <Sheet
+                onLoaded={(propose) => {
+                  const key = `${url} ${metres}`;
+                  if (proposedFor.current === key) return;
+                  proposedFor.current = key;
+                  for (const p of propose(columns)) if (!blocks[p.id]) place(p.id, p.box, p.trace, p.texts);
+                }}
                 key={url}
                 url={url!}
                 downloadUrl={designContentUrl(projectId, file.id, file.latest.id, true)}
@@ -269,6 +280,7 @@ export function FromDrawingModal({ projectId, model, onClose, onBuilt }: { proje
                   ))}
                 </Select>
               </Field>
+              {chosen.length > 0 && <p className="text-xs text-muted">Check every box. Boxes are proposed where the drawing names a {column}.</p>}
               <ul className="space-y-2" aria-label={L(space.column, "many")}>
                 {columns.map((c) => {
                   const b = blocks[c.id];
@@ -285,12 +297,19 @@ export function FromDrawingModal({ projectId, model, onClose, onBuilt }: { proje
                           {b.trace.isBox ? "Box" : "Traced"} {b.trace.areaM2.toLocaleString()} m²
                           {!b.trace.isBox && (
                             <button type="button" className="text-brand-600 hover:underline" onClick={() => place(c.id, b.box, boxTrace(b.box, metres), b.texts)}>
-                              Use the box
+                              Flatten to a rectangle
                             </button>
                           )}
                           <button type="button" className="hover:text-bad hover:underline" onClick={() => setBlocks(({ [c.id]: _gone, ...rest }) => rest)}>
                             Leave out
                           </button>
+                        </p>
+                      )}
+                      {problems[c.id] && (
+                        <p role="alert" className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-800">
+                          {problems[c.id]!.holds.length > 0 && `This box also has ${problems[c.id]!.holds.join(", ")} written in it. `}
+                          {problems[c.id]!.overlaps.length > 0 && `It covers much the same ground as ${problems[c.id]!.overlaps.join(", ")}. `}
+                          Box only this {column}.
                         </p>
                       )}
                     </li>
@@ -350,6 +369,7 @@ function Sheet({
   corner,
   outlines,
   onPick,
+  onLoaded,
 }: {
   url: string;
   downloadUrl: string;
@@ -358,6 +378,7 @@ function Sheet({
   corner: [number, number] | null;
   outlines: number[][];
   onPick: (p: [number, number], trace: (box: Block["box"]) => { trace: Trace; texts: SheetText[] } | null) => void;
+  onLoaded: (propose: (names: readonly { id: string; name: string }[]) => { id: string; box: Block["box"]; trace: Trace; texts: SheetText[] }[]) => void;
 }) {
   const state = useCadDrawing(url);
   const trace = (box: Block["box"]) => {
@@ -366,6 +387,16 @@ function Sheet({
     const texts = state.meta.texts.filter((t) => t.x >= box[0] && t.x <= box[2] && t.y >= box[1] && t.y <= box[3]).map(({ s, x, y }) => ({ s, x, y }));
     return { trace: traceBlock(state.batches, layers, box, metres), texts };
   };
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    const layers = new Set(state.meta.layers.flatMap((l, i) => (OUTLINE_LAYERS.test(l.name) ? [i] : [])));
+    onLoaded((names) => Object.entries(proposeBoxes(state.batches, layers, state.meta.texts, names, metres)).flatMap(([id, box]) => {
+      const traced = trace(box);
+      return traced ? [{ id, box, ...traced }] : [];
+    }));
+    // Once per drawing and unit; the callbacks are new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, metres]);
   return (
     <Suspense fallback={<p className="py-16 text-center text-sm text-muted">Loading the drawing</p>}>
       <CadViewer2D

@@ -226,7 +226,7 @@ export class FromDrawingService {
     try {
       await this.models.assertValid(tx, footprint);
     } catch (e) {
-      throw e instanceof BadRequestException ? new BadRequestException(`${column.name}: the traced outline crosses itself. Use its box instead.`) : e;
+      throw e instanceof BadRequestException ? new BadRequestException(`${column.name}: the traced outline crosses itself. Use "Flatten to a rectangle" for it instead.`) : e;
     }
     await tx.execute(sql`
       insert into node_shapes (tenant_id, project_id, node_id, source, footprint, base_elevation_m, height_m)
