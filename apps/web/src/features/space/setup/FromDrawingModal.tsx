@@ -39,7 +39,7 @@ interface Block {
  * Builds the model from a drawing (docs/plans/drawing-driven-3d.md, phase 1): pick the sheet that shows every building,
  * click two corners round each, check the traced outlines, then put the whole site on the map once.
  */
-export function FromDrawingModal({ projectId, model, onClose, onBuilt }: { projectId: string; model: SpaceModel; onClose: () => void; onBuilt: () => void }) {
+export function FromDrawingModal({ projectId, model, initialFileId, onClose, onBuilt }: { projectId: string; model: SpaceModel; initialFileId?: string; onClose: () => void; onBuilt: () => void }) {
   const L = useLabels();
   const toast = useToast();
   const qc = useQueryClient();
@@ -48,7 +48,7 @@ export function FromDrawingModal({ projectId, model, onClose, onBuilt }: { proje
   const overview = useQuery({ queryKey: ["design", projectId, "from-drawing"], queryFn: () => api.get<DesignOverview>(`/projects/${projectId}/design`) });
   const sheets = (overview.data?.files ?? []).filter((f) => /[.](dwg|dxf)$/i.test(f.latest.fileName) && f.latest.derivation?.status === "ready");
 
-  const [fileId, setFileId] = useState("");
+  const [fileId, setFileId] = useState(initialFileId ?? "");
   const file = sheets.find((f) => f.id === fileId) ?? null;
   const [unit, setUnit] = useState<number | null>(null);
   const metres = unit ?? file?.latest.derivation?.summary?.metresPerUnit ?? 0.001;

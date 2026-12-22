@@ -1,16 +1,18 @@
-import { DESIGN_STATUSES, type DesignStatus, designStageName, designStatusName, inSentence } from "@pmis/shared";
+import { DESIGN_STATUSES, type DesignStatus, designExtension, designStageName, designStatusName, inSentence } from "@pmis/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, Download, Lock, LockOpen, PencilRuler, Plus, Trash2, Upload } from "lucide-react";
+import { Box, ChevronDown, ChevronRight, Download, Lock, LockOpen, PencilRuler, Plus, Trash2, Upload } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Page } from "@/components/Page";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorNote, Field, Input, PageLoading, Select } from "@/components/ui";
 import { useProjectId } from "@/features/project/useProject";
+import { usePlans } from "@/features/space/hooks/useSpace";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
+import { BUILD_LABEL, BuildFromDrawing, useBuildFromDrawing } from "./BuildFromDrawing";
 import { FolderModal, UploadModal } from "./design-modals";
 import { DesignStatusBadge, designContentUrl, designDerivedUrl, formatBytes, useDesignRefresh } from "./design-ui";
 import type { DesignFile, DesignFolder, DesignOverview } from "./types";
@@ -34,6 +36,11 @@ export function DesignPage() {
   const [on, setOn] = useState("");
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [showHistory, setShowHistory] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const { canBuild, model } = useBuildFromDrawing(projectId);
+  // Which drawings the 3D view draws; only a stacked project has levels to draw them on.
+  const plans = usePlans(projectId, model?.space.kind === "stack");
+  const placed = plans.data ? new Set(plans.data.placements.map((p) => p.fileId)) : null;
 
   const removeFolder = useMutation({
     mutationFn: (id: string) => api.del(`/projects/${projectId}/design/folders/${id}`),
@@ -131,6 +138,17 @@ export function DesignPage() {
         </p>
       )}
       {!frozen && files.length > 0 && stage.blockedBecause && rights.freeze && <p className="text-[0.8125rem] text-muted">Cannot freeze yet: {stage.blockedBecause}.</p>}
+
+      {canBuild && files.some(isReadyDrawing) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-5 py-3">
+          <p className="min-w-52 flex-1 text-sm">
+            <span className="font-medium">See your drawings in the 3D view.</span> Build the model from them, with no coordinates to type. To place one drawing by hand, open it.
+          </p>
+          <Button variant="primary" onClick={() => setBuilding(true)}>
+            <Box className="size-4" /> {BUILD_LABEL}
+          </Button>
+        </div>
+      )}
 
       <Card>
         <CardBody className="space-y-4 pt-4">
@@ -235,6 +253,7 @@ export function DesignPage() {
                         <th className="px-4 py-2.5 font-medium">Uploaded on</th>
                         <th className="px-4 py-2.5 font-medium">Status</th>
                         <th className="px-4 py-2.5 font-medium">Size</th>
+                        {placed && <th className="px-4 py-2.5 font-medium">3D view</th>}
                         <th className="px-4 py-2.5 font-medium">
                           <span className="sr-only">Actions</span>
                         </th>
@@ -245,7 +264,7 @@ export function DesignPage() {
                         <Fragment key={folder.id}>
                           {folder.parentId && (
                             <tr className="border-t border-line bg-slate-50/70">
-                              <td colSpan={7} className="px-4 py-2">
+                              <td colSpan={placed ? 8 : 7} className="px-4 py-2">
                                 <button
                                   type="button"
                                   aria-expanded={!closed.has(folder.id)}
@@ -258,7 +277,7 @@ export function DesignPage() {
                               </td>
                             </tr>
                           )}
-                          {!closed.has(folder.id) && list.map((f) => <FileRows key={f.id} projectId={projectId} file={f} />)}
+                          {!closed.has(folder.id) && list.map((f) => <FileRows key={f.id} projectId={projectId} file={f} placed={placed} />)}
                         </Fragment>
                       ))}
                     </tbody>
@@ -270,6 +289,7 @@ export function DesignPage() {
         </CardBody>
       </Card>
 
+      {building && <BuildFromDrawing projectId={projectId} onClose={() => setBuilding(false)} />}
       {dialog === "upload" && <UploadModal projectId={projectId} folders={folders} folderId={tab?.id} onClose={() => setDialog(null)} onDone={(f) => { setDialog(null); void navigate({ to: "/projects/$projectId/design/$fileId", params: { projectId, fileId: f.id } }); }} />}
       {dialog === "folder" && <FolderModal projectId={projectId} onClose={() => setDialog(null)} onDone={(f) => { setDialog(null); setTab(f.id); }} />}
       {dialog === "subfolder" && tab && <FolderModal projectId={projectId} parent={tab} onClose={() => setDialog(null)} onDone={() => setDialog(null)} />}
@@ -299,8 +319,14 @@ export function DesignPage() {
   );
 }
 
+/** A DWG or DXF whose drawing is prepared: the only files the 3D view can draw. */
+function isReadyDrawing(f: DesignFile) {
+  const ext = designExtension(f.latest.fileName);
+  return (ext === "dwg" || ext === "dxf") && f.latest.derivation?.status === "ready";
+}
+
 /** One file's row, and under it the earlier versions when the version badge is opened. */
-function FileRows({ projectId, file: f }: { projectId: string; file: DesignFile }) {
+function FileRows({ projectId, file: f, placed }: { projectId: string; file: DesignFile; placed: ReadonlySet<string> | null }) {
   const [open, setOpen] = useState(false);
   const earlier = f.versions.filter((v) => v.id !== f.latest.id);
   return (
@@ -338,6 +364,7 @@ function FileRows({ projectId, file: f }: { projectId: string; file: DesignFile 
           </span>
         </td>
         <td className="whitespace-nowrap px-4 py-2.5">{formatBytes(f.latest.sizeBytes)}</td>
+        {placed && <td className="whitespace-nowrap px-4 py-2.5">{placed.has(f.id) ? <Badge tone="ok">In 3D</Badge> : isReadyDrawing(f) ? <span className="text-muted">Not placed</span> : "-"}</td>}
         <td className="px-4 py-2.5 text-right">
           <a href={designContentUrl(projectId, f.id, f.latest.id, true)} aria-label={`Download ${f.name}`} className="inline-grid size-8 place-items-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink">
             <Download className="size-4" />
@@ -346,7 +373,7 @@ function FileRows({ projectId, file: f }: { projectId: string; file: DesignFile 
       </tr>
       {open && (
         <tr className="bg-slate-50/60">
-          <td colSpan={7} className="px-4 py-3">
+          <td colSpan={placed ? 8 : 7} className="px-4 py-3">
             <p className="mb-2 text-[0.8125rem] font-medium text-muted">Previous versions</p>
             <ul className="space-y-1.5 text-[0.8125rem]">
               {earlier.map((v) => (

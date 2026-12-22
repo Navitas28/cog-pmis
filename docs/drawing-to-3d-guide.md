@@ -18,7 +18,7 @@ Linking a drawing to locations is optional. It only files the drawing under a bu
 
 ## 2. Open the builder
 
-Open **3D view**. With nothing modelled yet, click **Build from a drawing instead** at the bottom right. Once a model exists, use the **Build from a drawing** icon in the view tools.
+Click **Build from drawings** in **Design**: above the file list, or under **Show in 3D view** on a drawing, which opens with that drawing chosen. The same button is in **3D view** (bottom right with nothing modelled, then an icon in the view tools).
 
 ## 3. Box each building
 

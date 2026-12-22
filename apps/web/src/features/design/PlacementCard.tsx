@@ -6,6 +6,8 @@ import { Button, Card, CardBody, CardHeader } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { usePlans, useRemovePlan, useSpaceModel, useUpdatePlan } from "@/features/space/hooks/useSpace";
 import { useLabels } from "@/lib/labels";
+import { columnsOf } from "@/features/space/setup/answers";
+import { BUILD_LABEL, BuildFromDrawing, useBuildFromDrawing } from "./BuildFromDrawing";
 import { MappingModal } from "./MappingModal";
 import { PlaceOnLevelsModal } from "./PlaceOnLevelsModal";
 import type { DesignFileDetail } from "./types";
@@ -29,29 +31,25 @@ export function PlacementCard({ projectId, file }: { projectId: string; file: De
   const toast = useToast();
   const L = useLabels();
   const [open, setOpen] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const { canBuild } = useBuildFromDrawing(projectId);
   if (!allowed || !stack || !model.data || !plans.data) return null;
 
   const level = model.data.space.kind === "stack" ? model.data.space.level : "";
   const regionType = model.data.space.kind === "stack" ? (model.data.space.regionTypes[0] ?? "") : "";
   const mine = plans.data.placements.filter((p) => p.fileId === file.id);
   const nodes = new Map(model.data.nodes.map((n) => [n.id, n]));
+  const built = columnsOf(model.data).some((c) => c.shape?.footprint);
   // Linking only files the drawing against a location; the 3D view draws placed plans, so say which links draw nothing.
   const column = model.data.space.kind === "stack" ? model.data.space.column : "";
   const unplaced = file.nodes.filter((n) => n.nodeType === column && !mine.some((p) => p.columnNodeId === n.id));
   return (
     <Card>
-      <CardHeader
-        title={`Plan on ${inSentence(L(level, "many"))}`}
-        actions={
-          <Button size="sm" onClick={() => setOpen(true)}>
-            {mine.length ? "Change placement" : `Place on ${inSentence(L(level, "many"))}`}
-          </Button>
-        }
-      />
+      <CardHeader title="Show in 3D view" />
       <CardBody className="pt-2">
         {unplaced.length > 0 && (
           <p role="status" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Linked but not in the 3D view: {unplaced.map((n) => n.name).join(", ")}. A link only files the drawing there. Place it on their {inSentence(L(level, "many"))} to see it.
+            Linked but not in the 3D view: {unplaced.map((n) => n.name).join(", ")}. A link only files the drawing there. Use one of the two ways below to see it.
           </p>
         )}
         {mine.length === 0 ? (
@@ -96,7 +94,32 @@ export function PlacementCard({ projectId, file }: { projectId: string; file: De
             })}
           </ul>
         )}
+        <p className="mb-2 mt-4 text-sm font-medium">{mine.length ? "Place it again" : "Choose one of two ways"}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {canBuild && (
+            <div className="flex flex-col items-start gap-2 rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm">
+              <p className="font-medium">
+                Automatic <span className="ml-1 rounded bg-white px-1.5 text-xs text-brand-700">Recommended</span>
+              </p>
+              <p className="text-xs text-muted">For a drawing that shows every {inSentence(L(column))}. It also lines up your other drawings. No coordinates.</p>
+              {built && <p className="text-xs text-amber-800">A model exists. Building again replaces its outlines and can remove plans placed by hand.</p>}
+              <Button size="sm" variant="primary" className="mt-auto" onClick={() => setBuilding(true)}>
+                {BUILD_LABEL}
+              </Button>
+            </div>
+          )}
+          <div className="flex flex-col items-start gap-2 rounded-lg border border-line p-3 text-sm">
+            <p className="font-medium">By hand</p>
+            <p className="text-xs text-muted">
+              For one {inSentence(L(column))}, when the automatic way cannot line this drawing up. You match two points.
+            </p>
+            <Button size="sm" className="mt-auto" onClick={() => setOpen(true)}>
+              {mine.length ? "Change placement" : `Place on ${inSentence(L(level, "many"))}`}
+            </Button>
+          </div>
+        </div>
       </CardBody>
+      {building && <BuildFromDrawing projectId={projectId} fileId={file.id} onClose={() => setBuilding(false)} />}
       {mapping && regionType && mine.find((p) => p.id === mapping) && <MappingModal projectId={projectId} placement={mine.find((p) => p.id === mapping)!} regionTypeLabel={L(regionType)} levelKey={level} onClose={() => setMapping(null)} />}
       {open && <PlaceOnLevelsModal projectId={projectId} fileId={file.id} version={file.latest} model={model.data} plans={plans.data} onClose={() => setOpen(false)} />}
     </Card>

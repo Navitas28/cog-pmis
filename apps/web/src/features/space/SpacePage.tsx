@@ -131,7 +131,7 @@ export function SpacePage(): ReactNode {
         {canTrace && (
           <div className="absolute bottom-16 right-4 z-20">
             <Button size="sm" onClick={() => setFromDrawing(true)} data-testid="space-from-drawing">
-              <FileUp className="size-4" /> Build from a drawing instead
+              <FileUp className="size-4" /> Build from drawings
             </Button>
           </div>
         )}
@@ -414,7 +414,7 @@ function SpaceView({
                     shortcut="F"
                     testId="space-immersive"
                   />
-                  {onFromDrawing && <PillButton icon={FileUp} label="Build from a drawing" iconOnly onClick={onFromDrawing} testId="space-from-drawing" />}
+                  {onFromDrawing && <PillButton icon={FileUp} label="Build from drawings" iconOnly onClick={onFromDrawing} testId="space-from-drawing" />}
                   {onEditModel && (
                     <PillButton
                       icon={PencilRuler}
