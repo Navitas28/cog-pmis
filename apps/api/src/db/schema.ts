@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, DEFAULT_PAYMENT_TERMS, GSTIN_SHAPE, SPACE_SHAPE_SOURCES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, DEFAULT_PAYMENT_TERMS, GSTIN_SHAPE, SPACE_SHAPE_SOURCES, STATUTORY_APPROVAL_STATUSES, STATUTORY_DOCUMENT_KINDS, STATUTORY_DOCUMENT_STATUSES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { DEFAULT_TIMEZONE } from "../common/dates";
 import {
@@ -1956,5 +1956,89 @@ export const helpChecklistEntries = pgTable(
     uniqueIndex("help_checklist_entries_step").on(t.tenantId, t.identityId, t.stepId),
     check("help_checklist_entries_status", sql`${t.status} in ('not_started', 'passed', 'failed', 'blocked')`),
     check("help_checklist_entries_note", sql`${t.status} in ('not_started', 'passed') or ${t.note} is not null`),
+  ],
+);
+
+// ---------- Statutory approvals (domain model 16.1, ADR 0035) ----------
+
+const sqlList = (values: readonly string[]) => sql.raw(`(${values.map((v) => `'${v}'`).join(", ")})`);
+
+/**
+ * A government or statutory approval a project needs (building plan sanction, fire NOC ...), with the authority that
+ * gives it. Its status is set by people as the authority answers; documents do not change it.
+ */
+export const statutoryApprovals = pgTable(
+  "statutory_approvals",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    name: text("name").notNull(),
+    authority: text("authority").notNull(),
+    /** STATUTORY_APPROVAL_STATUSES in @pmis/shared. */
+    status: text("status").notNull().default("not_submitted"),
+    dueDate: date("due_date"),
+    note: text("note"),
+    /** The authority's file or application number. */
+    referenceNo: text("reference_no"),
+    approvedOn: date("approved_on"),
+    /** For approvals that expire, such as a fire NOC. */
+    validUntil: date("valid_until"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    updatedBy: uuid("updated_by").references(() => identities.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("statutory_approvals_project").on(t.tenantId, t.projectId, t.sortOrder),
+    uniqueIndex("statutory_approvals_name").on(t.projectId, sql`lower(${t.name})`),
+    check("statutory_approvals_status", sql`${t.status} in ${sqlList(STATUTORY_APPROVAL_STATUSES)}`),
+  ],
+);
+
+/**
+ * A file behind a statutory approval: what was sent to the authority or received from it. Bytes live in object
+ * storage under `storage_key` (ADR 0008). Uploaded by one person and verified or rejected by another, never the same.
+ */
+export const statutoryDocuments = pgTable(
+  "statutory_documents",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    approvalId: uuid("approval_id")
+      .notNull()
+      .references(() => statutoryApprovals.id, { onDelete: "cascade" }),
+    /** STATUTORY_DOCUMENT_KINDS in @pmis/shared. */
+    kind: text("kind").notNull(),
+    /** The authority's number for this document, such as an inward or acknowledgement number. */
+    referenceNo: text("reference_no"),
+    fileName: text("file_name").notNull(),
+    /** As checked from the bytes once uploaded; as announced before. */
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    storageKey: text("storage_key").notNull(),
+    /** STATUTORY_DOCUMENT_STATUSES in @pmis/shared. */
+    status: text("status").notNull().default("uploading"),
+    uploadedBy: uuid("uploaded_by")
+      .notNull()
+      .references(() => identities.id),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => identities.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewComment: text("review_comment"),
+    /** The rejected document this one was uploaded to replace. */
+    replacesId: uuid("replaces_id").references((): AnyPgColumn => statutoryDocuments.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("statutory_documents_approval").on(t.approvalId, t.createdAt),
+    index("statutory_documents_project").on(t.tenantId, t.projectId, t.status),
+    index("statutory_documents_uploading").on(t.status, t.createdAt),
+    check("statutory_documents_kind", sql`${t.kind} in ${sqlList(STATUTORY_DOCUMENT_KINDS)}`),
+    check("statutory_documents_status", sql`${t.status} in ${sqlList(STATUTORY_DOCUMENT_STATUSES)}`),
+    check("statutory_documents_reviewer", sql`${t.reviewedBy} is null or ${t.reviewedBy} <> ${t.uploadedBy}`),
+    check("statutory_documents_rejected_comment", sql`${t.status} <> 'rejected' or ${t.reviewComment} is not null`),
   ],
 );

@@ -31,9 +31,10 @@ import { ProjectsModule } from "./projects/projects.module";
 import { RolesModule } from "./roles/roles.module";
 import { ScheduleModule } from "./schedule/schedule.module";
 import { SettingsModule } from "./settings/settings.module";
+import { StatutoryModule } from "./statutory/statutory.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, HelpModule, HealthModule],
+  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, StatutoryModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, HelpModule, HealthModule],
 })
 export class AppModule {}

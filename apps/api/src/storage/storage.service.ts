@@ -69,9 +69,11 @@ export class StorageService {
     await this.s3.send(new PutObjectCommand({ Bucket: this.config.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: cacheControl }));
   }
 
-  async get(key: string): Promise<Buffer> {
+  /** The object's bytes; with `firstBytes`, only that many from the start (to check a file's type without reading it all). */
+  async get(key: string, firstBytes?: number): Promise<Buffer> {
     try {
-      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      const range = firstBytes ? `bytes=0-${firstBytes - 1}` : undefined;
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key, Range: range }));
       return Buffer.from(await r.Body!.transformToByteArray());
     } catch (e) {
       if (isMissing(e)) throw new NotFoundException("File not found");

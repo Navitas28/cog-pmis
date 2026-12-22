@@ -1,0 +1,187 @@
+import { type INestApplication } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { demoPdf } from "../src/db/seed/statutory";
+import { StatutoryService } from "../src/statutory/statutory.service";
+import { StorageService } from "../src/storage/storage.service";
+import { createTestApp, loginAs } from "./helpers";
+
+type Agent = Awaited<ReturnType<typeof loginAs>>;
+
+const put = (u: { url: string; headers: Record<string, string> }, body: Buffer) => fetch(u.url, { method: "PUT", body, headers: u.headers });
+
+describe("statutory approvals and their verified documents (ADR 0035)", () => {
+  let app: INestApplication;
+  let pm: Agent;
+  let site: Agent;
+  let planner: Agent;
+  let other: Agent;
+  let projectId: string;
+  const url = (p = "") => `/api/v1/projects/${projectId}/statutory-approvals${p}`;
+
+  /** Uploads `bytes` as a document of `approvalId` and completes it. */
+  async function upload(agent: Agent, approvalId: string, bytes: Buffer, opts: { fileName?: string; contentType?: string; size?: number; replacesId?: string; referenceNo?: string } = {}) {
+    const r = await agent
+      .post(url(`/${approvalId}/documents/uploads`))
+      .send({ kind: "application", fileName: opts.fileName ?? "application.pdf", size: opts.size ?? bytes.length, contentType: opts.contentType ?? "application/pdf", replacesId: opts.replacesId ?? null, referenceNo: opts.referenceNo })
+      .expect(201);
+    expect(r.body.url).toMatch(/^http:\/\/localhost:9010\/pmis-files-test\//);
+    expect(r.body.url).toContain(`/statutory/${approvalId}/${r.body.documentId}/source`);
+    return { id: r.body.documentId as string, upload: r.body as { url: string; headers: Record<string, string> } };
+  }
+
+  async function addApproval(name: string) {
+    const r = await pm.post(url()).send({ name, authority: "Test authority", dueDate: "2027-01-31", note: "For the test" }).expect(201);
+    return r.body.id as string;
+  }
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    pm = await loginAs(app, "pm@navkar.demo");
+    site = await loginAs(app, "site@navkar.demo");
+    planner = await loginAs(app, "planner@navkar.demo");
+    other = await loginAs(app, "owner@otherco.demo");
+    const projects = (await pm.get("/api/v1/projects").expect(200)).body as { id: string; vertical: string }[];
+    projectId = projects.find((p) => p.vertical === "building")!.id;
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("lists the seeded register with document counts, to everyone on the project", async () => {
+    const list = (await planner.get(url()).expect(200)).body as { name: string; status: string; documents: Record<string, number> }[];
+    expect(list.map((a) => a.name).slice(0, 3)).toEqual(["Building plan sanction", "Fire NOC", "Environmental consent"]);
+    expect(list.find((a) => a.name === "Fire NOC")).toMatchObject({ status: "in_review", documents: { submitted: 1, verified: 1, rejected: 0 } });
+    // Another company sees nothing of it.
+    await other.get(url()).expect(404);
+  });
+
+  it("adds, edits and deletes approvals with the module's actions", async () => {
+    const id = await addApproval("Lift licence");
+    await pm.post(url()).send({ name: "lift LICENCE", authority: "Lift inspectorate" }).expect(409);
+    const edited = await site.patch(url(`/${id}`)).send({ status: "submitted", referenceNo: "LIFT/42" }).expect(200);
+    expect(edited.body).toMatchObject({ name: "Lift licence", status: "submitted", referenceNo: "LIFT/42", dueDate: "2027-01-31" });
+    await site.patch(url(`/${id}`)).send({}).expect(400);
+    await site.patch(url(`/${id}`)).send({ status: "granted" }).expect(400);
+    // The planning engineer only views; the site engineer cannot delete.
+    await planner.post(url()).send({ name: "Hoarding permit", authority: "City" }).expect(403);
+    await planner.patch(url(`/${id}`)).send({ status: "approved" }).expect(403);
+    await site.delete(url(`/${id}`)).expect(403);
+    await other.patch(url(`/${id}`)).send({ status: "approved" }).expect(404);
+    await pm.delete(url(`/${id}`)).expect(204);
+    await pm.patch(url(`/${id}`)).send({ status: "approved" }).expect(404);
+  });
+
+  it("uploads, checks the bytes, and lets a second person verify; never the uploader", async () => {
+    const approvalId = await addApproval("Hoarding permit");
+    const pdf = demoPdf("Hoarding permit application");
+    const { id, upload: u } = await upload(site, approvalId, pdf, { referenceNo: " INW/2026/77 " });
+    // Hidden until completed.
+    expect((await pm.get(url(`/${approvalId}/documents`)).expect(200)).body).toEqual([]);
+    expect((await put(u, pdf)).status).toBe(200);
+    // Only the uploader submits their upload.
+    await pm.post(url(`/documents/${id}/complete`)).expect(403);
+    const done = await site.post(url(`/documents/${id}/complete`)).expect(200);
+    expect(done.body).toMatchObject({ id, status: "submitted", referenceNo: "INW/2026/77", contentType: "application/pdf", uploadedBy: { name: "Ravi Kumar" }, reviewedBy: null });
+    // Completing again is harmless.
+    await site.post(url(`/documents/${id}/complete`)).expect(200);
+
+    await site.post(url(`/documents/${id}/verify`)).send({}).expect(403);
+    await planner.post(url(`/documents/${id}/verify`)).send({}).expect(403);
+    const verified = await pm.post(url(`/documents/${id}/verify`)).send({ comment: "Checked against the drawings" }).expect(200);
+    expect(verified.body).toMatchObject({ status: "verified", reviewedBy: { name: "Vikram Shetty" }, reviewComment: "Checked against the drawings" });
+    expect(verified.body.reviewedAt).toBeTruthy();
+    await pm.post(url(`/documents/${id}/reject`)).send({ comment: "Too late" }).expect(409);
+
+    // Everyone on the project opens it through a short-lived link.
+    const file = await planner.get(url(`/documents/${id}/file?download=1`)).expect(302);
+    const bytes = Buffer.from(await (await fetch(file.headers.location!)).arrayBuffer());
+    expect(bytes.equals(pdf)).toBe(true);
+    await other.get(url(`/documents/${id}/file`)).expect(404);
+
+    // Verified documents are evidence: neither they nor their approval can be deleted.
+    await site.delete(url(`/documents/${id}`)).expect(409);
+    await pm.delete(url(`/documents/${id}`)).expect(409);
+    await pm.delete(url(`/${approvalId}`)).expect(409);
+    const list = (await pm.get(url()).expect(200)).body as { id: string; documents: Record<string, number> }[];
+    expect(list.find((a) => a.id === approvalId)!.documents).toEqual({ submitted: 0, verified: 1, rejected: 0 });
+  });
+
+  it("rejects with a reason, and takes a replacement for a rejected document", async () => {
+    const approvalId = await addApproval("Labour licence");
+    const pdf = demoPdf("Labour licence form");
+    const first = await upload(pm, approvalId, pdf);
+    await put(first.upload, pdf);
+    await pm.post(url(`/documents/${first.id}/complete`)).expect(200);
+    await site.post(url(`/documents/${first.id}/reject`)).send({}).expect(400);
+    await site.post(url(`/documents/${first.id}/reject`)).send({ comment: "  " }).expect(400);
+    const rejected = await site.post(url(`/documents/${first.id}/reject`)).send({ comment: "Unsigned form" }).expect(200);
+    expect(rejected.body).toMatchObject({ status: "rejected", reviewedBy: { name: "Ravi Kumar" }, reviewComment: "Unsigned form" });
+
+    const second = await upload(pm, approvalId, pdf, { replacesId: first.id, fileName: "labour licence signed.pdf" });
+    await put(second.upload, pdf);
+    const done = await pm.post(url(`/documents/${second.id}/complete`)).expect(200);
+    expect(done.body).toMatchObject({ status: "submitted", replacesId: first.id, referenceNo: null });
+    // Only a rejected document is replaced.
+    await pm
+      .post(url(`/${approvalId}/documents/uploads`))
+      .send({ kind: "application", fileName: "x.pdf", size: 10, contentType: "application/pdf", replacesId: second.id })
+      .expect(400);
+
+    const docs = (await site.get(url(`/${approvalId}/documents`)).expect(200)).body as { id: string; status: string }[];
+    expect(docs.map((d) => d.status).sort()).toEqual(["rejected", "submitted"]);
+    // An unverified document: the uploader may delete it; anyone else needs delete on the module.
+    await site.delete(url(`/documents/${second.id}`)).expect(403);
+    await pm.delete(url(`/documents/${second.id}`)).expect(204);
+    await site.get(url(`/documents/${second.id}/file`)).expect(404);
+    // With no verified documents the approval goes, with its files.
+    await pm.delete(url(`/${approvalId}`)).expect(204);
+    const storage = app.get(StorageService);
+    expect(await storage.head(`${first.upload.url.split("/pmis-files-test/")[1]!.split("?")[0]}`)).toBeNull();
+  });
+
+  it("refuses files that are not what they claim, and removes their bytes", async () => {
+    const approvalId = await addApproval("Road cutting permission");
+    const fake = Buffer.from("<html><script>alert(1)</script></html>".padEnd(200, " "));
+    const a = await upload(site, approvalId, fake, { fileName: "letter.pdf" });
+    await put(a.upload, fake);
+    const r = await site.post(url(`/documents/${a.id}/complete`)).expect(400);
+    expect(r.body.message).toMatch(/not a PDF, JPEG, PNG or WebP file/);
+    await site.post(url(`/documents/${a.id}/complete`)).expect(404);
+
+    // A real PDF announced as a JPEG.
+    const pdf = demoPdf("Mislabelled");
+    const b = await upload(site, approvalId, pdf, { fileName: "photo.jpg", contentType: "image/jpeg" });
+    await put(b.upload, pdf);
+    expect((await site.post(url(`/documents/${b.id}/complete`)).expect(400)).body.message).toMatch(/do not match its type/);
+
+    // Never uploaded.
+    const c = await upload(site, approvalId, pdf);
+    expect((await site.post(url(`/documents/${c.id}/complete`)).expect(400)).body.message).toMatch(/did not finish/);
+
+    // Types and sizes outside the rules are refused before any link is signed.
+    await site
+      .post(url(`/${approvalId}/documents/uploads`))
+      .send({ kind: "application", fileName: "a.docx", size: 100, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
+      .expect(400);
+    await site
+      .post(url(`/${approvalId}/documents/uploads`))
+      .send({ kind: "application", fileName: "a.pdf", size: 26 * 1024 * 1024, contentType: "application/pdf" })
+      .expect(400);
+    await planner
+      .post(url(`/${approvalId}/documents/uploads`))
+      .send({ kind: "application", fileName: "a.pdf", size: 100, contentType: "application/pdf" })
+      .expect(403);
+    expect((await site.get(url(`/${approvalId}/documents`)).expect(200)).body).toEqual([]);
+  });
+
+  it("sweeps uploads that were never completed", async () => {
+    const approvalId = await addApproval("Borewell permission");
+    const pdf = demoPdf("Borewell");
+    const { id, upload: u } = await upload(site, approvalId, pdf);
+    await put(u, pdf);
+    const svc = app.get(StatutoryService);
+    expect(await svc.sweepUploading(new Date(Date.now() + 1000))).toBeGreaterThanOrEqual(1);
+    await site.post(url(`/documents/${id}/complete`)).expect(404);
+    expect(await app.get(StorageService).head(u.url.split("/pmis-files-test/")[1]!.split("?")[0]!)).toBeNull();
+  });
+});

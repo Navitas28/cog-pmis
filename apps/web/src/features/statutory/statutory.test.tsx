@@ -1,0 +1,145 @@
+import type { StatutoryApproval, StatutoryDocument } from "@pmis/shared";
+import type { Action } from "@pmis/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeMe, renderAt } from "@/test/render";
+import { ApprovalDocuments, StatutoryApprovalsPage, statutoryKpis } from "./StatutoryApprovalsPage";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const PROJECT = "p1";
+const approval: StatutoryApproval = {
+  id: "a1",
+  name: "Fire NOC",
+  authority: "Fire department",
+  status: "submitted",
+  dueDate: "2030-01-01",
+  note: null,
+  referenceNo: null,
+  approvedOn: null,
+  validUntil: null,
+  sortOrder: 0,
+  documents: { submitted: 2, verified: 1, rejected: 0 },
+  updatedAt: "2026-12-01T00:00:00Z",
+};
+const doc = (id: string, uploader: string): StatutoryDocument => ({
+  id,
+  approvalId: "a1",
+  kind: "application",
+  referenceNo: null,
+  fileName: `${id}.pdf`,
+  contentType: "application/pdf",
+  sizeBytes: 2048,
+  status: "submitted",
+  uploadedBy: { id: uploader, name: uploader === "i1" ? "Asha Rao" : "Ravi" },
+  uploadedAt: "2026-12-01T10:00:00Z",
+  reviewedBy: null,
+  reviewedAt: null,
+  reviewComment: null,
+  replacesId: null,
+});
+
+/** The signed-in person (identity i1) with the given actions on the statutory module. */
+const meWith = (actions: Action[]) => {
+  const me = makeMe({ role: "site_engineer" });
+  me.access.permissions = { statutory: actions };
+  return me;
+};
+
+const renderPage = (actions: Action[], approvals: StatutoryApproval[] = [approval]) =>
+  renderAt({
+    ui: () => <StatutoryApprovalsPage />,
+    path: "/projects/$projectId/statutory",
+    url: `/projects/${PROJECT}/statutory`,
+    me: meWith(actions),
+    data: [[["statutory", PROJECT], approvals]],
+  });
+const empty: StatutoryApproval = { ...approval, id: "a2", name: "Tree permission", status: "not_submitted", documents: { submitted: 0, verified: 0, rejected: 0 } };
+
+const renderDocs = (actions: Action[]) =>
+  renderAt({
+    ui: () => <ApprovalDocuments projectId={PROJECT} approvalId="a1" />,
+    path: "/",
+    url: "/",
+    me: meWith(actions),
+    data: [[["statutory", PROJECT, "a1", "documents"], [doc("own", "i1"), doc("theirs", "i2")]]],
+  });
+
+describe("statutory approvals page", () => {
+  it("shows the register and the review queue to a view-only role, without Add", async () => {
+    const html = await renderPage(["view"]);
+    expect(html).toContain("Fire NOC");
+    expect(html).toContain("2 documents waiting for verification");
+    expect(html).not.toMatch(/Add (<!-- -->)?statutory approval/);
+  });
+
+  it("offers Add and an editable status to a role with create and edit", async () => {
+    const html = await renderPage(["view", "create", "edit"]);
+    expect(html).toMatch(/Add (<!-- -->)?statutory approval/);
+    expect(html).not.toContain(` disabled=""`);
+  });
+
+  it("locks the status for a view-only role", async () => {
+    const html = await renderPage(["view"]);
+    expect(html).toContain(` disabled=""`);
+  });
+
+  it("labels the button Upload for an approval without documents, Documents otherwise", async () => {
+    const html = await renderPage(["view", "create"], [approval, empty]);
+    expect(html.match(/> Upload</g)).toHaveLength(1);
+    expect(html.match(/> Documents</g)).toHaveLength(1);
+    expect(html).toMatch(/1(<!-- -->)? verified/);
+    expect(html).toMatch(/2(<!-- -->)? waiting/);
+  });
+
+  it("keeps Documents for a view-only role, who cannot upload", async () => {
+    const html = await renderPage(["view"], [empty]);
+    expect(html).not.toMatch(/> Upload</);
+    expect(html).toMatch(/> Documents</);
+  });
+});
+
+describe("statutory KPIs", () => {
+  it("counts total, approved, waiting, overdue and rejected", () => {
+    const row = (status: StatutoryApproval["status"], dueDate: string | null): StatutoryApproval => ({ ...approval, status, dueDate });
+    const kpis = statutoryKpis([
+      row("approved", "2000-01-01"), // approved late: not overdue
+      row("submitted", "2000-01-01"), // waiting and overdue
+      row("in_review", "2999-01-01"), // waiting
+      row("not_submitted", null), // no due date: never overdue
+      row("rejected", "2999-01-01"), // rejected, not overdue
+    ]);
+    expect(kpis).toEqual({ total: 5, approved: 1, waiting: 2, overdue: 1, rejected: 1 });
+  });
+
+  it("shows the tiles on the page", async () => {
+    const html = await renderPage(["view"]);
+    for (const label of ["Total statutory approvals", "Approved", "Waiting for approval", "Overdue", "Rejected"]) expect(html).toContain(label);
+  });
+});
+
+describe("due date colour", () => {
+  it("is green for an approved approval, red when overdue, plain otherwise", async () => {
+    const html = await renderPage(["view"], [
+      { ...approval, id: "x1", status: "approved", dueDate: "2000-01-01" },
+      { ...approval, id: "x2", status: "submitted", dueDate: "2000-01-01" },
+      { ...approval, id: "x3", status: "submitted", dueDate: "2999-01-01" },
+    ]);
+    const cells = [...html.matchAll(/<td class="whitespace-nowrap px-4 py-3( [^"]*)?">\d+ \w+ \d{4}</g)].map((m) => m[1] ?? "");
+    expect(cells).toEqual([" font-medium text-ok", " font-medium text-bad", ""]);
+  });
+});
+
+describe("approval documents", () => {
+  it("offers no upload or Verify to a view-only role", async () => {
+    const html = await renderDocs(["view"]);
+    expect(html).toContain("own.pdf");
+    expect(html).not.toContain(">Upload<");
+    expect(html).not.toContain(">Verify<");
+  });
+
+  it("offers Verify and Reject on another person's upload only, never on your own", async () => {
+    const html = await renderDocs(["view", "approve", "reject"]);
+    expect(html.match(/>Verify</g)).toHaveLength(1);
+    expect(html.match(/>Reject</g)).toHaveLength(1);
+  });
+});
