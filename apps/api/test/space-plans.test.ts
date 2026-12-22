@@ -261,6 +261,26 @@ describe("plans on levels", () => {
       })).expect(400);
     });
 
+    it("moves rooms picked by hand on another sheet when that sheet is built from a newer version", async () => {
+      const main = await drawing("Shift ground");
+      const upper = await drawing("Shift typical");
+      const sheets = (versionId: string) => ({ sheets: [{ fileId: upper.fileId, versionId, shift: [0, 0], levels: [{ columnNodeId: tower, levelNodeIds: [levels[1]] }] }] });
+      await pm.put(space("/from-drawing")).send(build(main, sheets(upper.versionId))).expect(200);
+      const id = ((await pm.get(space()).expect(200)).body as Plans).placements.find((p) => p.fileId === upper.fileId)!.id;
+      await pm.post(space(`/${id}/regions`)).send({ ring: [1000, 1000, 4000, 1000, 4000, 4000, 1000, 4000] }).expect(201);
+
+      cad.offset = (name) => (/typical-next/i.test(name) ? [500, 200] : [0, 0]);
+      const started = await pm.post(design(`/files/${upper.fileId}/versions/uploads`)).send({ file: { fileName: "shift-typical-next.dxf", size: DXF.length } }).expect(201);
+      const { upload: slot, versionId } = started.body as { upload: { url: string; headers: Record<string, string> }; versionId: string };
+      await fetch(slot.url, { method: "PUT", body: new Uint8Array(DXF), headers: slot.headers });
+      await pm.post(design(`/files/${upper.fileId}/versions/${versionId}/complete`)).expect(201);
+      await drainJobs(app);
+
+      await pm.put(space("/from-drawing")).send(build(main, sheets(versionId))).expect(200);
+      const view = (await pm.get(space(`/${id}/mapping`)).expect(200)).body as { regions: { manual?: boolean; ring?: number[] }[] };
+      expect(view.regions.find((r) => r.manual)!.ring).toEqual([500, 800, 3500, 800, 3500, 3800, 500, 3800]);
+    });
+
     it("refuses an outline that crosses itself, and a role without locations edit", async () => {
       const d = await drawing("Bad plan");
       const bow = { columnNodeId: tower, groundLevelNodeId: levels[0], box: [0, 0, 1000, 1000], ring: [[0, 0], [1000, 1000], [1000, 0], [0, 1000]] };

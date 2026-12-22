@@ -24,7 +24,7 @@ import type { RequestContext } from "../common/request-context";
 import { designEvents, designFiles, designFolders, designFreezes, designVersions } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { designVersionKey, designVersionPrefix } from "../storage/keys";
-import { derivationView, DesignDerive, isCadFile } from "./cad/design-derive";
+import { derivationView, DesignDerive, isCadFile, isStalled } from "./cad/design-derive";
 import { StorageService } from "../storage/storage.service";
 import { TasksService } from "../tasks/tasks.service";
 
@@ -239,7 +239,7 @@ export class DesignService {
     const res = await db.execute(sql`
       select f.id as file_id, f.number, f.name, f.file_type, f.folder_id,
              v.id, v.version, v.status, v.file_name, v.mime_type, v.size_bytes, v.note, v.uploaded_at, v.reviewed_at, v.decided_at, v.decision_note,
-             dv.status as dv_status, dv.error as dv_error, dv.summary as dv_summary,
+             dv.status as dv_status, dv.error as dv_error, dv.summary as dv_summary, dv.started_at as dv_started_at,
              exists (select 1 from design_artifacts da where da.version_id = v.id and da.tenant_id = v.tenant_id and da.kind = 'thumbnail') as dv_thumb,
              v.uploaded_by, u.name as uploaded_by_name, v.reviewed_by, r.name as reviewed_by_name, v.decided_by, d.name as decided_by_name
       from design_files f
@@ -270,7 +270,7 @@ export class DesignService {
         decidedBy: named(r.decided_by, r.decided_by_name),
         decidedAt: iso(r.decided_at),
         decisionNote: (r.decision_note as string) ?? null,
-        derivation: derivationView(r.dv_status ? { status: String(r.dv_status), error: (r.dv_error as string) ?? null, summary: r.dv_summary, thumbnail: Boolean(r.dv_thumb) } : null),
+        derivation: derivationView(r.dv_status ? { status: String(r.dv_status), error: (r.dv_error as string) ?? null, summary: r.dv_summary, thumbnail: Boolean(r.dv_thumb), startedAt: (r.dv_started_at as string) ?? null } : null),
       };
       const key = String(r.file_id);
       const have = out.get(key);
@@ -700,8 +700,8 @@ export class DesignService {
       : [];
     if (!v || !isCadFile(v.fileName)) throw new NotFoundException("File not found");
     await this.db.transaction(async (tx) => {
-      const [d] = (await tx.execute(sql`select status from design_derivations where version_id = ${v.id} and tenant_id = ${ctx.tenantId} for update`)).rows as { status: string }[];
-      if (d && (d.status === "queued" || d.status === "running" || d.status === "ready")) throw new ConflictException("The drawing is already being prepared or is ready");
+      const [d] = (await tx.execute(sql`select status, started_at from design_derivations where version_id = ${v.id} and tenant_id = ${ctx.tenantId} for update`)).rows as { status: string; started_at: string | null }[];
+      if (d && !isStalled(d.status, d.started_at) && (d.status === "queued" || d.status === "running" || d.status === "ready")) throw new ConflictException("The drawing is already being prepared or is ready");
       await this.derive.enqueue(tx, ctx.tenantId, projectId, v.id);
     });
     return this.file(ctx, projectId, fileId);

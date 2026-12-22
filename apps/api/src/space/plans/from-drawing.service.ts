@@ -75,6 +75,7 @@ export class FromDrawingService {
           select p.id, p.file_id, p.version_id, f.name as file_name, p.transform, p."references" as refs
           from model_placements p join design_files f on f.id = p.file_id and f.tenant_id = p.tenant_id
           where p.column_node_id = ${block.columnNodeId} and p.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId}
+          for update of p
         `)).rows as unknown as OldPlacement[];
         const mine = old.find((p) => p.file_id === input.fileId);
         const others = old.filter((p) => p !== mine);
@@ -155,6 +156,10 @@ export class FromDrawingService {
             returning id
           `)).rows[0] as { id: string };
           await this.putOnLevels(ctx, tx, projectId, space, other.id, block.columnNodeId, on.levelNodeIds);
+          // Rooms picked by hand on this sheet follow it to a newer version too. Without `mine` the old placement, rooms
+          // and all, was removed above.
+          const was = mine && old.find((p) => p.file_id === sheet.fileId);
+          if (was) await this.mapping.shiftRegions(tx, ctx.tenantId, other.id, await this.mapping.versionShift(ctx.tenantId, projectId, was.version_id, sheet.versionId));
         }
 
         const rooms = await tx.execute(sql`

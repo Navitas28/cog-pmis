@@ -142,8 +142,14 @@ export class SpaceMappingService {
     let result!: { written: number; skipped: MappingResult["skipped"] };
     let moved!: PlacementRow;
     await this.db.transaction(async (tx) => {
+      // Locked and read again: `shift` holds only for the version it was worked out from, so a second update that waited
+      // here must not move everything once more.
+      const row = (await tx.execute(sql`
+        select id, file_id, version_id, transform, clip, region_pattern from model_placements where id = ${placementId} and tenant_id = ${ctx.tenantId} for update
+      `)).rows[0] as Record<string, unknown> | undefined;
+      if (!row || String(row.version_id) !== placement.versionId) throw new ConflictException("This plan was changed by someone else just now: open it again");
       // Every version has its own drawing offset, so everything kept in drawing units moves by the difference.
-      moved = await this.rebase(tx, ctx.tenantId, { ...placement, versionId: next.id }, shift);
+      moved = await this.rebase(tx, ctx.tenantId, { ...toPlacement(row), versionId: next.id }, shift);
       result = await this.apply(tx, ctx.tenantId, projectId, moved, drawing, origin);
       await this.audit.record(ctx, { action: "update_plan_version", entityType: "design_file", entityId: placement.fileId, after: { placement: placementId, version: next.id } }, tx);
     });

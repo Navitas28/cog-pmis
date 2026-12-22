@@ -106,6 +106,26 @@ describe("design derivation", () => {
     await drainJobs(app);
   });
 
+  it("offers another try when a derivation was left running by a process that died", async () => {
+    const f = await upload(DXF, "died.dxf");
+    await drainJobs(app);
+    const retry = () => pm.post(url(`/files/${f.id}/versions/${f.latest.id}/derive`));
+    const running = async (minutes: number) => {
+      const db = new Client({ connectionString: process.env.DATABASE_URL });
+      await db.connect();
+      await db.query("update design_derivations set status = 'running', started_at = now() - make_interval(mins => $2) where version_id = $1", [f.latest.id, minutes]);
+      await db.end();
+    };
+    await running(1);
+    expect((await file(f.id)).latest.derivation?.status).toBe("running");
+    await retry().expect(409);
+    await running(60);
+    expect((await file(f.id)).latest.derivation).toMatchObject({ status: "failed", error: "Preparing the drawing stopped before it finished." });
+    expect((await retry()).status).toBeLessThan(300);
+    await drainJobs(app);
+    expect((await file(f.id)).latest.derivation?.status).toBe("ready");
+  });
+
   it("records an upload once when it is completed twice at the same time", async () => {
     const started = await pm.post(url("/files/uploads")).send({ folderId: folder, file: { fileName: "twice.dxf", size: DXF.length } }).expect(201);
     const { upload: slot, versionId, fileId } = started.body as { upload: { url: string; headers: Record<string, string> }; versionId: string; fileId: string };

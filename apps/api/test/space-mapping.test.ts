@@ -220,6 +220,21 @@ describe("plan regions and model mapping", () => {
     }
   });
 
+  it("moves picked rooms only once when two updates arrive together", async () => {
+    const ring = [0, 12000, 3000, 12000, 3000, 15000, 0, 15000];
+    await pm.post(space(`/plans/${plan.id}/regions`)).send({ ring, label: "Shed" }).expect(201);
+    const rooms = cad.rooms;
+    cad.offset = (name) => (/v[34]/.test(name) ? (/v4/.test(name) ? [3000, 2000] : [2000, 1000]) : [0, 0]);
+    cad.rooms = (name) => (/v4/.test(name) ? [] : rooms(name));
+    const shed = async () => ((await pm.get(space(`/plans/${plan.id}/mapping`)).expect(200)).body as MappingView).regions.find((r) => r.label === "Shed")!.ring!;
+    const was = await shed();
+    await upload("typical-v4", drawing.fileId);
+    const both = await Promise.all([pm.post(space(`/plans/${plan.id}/update`)), pm.post(space(`/plans/${plan.id}/update`))]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    // The offset went from [2000, 1000] to [3000, 2000], once.
+    expect(await shed()).toEqual(was.map((v) => v - 1000));
+  });
+
   it("deleting the design file takes its shapes with it", async () => {
     await pm.delete(design(`/files/${drawing.fileId}`)).expect(204);
     expect(await shapeOf(units["101"]!)).toBeNull();

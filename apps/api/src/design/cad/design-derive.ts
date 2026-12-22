@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import type { CadDrawing, DerivationStatus, DerivationSummary, DerivationView } from "@pmis/shared";
 import { InjectDb, type Db } from "../../common/db.module";
 import { inTransaction } from "../../jobs/in-transaction";
-import { JobsService, type JobInfo } from "../../jobs/jobs.service";
+import { DEFAULT_QUEUE_OPTIONS, JobsService, type JobInfo } from "../../jobs/jobs.service";
 import { designDerivedKey, designVersionPrefix, DERIVED_FILES } from "../../storage/keys";
 import { StorageService } from "../../storage/storage.service";
 import { CadConversionError, CadConverter } from "./cad-converter.port";
@@ -27,8 +27,19 @@ export const NOT_SET_UP = "The drawing preview is not set up on this server. Dow
 /** Whether a file name is one the converter takes. */
 export const isCadFile = (fileName: string) => /\.(dwg|dxf)$/i.test(fileName);
 
-export function derivationView(row: { status: string; error: string | null; summary: unknown; thumbnail: boolean } | null): DerivationView | null {
+/**
+ * A `running` derivation this old has no one working on it: the job's expiry has passed, and so has the longest wait
+ * before a retry, which would have set `started_at` again.
+ */
+const STALLED_AFTER_MS = (DEFAULT_QUEUE_OPTIONS.expireInSeconds + 5 * 60) * 1000;
+const STALLED = "Preparing the drawing stopped before it finished.";
+
+export const isStalled = (status: string, startedAt: Date | string | null) => status === "running" && startedAt !== null && Date.now() - new Date(startedAt).getTime() > STALLED_AFTER_MS;
+
+export function derivationView(row: { status: string; error: string | null; summary: unknown; thumbnail: boolean; startedAt: Date | string | null } | null): DerivationView | null {
   if (!row) return null;
+  // Shown as failed, so the screen offers "Try again".
+  if (isStalled(row.status, row.startedAt)) return { status: "failed", error: STALLED, summary: null, hasThumbnail: false };
   return { status: row.status as DerivationStatus, error: row.error, summary: (row.summary as DerivationSummary | null) ?? null, hasThumbnail: row.thumbnail };
 }
 
@@ -146,6 +157,8 @@ export class DesignDerive implements OnApplicationBootstrap {
         }
       }
     } catch (e) {
+      // The person gets a general message for anything else, so the log keeps what really happened.
+      if (!(e instanceof CadConversionError)) this.log.error(`Could not prepare version ${versionId}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
       const err = e instanceof CadConversionError ? e : new CadConversionError("The drawing could not be prepared.", true);
       if (err.retryable && (info?.retryCount ?? 0) < LAST_RETRY) {
         await this.db.execute(sql`update design_derivations set status = 'queued', error = ${err.message} where version_id = ${versionId} and tenant_id = ${tenantId}`);
