@@ -77,7 +77,7 @@ describe("imports", () => {
       const { analysis, batch, id } = await dryRun(admin, "/imports/party", file);
       expect(analysis.headerRow).toBe(2);
       expect(analysis.mapping).toEqual({ name: 0, roles: 1, taxId: 2 });
-      expect(analysis.fields.map((f: { key: string }) => f.key)).toEqual(["name", "roles", "taxId"]);
+      expect(analysis.fields.filter((f: { hidden?: boolean }) => !f.hidden).map((f: { key: string }) => f.key)).toEqual(["name", "roles", "taxId"]);
       expect(batch.status).toBe("validated");
       expect(batch.counts).toEqual({ create: 2, update: 0, skip: 1, error: 1 });
 

@@ -84,7 +84,8 @@ export async function entityWorkbook(def: ExportDefinition, rows: readonly Recor
  * (required or optional, what the cell holds, allowed values), and drop-downs on columns with allowed values.
  */
 export async function templateWorkbook(def: EntityDefinition, opts: { label: Label; visible: readonly SensitivityTag[]; pack?: DefinitionContext["pack"] }): Promise<Buffer> {
-  const fields = importFields(def, opts.visible);
+  // Fields only the import itself writes (importHidden) are no column for people to fill.
+  const fields = importFields(def, opts.visible).filter((f) => !f.importHidden);
   const ctx: DefinitionContext = { label: opts.label, pack: opts.pack };
   const wb = newWorkbook();
   const ws = wb.addWorksheet(sheetName(def, opts.label), { views: [{ state: "frozen", ySplit: 2 }] });

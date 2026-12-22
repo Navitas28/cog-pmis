@@ -28,6 +28,8 @@ export interface ImportScope {
   /** The importing person, with their role (the job rebuilds it from their membership). Audit entries use source "import". */
   ctx: RequestContext;
   batchId: string;
+  /** Which step is planning: the check (dry run) or the commit, which may reuse what the check looked up outside the database. */
+  phase?: "check" | "commit";
   /** Null for tenant entities (parties). */
   project: { id: string; code: string; vertical: string; timezone: string } | null;
   /** The project's vertical pack, for allowed values and rules; null for tenant entities. */

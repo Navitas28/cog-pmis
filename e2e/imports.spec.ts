@@ -40,7 +40,7 @@ test("admin imports parties with a per-cell error, re-imports them as updates an
   ]);
   // Columns are matched by their headers and aliases.
   await expect(dialog.getByRole("combobox", { name: "Name" })).toHaveValue("0");
-  await expect(dialog.getByRole("combobox", { name: "Tax id" })).toHaveValue("2");
+  await expect(dialog.getByRole("combobox", { name: "GSTIN" })).toHaveValue("2");
   await page.screenshot({ path: "test-results/imports-mapping.png" });
   await dialog.getByRole("button", { name: "Check rows" }).click();
 
