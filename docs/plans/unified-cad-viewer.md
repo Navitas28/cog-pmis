@@ -299,6 +299,32 @@ How results change the plan:
 | Unitless drawings common | The placement screen guesses from extents and asks; no silent default. |
 
 Acceptance: `report.md` exists for every sample with every measure above, and this plan is revised with the findings before slice 3 starts.
+
+#### Findings (22 December 2026)
+
+Profiled after slices 2 and 3 were built, with `node services/cad-converter/profile.mjs <folder>` through the running converter.
+The reports name the client's files, so they stay in the gitignored `out/cad-profile/`.
+Five sheets, each as DWG and as the DXF made from it.
+
+| Sheet | DWG release | DWG MB | Convert, s | Drawing MB (gzip) | Paths | Regions | Regions with a label |
+|---|---|---|---|---|---|---|---|
+| Basement | AC1015 | 1.2 | 2.8 | 4.7 (0.9) | 10,189 | 4,423 | 1% |
+| Ground floor | AC1018 | 2.1 | 3.3 | 10.9 (2.8) | 50,145 | 6,614 | 3% |
+| First floor | AC1018 | 1.7 | 3.1 | 8.4 (2.3) | 46,455 | 5,118 | 4% |
+| Typical floor | AC1018 | 5.0 | 7.6 | 19.9 (4.8) | 170,142 | 7,403 | 3% |
+| Terrace | AC1018 | 0.7 | 2.1 | 0.9 (0.2) | 7,056 | 942 | 23% |
+
+- Every DWG converts in LibreDWG, so the ODA trigger is not met.
+  The DXF files were refused at first because they start with a comment; that is fixed.
+- Only the terrace sheet says its unit (millimetres), so the placement screen must keep asking.
+- No paper space layouts and no xrefs.
+- Most sheets hold several groups of geometry (1 to 12), so the clip box stays.
+- Layer names are ad hoc (`WALL`, `DOOR`, `TEXT-1`), following neither AIA nor ISO 13567.
+- Room names are in TEXT and MTEXT, with no block attributes.
+- Closed outlines carry labels in 1 to 23% of cases, so picking inside and names from the drawing matter more than closed polylines.
+- REGION entities (up to 570 a sheet) are not drawn (shortcut 157).
+
+Not done: the parser bake-off (the converter's own parser was built in slice 2) and the comparison with the client's PDFs (no PDFs were provided).
 Risk: low to do, high in what it may reveal.
 
 ### Slice 2 - Server conversion and derived files

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Button } from "@/components/ui";
 import { useCadDrawing } from "@/features/cad";
-import { proposeRooms, type ProposedRoom, ROOM_LAYERS } from "@/features/cad/drawing/rooms";
+import { proposeRooms, type ProposedRoom, ROOM_LAYERS } from "@/features/cad";
 import { spaceKeys } from "@/features/space/hooks/useSpace";
 import { api, ApiError } from "@/lib/api";
 import { designDerivedUrl } from "./design-ui";
@@ -42,8 +42,8 @@ export function FindRoomsPanel({
     if (state.status !== "ready") return [];
     const layers = new Set(state.meta.layers.flatMap((l, i) => (ROOM_LAYERS.test(l.name) ? [i] : [])));
     const everywhere: [number, number, number, number] = [-Infinity, -Infinity, Infinity, Infinity];
-    return proposeRooms(state.batches, layers, state.meta.texts, placement.clip ?? everywhere, placement.transform.metresPerUnit);
-  }, [state, placement]);
+    return proposeRooms(state.batches, layers, state.meta.texts, placement.clip ?? everywhere, placement.transform.metresPerUnit, model.space.kind === "stack" ? model.space.roomNames : []);
+  }, [state, placement, model]);
   const chosen = rooms.filter((_, i) => !out.has(i));
 
   const create = async () => {
@@ -51,8 +51,8 @@ export function FindRoomsPanel({
     const made: CreatedRoom[] = [];
     try {
       const space = model.space.kind === "stack" ? model.space : null;
-      // Rooms are the smaller of the region types where the pack has one.
-      const nodeType = space?.regionTypes.includes("zone") ? "zone" : space?.regionTypes.at(-1);
+      // The pack says which region type is a room.
+      const nodeType = space?.roomType;
       const parent = model.nodes.find((n) => n.id === level.id);
       if (!nodeType || !parent) return;
       const codes = new Set(model.nodes.map((n) => n.code));

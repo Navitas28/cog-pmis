@@ -54,6 +54,9 @@ export const cadTextSchema = z.object({
   h: z.number(),
   /** Rotation in degrees, anticlockwise. */
   r: z.number(),
+  /** Which side of the text (x, y) is on; left and bottom when not said. */
+  ax: z.enum(["center", "right"]).optional(),
+  ay: z.enum(["middle", "top"]).optional(),
   rgb: rgb.optional(),
 });
 
@@ -97,7 +100,7 @@ export const cadDrawingSchema = z.object({
   fills: z.array(cadFillSchema),
   texts: z.array(cadTextSchema),
   regions: z.array(cadRegionSchema),
-  /** Names of paper space layouts: listed, not drawn (shortcut 156). */
+  /** Names of paper space layouts: listed, not drawn (shortcut 157). */
   layouts: z.array(z.string()),
   warnings: z.array(z.string()),
   stats: z.object({
@@ -122,6 +125,8 @@ export const CAD_LIMITS = {
   inputBytes: 100 * 1024 * 1024,
   /** Largest drawing document, uncompressed. */
   drawingBytes: 64 * 1024 * 1024,
+  /** Largest DXF made from a DWG; checked by the converter and again by the API. */
+  dxfBytes: 512 * 1024 * 1024,
 } as const;
 
 /** The status of the server's processing of one design file version (domain model: derivation). */

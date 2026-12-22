@@ -1,6 +1,6 @@
 import type { CadBox } from "@pmis/shared";
-import type { LayerBatch } from "@/features/cad/drawing/build";
-import { silhouette } from "@/features/cad/drawing/faces";
+import type { LayerBatch } from "@/features/cad";
+import { silhouette } from "@/features/cad";
 
 /** Layer names that usually hold a building's outer lines. */
 export const OUTLINE_LAYERS = /wall|bld.?out|out.?line|balcony|col.?hatch|column/i;

@@ -13,7 +13,10 @@ import { IsolationError, runIsolated } from "./isolate.js";
 const PORT = Number(process.env.PORT ?? 9096);
 const TIMEOUT_MS = Number(process.env.TIMEOUT_SECONDS ?? 120) * 1000;
 const MAX_HEAP_MB = Number(process.env.MAX_HEAP_MB ?? 1536);
-const MAX_CONCURRENT = Number(process.env.MAX_CONCURRENT ?? 2);
+/** The most the whole process may hold while a job runs; keep it under the container's memory limit. */
+const MAX_RSS_MB = Number(process.env.MAX_RSS_MB ?? 1792);
+// One at a time: the memory watch measures the whole process, and two large drawings do not fit a 2 GB container.
+const MAX_CONCURRENT = Number(process.env.MAX_CONCURRENT ?? 1);
 const WORKER = new URL("./worker.js", import.meta.url);
 
 let running = 0;
@@ -54,7 +57,7 @@ export const server = createServer(async (req, res) => {
     const fileName = (url.searchParams.get("fileName") ?? "drawing").slice(0, 200);
     const body = await readBody(req);
     if (!body) return refuse(res, 413, "too_large", "The file is larger than the drawing converter accepts (100 MB).");
-    const out = await slot(() => runIsolated(WORKER, { bytes: new Uint8Array(body), fileName }, { timeoutMs: TIMEOUT_MS, maxHeapMb: MAX_HEAP_MB }));
+    const out = await slot(() => runIsolated(WORKER, { bytes: new Uint8Array(body), fileName }, { timeoutMs: TIMEOUT_MS, maxHeapMb: MAX_HEAP_MB, maxRssMb: MAX_RSS_MB }));
     if (!out.ok) return refuse(res, out.status ?? 422, out.status === 415 ? "unsupported" : out.status === 413 ? "too_large" : "unreadable", out.message ?? "This drawing could not be read.");
     if (Buffer.byteLength(out.drawing!) > CAD_LIMITS.drawingBytes) return refuse(res, 422, "too_complex", "This drawing is too detailed to show. Split it into several files.");
     const files: Record<string, Uint8Array> = { "drawing.v1.json": strToU8(out.drawing!), "thumbnail.png": out.thumbnail! };

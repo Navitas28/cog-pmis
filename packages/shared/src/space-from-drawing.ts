@@ -30,7 +30,17 @@ export const fromDrawingSheetInput = z.object({
   versionId: uuid,
   /** Add to a point of the traced sheet to get the same spot on this one, in drawing units. */
   shift: point,
-  levels: z.array(z.object({ columnNodeId: uuid, levelNodeIds: z.array(uuid).min(1).max(200) })).min(1).max(50),
+  levels: z
+    .array(
+      z.object({
+        columnNodeId: uuid,
+        levelNodeIds: z.array(uuid).min(1).max(200),
+        /** The outline this sheet draws for the building, in this sheet's units, not closed. Left out, its levels take the building's outline. */
+        ring: z.array(point).min(3).max(500).optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
 });
 export type FromDrawingSheetInput = z.infer<typeof fromDrawingSheetInput>;
 

@@ -7,7 +7,9 @@ import { InjectDb, type Db } from "../../common/db.module";
 import { isUuid } from "../../common/ids";
 import type { RequestContext } from "../../common/request-context";
 import { ProjectAccessService } from "../../projects/project-access.service";
+import { isCadFile } from "../../design/cad/design-derive";
 import { SpaceMappingService } from "./mapping.service";
+import { findDrawing, setPlacementLevels, upsertPlacement } from "./placement-store";
 
 /** Metres two stated places of a reference point may differ by before they count as different places. */
 const SAME_PLACE_M = 0.01;
@@ -34,7 +36,8 @@ export class SpacePlansService {
     const placements = (await this.db.execute(sql`
       select p.id, p.file_id, f.name as file_name, p.version_id, v.version, v.status, p.column_node_id, p.transform, p.clip, p."references" as refs,
              (select max(x.version) from design_versions x where x.file_id = p.file_id and x.tenant_id = p.tenant_id and x.ready)::int as latest_version,
-             coalesce((select array_agg(l.level_node_id::text order by n.sort, n.code) from model_placement_levels l join location_nodes n on n.id = l.level_node_id and n.tenant_id = l.tenant_id where l.placement_id = p.id), '{}') as levels
+             coalesce((select array_agg(l.level_node_id::text order by n.sort, n.code) from model_placement_levels l join location_nodes n on n.id = l.level_node_id and n.tenant_id = l.tenant_id where l.placement_id = p.id and l.tenant_id = p.tenant_id), '{}') as levels,
+             coalesce((select array_agg(m.source_key) from model_mappings m where m.placement_id = p.id and m.tenant_id = p.tenant_id and m.kind = 'layer' and m.role = 'hidden'), '{}') as hidden_layers
       from model_placements p
       join design_files f on f.id = p.file_id and f.tenant_id = p.tenant_id
       join design_versions v on v.id = p.version_id and v.tenant_id = p.tenant_id
@@ -57,6 +60,7 @@ export class SpacePlansService {
         columnNodeId: String(p.column_node_id),
         levelNodeIds: p.levels as string[],
         transform: p.transform as PlanTransform,
+        hiddenLayers: p.hidden_layers as string[],
         clip: (p.clip as [number, number, number, number] | null) ?? null,
         references: p.refs as { name: string; drawing: [number, number] }[],
       })),
@@ -76,28 +80,14 @@ export class SpacePlansService {
     await this.db.transaction(async (tx) => {
       const { label } = await projectLabels(tx, ctx.tenantId, projectId);
       const columnName = label(space.column).toLowerCase();
-      const version = (await tx.execute(sql`
-        select v.id, v.file_name, d.status as derivation
-        from design_versions v
-        join design_files f on f.id = v.file_id and f.tenant_id = v.tenant_id
-        left join design_derivations d on d.version_id = v.id and d.tenant_id = v.tenant_id
-        where v.id = ${input.versionId} and v.file_id = ${input.fileId} and v.tenant_id = ${ctx.tenantId} and f.project_id = ${projectId} and v.ready
-      `)).rows[0] as { file_name: string; derivation: string | null } | undefined;
+      const version = await findDrawing(tx, ctx.tenantId, projectId, input);
       if (!version) throw new NotFoundException("Drawing not found");
-      if (!/[.](dwg|dxf)$/i.test(version.file_name)) throw new BadRequestException("Only a DWG or DXF drawing can be placed");
+      if (!isCadFile(version.file_name)) throw new BadRequestException("Only a DWG or DXF drawing can be placed");
       if (version.derivation !== "ready") throw new ConflictException("The drawing is not ready yet: wait until it is shown, or try preparing it again");
 
       const column = (await tx.execute(sql`select id, node_type from location_nodes where id = ${input.columnNodeId} and tenant_id = ${ctx.tenantId} and project_id = ${projectId}`)).rows[0] as { node_type: string } | undefined;
       if (!column) throw new NotFoundException("Location not found");
       if (column.node_type !== space.column) throw new BadRequestException(`A plan is placed on the levels of one ${columnName}, not on this location`);
-
-      const levelIds = [...new Set(input.levelNodeIds)];
-      const levels = (await tx.execute(sql`
-        select l.id from location_nodes l join location_nodes c on c.id = ${input.columnNodeId} and c.tenant_id = l.tenant_id
-        where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId} and l.node_type = ${space.level} and l.path <@ c.path and l.id <> c.id
-          and l.id in (${sql.join(levelIds.map((id) => sql`${id}`), sql`, `)})
-      `)).rows;
-      if (levels.length !== levelIds.length) throw new BadRequestException(`Every ${label(space.level).toLowerCase()} must belong to the chosen ${columnName}`);
 
       // Reference points: the column's own point of that name wins; a new name needs its place on the building.
       const known = (await tx.execute(sql`select name, east_m, north_m from reference_points where tenant_id = ${ctx.tenantId} and column_node_id = ${input.columnNodeId} for update`)).rows as { name: string; east_m: string; north_m: string }[];
@@ -129,21 +119,16 @@ export class SpacePlansService {
         { name: world[1]!.name, drawing: b.drawing },
       ];
       const before = (await tx.execute(sql`select version_id from model_placements where file_id = ${input.fileId} and column_node_id = ${input.columnNodeId} and tenant_id = ${ctx.tenantId} for update`)).rows[0] as { version_id: string } | undefined;
-      const saved = (await tx.execute(sql`
-        insert into model_placements (tenant_id, project_id, kind, file_id, version_id, column_node_id, metres_per_unit, clip, "references", transform, created_by)
-        values (${ctx.tenantId}, ${projectId}, 'plan', ${input.fileId}, ${input.versionId}, ${input.columnNodeId}, ${input.metresPerUnit}, ${input.clip ? JSON.stringify(input.clip) : null}::jsonb, ${JSON.stringify(refs)}::jsonb, ${JSON.stringify(fit.transform)}::jsonb, ${ctx.identityId})
-        on conflict (file_id, column_node_id) do update set version_id = excluded.version_id, metres_per_unit = excluded.metres_per_unit, clip = excluded.clip,
-          "references" = excluded."references", transform = excluded.transform, updated_at = now()
-        returning id
-      `)).rows[0] as { id: string };
-      await tx.execute(sql`delete from model_placement_levels where placement_id = ${saved.id} and tenant_id = ${ctx.tenantId}`);
-      for (const id of levelIds) await tx.execute(sql`insert into model_placement_levels (tenant_id, placement_id, level_node_id) values (${ctx.tenantId}, ${saved.id}, ${id})`);
+      const id = await upsertPlacement(tx, ctx, projectId, { ...input, clip: input.clip ?? null, references: refs, transform: fit.transform });
+      if (!(await setPlacementLevels(tx, ctx.tenantId, projectId, space.level, id, input.columnNodeId, input.levelNodeIds))) {
+        throw new BadRequestException(`Every ${label(space.level).toLowerCase()} must belong to the chosen ${columnName}`);
+      }
       // Placed again: the room shapes follow the new place, version and levels.
       if (before) {
-        await this.mapping.shiftRegions(tx, ctx.tenantId, saved.id, await this.mapping.versionShift(ctx.tenantId, projectId, before.version_id, input.versionId));
-        await this.mapping.reapply(tx, ctx, projectId, saved.id);
+        await this.mapping.shiftRegions(tx, ctx.tenantId, id, await this.mapping.versionShift(ctx.tenantId, projectId, before.version_id, input.versionId));
+        await this.mapping.reapply(tx, ctx, projectId, id);
       }
-      await this.audit.record(ctx, { action: "place_plan", entityType: "design_file", entityId: input.fileId, after: { version: input.versionId, column: input.columnNodeId, levels: levelIds.length } }, tx);
+      await this.audit.record(ctx, { action: "place_plan", entityType: "design_file", entityId: input.fileId, after: { version: input.versionId, column: input.columnNodeId, levels: new Set(input.levelNodeIds).size } }, tx);
     });
     return this.list(ctx, projectId);
   }

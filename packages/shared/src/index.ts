@@ -25,6 +25,7 @@ export * from "./procurement.js";
 export * from "./snags.js";
 export * from "./daily-report.js";
 export * from "./design.js";
+export * from "./design-views.js";
 export * from "./cad-drawing.js";
 export * from "./cad-geometry.js";
 export * from "./space-frame.js";

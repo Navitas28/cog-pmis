@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { CAD_LIMITS } from "@pmis/shared";
 import { unzipSync } from "fflate";
 import { CadConversionError, CadConverter, checkedDrawing, type DerivedBundle } from "./cad-converter.port";
 
@@ -66,6 +67,7 @@ export class HttpCadConverter extends CadConverter {
     const drawingJson = files["drawing.v1.json"];
     const thumbnail = files["thumbnail.png"];
     if (!drawingJson || !thumbnail) throw new CadConversionError("The drawing converter returned an unexpected result.", false, status);
+    if ((files["converted.dxf"]?.byteLength ?? 0) > CAD_LIMITS.dxfBytes) throw new CadConversionError("This drawing is too large once converted. Split it into several files.", false, status);
     const drawingBuf = Buffer.from(drawingJson);
     return {
       drawing: checkedDrawing(drawingBuf),

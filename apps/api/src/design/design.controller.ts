@@ -15,6 +15,8 @@ import type { Response } from "express";
 import { parseInput } from "../common/errors";
 import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { DOWNLOAD_URL_TTL_S } from "../storage/storage.service";
+import { DesignFoldersService } from "./design-folders.service";
+import { DesignLinksService } from "./design-links.service";
 import { DesignService } from "./design.service";
 
 /**
@@ -23,7 +25,11 @@ import { DesignService } from "./design.service";
  */
 @Controller("projects/:projectId/design")
 export class DesignController {
-  constructor(private readonly design: DesignService) {}
+  constructor(
+    private readonly design: DesignService,
+    private readonly folders: DesignFoldersService,
+    private readonly links: DesignLinksService,
+  ) {}
 
   /** Status of the design, folders and every file with its versions. */
   @Get()
@@ -35,20 +41,20 @@ export class DesignController {
   @Post("folders")
   @Permission("design", "edit")
   createFolder(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
-    return this.design.createFolder(ctx, projectId, parseInput(designFolderInput, body));
+    return this.folders.createFolder(ctx, projectId, parseInput(designFolderInput, body));
   }
 
   @Patch("folders/:id")
   @Permission("design", "edit")
   renameFolder(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
-    return this.design.renameFolder(ctx, projectId, id, parseInput(designFolderUpdateInput, body).name);
+    return this.folders.renameFolder(ctx, projectId, id, parseInput(designFolderUpdateInput, body).name);
   }
 
   @Delete("folders/:id")
   @HttpCode(204)
   @Permission("design", "edit")
   deleteFolder(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string) {
-    return this.design.deleteFolder(ctx, projectId, id);
+    return this.folders.deleteFolder(ctx, projectId, id);
   }
 
   /** Step 1 of a new file: its first version and a signed upload link. */
@@ -62,14 +68,14 @@ export class DesignController {
   @Get("files")
   @Permission("design", "view")
   atNode(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("node") node: unknown) {
-    return this.design.filesAtNode(ctx, projectId, typeof node === "string" ? node : "");
+    return this.links.filesAtNode(ctx, projectId, typeof node === "string" ? node : "");
   }
 
   /** Replaces the locations a file is linked to. Allowed while the design is frozen. */
   @Put("files/:id/nodes")
   @Permission("design", "edit")
   setNodes(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("id") id: string, @Body() body: unknown) {
-    return this.design.setNodes(ctx, projectId, id, parseInput(designNodesInput, body).nodeIds);
+    return this.links.setNodes(ctx, projectId, id, parseInput(designNodesInput, body).nodeIds).then(() => this.design.file(ctx, projectId, id));
   }
 
   @Get("files/:id")

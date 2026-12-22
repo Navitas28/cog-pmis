@@ -82,4 +82,4 @@ In **Design**, open a floor plan, click **Map regions**, open **Find rooms from 
 - Traced outlines can be jagged, and linked buildings can run into each other.
 - Walls are lines raised to waist height: there are no doors, windows or real heights in a flat drawing.
 - A sheet that shows only one building, repeated for several, is not handled by this flow.
-- Not done yet: glossary terms in `docs/domain-model.md`, ADR 0040, and browser tests for alignment, walls and rooms.
+- Not done yet: browser tests for alignment, walls and rooms.

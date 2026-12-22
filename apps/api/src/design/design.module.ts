@@ -5,6 +5,8 @@ import { CadConverter } from "./cad/cad-converter.port";
 import { HttpCadConverter } from "./cad/cad-converter.http";
 import { DesignDerive } from "./cad/design-derive";
 import { DesignController } from "./design.controller";
+import { DesignFoldersService } from "./design-folders.service";
+import { DesignLinksService } from "./design-links.service";
 import { DesignService } from "./design.service";
 import { DesignSweep } from "./design-sweep";
 
@@ -12,6 +14,6 @@ import { DesignSweep } from "./design-sweep";
 @Module({
   imports: [TasksModule],
   controllers: [DesignController],
-  providers: [DesignService, DesignSweep, DesignDerive, { provide: CadConverter, useFactory: () => new HttpCadConverter(cadConverterConfig()) }],
+  providers: [DesignService, DesignFoldersService, DesignLinksService, DesignSweep, DesignDerive, { provide: CadConverter, useFactory: () => new HttpCadConverter(cadConverterConfig()) }],
 })
 export class DesignModule {}

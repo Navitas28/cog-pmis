@@ -3,7 +3,6 @@ import { CAD_DRAWING_VERSION, type CadDrawing } from "@pmis/shared";
 import { buildBatches, clipDrawing, metaOf } from "./build";
 import { fitBox, fitView } from "./fit";
 import { onWhite } from "./palette";
-import { RegionIndex } from "./pick";
 
 const drawing = (over: Partial<CadDrawing> = {}): CadDrawing => ({
   version: CAD_DRAWING_VERSION,
@@ -85,18 +84,6 @@ describe("fit", () => {
     expect(fitBox({ robustExtents: [0, 0, 10, 10], extents: [0, 0, 1e7, 1e7] })).toEqual([0, 0, 10, 10]);
     expect(fitBox({ robustExtents: null, extents: [1, 1, 2, 2] })).toEqual([1, 1, 2, 2]);
     expect(fitBox({ robustExtents: null, extents: null })).toEqual([-100, -100, 100, 100]);
-  });
-});
-
-describe("RegionIndex", () => {
-  const region = (key: string, ring: number[], area: number) => ({ key, l: 0, ring, area, label: key, source: "polyline" as const });
-  const idx = new RegionIndex([region("floor", [0, 0, 100, 0, 100, 100, 0, 100], 10000), region("room", [10, 10, 30, 10, 30, 30, 10, 30], 400)], [0, 0, 100, 100]);
-  it("picks the smallest region that holds the point", () => {
-    expect(idx.at(20, 20)?.key).toBe("room");
-    expect(idx.at(60, 60)?.key).toBe("floor");
-  });
-  it("finds nothing outside every region", () => {
-    expect(idx.at(500, 500)).toBeNull();
   });
 });
 

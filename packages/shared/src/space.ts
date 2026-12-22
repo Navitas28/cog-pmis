@@ -74,6 +74,10 @@ export const spacePackConfigSchema = z.discriminatedUnion("kind", [
     groundLevel: z.string(),
     /** Node types under a level that a plan region may become the shape of (for buildings, the units and zones). */
     regionTypes: z.array(z.string()).default([]),
+    /** The region type that is a single room, where the pack has one. */
+    roomType: z.string().optional(),
+    /** Words on a plan that name a room, as regular expression parts. */
+    roomNames: z.array(z.string()).default([]),
   }),
   z.object({ kind: z.literal("corridor") }),
 ]);

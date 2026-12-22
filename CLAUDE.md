@@ -57,7 +57,7 @@ Run from the repo root.
   Needs `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN`; `npm run videos:youtube-login` signs in to the channel once and writes the refresh token to the repo-root `.env`.
   `npm run videos:end-screens` writes `out/videos/end-screens.md`, the end screens to set by hand in YouTube Studio.
 - `npm run check` - lint, typecheck and tests. Must pass before any commit.
-- The hosted development environment runs on Railway (ADR 0030): two services declared in `.railway/railway.ts` (`npm install --prefix .railway`, then `railway config plan` and `railway config apply`), secrets only in the Railway dashboard.
+- The hosted development environment runs on Railway (ADR 0030): three services (the app, the schedule converter and the CAD converter) declared in `.railway/railway.ts` (`npm install --prefix .railway`, then `railway config plan` and `railway config apply`), secrets only in the Railway dashboard.
   It shares the Supabase database and the bucket with local development, so a local `db:migrate`, `db:seed` or `db:reset` changes it too; run the local API with `JOBS_WORKERS=false` to leave its jobs alone.
   Deploy runbook and variables: `docs/plans/docker-deployment.md`, sections 8 and 13.
   There, scripts run compiled from the image through `railway ssh` (`node apps/api/dist/src/db/create-tenant.js ...`).

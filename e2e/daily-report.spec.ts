@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { login, pick, watchConsole } from "./helpers";
 
 /**
- * The daily report and daily notes (ADR 0034) on the seeded building project: the site engineer writes an optional
+ * The daily report and daily notes (ADR 0041) on the seeded building project: the site engineer writes an optional
  * note with a blocker, tomorrow's plan and a photo from the Progress page; the report of the day shows it next to the
  * progress, and the project manager downloads the PDF.
  */

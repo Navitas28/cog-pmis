@@ -16,7 +16,8 @@ import { OpenIn3dLink } from "@/features/space/ui/OpenIn3dLink";
 import { FolderOptions, UploadModal } from "./design-modals";
 import { LinkNodesModal } from "./LinkNodesModal";
 import { PlacementCard } from "./PlacementCard";
-import { DesignStatusBadge, designContentUrl, designDerivedUrl, formatBytes, useDesignRefresh } from "./design-ui";
+import { DesignStatusBadge, designContentUrl, designDerivedUrl, useDesignRefresh } from "./design-ui";
+import { formatBytes } from "@/lib/format";
 import type { DesignFileDetail, DesignOverview, DesignVersion } from "./types";
 
 // The viewer brings the shared 3D library, so it loads when a drawing is opened (ADR 0038).

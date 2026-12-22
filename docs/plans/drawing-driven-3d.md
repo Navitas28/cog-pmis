@@ -1,10 +1,13 @@
 # Plan: the 3D view is built from the drawings
 
-Status: 21 December 2026. A first version of phases 0 to 4 is built (not committed). Still open: outline quality on linked buildings, wall visibility, glossary terms, ADR 0040, browser tests for phases 2 to 4.
+Status: 22 December 2026.
+A first version of phases 0 to 4 is built (ADR 0042), with box proposals and raised walls.
+Still open: outline quality on linked buildings, wall visibility, browser tests for phases 2 to 4.
 
 ## 1. The problem
 
-A person draws each tower by hand on a map, then uploads drawings and places each one with typed coordinates. The two never meet.
+A person draws each tower by hand on a map, then uploads drawings and places each one with typed coordinates.
+The two never meet.
 
 Measured on the "MFlora" test project:
 
@@ -32,18 +35,27 @@ From web search summaries of vendor pages, not from hands-on use.
 | [Buildots](https://buildots.com/product/) | Needs a BIM model | The other end: not our starting point |
 | [ARCHLine.XP](https://help.archlinexp.com/hc/en-us/articles/21074468259089) | Turns a DWG plan into a building model, guided by the person | Walls from linework is possible, but assisted |
 
-I found no product that turns a set of 2D DWG files into a stacked progress model with no input. Plan for "the app proposes, the person confirms".
+I found no product that turns a set of 2D DWG files into a stacked progress model with no input.
+Plan for "the app proposes, the person confirms".
 
 ## 3. What the output should be
 
-One flow, starting from the files. No tracing on a map, no typed coordinates.
+One flow, starting from the files.
+No tracing on a map, no typed coordinates.
 
 1. **Upload** the drawing set.
-2. **Sheets:** for each file the app proposes the levels, read from the file name ("floor plan2,4,5,8,9 & 10"). The person corrects with tick boxes.
-3. **Blocks:** the app shows the ground floor sheet. The person drags one box round each block and picks or creates its tower. The app traces the outline.
-4. **Line up:** the app lines the other sheets up with the first one by matching their texts. The person sees an overlay and accepts it, or clicks two points where matching failed.
-5. **Site:** the person moves and turns the whole site once on the satellite map. All blocks move together.
-6. **Heights:** floor heights, asked as today. The plans do not hold them.
+2. **Sheets:** for each file the app proposes the levels, read from the file name ("floor plan2,4,5,8,9 & 10").
+   The person corrects with tick boxes.
+3. **Blocks:** the app shows the ground floor sheet.
+   The app proposes a box for each block from the names written on the sheet.
+   The person checks or drags each box and picks or creates its tower.
+   The app traces the outline.
+4. **Line up:** the app lines the other sheets up with the first one by matching their texts.
+   The person sees an overlay and accepts it, or clicks two points where matching failed.
+5. **Site:** the person moves and turns the whole site once on the satellite map.
+   All blocks move together.
+6. **Heights:** floor heights, asked as today.
+   The plans do not hold them.
 7. **Build.**
 
 What the 3D view then shows:
@@ -60,7 +72,7 @@ Drawing on the map stays for projects with no CAD files.
 
 | Information | From the DWG? | Evidence |
 |---|---|---|
-| Block outline | Yes, with a box from the person | `silhouette()` in `features/cad/drawing/faces.ts`; the test script `docs/mantri-flora-test/cad.ts` traces all five blocks |
+| Block outline | Yes, with a box round each block, proposed or drawn | `silhouette()` in `features/cad/drawing/faces.ts`; it traced all five blocks of the test drawings |
 | Blocks relative to each other | Yes | One sheet holds the whole site |
 | Sheet to sheet alignment | Yes, on the three sheets tried | Matching texts gave one exact shift: 208 distinct texts on the typical sheet, 17 on the basement |
 | Which levels a sheet shows | Only from the file name | Proposed, then confirmed |
@@ -69,22 +81,26 @@ Drawing on the map stays for projects with no CAD files.
 | Floor heights | No (plan views only) | Asked |
 | Rooms | Partly | ADR 0039: 62 of 80 clicks gave a room-sized outline; automatic outlines on the ground sheet are 453, mostly not rooms |
 
-Limits to accept: the block box must be drawn by hand (linked wings merge neighbours), and a parking basement has no walls to trace, so it takes the block outline or the person's own.
+Limits to accept: a proposed block box needs checking, and is drawn by hand where no block name is on the sheet (linked wings merge neighbours), and a parking basement has no walls to trace, so it takes the block outline or the person's own.
 
 ## 5. Changes required
 
 ### Data
 
-- A **drawing set** alignment per project: for each drawing version, its shift, rotation and unit relative to the first sheet. Placements are derived from it.
+- A **drawing set** alignment per project: for each drawing version, its shift, rotation and unit relative to the first sheet.
+  Placements are derived from it.
 - A **site placement** per project: one point and a north angle on the map for the first sheet.
-- Traced tower outlines are stored as `generated` shapes: an imported (`dxf`) shape must belong to one placement and is deleted with it, which would let "Remove plan" delete the tower. So they can also be adjusted on the map.
-- `model_placements` is unique on file and tower, with any list of levels. The table already allows separate floors; only the form does not.
+- Traced tower outlines are stored as `generated` shapes: an imported (`dxf`) shape must belong to one placement and is deleted with it, which would let "Remove plan" delete the tower.
+  So they can also be adjusted on the map.
+- `model_placements` is unique on file and tower, with any list of levels.
+  The table already allows separate floors; only the form does not.
 - New terms go into the domain model glossary first, and the decision into ADR 0040.
 
 ### API
 
 - One "build from drawings" call that writes outlines, shapes, reference points and placements for all blocks in one transaction, with `tenant_id` on every query.
-- A hand-drawn outline is replaced only after the screen says which towers it replaces. Progress is on the nodes, so it is not affected.
+- A hand-drawn outline is replaced only after the screen says which towers it replaces.
+  Progress is on the nodes, so it is not affected.
 
 ### Web
 
@@ -105,11 +121,15 @@ Limits to accept: the block box must be drawn by hand (linked wings merge neighb
 | 3. Walls | Raise wall-layer lines on the isolated floor | Floor 1 of Block A reads as a floor with walls, at an acceptable frame rate on a tablet |
 | 4. Rooms | Propose rooms and create their locations from them | A floor's rooms are created and coloured by progress after one review |
 
-Phases 0 to 2 answer the complaint. Phases 3 and 4 make it look and track like the drawing.
+Phases 0 to 2 answer the complaint.
+Phases 3 and 4 make it look and track like the drawing.
 
 ## 7. Risks and open questions
 
-- Tried on one client's drawings only. Text matching and wall layer names may differ elsewhere. A second project's files are needed before phase 2 is called done.
-- Do clients send a site or ground floor sheet with all blocks? Without one, each block is positioned separately.
-- Is phase 3 (walls) wanted, or are flat plans on true outlines enough for progress tracking?
-- Are PDF-only clients in scope? None of the automatic steps work on a scan.
+- Tried on one client's drawings only.
+  Text matching and wall layer names may differ elsewhere.
+  A second project's files are needed before phase 2 is called done.
+- Do clients send a site or ground floor sheet with all blocks?
+  Without one, each block is positioned separately.
+- Are PDF-only clients in scope?
+  None of the automatic steps work on a scan.

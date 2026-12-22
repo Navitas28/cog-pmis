@@ -1,4 +1,4 @@
-import { DESIGN_FILE_TYPES, designExtension, designFileProblem, designStatusName, type DesignStatus } from "@pmis/shared";
+import { DESIGN_FILE_TYPES, designFileProblem, designStatusName, type DesignStatus } from "@pmis/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { Badge } from "@/components/ui";
@@ -12,12 +12,6 @@ const TONE: Record<DesignStatus, "neutral" | "brand" | "ok" | "bad" | "warn"> = 
 export function DesignStatusBadge({ status }: { status: DesignStatus }) {
   const L = useLabels();
   return <Badge tone={TONE[status]}>{designStatusName(status, L)}</Badge>;
-}
-
-export function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
 /** `accept` list for the file picker, from the extensions the API takes. */
@@ -62,5 +56,3 @@ export async function uploadDesignFile(projectId: string, file: File, details: {
   await put(started.upload, file, (n) => onProgress?.(n / (file.size || 1)));
   return api.post<DesignFileDetail>(`${base}/${started.fileId}/versions/${started.versionId}/complete`, {});
 }
-
-export const isInline = (fileName: string) => Boolean(DESIGN_FILE_TYPES[designExtension(fileName)]?.inline);

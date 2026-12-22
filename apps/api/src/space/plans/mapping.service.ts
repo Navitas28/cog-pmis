@@ -118,8 +118,7 @@ export class SpaceMappingService {
       result = await this.apply(tx, ctx.tenantId, projectId, { ...placement, pattern: input.pattern }, drawing, origin);
       await this.audit.record(ctx, { action: "map_plan_regions", entityType: "design_file", entityId: placement.fileId, after: { placement: placementId, regions: nodes.length, written: result.written } }, tx);
     });
-    const space2 = (await this.load(ctx, projectId, placementId)).space;
-    return { ...(await this.build(ctx.tenantId, projectId, { ...placement, pattern: input.pattern }, drawing, space2.regionTypes)), ...result };
+    return { ...(await this.build(ctx.tenantId, projectId, { ...placement, pattern: input.pattern }, drawing, space.regionTypes)), ...result };
   }
 
   /**
@@ -170,6 +169,7 @@ export class SpaceMappingService {
       values (${ctx.tenantId}, ${projectId}, ${placementId}, ${key}, ${JSON.stringify(input.ring)}::jsonb, ${input.label?.trim() || null}, ${ctx.identityId})
       on conflict (placement_id, key) do update set label = excluded.label
     `);
+    await this.audit.record(ctx, { action: "add_plan_region", entityType: "design_file", entityId: placement.fileId, after: { placement: placementId, region: key, label: input.label?.trim() || null } });
     return this.build(ctx.tenantId, projectId, placement, drawing, space.regionTypes);
   }
 
@@ -182,6 +182,7 @@ export class SpaceMappingService {
       if (!gone.rows.length) throw new NotFoundException("Region not found");
       await tx.execute(sql`delete from model_mappings where placement_id = ${placementId} and tenant_id = ${ctx.tenantId} and kind = 'region' and source_key = ${key}`);
       if (origin) await this.apply(tx, ctx.tenantId, projectId, placement, drawing, origin);
+      await this.audit.record(ctx, { action: "remove_plan_region", entityType: "design_file", entityId: placement.fileId, before: { placement: placementId, region: key } }, tx);
     });
     return this.build(ctx.tenantId, projectId, placement, drawing, space.regionTypes);
   }
@@ -339,7 +340,7 @@ export class SpaceMappingService {
       const open = listed.filter((r) => !(r.key in mapped));
       const taken = new Set(Object.values(mapped).filter(Boolean) as string[]);
       const suggested = suggestMapping(open, (cands.get(l.id) ?? []).filter((c) => !taken.has(c.id)), placement.pattern, l);
-      return { id: l.id, name: l.name, candidates: cands.get(l.id) ?? [], mapped, suggested: Object.fromEntries(suggested) };
+      return { id: l.id, name: l.name, code: l.code, candidates: cands.get(l.id) ?? [], mapped, suggested: Object.fromEntries(suggested) };
     });
     const known = new Set([...drawing.regions.map((r) => r.key), ...manual.map((m) => m.key)]);
     const names = new Map((await this.db.execute(sql`select id, name from location_nodes where tenant_id = ${tenantId} and project_id = ${projectId}`)).rows.map((r) => [String((r as Record<string, unknown>).id), String((r as Record<string, unknown>).name)]));

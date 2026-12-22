@@ -59,6 +59,8 @@ export default defineRailway(() => {
       PORT: "9096",
       // The memory a derivation may use, below the service's limit set in the dashboard (runbook, section 13: 2 GB).
       MAX_HEAP_MB: "1536",
+      MAX_RSS_MB: "1792",
+      MAX_CONCURRENT: "1",
     },
   });
 

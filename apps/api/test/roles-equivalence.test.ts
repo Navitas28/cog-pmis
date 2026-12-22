@@ -135,7 +135,7 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
-  // The daily report and daily notes (ADR 0033): everyone who sees progress reads, everyone who records it writes.
+  // The daily report and daily notes (ADR 0041): everyone who sees progress reads, everyone who records it writes.
   "DailyReportController.report": "any",
   "DailyReportController.pdf": "any",
   "DailyReportController.series": "any",

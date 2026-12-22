@@ -163,11 +163,13 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
     }
     return out;
   }, [isolatedId, selectedId, prisms, model.nodes, regionNodes]);
-  // Plans show on the isolated node's levels, else on every level with the toggle.
+  // Plans show on the isolated node's levels, else on every level with the toggle, else on the top level of each column.
   const planLevels = useMemo(() => {
     // Something shown on its own keeps only its own plans: the others would be drawn over it.
     if (isolatedId) return subtreeLevels(isolatedId, prisms, new Map(model.nodes.map((n) => [n.id, n])));
-    return showPlans ? new Set(prisms.map((p) => p.nodeId)) : new Set<string>();
+    if (showPlans) return new Set(prisms.map((p) => p.nodeId));
+    // Prisms come bottom up within a column, so the last of each column is its top.
+    return new Set(new Map(prisms.map((p) => [p.columnId, p.nodeId])).values());
   }, [showPlans, isolatedId, prisms, model.nodes]);
   // Walls stand up only when one level is on its own: on a stack they would be buried in the level above.
   const wallLevel = useMemo(() => {

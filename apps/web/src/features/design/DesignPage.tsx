@@ -14,7 +14,8 @@ import { formatDate } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import { BUILD_LABEL, BuildFromDrawing, useBuildFromDrawing } from "./BuildFromDrawing";
 import { FolderModal, UploadModal } from "./design-modals";
-import { DesignStatusBadge, designContentUrl, designDerivedUrl, formatBytes, useDesignRefresh } from "./design-ui";
+import { DesignStatusBadge, designContentUrl, designDerivedUrl, useDesignRefresh } from "./design-ui";
+import { formatBytes } from "@/lib/format";
 import type { DesignFile, DesignFolder, DesignOverview } from "./types";
 
 const textarea = "w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100";
@@ -417,7 +418,7 @@ function FreezeModal({ projectId, action, onClose }: { projectId: string; action
     <Modal
       open
       onClose={onClose}
-      title={freezing ? "Freeze the design?" : "Reopen the design?"}
+      title={freezing ? `Freeze the ${inSentence(L("design"))}?` : `Reopen the ${inSentence(L("design"))}?`}
       subtitle={freezing ? "Every file is approved. Nothing can be uploaded, decided or moved until it is reopened." : "Files can be changed again. The freeze stays in the history."}
       footer={
         <>

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { type CostCurve, type DailyNote, type DailyNoteInput, type DailyProgressSeries, type DailyReport, type DailyReportActivity, type DailyReportLocation, type DailyReportPhoto } from "@pmis/shared";
+import { can, type CostCurve, type DailyNote, type DailyNoteInput, type DailyProgressSeries, type DailyReport, type DailyReportActivity, type DailyReportLocation, type DailyReportPhoto } from "@pmis/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { todayIn } from "../common/dates";
@@ -13,6 +13,7 @@ import { ProgressService } from "../progress/progress.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { plannedFractionAt } from "../schedule/cost-loading";
 import { StorageService } from "../storage/storage.service";
+import { projectLabels } from "../common/labels";
 import { renderDailyReport, type ReportImages, type ReportVersion } from "./daily-report-pdf";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,7 +25,7 @@ const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null
 const ownerOf = (id: string): MediaOwner => ({ types: ["daily_note"], id });
 
 /**
- * The daily report (domain model 12.5, ADR 0034): derived on every read from the progress entries of the day, the
+ * The daily report (domain model 12.5, ADR 0041): derived on every read from the progress entries of the day, the
  * schedule links and the active baseline, with the site team's optional notes next to it. No progress figure is stored.
  */
 @Injectable()
@@ -69,7 +70,7 @@ export class DailyReportService {
     const [activities, unlinked, observations, hindrances, progressPhotos] = await Promise.all([
       this.activitiesOf(t, projectId, day),
       this.unlinkedShare(t, projectId),
-      this.observationsOf(t, projectId, day, project.timezone),
+      can(ctx.access, "observations", "view") ? this.observationsOf(t, projectId, day, project.timezone) : Promise.resolve([]),
       isToday ? openHindrances(this.db, t, projectId, day) : Promise.resolve([]),
       this.media.forEntities(ctx, "progress_entry", entryRes.entryIds),
     ]);
@@ -270,7 +271,9 @@ export class DailyReportService {
         }
       }
     }
-    const pdf = await renderDailyReport(report, version, images);
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    const pdf = await renderDailyReport(report, version, images, label);
+    await this.audit.record(ctx, { action: "export_daily_report", entityType: "project", entityId: projectId, after: { date: report.date, version } });
     return { pdf, fileName: `daily-report-${report.project.code}-${report.date}${version === "customer" ? "-customer" : ""}.pdf`.replace(/[^\w.-]+/g, "-") };
   }
 

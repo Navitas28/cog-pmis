@@ -105,6 +105,11 @@ describe("derive", () => {
     await expect(derive(Buffer.concat([Buffer.from("AC1018"), Buffer.alloc(64, 7)]), "x.dwg")).rejects.toMatchObject({ status: 422 });
   });
 
+  it("reads a DXF that starts with comments", async () => {
+    const out = await derive(Buffer.from("999\r\nWritten by a tool\r\n  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nLINE\r\n  8\r\n0\r\n 10\r\n0\r\n 20\r\n0\r\n 11\r\n10\r\n 21\r\n10\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n"), "commented.dxf");
+    expect(out.drawing.paths).toHaveLength(1);
+  });
+
   // The client DWG samples are not committed (docs/samples is ignored): this runs where they are, and skips elsewhere.
   const samples = here("../../../docs/samples/cad/");
   const dwg = existsSync(samples) ? readdirSync(samples).find((f) => /terrace.*\.dwg$/i.test(f)) : undefined;
@@ -124,6 +129,13 @@ describe("isolation", () => {
   });
   it("stops a worker that eats memory", async () => {
     await expect(runIsolated(here("./fixtures/hog.mjs"), {}, { timeoutMs: 20_000, maxHeapMb: 64 })).rejects.toThrow(/too large/);
+  });
+});
+
+describe("memory outside the heap", () => {
+  it("stops a worker when the process grows past its limit", async () => {
+    const maxRssMb = Math.ceil(process.memoryUsage.rss() / 1024 / 1024) + 200;
+    await expect(runIsolated(here("./fixtures/outside.mjs"), {}, { timeoutMs: 20_000, maxHeapMb: 64, maxRssMb })).rejects.toThrow(/too large/);
   });
 });
 

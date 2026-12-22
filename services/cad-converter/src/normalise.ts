@@ -239,13 +239,13 @@ class Builder {
     this.count(l);
   }
 
-  private text(l: number, s: string, x: number, y: number, h: number, rot: number, e: Ent, ctx: Ctx, m: M = ctx.m) {
+  private text(l: number, s: string, x: number, y: number, h: number, rot: number, e: Ent, ctx: Ctx, anchor: Anchor = {}, m: M = ctx.m) {
     const clean = s.trim();
     if (!clean || !(h > 0) || this.texts.length >= MAX_TEXTS) return;
     const [tx, ty] = apply(m, x, y);
     const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
     const rgb = this.colorOf(e, ctx);
-    this.texts.push({ l, s: clean.slice(0, 2000), x: tx, y: ty, h: h * scale, r: rot + (Math.atan2(m[1], m[0]) * 180) / Math.PI, ...(rgb ? { rgb } : {}) });
+    this.texts.push({ l, s: clean.slice(0, 2000), x: tx, y: ty, h: h * scale, r: rot + (Math.atan2(m[1], m[0]) * 180) / Math.PI, ...anchor, ...(rgb ? { rgb } : {}) });
     this.count(l);
   }
 
@@ -339,16 +339,18 @@ class Builder {
         this.path(l(), pts, false, e, ctx);
         return;
       }
-      case "TEXT":
-        this.text(l(), cleanText(str(e, 1) ?? ""), num(e, 10), num(e, 20), num(e, 40), num(e, 50), e, ctx);
+      case "TEXT": {
+        const t = textAnchor(e, 73);
+        this.text(l(), cleanText(str(e, 1) ?? ""), t.x, t.y, num(e, 40), num(e, 50), e, ctx, t.anchor);
         return;
+      }
       case "MTEXT": {
         // Groups 3 carry the text in chunks, then group 1 the last piece.
         const chunks: string[] = [];
         for (let k = 0; k < e.codes.length; k++) if (e.codes[k] === 3) chunks.push(e.vals[k]!);
         const body = chunks.join("") + (str(e, 1) ?? "");
         const rot = has(e, 11) ? (Math.atan2(num(e, 21), num(e, 11)) * 180) / Math.PI : num(e, 50);
-        this.text(l(), cleanMText(body), num(e, 10), num(e, 20), num(e, 40), rot, e, ctx);
+        this.text(l(), cleanMText(body), num(e, 10), num(e, 20), num(e, 40), rot, e, ctx, mtextAnchor(num(e, 71)));
         return;
       }
       case "HATCH":
@@ -563,7 +565,8 @@ class Builder {
     }
     for (const a of attribs) {
       if ((num(a, 70) & 1) === 1) continue;
-      this.text(this.layerFor(a, ctx), cleanText(str(a, 1) ?? ""), num(a, 10), num(a, 20), num(a, 40), num(a, 50), a, ctx);
+      const t = textAnchor(a, 74);
+      this.text(this.layerFor(a, ctx), cleanText(str(a, 1) ?? ""), t.x, t.y, num(a, 40), num(a, 50), a, ctx, t.anchor);
     }
   }
 
@@ -677,6 +680,34 @@ function joinEdges(raw: number[]): number[] {
   return out;
 }
 
+type Anchor = { ax?: "center" | "right"; ay?: "middle" | "top" };
+
+/** MTEXT's attachment point (group 71): 1 to 9, left to right along the top, the middle and the bottom. */
+function mtextAnchor(point: number): Anchor {
+  if (!(point >= 1 && point <= 9)) return { ay: "top" };
+  const ax = (["left", "center", "right"] as const)[(point - 1) % 3]!;
+  const ay = (["top", "middle", "bottom"] as const)[Math.floor((point - 1) / 3)]!;
+  return { ...(ax !== "left" ? { ax } : {}), ...(ay !== "bottom" ? { ay } : {}) };
+}
+
+/**
+ * Where a TEXT or ATTRIB hangs: group 72 is the horizontal and `vertical` (73 for TEXT, 74 for ATTRIB) the vertical
+ * alignment. When either is set, the point is the second one (11, 21), not the insertion point.
+ */
+function textAnchor(e: Ent, vertical: 73 | 74): { x: number; y: number; anchor: Anchor } {
+  const h = num(e, 72);
+  const v = num(e, vertical);
+  const aligned = (h !== 0 || v !== 0) && has(e, 11);
+  const anchor: Anchor = {};
+  // 3 and 5 stretch the text between the two points: it starts at the first, like plain text.
+  if (!aligned || h === 3 || h === 5) return { x: num(e, 10), y: num(e, 20), anchor };
+  if (h === 1 || h === 4) anchor.ax = "center";
+  if (h === 2) anchor.ax = "right";
+  if (v === 2 || h === 4) anchor.ay = "middle";
+  if (v === 3) anchor.ay = "top";
+  return { x: num(e, 11), y: num(e, 21), anchor };
+}
+
 /** TEXT with the control codes AutoCAD uses for symbols. */
 export function cleanText(s: string): string {
   return s
@@ -691,7 +722,9 @@ export function cleanText(s: string): string {
 export function cleanMText(s: string): string {
   return cleanText(
     s
-      .replace(/\\P/gi, "\n")
+      // \p...; sets a paragraph's indent and alignment; only the capital \P breaks a line.
+      .replace(/\\p[^;]*;/g, "")
+      .replace(/\\P/g, "\n")
       .replace(/\\~/g, " ")
       .replace(/\\[fFhHcCqQwWaAtT][^;]*;/g, "")
       .replace(/\\S([^;^/#]*)[/^#]([^;]*);/g, "$1/$2")

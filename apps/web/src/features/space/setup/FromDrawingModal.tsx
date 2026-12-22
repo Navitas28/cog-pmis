@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { drawingToLonLat, type FromDrawingInput, type FromDrawingResponse, LEVEL_HEIGHT_DEFAULTS, type SpaceModel, type SpacePolygon } from "@pmis/shared";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { DRAWING_UNITS } from "@/lib/units";
 import { Modal, useToast } from "@/components/overlay";
 import { Button, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { useCadDrawing } from "@/features/cad";
@@ -9,23 +10,16 @@ import type { DesignOverview } from "@/features/design/types";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import { planKeys, spaceKeys } from "../hooks/useSpace";
-import type { Alignment, SheetText } from "./align";
+import { AddColumn } from "./AddColumn";
+import type { SheetText } from "./align";
 import { buildingAnswersFor, columnsOf, levelsOf } from "./answers";
 import { boxOf, boxTrace, OUTLINE_LAYERS, traceBlock, type Trace } from "./from-drawing";
 import { boxProblems, proposeBoxes } from "./propose-boxes";
 import { proposeLevels } from "./sheet-levels";
-import { SheetRow } from "./SheetRow";
+import { SheetRow, type PlacedSheet } from "./SheetRow";
 import { SiteMap } from "./SiteMap";
 
 const CadViewer2D = lazy(() => import("@/features/cad").then((m) => ({ default: m.CadViewer2D })));
-
-const UNITS = [
-  { label: "Millimetres", metres: 0.001 },
-  { label: "Centimetres", metres: 0.01 },
-  { label: "Metres", metres: 1 },
-  { label: "Inches", metres: 0.0254 },
-  { label: "Feet", metres: 0.3048 },
-];
 
 interface Block {
   box: [number, number, number, number];
@@ -65,7 +59,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
   });
 
   // Per sheet: where it lines up, and the level names it shows. Levels are named alike from building to building.
-  const [aligned, setAligned] = useState<Record<string, Alignment | null>>({});
+  const [aligned, setAligned] = useState<Record<string, PlacedSheet | null>>({});
   const [shown, setShown] = useState<Record<string, ReadonlySet<string>>>({});
   const url = file ? designDerivedUrl(projectId, file.id, file.latest.id, "drawing") : null;
   const chosen = Object.entries(blocks);
@@ -91,6 +85,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
 
   const levelNames = [...new Set(chosen.flatMap(([id]) => levelsOf(model, id).map((l) => l.name)))];
   const base = useMemo(() => Object.values(blocks).flatMap((b) => b.texts), [blocks]);
+  const boxes = useMemo(() => Object.entries(blocks).map(([columnId, b]) => ({ columnId, box: b.box })), [blocks]);
   const proposed = (name: string) => new Set(proposeLevels(name, levelNames.map((n) => ({ id: n, name: n }))));
   const ticksOf = (id: string, name: string) => shown[id] ?? proposed(name);
   const tick = (id: string, name: string, level: string) => {
@@ -106,7 +101,9 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
       qc.setQueryData(spaceKeys.model(projectId), r.model);
       void qc.invalidateQueries({ queryKey: planKeys.all(projectId) });
       void qc.invalidateQueries({ queryKey: spaceKeys.timeline(projectId) });
-      toast("ok", r.removed.length ? `Model built. Place these again: ${r.removed.map((x) => `${x.fileName} on ${x.columnName}`).join(", ")}` : "Model built from the drawing");
+      const again = r.removed.length ? ` Place these again: ${r.removed.map((x) => `${x.fileName} on ${x.columnName}`).join(", ")}.` : "";
+      const cleared = r.roomsCleared.length ? ` Mapped room shapes were removed on ${r.roomsCleared.join(", ")}: map those plans again.` : "";
+      toast("ok", again || cleared ? `Model built.${again}${cleared}` : "Model built from the drawing");
       onBuilt();
     },
   });
@@ -131,8 +128,10 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
       sheets: sheets.flatMap((f) => {
         const a = aligned[f.id];
         if (f.id === file.id || !a) return [];
-        const levels = chosen.map(([columnNodeId]) => ({ columnNodeId, levelNodeIds: idsNamed(columnNodeId, ticksOf(f.id, f.name)) })).filter((l) => l.levelNodeIds.length);
-        return levels.length ? [{ fileId: f.id, versionId: f.latest.id, shift: a.shift, levels }] : [];
+        const levels = chosen
+          .map(([columnNodeId]) => ({ columnNodeId, levelNodeIds: idsNamed(columnNodeId, ticksOf(f.id, f.name)), ...(a.outlines[columnNodeId] ? { ring: a.outlines[columnNodeId] } : {}) }))
+          .filter((l) => l.levelNodeIds.length);
+        return levels.length ? [{ fileId: f.id, versionId: f.latest.id, shift: a.alignment.shift, levels }] : [];
       }),
     });
   };
@@ -200,6 +199,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
                   url={designDerivedUrl(projectId, f.id, f.latest.id, "drawing")}
                   name={f.name}
                   base={base}
+                  boxes={boxes}
                   metresPerUnit={metres}
                   levelNames={levelNames}
                   ticked={ticksOf(f.id, f.name)}
@@ -273,7 +273,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
               </Field>
               <Field label="Unit of the drawing" hint={file?.latest.derivation?.summary?.unitName ? `The file says ${file.latest.derivation.summary.unitName}.` : "The file does not say which unit it uses."}>
                 <Select value={String(metres)} onChange={(e) => { setUnit(Number(e.target.value)); setBlocks({}); }}>
-                  {UNITS.map((u) => (
+                  {DRAWING_UNITS.map((u) => (
                     <option key={u.label} value={String(u.metres)}>
                       {u.label}
                     </option>
@@ -316,7 +316,8 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
                   );
                 })}
               </ul>
-              {columns.length === 0 && <p className="text-xs text-muted">Add the {inSentence(L(space.column, "many"))} and their {inSentence(L(space.level, "many"))} in {L("location", "many")} first.</p>}
+              <AddColumn projectId={projectId} model={model} />
+              {columns.length === 0 && <p className="text-xs text-muted">There is no {column} with {inSentence(L(space.level, "many"))} yet. Add one here or in {L("location", "many")}.</p>}
             </>
           ) : (
             <>

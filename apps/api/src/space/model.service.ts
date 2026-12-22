@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type BuildingInput, type CrossSectionInput, getPack, INVALID_FOOTPRINT, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
+import { type PlanTransform, toLonLat, toLocal, type BuildingInput, type CrossSectionInput, getPack, INVALID_FOOTPRINT, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -61,6 +61,24 @@ export class SpaceModelService {
   }
 
   /**
+   * A new origin moves the local metres of everything already placed: brings reference points and placements, apart from
+   * the columns in `skip`, into the new origin's metres, so they stay where they are on the ground.
+   */
+  async reframe(ctx: RequestContext, tx: Tx, projectId: string, before: { lon: number; lat: number }, after: { lon: number; lat: number }, skip: string[]) {
+    const move = (e: number, n: number) => toLocal(after, toLonLat(before, [e, n])) as [number, number];
+    const points = (await tx.execute(sql`select id, column_node_id, east_m, north_m from reference_points where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; column_node_id: string; east_m: string; north_m: string }[];
+    for (const p of points.filter((x) => !skip.includes(x.column_node_id))) {
+      const [e, n] = move(Number(p.east_m), Number(p.north_m));
+      await tx.execute(sql`update reference_points set east_m = ${e}, north_m = ${n} where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
+    }
+    const placed = (await tx.execute(sql`select id, column_node_id, transform from model_placements where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; column_node_id: string; transform: PlanTransform }[];
+    for (const p of placed.filter((x) => !skip.includes(x.column_node_id))) {
+      const [east, north] = move(p.transform.east, p.transform.north);
+      await tx.execute(sql`update model_placements set transform = ${JSON.stringify({ ...p.transform, east, north })}::jsonb, updated_at = now() where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
+    }
+  }
+
+  /**
    * PUT /projects/:id/space/buildings/:nodeId. Stores the footprint on the column node and regenerates the `generated`
    * shapes of its level children in sort order (stackLevels): levels before the ground level go below ground. Shapes
    * from a CAD or IFC import are never touched; generated levels stack against them. A column whose own shape was
@@ -102,6 +120,8 @@ export class SpaceModelService {
         throw new BadRequestException(`The ground level must be a ${label(space.level).toLowerCase()} of ${String(column.name)}`);
       }
       await this.assertValid(tx, footprint);
+      // With no site point or alignment the origin comes from the first footprint, so this answer can move it.
+      const before = await this.originIn(tx, ctx.tenantId, projectId);
       const stack = stackLevels(
         levels.map((l) => ({
           id: String(l.id),
@@ -127,6 +147,8 @@ export class SpaceModelService {
           where node_shapes.source = 'generated'
         `);
       }
+      const after = await this.originIn(tx, ctx.tenantId, projectId);
+      if (before && after && (before.lon !== after.lon || before.lat !== after.lat)) await this.reframe(ctx, tx, projectId, before, after, []);
       await this.audit.record(
         ctx,
         {

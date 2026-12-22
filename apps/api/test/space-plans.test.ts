@@ -261,6 +261,18 @@ describe("plans on levels", () => {
       })).expect(400);
     });
 
+    it("gives a level with its own drawing the outline that drawing shows", async () => {
+      const main = await drawing("Own ground");
+      const upper = await drawing("Own basement");
+      const ring = [[0, 0], [10000, 0], [10000, 8000], [0, 8000]];
+      const res = (await pm.put(space("/from-drawing")).send(build(main, {
+        sheets: [{ fileId: upper.fileId, versionId: upper.versionId, shift: [0, 0], levels: [{ columnNodeId: tower, levelNodeIds: [levels[1]], ring }] }],
+      })).expect(200)).body as { model: Model };
+      const footprint = (id: string) => res.model.nodes.find((n) => n.id === id)!.shape!.footprint;
+      expect(footprint(levels[1]!)).toBeTruthy();
+      expect(footprint(levels[2]!)).toBeNull();
+    });
+
     it("moves rooms picked by hand on another sheet when that sheet is built from a newer version", async () => {
       const main = await drawing("Shift ground");
       const upper = await drawing("Shift typical");
@@ -289,6 +301,32 @@ describe("plans on levels", () => {
       await site.put(space("/from-drawing")).send(build(d)).expect(403);
       await outsider.put(space("/from-drawing")).send(build(d)).expect(404);
     });
+  });
+
+  it("keeps reference points on their spot when the building form moves the origin", async () => {
+    const q = (await pm.post("/api/v1/projects").send({ code: `T-ORG-${Date.now().toString(36)}`, name: "Origin", vertical: "building" }).expect(201)).body.id as string;
+    const loc = (b: object) => pm.post(`/api/v1/projects/${q}/locations`).send(b).expect(201).then((r) => r.body.id as string);
+    const s = await loc({ nodeType: "site", name: "Site", code: "S1" });
+    const block = await loc({ parentId: s, nodeType: "building", name: "Block", code: "B" });
+    const t = await loc({ parentId: block, nodeType: "tower", name: "Tower", code: "T" });
+    const ground = await loc({ parentId: t, nodeType: "floor", name: "Floor 1", code: "F1" });
+    const shape = (lon: number) =>
+      pm
+        .put(`/api/v1/projects/${q}/space/buildings/${t}`)
+        .send({ footprint: { type: "Polygon", coordinates: [[[lon, 12.97], [lon + 0.0002, 12.97], [lon + 0.0002, 12.9702], [lon, 12.9702], [lon, 12.97]]] }, groundLevelNodeId: ground, groundLevelHeightM: 3.6, typicalLevelHeightM: 3, belowGroundLevelHeightM: 3.3 })
+        .expect(200);
+    await shape(77.75);
+    const db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    try {
+      await db.query(`insert into reference_points (tenant_id, project_id, column_node_id, name, east_m, north_m) select tenant_id, id, $2, 'A1', 0, 0 from projects where id = $1`, [q, t]);
+      await shape(77.751);
+      const moved = (await db.query<{ east_m: string }>(`select east_m from reference_points where project_id = $1`, [q])).rows[0]!;
+      // The origin went about 108 m east, so the same spot is that far west of it.
+      expect(Number(moved.east_m)).toBeCloseTo(-108.5, 0);
+    } finally {
+      await db.end();
+    }
   });
 
   it("goes with the file", async () => {

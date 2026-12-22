@@ -12,11 +12,16 @@ export interface WorkerResult {
 /** A job the worker file could not finish: out of time or memory, or crashed. The server answers 422 with `message`. */
 export class IsolationError extends Error {}
 
+/** How often the memory of the process is looked at while a job runs. */
+const WATCH_MS = 100;
+
 /**
  * Runs the worker file once with `data`, and gives its one message. A hostile or huge file can loop for ever or eat
- * memory; the thread is stopped after `timeoutMs` and limited to `maxHeapMb`, so it can only ever stop itself.
+ * memory, so the thread is stopped after `timeoutMs`. `maxHeapMb` limits its V8 heap only: the DWG reader is
+ * WebAssembly, whose memory lies outside it. `maxRssMb` covers that, by stopping the thread when the whole process
+ * grows past it. It is a watch, not a limit of the operating system, so leave room below the container's own.
  */
-export function runIsolated(file: string | URL, data: unknown, opts: { timeoutMs: number; maxHeapMb: number }): Promise<WorkerResult> {
+export function runIsolated(file: string | URL, data: unknown, opts: { timeoutMs: number; maxHeapMb: number; maxRssMb?: number }): Promise<WorkerResult> {
   return new Promise((resolve, reject) => {
     const w = new Worker(file, { workerData: data, resourceLimits: { maxOldGenerationSizeMb: opts.maxHeapMb, maxYoungGenerationSizeMb: 64 } });
     let done = false;
@@ -24,10 +29,14 @@ export function runIsolated(file: string | URL, data: unknown, opts: { timeoutMs
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearInterval(watch);
       void w.terminate();
       fn();
     };
     const timer = setTimeout(() => end(() => reject(new IsolationError("This drawing took too long to read."))), opts.timeoutMs);
+    const watch = setInterval(() => {
+      if (opts.maxRssMb && process.memoryUsage.rss() > opts.maxRssMb * 1024 * 1024) end(() => reject(new IsolationError("This drawing is too large to read.")));
+    }, WATCH_MS);
     w.once("message", (m: WorkerResult) => end(() => resolve(m)));
     w.once("error", (e: Error & { code?: string }) =>
       end(() => reject(new IsolationError(e.code === "ERR_WORKER_OUT_OF_MEMORY" ? "This drawing is too large to read." : "This drawing could not be read."))),

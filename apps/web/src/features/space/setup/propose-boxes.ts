@@ -3,7 +3,7 @@
  * that are worth saying. A proposal is a starting point: the person checks every box before anything is built.
  */
 import type { CadBox } from "@pmis/shared";
-import type { LayerBatch } from "@/features/cad/drawing/build";
+import type { LayerBatch } from "@/features/cad";
 
 // All in metres.
 const SAMPLE = 0.5;

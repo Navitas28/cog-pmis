@@ -24,7 +24,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 const points = (v: number | null) => (v === null ? "-" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`);
 
 /**
- * The daily report (domain model 12.5, ADR 0034): one day's work from the progress entries, how the activities moved,
+ * The daily report (domain model 12.5, ADR 0041): one day's work from the progress entries, how the activities moved,
  * and the optional notes and photos of the site team. Derived on every read; a PDF of it is one click away.
  */
 export function DailyReportPage() {
@@ -81,8 +81,8 @@ export function DailyReportPage() {
               <Download className="size-4" /> PDF
             </Button>
           </a>
-          <a href={pdf("customer")} className="inline-flex" title="Without blockers, hindrances and AI observations">
-            <Button variant="ghost">Customer PDF</Button>
+          <a href={pdf("customer")} className="inline-flex" title={`Without blockers, ${inSentence(L("hindrance", "many"))} and ${inSentence(L("observation", "many"))}`}>
+            <Button variant="ghost">{L("customer")} PDF</Button>
           </a>
         </>
       }
@@ -114,7 +114,7 @@ export function DailyReportPage() {
         <CardHeader title="Work reported" subtitle="By location, with how far each item has come." />
         <CardBody className="pt-2">
           {r.locations.length === 0 ? (
-            <EmptyState title="No progress was reported on this day" body={can("progress", "create") ? "Record a progress update, or add a daily note." : undefined} />
+            <EmptyState title="No progress was reported on this day" body={can("progress", "create") ? `Record a progress update, or add a ${inSentence(L("daily_note"))}.` : undefined} />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-sm">
@@ -156,14 +156,14 @@ export function DailyReportPage() {
 
       {r.activities.length > 0 && (
         <Card>
-          <CardHeader title="Activities worked" subtitle="Activities whose linked work moved that day. Their progress comes from the same updates." />
+          <CardHeader title={`${L("activity", "many")} worked`} subtitle={`${L("activity", "many")} whose linked work moved that day. Their progress comes from the same updates.`} />
           <CardBody className="pt-2">
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">WBS</th>
-                    <th className="px-4 py-2.5 font-medium">Activity</th>
+                    <th className="px-4 py-2.5 font-medium">{L("activity")}</th>
                     <th className="px-4 py-2.5 text-right font-medium">Moved that day</th>
                     <th className="px-4 py-2.5 text-right font-medium">Done</th>
                     <th className="px-4 py-2.5 text-right font-medium">Planned</th>
@@ -207,7 +207,7 @@ export function DailyReportPage() {
       {noteSection("Blockers", (n) => n.blockers)}
       {r.hindrances.length > 0 && (
         <Card>
-          <CardHeader title="Open hindrances" subtitle="Recovery actions from period reviews that are still open." />
+          <CardHeader title={`Open ${inSentence(L("hindrance", "many"))}`} subtitle="Recovery actions from period reviews that are still open." />
           <CardBody className="space-y-2 pt-1 text-sm">
             {r.hindrances.map((h, i) => (
               <p key={i}>

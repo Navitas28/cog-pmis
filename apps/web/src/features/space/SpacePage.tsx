@@ -32,6 +32,7 @@ import { Breadcrumbs, trailOf } from "./ui/Breadcrumbs";
 import { ModeSwitch } from "./ui/ModeSwitch";
 import { NodePanel } from "./ui/NodePanel";
 import { SpaceTable } from "./ui/SpaceTable";
+import { webglShown } from "@/components/webgl/WebGLGate";
 import { spaceTableRows } from "./ui/table-rows";
 import { TimelineSummary, TimeSlider } from "./ui/TimeSlider";
 import { floorAppearance } from "./view-model/floor-appearance";
@@ -225,7 +226,8 @@ function SpaceView({
   const [isolatedRaw, setIsolatedId] = useState<string | null>(() =>
     search.plans && search.node && model.space.kind === "stack" && model.nodes.some((n) => n.id === search.node && n.nodeType === (model.space as { level: string }).level) ? search.node : null,
   );
-  const [tableOpen, setTableOpen] = useState(false);
+  // Without WebGL there is no model to look at, so the table is there from the start.
+  const [tableOpen, setTableOpen] = useState(() => !webglShown());
   const [helpOpen, setHelpOpen] = useState(false);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const [immersive, setImmersive] = useImmersiveMode();

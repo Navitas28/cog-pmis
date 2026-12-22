@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { applyPlacement, can, drawingToLonLat, fitPlacement, type FromDrawingBlockInput, type FromDrawingInput, type FromDrawingResponse, getPack, type PlanTransform, toLocal, toLonLat, unapplyPlacement } from "@pmis/shared";
+import { applyPlacement, can, drawingToLonLat, fitPlacement, type FromDrawingBlockInput, type FromDrawingInput, type FromDrawingResponse, getPack, type PlanTransform, toLocal, unapplyPlacement } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../../common/audit.service";
 import { InjectDb, type Db } from "../../common/db.module";
@@ -9,11 +9,12 @@ import { numOrNull } from "../../common/row-values";
 import { ProjectAccessService } from "../../projects/project-access.service";
 import { stackLevels } from "../model-stack";
 import { SpaceModelService } from "../model.service";
+import { isCadFile } from "../../design/cad/design-derive";
 import { SpaceMappingService } from "./mapping.service";
+import { findDrawing, setPlacementLevels, upsertPlacement } from "./placement-store";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Pt = [number, number];
-type Origin = { lon: number; lat: number };
 
 interface OldPlacement {
   id: string;
@@ -67,7 +68,7 @@ export class FromDrawingService {
       const after = (await this.models.originIn(tx, ctx.tenantId, projectId))!;
 
       // A new origin moves the local metres of everything already placed on the other buildings.
-      if (before && (before.lon !== after.lon || before.lat !== after.lat)) await this.reframe(ctx, tx, projectId, before, after, [...names.keys()]);
+      if (before && (before.lon !== after.lon || before.lat !== after.lat)) await this.models.reframe(ctx, tx, projectId, before, after, [...names.keys()]);
 
       for (const block of input.blocks) {
         const name = names.get(block.columnNodeId)!;
@@ -123,19 +124,13 @@ export class FromDrawingService {
             on conflict (column_node_id, name) do update set east_m = excluded.east_m, north_m = excluded.north_m
           `);
         }
-        const saved = (await tx.execute(sql`
-          insert into model_placements (tenant_id, project_id, kind, file_id, version_id, column_node_id, metres_per_unit, clip, "references", transform, created_by)
-          values (${ctx.tenantId}, ${projectId}, 'plan', ${input.fileId}, ${input.versionId}, ${block.columnNodeId}, ${input.metresPerUnit}, ${JSON.stringify(block.box)}::jsonb, ${JSON.stringify(refs)}::jsonb, ${JSON.stringify(fit.transform)}::jsonb, ${ctx.identityId})
-          on conflict (file_id, column_node_id) do update set version_id = excluded.version_id, metres_per_unit = excluded.metres_per_unit, clip = excluded.clip,
-            "references" = excluded."references", transform = excluded.transform, updated_at = now()
-          returning id
-        `)).rows[0] as { id: string };
+        const saved = await upsertPlacement(tx, ctx, projectId, { fileId: input.fileId, versionId: input.versionId, columnNodeId: block.columnNodeId, metresPerUnit: input.metresPerUnit, clip: block.box, references: refs, transform: fit.transform });
         if (block.levelNodeIds) {
-          await this.putOnLevels(ctx, tx, projectId, space, saved.id, block.columnNodeId, block.levelNodeIds);
+          await this.putOnLevels(ctx, tx, projectId, space, saved, block.columnNodeId, block.levelNodeIds);
         } else {
           // A sheet already on some levels stays on them; a new one goes on the ground level.
-          const levels = (await tx.execute(sql`select 1 from model_placement_levels where placement_id = ${saved.id} and tenant_id = ${ctx.tenantId}`)).rows;
-          if (!levels.length) await this.putOnLevels(ctx, tx, projectId, space, saved.id, block.columnNodeId, [block.groundLevelNodeId]);
+          const levels = (await tx.execute(sql`select 1 from model_placement_levels where placement_id = ${saved} and tenant_id = ${ctx.tenantId}`)).rows;
+          if (!levels.length) await this.putOnLevels(ctx, tx, projectId, space, saved, block.columnNodeId, [block.groundLevelNodeId]);
         }
 
         // The other sheets draw the same spots `shift` away, so their two corners are the same places on the ground.
@@ -148,18 +143,15 @@ export class FromDrawingService {
           if (!fitted.ok) throw new BadRequestException(`${name}: ${fitted.message}`);
           const clip = [block.box[0] + dx, block.box[1] + dy, block.box[2] + dx, block.box[3] + dy];
           const spots = CORNERS.map((n, i) => ({ name: n, drawing: at[i]! }));
-          const other = (await tx.execute(sql`
-            insert into model_placements (tenant_id, project_id, kind, file_id, version_id, column_node_id, metres_per_unit, clip, "references", transform, created_by)
-            values (${ctx.tenantId}, ${projectId}, 'plan', ${sheet.fileId}, ${sheet.versionId}, ${block.columnNodeId}, ${input.metresPerUnit}, ${JSON.stringify(clip)}::jsonb, ${JSON.stringify(spots)}::jsonb, ${JSON.stringify(fitted.transform)}::jsonb, ${ctx.identityId})
-            on conflict (file_id, column_node_id) do update set version_id = excluded.version_id, metres_per_unit = excluded.metres_per_unit, clip = excluded.clip,
-              "references" = excluded."references", transform = excluded.transform, updated_at = now()
-            returning id
-          `)).rows[0] as { id: string };
-          await this.putOnLevels(ctx, tx, projectId, space, other.id, block.columnNodeId, on.levelNodeIds);
+          const other = await upsertPlacement(tx, ctx, projectId, { fileId: sheet.fileId, versionId: sheet.versionId, columnNodeId: block.columnNodeId, metresPerUnit: input.metresPerUnit, clip, references: spots, transform: fitted.transform });
+          await this.putOnLevels(ctx, tx, projectId, space, other, block.columnNodeId, on.levelNodeIds);
+          // A level with a drawing of its own takes that outline. The traced sheet's levels keep the building's.
+          const own = on.levelNodeIds.filter((id) => !(block.levelNodeIds ?? [block.groundLevelNodeId]).includes(id));
+          if (on.ring && own.length) await this.outlineLevels(ctx, tx, projectId, input, own, on.ring.map(([x, y]) => [x - dx, y - dy] as Pt));
           // Rooms picked by hand on this sheet follow it to a newer version too. Without `mine` the old placement, rooms
           // and all, was removed above.
           const was = mine && old.find((p) => p.file_id === sheet.fileId);
-          if (was) await this.mapping.shiftRegions(tx, ctx.tenantId, other.id, await this.mapping.versionShift(ctx.tenantId, projectId, was.version_id, sheet.versionId));
+          if (was) await this.mapping.shiftRegions(tx, ctx.tenantId, other, await this.mapping.versionShift(ctx.tenantId, projectId, was.version_id, sheet.versionId));
         }
 
         const rooms = await tx.execute(sql`
@@ -177,28 +169,32 @@ export class FromDrawingService {
   }
 
   private async assertReady(ctx: RequestContext, tx: Tx, projectId: string, d: { fileId: string; versionId: string }) {
-    const version = (await tx.execute(sql`
-      select v.file_name, d.status as derivation
-      from design_versions v
-      join design_files f on f.id = v.file_id and f.tenant_id = v.tenant_id
-      left join design_derivations d on d.version_id = v.id and d.tenant_id = v.tenant_id
-      where v.id = ${d.versionId} and v.file_id = ${d.fileId} and v.tenant_id = ${ctx.tenantId} and f.project_id = ${projectId} and v.ready
-    `)).rows[0] as { file_name: string; derivation: string | null } | undefined;
+    const version = await findDrawing(tx, ctx.tenantId, projectId, d);
     if (!version) throw new NotFoundException("Drawing not found");
-    if (!/[.](dwg|dxf)$/i.test(version.file_name)) throw new BadRequestException("Only a DWG or DXF drawing can be traced");
+    if (!isCadFile(version.file_name)) throw new BadRequestException("Only a DWG or DXF drawing can be traced");
     if (version.derivation !== "ready") throw new ConflictException("The drawing is not ready yet: wait until it is shown, or try preparing it again");
   }
 
   private async putOnLevels(ctx: RequestContext, tx: Tx, projectId: string, space: { level: string }, placementId: string, columnNodeId: string, levelNodeIds: string[]) {
-    const ids = [...new Set(levelNodeIds)];
-    const found = (await tx.execute(sql`
-      select l.id from location_nodes l join location_nodes c on c.id = ${columnNodeId} and c.tenant_id = l.tenant_id
-      where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId} and l.node_type = ${space.level} and l.path <@ c.path and l.id <> c.id
-        and l.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
-    `)).rows;
-    if (found.length !== ids.length) throw new BadRequestException("Every level must belong to its own building");
-    await tx.execute(sql`delete from model_placement_levels where placement_id = ${placementId} and tenant_id = ${ctx.tenantId}`);
-    for (const id of ids) await tx.execute(sql`insert into model_placement_levels (tenant_id, placement_id, level_node_id) values (${ctx.tenantId}, ${placementId}, ${id})`);
+    if (!(await setPlacementLevels(tx, ctx.tenantId, projectId, space.level, placementId, columnNodeId, levelNodeIds))) throw new BadRequestException("Every level must belong to its own building");
+  }
+
+  /** `ring` is in the traced sheet's units. An outline that crosses itself is left out: the levels keep the building's. */
+  private async outlineLevels(ctx: RequestContext, tx: Tx, projectId: string, input: FromDrawingInput, levelNodeIds: string[], ring: Pt[]) {
+    const points = ring.map((p) => drawingToLonLat(input, p));
+    const footprint = JSON.stringify({ type: "Polygon", coordinates: [[...points, points[0]]] });
+    try {
+      await this.models.assertValid(tx, footprint);
+    } catch (e) {
+      if (e instanceof BadRequestException) return;
+      throw e;
+    }
+    for (const id of levelNodeIds) {
+      await tx.execute(sql`
+        update node_shapes set footprint = ST_SetSRID(ST_GeomFromGeoJSON(${footprint}), 4326), updated_at = now()
+        where node_id = ${id} and source = 'generated' and project_id = ${projectId} and tenant_id = ${ctx.tenantId}
+      `);
+    }
   }
 
   /** Writes a building's traced outline and stacks its levels; returns its name. */
@@ -258,20 +254,5 @@ export class FromDrawingService {
       `);
     }
     return column.name;
-  }
-
-  /** Moves the reference points and placements of the buildings not traced now into the new origin's metres. */
-  private async reframe(ctx: RequestContext, tx: Tx, projectId: string, before: Origin, after: Origin, skip: string[]) {
-    const move = (e: number, n: number) => toLocal(after, toLonLat(before, [e, n])) as Pt;
-    const points = (await tx.execute(sql`select id, column_node_id, east_m, north_m from reference_points where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; column_node_id: string; east_m: string; north_m: string }[];
-    for (const p of points.filter((x) => !skip.includes(x.column_node_id))) {
-      const [e, n] = move(Number(p.east_m), Number(p.north_m));
-      await tx.execute(sql`update reference_points set east_m = ${e}, north_m = ${n} where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
-    }
-    const placed = (await tx.execute(sql`select id, column_node_id, transform from model_placements where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; column_node_id: string; transform: PlanTransform }[];
-    for (const p of placed.filter((x) => !skip.includes(x.column_node_id))) {
-      const [east, north] = move(p.transform.east, p.transform.north);
-      await tx.execute(sql`update model_placements set transform = ${JSON.stringify({ ...p.transform, east, north })}::jsonb, updated_at = now() where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
-    }
   }
 }

@@ -1,5 +1,6 @@
+import { inSentence } from "@pmis/shared";
 /**
- * The daily report as a PDF (domain model 12.5, ADR 0034), rendered with pdfmake in the API process. Quantities and
+ * The daily report as a PDF (domain model 12.5, ADR 0041), rendered with pdfmake in the API process. Quantities and
  * percentages only, no amounts. The customer version leaves out blockers, open hindrances and AI observations.
  */
 import type { DailyReport } from "@pmis/shared";
@@ -37,7 +38,9 @@ const layout = {
 };
 const heading = (title: string): Content => ({ text: title, style: "h2", headlineLevel: 1 });
 
-export function dailyReportDocument(r: DailyReport, version: ReportVersion, images: ReportImages = new Map()): TDocumentDefinitions {
+type Label = (key: string, form?: "one" | "many") => string;
+
+export function dailyReportDocument(r: DailyReport, version: ReportVersion, images: ReportImages, label: Label): TDocumentDefinitions {
   const customer = version === "customer";
   const body: Content[] = [];
 
@@ -56,7 +59,7 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   body.push(heading("Work reported today"));
   if (!r.locations.length) body.push({ text: "No progress was reported on this day.", style: "note" });
   else {
-    const rows: TableCell[][] = [[th("Location"), th("Item"), th("Today", true), th("To date", true), th("Done", true)]];
+    const rows: TableCell[][] = [[th(label("location")), th("Item"), th("Today", true), th("To date", true), th("Done", true)]];
     for (const l of r.locations) {
       l.items.forEach((i, idx) =>
         rows.push([
@@ -72,12 +75,12 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   }
 
   if (r.activities.length) {
-    body.push(heading("Activities worked"));
+    body.push(heading(`${label("activity", "many")} worked`));
     body.push({
       table: {
         headerRows: 1,
         widths: [50, "*", 62, 56, 56],
-        body: [[th("WBS"), th("Activity"), th("Moved today", true), th("Done", true), th("Planned", true)], ...r.activities.map((a) => [td(a.code), td(a.name), td(signed(a.todayPoints, "pts"), true), td(pct(a.donePercent), true), td(pct(a.plannedPercent), true)])],
+        body: [[th("WBS"), th(label("activity")), th("Moved today", true), th("Done", true), th("Planned", true)], ...r.activities.map((a) => [td(a.code), td(a.name), td(signed(a.todayPoints, "pts"), true), td(pct(a.donePercent), true), td(pct(a.plannedPercent), true)])],
       },
       layout,
     });
@@ -94,15 +97,15 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   section("Today's work", (n) => n.todayWork);
   if (!customer) section("Blockers", (n) => n.blockers);
   if (!customer && r.hindrances.length) {
-    body.push(heading("Open hindrances"));
+    body.push(heading(`Open ${inSentence(label("hindrance", "many"))}`));
     for (const h of r.hindrances) body.push({ text: `${h.title} (${h.itemCode}, ${h.locationName})${h.dueDate ? `, due ${h.dueDate}` : ""}${h.overdue ? ", overdue" : ""}`, margin: [0, 0, 0, 2] });
   }
   section("Tomorrow's plan", (n) => n.tomorrowPlan);
 
   if (!customer && r.observations.length) {
-    body.push(heading("AI observations"));
+    body.push(heading(label("observation", "many")));
     body.push({
-      table: { headerRows: 1, widths: ["*", "*", 60, 60], body: [[th("Location"), th("Item"), th("AI estimate", true), th("Confidence", true)], ...r.observations.map((o) => [td(o.locationName), td(o.itemCode ?? "-"), td(pct(o.estimatedPercent), true), td(o.confidence.toFixed(2), true)])] },
+      table: { headerRows: 1, widths: ["*", "*", 60, 60], body: [[th(label("location")), th("Item"), th("AI estimate", true), th("Confidence", true)], ...r.observations.map((o) => [td(o.locationName), td(o.itemCode ?? "-"), td(pct(o.estimatedPercent), true), td(o.confidence.toFixed(2), true)])] },
       layout,
     });
   }
@@ -141,6 +144,6 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   };
 }
 
-export async function renderDailyReport(r: DailyReport, version: ReportVersion, images: ReportImages): Promise<Buffer> {
-  return pdfmake.createPdf(dailyReportDocument(r, version, images)).getBuffer();
+export async function renderDailyReport(r: DailyReport, version: ReportVersion, images: ReportImages, label: Label): Promise<Buffer> {
+  return pdfmake.createPdf(dailyReportDocument(r, version, images, label)).getBuffer();
 }

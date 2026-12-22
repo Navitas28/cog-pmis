@@ -1,5 +1,5 @@
 /**
- * Daily report and daily notes (domain model 12.5, ADR 0034). The report for a date is derived from the progress entries
+ * Daily report and daily notes (domain model 12.5, ADR 0041). The report for a date is derived from the progress entries
  * of that day and the project's plan, plus the optional notes the site team writes: today's work, blockers, tomorrow's
  * plan and photos. Nothing here stores a second progress figure. Shared by the API and the web app.
  */

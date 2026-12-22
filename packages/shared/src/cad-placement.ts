@@ -114,6 +114,8 @@ export interface PlacementView {
   levelNodeIds: string[];
   transform: PlanTransform;
   clip: [number, number, number, number] | null;
+  /** Layers the mapping marked as hidden: not drawn in the 3D view. */
+  hiddenLayers: string[];
   /** The two reference points as picked in the drawing, to open the placement again where it was left. */
   references: { name: string; drawing: [number, number] }[];
 }

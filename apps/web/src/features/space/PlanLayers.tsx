@@ -1,7 +1,7 @@
 import type { PlacementView } from "@pmis/shared";
 import { Fragment, type RefObject } from "react";
-import { CadPlanLayer } from "@/features/cad/plan/CadPlanLayer";
-import { CadWallLayer } from "@/features/cad/plan/CadWallLayer";
+import { CadPlanLayer } from "@/features/cad";
+import { CadWallLayer } from "@/features/cad";
 import type { LevelPrism } from "./geometry/massing";
 
 /** A hair above a level's top, so a plan never fights the slab it lies on. */
@@ -25,6 +25,7 @@ export function PlanLayers({ projectId, placements, prisms, visible, walls, lift
             const at = {
               drawingUrl: planDrawingUrl(projectId, p),
               clip: p.clip,
+              hiddenLayers: p.hiddenLayers,
               transform: p.transform,
               y: l.topM + PLAN_LIFT_M,
               lift: () => liftRef.current.get(l.nodeId) ?? 0,

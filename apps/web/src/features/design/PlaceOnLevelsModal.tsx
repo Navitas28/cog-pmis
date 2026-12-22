@@ -1,5 +1,6 @@
 import { type PlacementView, fitPlacement, type PlansResponse, type SpaceModel, toLocal } from "@pmis/shared";
 import { lazy, Suspense, useMemo, useState } from "react";
+import { DRAWING_UNITS } from "@/lib/units";
 import { Modal, useToast } from "@/components/overlay";
 import { Button, Field, Input, Select } from "@/components/ui";
 import type { CadMarker } from "@/features/cad";
@@ -11,14 +12,6 @@ import type { DesignVersion } from "./types";
 const CadViewer2D = lazy(() => import("@/features/cad").then((m) => ({ default: m.CadViewer2D })));
 
 /** Units a drawing may be in, in metres per unit. */
-const UNITS: { label: string; metres: number }[] = [
-  { label: "Millimetres", metres: 0.001 },
-  { label: "Centimetres", metres: 0.01 },
-  { label: "Metres", metres: 1 },
-  { label: "Inches", metres: 0.0254 },
-  { label: "Feet", metres: 0.3048 },
-];
-
 interface RefRow {
   name: string;
   x: string;
@@ -213,8 +206,8 @@ export function PlaceOnLevelsModal({
           </fieldset>
           <Field label="Unit of the drawing" hint={summary?.unitName ? `The file says ${summary.unitName}.` : "The file does not say which unit it uses."}>
             <Select value={String(metres)} onChange={(e) => setMetres(Number(e.target.value))}>
-              {!UNITS.some((u) => u.metres === metres) && <option value={String(metres)}>{metres} m per unit</option>}
-              {UNITS.map((u) => (
+              {!DRAWING_UNITS.some((u) => u.metres === metres) && <option value={String(metres)}>{metres} m per unit</option>}
+              {DRAWING_UNITS.map((u) => (
                 <option key={u.label} value={String(u.metres)}>
                   {u.label}
                 </option>

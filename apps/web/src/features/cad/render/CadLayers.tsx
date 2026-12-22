@@ -17,7 +17,7 @@ export function CadLayers({ batches, visible, depth = false }: { batches: LayerB
   );
 }
 
-/** Picking is done on the drawing's own index (drawing/pick.ts), never by raycasting these meshes. */
+/** These meshes are never raycast. */
 const NO_RAY = () => null;
 
 function Batch({ batch, visible, depth }: { batch: LayerBatch; visible: boolean; depth: boolean }) {

@@ -92,6 +92,7 @@ export interface MappingRegion {
 export interface MappingLevel {
   id: string;
   name: string;
+  code: string;
   /** Nodes under the level that may take a region (the pack's region types). */
   candidates: { id: string; name: string; code: string; nodeType: string }[];
   /** Region key to node id, as saved. */

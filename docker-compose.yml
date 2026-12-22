@@ -96,7 +96,8 @@ services:
       PORT: "9096"
       TIMEOUT_SECONDS: "120"
       MAX_HEAP_MB: "1536"
-      MAX_CONCURRENT: "2"
+      MAX_RSS_MB: "1792"
+      MAX_CONCURRENT: "1"
     mem_limit: 2g
     pids_limit: 128
     read_only: true

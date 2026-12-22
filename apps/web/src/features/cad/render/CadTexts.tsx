@@ -63,8 +63,8 @@ export function CadTexts({ texts, visible, layerColors }: { texts: CadText[]; vi
             rotation={[0, 0, (t.r * Math.PI) / 180]}
             fontSize={t.h}
             color={`rgb(${r},${g},${b})`}
-            anchorX="left"
-            anchorY="bottom"
+            anchorX={t.ax ?? "left"}
+            anchorY={t.ay ?? "bottom"}
             maxWidth={t.h * 60}
             renderOrder={2}
             material-depthTest={false}

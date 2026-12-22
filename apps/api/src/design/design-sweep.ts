@@ -50,7 +50,7 @@ export class DesignSweep implements OnApplicationBootstrap {
     await this.db.transaction(async (tx) => {
       for (const s of stale) {
         await tx.execute(sql`delete from design_versions where id = ${s.id} and tenant_id = ${s.tenant_id} and not ready`);
-        await tx.execute(sql`delete from design_files f where f.id = ${s.file_id} and f.tenant_id = ${s.tenant_id} and not exists (select 1 from design_versions x where x.file_id = f.id)`);
+        await tx.execute(sql`delete from design_files f where f.id = ${s.file_id} and f.tenant_id = ${s.tenant_id} and not exists (select 1 from design_versions x where x.file_id = f.id and x.tenant_id = f.tenant_id)`);
       }
     });
     for (const s of stale) await this.removeBytes(`${designPrefix(s.tenant_id, s.project_id)}${s.id}/`);

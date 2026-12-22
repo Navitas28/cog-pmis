@@ -2,8 +2,8 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import { type MappingRegion, type PlacementView, pointInRing } from "@pmis/shared";
 import { useToast } from "@/components/overlay";
 import { Button } from "@/components/ui";
-import { faceAt, type FaceResult } from "@/features/cad/drawing/faces";
-import { useCadDrawing } from "@/features/cad/worker/useCadDrawing";
+import { faceAt, type FaceResult } from "@/features/cad";
+import { useCadDrawing } from "@/features/cad";
 import { useAddRegion } from "@/features/space/hooks/useSpace";
 import { designContentUrl, designDerivedUrl } from "./design-ui";
 
@@ -127,7 +127,7 @@ export function PickInsidePanel({ projectId, placement, picked }: { projectId: s
           </Button>
           {found.areaM2 > LARGE_ROOM_M2 && (
             <p className="basis-full text-xs text-amber-800">
-              {found.areaM2} m² is large for a room: this may be the whole flat. Add the layers of fixtures and furniture as walls, or close narrower openings, and click again.
+              {found.areaM2} m² is large for a room: this may be more than one room. Add the layers of fixtures and furniture as walls, or close narrower openings, and click again.
             </p>
           )}
         </div>

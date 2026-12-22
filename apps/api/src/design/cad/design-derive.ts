@@ -76,7 +76,7 @@ export class DesignDerive implements OnApplicationBootstrap {
       select v.id, v.tenant_id, f.project_id from design_versions v
       join design_files f on f.id = v.file_id and f.tenant_id = v.tenant_id
       where v.ready and v.file_name ~* '[.](dwg|dxf)$'
-        and not exists (select 1 from design_derivations d where d.version_id = v.id)
+        and not exists (select 1 from design_derivations d where d.version_id = v.id and d.tenant_id = v.tenant_id)
       order by v.uploaded_at desc limit ${limit}
     `)).rows as { id: string; tenant_id: string; project_id: string }[];
     let queued = 0;

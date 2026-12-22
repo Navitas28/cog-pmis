@@ -5,8 +5,6 @@
 import type { LayerBatch } from "./build";
 import { faceAt } from "./faces";
 
-/** Words that name a room on a building plan. */
-export const ROOM_NAME = /\b(living|bed ?room|m[.]? ?bed|kitchen|dining|toilet|bath|utility|lobby|balcony|study|store|foyer|pooja|puja|office|shop|hall|room|lounge|wc)\b/i;
 /** Layers whose lines bound a room; fittings count, since plans often leave door openings. */
 export const ROOM_LAYERS = /wall|col.?hatch|column|door|window|beam|furn|fixture|plumb/i;
 
@@ -26,12 +24,16 @@ export function proposeRooms(
   texts: readonly { s: string; x: number; y: number; h: number }[],
   box: readonly [number, number, number, number],
   metresPerUnit: number,
+  /** The words that name a room, as patterns; from the vertical pack. */
+  roomNames: readonly string[],
 ): ProposedRoom[] {
+  if (!roomNames.length) return [];
+  const roomName = new RegExp(`\\b(${roomNames.join("|")})\\b`, "i");
   const seen = new Set<string>();
   const rooms: ProposedRoom[] = [];
   for (const t of texts) {
     const name = t.s.trim();
-    if (name.length > 40 || !ROOM_NAME.test(name)) continue;
+    if (name.length > 40 || !roomName.test(name)) continue;
     if (t.x < box[0] || t.x > box[2] || t.y < box[1] || t.y > box[3]) continue;
     // A point inside the word rather than at its corner, which can sit on a wall.
     const face = faceAt(batches, layers, t.x + t.h * 2, t.y + t.h / 2, { unitsPerMetre: 1 / metresPerUnit, gapM: 0.6 });

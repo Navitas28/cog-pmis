@@ -31,7 +31,8 @@ export function sniff(bytes: Uint8Array): "dwg" | "dxf" | null {
   const head = Buffer.from(bytes.subarray(0, 6)).toString("latin1");
   if (/^AC10\d\d$/.test(head) || /^AC1[0-9][0-9A-Z]{2}$/.test(head)) return "dwg";
   const first = Buffer.from(bytes.subarray(0, 512)).toString("latin1");
-  if (/^\s*0\s*\r?\n\s*SECTION\s*\r?\n/.test(first) || first.startsWith("AutoCAD Binary DXF")) return "dxf";
+  // Comments (group code 999) may come before the first section: LibreDWG writes one.
+  if (/^\s*(?:999\r?\n[^\n]*\n\s*)*0\s*\r?\n\s*SECTION\s*\r?\n/.test(first) || first.startsWith("AutoCAD Binary DXF")) return "dxf";
   return null;
 }
 
@@ -65,6 +66,7 @@ export async function derive(bytes: Uint8Array, fileName: string): Promise<Deriv
     } catch {
       throw new Refusal(422, "This DWG file could not be read. Open it in a CAD app and save it as DWG or DXF again.");
     }
+    if (Buffer.byteLength(dxf) > CAD_LIMITS.dxfBytes) throw new Refusal(422, "This drawing is too large once converted. Split it into several files.");
   } else dxf = Buffer.from(bytes).toString("utf8");
   let drawing: CadDrawing;
   try {

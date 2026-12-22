@@ -195,6 +195,10 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Home layout | A company setting: the order of each home screen's widgets and which are hidden (ADR 0023). |
 | Task | A piece of work for one person, with a due date and status (open, done or cancelled), linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
 | Managed task | A task made by a feature (an approval step, a recovery action, a snag) that the feature keeps in step and closes; it never changes by hand. Cancelled when the feature no longer needs it (ADR 0034). |
+| Placed plan | One version of a drawing put on levels of one column of the building, scaled and turned by two reference points (ADR 0039). |
+| Reference point | A named spot on a building column, in metres from the project origin, that every plan of that column is lined up by (ADR 0039). |
+| Build from a drawing | Making the 3D model from one sheet: a box round each building, its traced outline, its stacked levels and the sheet placed on them (ADR 0042). |
+| Sheet alignment | The shift between two sheets of one set, found from the labels they share, so that the second is placed without picking points again (ADR 0042). |
 | Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
 | Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
@@ -679,7 +683,7 @@ Violations are flagged.
 - The DPR is generated from entries, inventory movements, manpower, equipment, hindrances and the daily log.
 - The site team only enters data.
   The system writes the report, branded per tenant.
-- **Built (ADR 0034):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
+- **Built (ADR 0041):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
   Schedule and Progress read the same entries, so an activity's figure in the report is its linked work's, never a second number.
   Manpower, equipment and materials consumed are not built yet (shortcut 145).
 

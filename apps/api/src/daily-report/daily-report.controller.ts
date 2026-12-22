@@ -8,7 +8,7 @@ import { REPORT_VERSIONS, type ReportVersion } from "./daily-report-pdf";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
-/** The daily report and the site team's daily notes (domain model 12.5, ADR 0034). Anyone who sees progress reads; anyone who records progress writes. */
+/** The daily report and the site team's daily notes (domain model 12.5, ADR 0041). Anyone who sees progress reads; anyone who records progress writes. */
 @Controller("projects/:projectId")
 export class DailyReportController {
   constructor(private readonly reports: DailyReportService) {}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LayerBatch } from "@/features/cad/drawing/build";
+import type { LayerBatch } from "@/features/cad";
 import { boxProblems, proposeBoxes } from "./propose-boxes";
 
 /** Two 20 m buildings, 10 m apart, drawn in millimetres as walls every 2 m, and a lone fence line. */

@@ -15,11 +15,16 @@ export function webglAvailable(): boolean {
   return supported;
 }
 
+/** Whether the screen draws WebGL: the browser can, and the address does not force the fallback. */
+export function webglShown(): boolean {
+  return webglAvailable() && !new URLSearchParams(location.search).has("nowebgl");
+}
+
 /**
  * Shows `children` when the browser can draw WebGL, else `fallback` (ADR 0038): the 2D viewer shows a thumbnail and the
  * 3D space its table. A test can force the fallback by adding `?nowebgl` to the address.
  */
 export function WebGLGate({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
-  const [ok] = useState<boolean>(() => webglAvailable() && !new URLSearchParams(location.search).has("nowebgl"));
+  const [ok] = useState(webglShown);
   return <>{ok ? children : fallback}</>;
 }

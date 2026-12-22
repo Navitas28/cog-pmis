@@ -29,6 +29,8 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
   // What the person chose, by level and region key; a blank "" leaves a region out, a missing key takes the match.
   const [choice, setChoice] = useState<Record<string, Record<string, string>>>({});
   const [result, setResult] = useState<MappingResult | null>(null);
+  // Levels picked from the list; the first one is on screen from the start.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const data = view.data;
 
   const currentPattern = pattern ?? data?.pattern ?? "{label}";
@@ -39,7 +41,7 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
     for (const l of data?.levels ?? []) {
       const taken = new Set(Object.values(l.mapped).filter(Boolean) as string[]);
       const open = (data?.regions ?? []).filter((r) => !(r.key in l.mapped));
-      out.set(l.id, suggestMapping(open, l.candidates.filter((c) => !taken.has(c.id)), currentPattern, { name: l.name, code: "" }));
+      out.set(l.id, suggestMapping(open, l.candidates.filter((c) => !taken.has(c.id)), currentPattern, { name: l.name, code: l.code }));
     }
     return out;
   }, [data, currentPattern]);
@@ -64,7 +66,8 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
       for (const r of data.regions) {
         const picked = choice[l.id]?.[r.key];
         const saved = l.mapped[r.key];
-        const suggestion = matchesOf.get(l.id)?.get(r.key);
+        // The person confirms every match (ADR 0039): a level never on screen gets no suggestion saved.
+        const suggestion = l.id === data.levels[0]?.id || opened.has(l.id) ? matchesOf.get(l.id)?.get(r.key) : undefined;
         const node = picked !== undefined ? picked || null : saved !== undefined ? saved : (suggestion ?? null);
         if (node && taken.has(node)) continue;
         if (node) taken.add(node);
@@ -150,7 +153,7 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
           </div>
           <div className="min-w-0 space-y-3">
             <Field label={L(levelKey)}>
-              <Select aria-label="Level" value={level?.id ?? ""} onChange={(e) => setLevelId(e.target.value)}>
+              <Select aria-label="Level" value={level?.id ?? ""} onChange={(e) => { setLevelId(e.target.value); setOpened((s) => new Set(s).add(e.target.value)); }}>
                 {data.levels.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name}
@@ -158,7 +161,7 @@ export function MappingModal({ projectId, placement, regionTypeLabel, levelKey, 
                 ))}
               </Select>
             </Field>
-            <p className="text-xs text-muted">{mappedHere} of {data.regions.length} outlines matched on this level.</p>
+            <p className="text-xs text-muted">{mappedHere} of {data.regions.length} outlines matched on this level.{data.levels.length > 1 && " New matches are saved only for levels you have opened."}</p>
             <div className="max-h-[44vh] overflow-auto rounded-lg border border-line">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-slate-50 text-left text-xs text-muted">

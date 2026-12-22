@@ -4,7 +4,8 @@ import { type FormEvent, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Button, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
-import { DESIGN_ACCEPT, formatBytes, uploadDesignFile, useDesignRefresh } from "./design-ui";
+import { DESIGN_ACCEPT, uploadDesignFile, useDesignRefresh } from "./design-ui";
+import { formatBytes } from "@/lib/format";
 import type { DesignFileDetail, DesignFolder } from "./types";
 
 const textarea = "w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem] focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-100";

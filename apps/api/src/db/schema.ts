@@ -1943,7 +1943,7 @@ export const helpChecklistEntries = pgTable(
 );
 
 /**
- * One person's note for one day of a project (domain model 12.5, ADR 0033): today's work, blockers and tomorrow's plan,
+ * One person's note for one day of a project (domain model 12.5, ADR 0041): today's work, blockers and tomorrow's plan,
  * all optional, with photos attached through media_links. The report for a day lists every note of that day.
  */
 export const dailyNotes = pgTable(
