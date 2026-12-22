@@ -5,9 +5,6 @@
 import type { LayerBatch } from "./build";
 import { faceAt } from "./faces";
 
-/** Layers whose lines bound a room; fittings count, since plans often leave door openings. */
-export const ROOM_LAYERS = /wall|col.?hatch|column|door|window|beam|furn|fixture|plumb/i;
-
 const MIN_M2 = 1.5;
 const MAX_M2 = 60;
 
@@ -21,7 +18,7 @@ export interface ProposedRoom {
 export function proposeRooms(
   batches: readonly LayerBatch[],
   layers: ReadonlySet<number>,
-  texts: readonly { s: string; x: number; y: number; h: number }[],
+  texts: readonly { s: string; x: number; y: number; h: number; ax?: "center" | "right"; ay?: "middle" | "top" }[],
   box: readonly [number, number, number, number],
   metresPerUnit: number,
   /** The words that name a room, as patterns; from the vertical pack. */
@@ -36,7 +33,10 @@ export function proposeRooms(
     if (name.length > 40 || !roomName.test(name)) continue;
     if (t.x < box[0] || t.x > box[2] || t.y < box[1] || t.y > box[3]) continue;
     // A point inside the word rather than at its corner, which can sit on a wall.
-    const face = faceAt(batches, layers, t.x + t.h * 2, t.y + t.h / 2, { unitsPerMetre: 1 / metresPerUnit, gapM: 0.6 });
+    // Which way the word runs from its anchor depends on how the text is aligned.
+    const dx = t.ax === "right" ? -2 * t.h : t.ax === "center" ? 0 : 2 * t.h;
+    const dy = t.ay === "top" ? -t.h / 2 : t.ay === "middle" ? 0 : t.h / 2;
+    const face = faceAt(batches, layers, t.x + dx, t.y + dy, { unitsPerMetre: 1 / metresPerUnit, gapM: 0.6 });
     if (!face.ok || face.areaM2 < MIN_M2 || face.areaM2 > MAX_M2) continue;
     // Two words in one room give the same outline.
     const xs = face.ring.filter((_, i) => i % 2 === 0);

@@ -194,6 +194,11 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
           noValidate
         >
           <div className="space-y-5">
+            {space && levels.some((l) => l.shape?.footprint) && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Some {inSentence(L(space.level, "many"))} have their own outline from a drawing. Changing the {inSentence(L("footprint"))} replaces them.
+              </p>
+            )}
             {!checked?.ok && (checked?.errors.footprint || checked?.errors.groundLevelNodeId) && (
               <ErrorNote compact error={checked.errors.footprint ?? checked.errors.groundLevelNodeId!}>
                 {checked.errors.footprint && (

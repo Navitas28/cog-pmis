@@ -38,7 +38,7 @@ describe("levels proposed from a sheet name", () => {
     expect(proposeLevels("20060509-BASEMENT-FLOOR-PLAN", levels)).toEqual(["Basement"]);
     expect(proposeLevels("20060921-GROUND FLOOR PLAN", levels)).toEqual(["Ground floor"]);
     expect(proposeLevels("20060921-FIRSTFLOORPLAN", levels)).toEqual(["Floor 1"]);
-    expect(proposeLevels("mantri flora terrace 14.06.07dwg", levels)).toEqual(["Terrace"]);
+    expect(proposeLevels("lakeview terrace 14.06.07dwg", levels)).toEqual(["Terrace"]);
     expect(levelNumbers("floors 3 to 5")).toEqual([3, 4, 5]);
   });
 });

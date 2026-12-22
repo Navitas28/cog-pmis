@@ -55,6 +55,18 @@ export class SpaceModelService {
     return place.origin ?? (first ? await this.centroid(first, tx) : null);
   }
 
+  /**
+   * Runs a change that may move the origin (the site, the first footprint, its removal) and carries everything placed
+   * along with it (ADR 0039: every plan lines up on the same origin). Every writer that can move the origin uses this.
+   */
+  async keepingPlans<T>(ctx: RequestContext, tx: Tx, projectId: string, change: () => Promise<T>): Promise<T> {
+    const before = await this.originIn(tx, ctx.tenantId, projectId);
+    const result = await change();
+    const after = await this.originIn(tx, ctx.tenantId, projectId);
+    if (before && after && (before.lon !== after.lon || before.lat !== after.lat)) await this.reframe(ctx, tx, projectId, before, after, []);
+    return result;
+  }
+
   /** The origin of the project's local frame (the same as `get` gives), or null when nothing is placed yet. */
   async origin(ctx: RequestContext, projectId: string) {
     return (await this.get(ctx, projectId)).origin;
@@ -122,6 +134,9 @@ export class SpaceModelService {
       await this.assertValid(tx, footprint);
       // With no site point or alignment the origin comes from the first footprint, so this answer can move it.
       const before = await this.originIn(tx, ctx.tenantId, projectId);
+      // A level's own outline, taken from a drawing, stays while the column's outline does; a new one replaces both.
+      const drawn = (await tx.execute(sql`select ST_AsGeoJSON(ST_SetSRID(ST_GeomFromGeoJSON(${footprint}), 4326), 7) as g`)).rows[0] as { g: string };
+      const sameOutline = drawn.g === column.footprint;
       const stack = stackLevels(
         levels.map((l) => ({
           id: String(l.id),
@@ -143,7 +158,7 @@ export class SpaceModelService {
           insert into node_shapes (tenant_id, project_id, node_id, source, footprint, base_elevation_m, height_m)
           values ${sql.join(rows, sql`, `)}
           on conflict (node_id) do update
-            set footprint = null, base_elevation_m = excluded.base_elevation_m, height_m = excluded.height_m, updated_at = now()
+            set footprint = case when ${sameOutline}::boolean then node_shapes.footprint end, base_elevation_m = excluded.base_elevation_m, height_m = excluded.height_m, updated_at = now()
           where node_shapes.source = 'generated'
         `);
       }

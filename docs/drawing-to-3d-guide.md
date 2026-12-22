@@ -24,7 +24,7 @@ Click **Build from drawings** in **Design**: above the file list, or under **Sho
 
 1. Choose the sheet that shows **every** building, usually the ground floor, and check its unit (often millimetres).
 2. Where the drawing writes a building's name once, as it is in Locations (for example "BLOCK A"), its box is already proposed. Check each one. For any building without a box, or with a wrong one, click **Box it** (or **Box again**), scroll to zoom in, and click two opposite corners around **only that building**. A yellow note appears on a box that holds another building's name or covers much the same ground as another box.
-3. Check the area shown under each name. It should be about the size of one building's floor (a few hundred m² on the Mantri Flora set).
+3. Check the area shown under each name. It should be about the size of one building's floor (a few hundred m² on the sample set).
 
 A site plan draws every building's floor side by side. Each building takes only its own part. Do not select the whole sheet for each building: that puts them all in the same place, each the size of the site.
 
@@ -34,13 +34,13 @@ A site plan draws every building's floor side by side. Each building takes only 
 
 Click **Next: the other sheets**. Each other drawing is lined up automatically, by the labels it shares with the first one. Tick the floors each drawing shows. The ticks are proposed from the file name, so check them.
 
-| Mantri Flora drawing | Floors |
+| Sample drawing | Floors |
 |---|---|
 | Ground floor plan | Ground floor |
 | Typical floor plan 2,4,5,8,9 & 10 | Floors 2, 4, 5, 8, 9, 10 |
 | Basement floor plan | Basement |
 
-A sheet that cannot be lined up is left out. Place it by hand from its page in Design (**Place on floors**).
+A sheet that cannot be lined up is left out. Place it by hand from its page in the design module (**Place on floors**).
 
 ## 5. Place the site on the map
 

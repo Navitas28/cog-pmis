@@ -2,8 +2,11 @@ import type { CadBox } from "@pmis/shared";
 import type { LayerBatch } from "@/features/cad";
 import { silhouette } from "@/features/cad";
 
-/** Layer names that usually hold a building's outer lines. */
-export const OUTLINE_LAYERS = /wall|bld.?out|out.?line|balcony|col.?hatch|column/i;
+/** The layers of a drawing whose names match the pack's words for a building's outer lines, by index. */
+export function outlineLayerSet(layers: readonly { name: string }[], words: readonly string[]): Set<number> {
+  const match = new RegExp(words.join("|") || "(?!)", "i");
+  return new Set(layers.flatMap((l, i) => (match.test(l.name) ? [i] : [])));
+}
 
 export interface Trace {
   /** Outline in drawing units, x and y pairs, not closed. */

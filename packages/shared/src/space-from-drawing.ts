@@ -71,6 +71,8 @@ export interface FromDrawingResponse {
   removed: { columnName: string; fileName: string }[];
   /** Columns whose room shapes were removed with the old position: save their room mapping again. */
   roomsCleared: string[];
+  /** Columns where a level lost the outline a drawing had given it, because the building's outline changed. */
+  outlinesRemoved: string[];
 }
 
 /** Where a drawing point lands on the map. The screen previews and the API stores with this one function. */

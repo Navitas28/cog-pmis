@@ -13,7 +13,7 @@ import { planKeys, spaceKeys } from "../hooks/useSpace";
 import { AddColumn } from "./AddColumn";
 import type { SheetText } from "./align";
 import { buildingAnswersFor, columnsOf, levelsOf } from "./answers";
-import { boxOf, boxTrace, OUTLINE_LAYERS, traceBlock, type Trace } from "./from-drawing";
+import { boxOf, boxTrace, outlineLayerSet, traceBlock, type Trace } from "./from-drawing";
 import { boxProblems, proposeBoxes } from "./propose-boxes";
 import { proposeLevels } from "./sheet-levels";
 import { SheetRow, type PlacedSheet } from "./SheetRow";
@@ -61,6 +61,9 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
   // Per sheet: where it lines up, and the level names it shows. Levels are named alike from building to building.
   const [aligned, setAligned] = useState<Record<string, PlacedSheet | null>>({});
   const [shown, setShown] = useState<Record<string, ReadonlySet<string>>>({});
+  const [accepted, setAccepted] = useState<Record<string, string | undefined>>({});
+  const [plainOutline, setPlainOutline] = useState<Record<string, boolean>>({});
+  const [read, setRead] = useState<Record<string, boolean>>({});
   const url = file ? designDerivedUrl(projectId, file.id, file.latest.id, "drawing") : null;
   const chosen = Object.entries(blocks);
   const rotationDeg = Number.isFinite(Number(turn)) ? Number(turn) : 0;
@@ -85,7 +88,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
 
   const levelNames = [...new Set(chosen.flatMap(([id]) => levelsOf(model, id).map((l) => l.name)))];
   const base = useMemo(() => Object.values(blocks).flatMap((b) => b.texts), [blocks]);
-  const boxes = useMemo(() => Object.entries(blocks).map(([columnId, b]) => ({ columnId, box: b.box })), [blocks]);
+  const boxes = useMemo(() => Object.entries(blocks).map(([columnId, b]) => ({ columnId, name: columns.find((c) => c.id === columnId)?.name ?? "", box: b.box, areaM2: b.trace.areaM2 })), [blocks, columns]);
   const proposed = (name: string) => new Set(proposeLevels(name, levelNames.map((n) => ({ id: n, name: n }))));
   const ticksOf = (id: string, name: string) => shown[id] ?? proposed(name);
   const tick = (id: string, name: string, level: string) => {
@@ -103,7 +106,8 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
       void qc.invalidateQueries({ queryKey: spaceKeys.timeline(projectId) });
       const again = r.removed.length ? ` Place these again: ${r.removed.map((x) => `${x.fileName} on ${x.columnName}`).join(", ")}.` : "";
       const cleared = r.roomsCleared.length ? ` Mapped room shapes were removed on ${r.roomsCleared.join(", ")}: map those plans again.` : "";
-      toast("ok", again || cleared ? `Model built.${again}${cleared}` : "Model built from the drawing");
+      const outlines = r.outlinesRemoved.length ? ` Outlines of single ${inSentence(L(space!.level, "many"))} were replaced by the new outline on ${r.outlinesRemoved.join(", ")}: tick their drawings and build again to get them back.` : "";
+      toast("ok", again || cleared || outlines ? `Model built.${again}${cleared}${outlines}` : "Model built from the drawing");
       onBuilt();
     },
   });
@@ -161,7 +165,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
           ) : step === "sheets" ? (
             <>
               <Button onClick={() => setStep("boxes")}>Back</Button>
-              <Button variant="primary" onClick={() => setStep("map")}>
+              <Button variant="primary" loading={sheets.some((f) => f.id !== file?.id && !read[f.id])} onClick={() => setStep("map")}>
                 Place on the map
               </Button>
             </>
@@ -200,6 +204,12 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
                   name={f.name}
                   base={base}
                   boxes={boxes}
+                  layerWords={space.outlineLayers}
+                  accepted={accepted[f.id]}
+                  ownOutline={!plainOutline[f.id]}
+                  onAccept={(shift) => setAccepted((all) => ({ ...all, [f.id]: shift }))}
+                  onOwnOutline={(use) => setPlainOutline((all) => ({ ...all, [f.id]: !use }))}
+                  onRead={(done) => setRead((all) => (all[f.id] === done ? all : { ...all, [f.id]: done }))}
                   metresPerUnit={metres}
                   levelNames={levelNames}
                   ticked={ticksOf(f.id, f.name)}
@@ -208,14 +218,14 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
                 />
               ))}
           </ul>
-          {sheets.length < 2 && <p className="text-muted">There is no other drawing yet. Upload the rest in Design to place them here.</p>}
+          {sheets.length < 2 && <p className="text-muted">There is no other drawing yet. Upload the rest in {L("design")} to place them here.</p>}
         </div>
       )}
       <div className={step === "sheets" ? "hidden" : "grid gap-5 lg:grid-cols-[1fr_20rem]"}>
         <div className="min-w-0">
           {!file ? (
             <p className="rounded-lg border border-dashed border-line py-16 text-center text-sm text-muted">
-              {overview.isLoading ? "Loading the drawings" : sheets.length ? "Pick a drawing on the right." : "Upload a DWG or DXF drawing in Design first, and wait until it is shown there."}
+              {overview.isLoading ? "Loading the drawings" : sheets.length ? "Pick a drawing on the right." : `Upload a DWG or DXF drawing in ${L("design")} first, and wait until it is shown there.`}
             </p>
           ) : step !== "map" ? (
             <>
@@ -230,6 +240,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
                   for (const p of propose(columns)) if (!blocks[p.id]) place(p.id, p.box, p.trace, p.texts);
                 }}
                 key={url}
+                layerWords={space.outlineLayers}
                 url={url!}
                 downloadUrl={designContentUrl(projectId, file.id, file.latest.id, true)}
                 title={file.name}
@@ -262,7 +273,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
           {step !== "map" ? (
             <>
               <Field label="Drawing">
-                <Select aria-label="Drawing" value={fileId} onChange={(e) => { setFileId(e.target.value); setBlocks({}); setCorner(null); setUnit(null); setShown({}); setAligned({}); }}>
+                <Select aria-label="Drawing" value={fileId} onChange={(e) => { setFileId(e.target.value); setBlocks({}); setCorner(null); setUnit(null); setShown({}); setAligned({}); setAccepted({}); setPlainOutline({}); setRead({}); }}>
                   <option value="">Pick a drawing</option>
                   {sheets.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -364,6 +375,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
 /** The drawing to box buildings on. It holds the decoded drawing (the same load the viewer draws), so a box can be traced. */
 function Sheet({
   url,
+  layerWords,
   downloadUrl,
   title,
   metres,
@@ -373,6 +385,7 @@ function Sheet({
   onLoaded,
 }: {
   url: string;
+  layerWords: readonly string[];
   downloadUrl: string;
   title: string;
   metres: number;
@@ -384,13 +397,13 @@ function Sheet({
   const state = useCadDrawing(url);
   const trace = (box: Block["box"]) => {
     if (state.status !== "ready") return null;
-    const layers = new Set(state.meta.layers.flatMap((l, i) => (OUTLINE_LAYERS.test(l.name) ? [i] : [])));
+    const layers = outlineLayerSet(state.meta.layers, layerWords);
     const texts = state.meta.texts.filter((t) => t.x >= box[0] && t.x <= box[2] && t.y >= box[1] && t.y <= box[3]).map(({ s, x, y }) => ({ s, x, y }));
     return { trace: traceBlock(state.batches, layers, box, metres), texts };
   };
   useEffect(() => {
     if (state.status !== "ready") return;
-    const layers = new Set(state.meta.layers.flatMap((l, i) => (OUTLINE_LAYERS.test(l.name) ? [i] : [])));
+    const layers = outlineLayerSet(state.meta.layers, layerWords);
     onLoaded((names) => Object.entries(proposeBoxes(state.batches, layers, state.meta.texts, names, metres)).flatMap(([id, box]) => {
       const traced = trace(box);
       return traced ? [{ id, box, ...traced }] : [];

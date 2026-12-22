@@ -1,7 +1,7 @@
 import { type INestApplication } from "@nestjs/common";
 import type request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { MappingResult, MappingView, PlansResponse } from "@pmis/shared";
+import { type MappingResult, type MappingView, type PlansResponse, type SpaceModel, toLonLat } from "@pmis/shared";
 import { FixtureCadConverter } from "../src/design/cad/cad-converter.fixture";
 import { createTestApp, drainJobs, loginAs } from "./helpers";
 
@@ -233,6 +233,26 @@ describe("plan regions and model mapping", () => {
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     // The offset went from [2000, 1000] to [3000, 2000], once.
     expect(await shed()).toEqual(was.map((v) => v - 1000));
+  });
+
+  it("setting the site moves the origin and leaves placed plans where they are on the ground", async () => {
+    // Where the plan's position and the column's reference points are on the ground, from the origin as it is now.
+    const onTheGround = async () => {
+      const origin = ((await pm.get(space()).expect(200)).body as SpaceModel).origin!;
+      const plans = (await pm.get(space("/plans")).expect(200)).body as PlansResponse;
+      const at = plans.placements.find((p) => p.id === plan.id)!.transform;
+      return { origin, spots: [toLonLat(origin, [at.east, at.north]), ...plans.referencePoints.map((r) => toLonLat(origin, [r.east, r.north]))] };
+    };
+    const was = await onTheGround();
+    const site = { type: "Point", coordinates: [77.752, 12.973] };
+    await pm.put(`/api/v1/projects/${project}/spatial/site`).send({ geometry: site }).expect(200);
+    const now = await onTheGround();
+    expect(now.origin.lon).toBeCloseTo(77.752, 6);
+    expect(now.spots).toHaveLength(was.spots.length);
+    now.spots.forEach((spot, i) => {
+      expect(spot[0]).toBeCloseTo(was.spots[i]![0]!, 6);
+      expect(spot[1]).toBeCloseTo(was.spots[i]![1]!, 6);
+    });
   });
 
   it("deleting the design file takes its shapes with it", async () => {

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Button } from "@/components/ui";
 import { useCadDrawing } from "@/features/cad";
-import { proposeRooms, type ProposedRoom, ROOM_LAYERS } from "@/features/cad";
+import { proposeRooms, type ProposedRoom } from "@/features/cad";
 import { spaceKeys } from "@/features/space/hooks/useSpace";
 import { api, ApiError } from "@/lib/api";
 import { designDerivedUrl } from "./design-ui";
@@ -40,7 +40,9 @@ export function FindRoomsPanel({
 
   const rooms = useMemo<ProposedRoom[]>(() => {
     if (state.status !== "ready") return [];
-    const layers = new Set(state.meta.layers.flatMap((l, i) => (ROOM_LAYERS.test(l.name) ? [i] : [])));
+    const words = model.space.kind === "stack" ? model.space.roomLayers : [];
+    const holdsRooms = new RegExp(words.join("|") || "(?!)", "i");
+    const layers = new Set(state.meta.layers.flatMap((l, i) => (holdsRooms.test(l.name) ? [i] : [])));
     const everywhere: [number, number, number, number] = [-Infinity, -Infinity, Infinity, Infinity];
     return proposeRooms(state.batches, layers, state.meta.texts, placement.clip ?? everywhere, placement.transform.metresPerUnit, model.space.kind === "stack" ? model.space.roomNames : []);
   }, [state, placement, model]);

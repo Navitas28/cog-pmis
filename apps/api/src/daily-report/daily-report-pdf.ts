@@ -59,12 +59,12 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   body.push(heading("Work reported today"));
   if (!r.locations.length) body.push({ text: "No progress was reported on this day.", style: "note" });
   else {
-    const rows: TableCell[][] = [[th(label("location")), th("Item"), th("Today", true), th("To date", true), th("Done", true)]];
+    const rows: TableCell[][] = [[th(label("location")), th(label("boq_item")), th("Today", true), th("To date", true), th("Done", true)]];
     for (const l of r.locations) {
       l.items.forEach((i, idx) =>
         rows.push([
           td(idx === 0 ? `${l.parent ? `${l.parent} · ` : ""}${l.name}` : ""),
-          td(`${i.itemCode} ${i.itemName}${i.layer ? ` (${i.layer})` : ""}`),
+          td(`${i.itemCode} ${i.itemName}${i.layer ? ` (${label(i.layer)})` : ""}`),
           td(`${qty(i.today)} ${i.unit ?? ""}`.trim(), true, { bold: true }),
           td(`${qty(i.done)} of ${qty(i.allocated)}`, true),
           td(pct(i.percent), true),
@@ -105,7 +105,7 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   if (!customer && r.observations.length) {
     body.push(heading(label("observation", "many")));
     body.push({
-      table: { headerRows: 1, widths: ["*", "*", 60, 60], body: [[th(label("location")), th("Item"), th("AI estimate", true), th("Confidence", true)], ...r.observations.map((o) => [td(o.locationName), td(o.itemCode ?? "-"), td(pct(o.estimatedPercent), true), td(o.confidence.toFixed(2), true)])] },
+      table: { headerRows: 1, widths: ["*", "*", 60, 60], body: [[th(label("location")), th(label("boq_item")), th("AI estimate", true), th("Confidence", true)], ...r.observations.map((o) => [td(o.locationName), td(o.itemCode ?? "-"), td(pct(o.estimatedPercent), true), td(o.confidence.toFixed(2), true)])] },
       layout,
     });
   }
@@ -129,10 +129,10 @@ export function dailyReportDocument(r: DailyReport, version: ReportVersion, imag
   return {
     pageSize: "A4",
     pageMargins: [36, 54, 36, 44],
-    info: { title: `Daily report ${r.date}`, subject: r.project.name },
+    info: { title: `${label("daily_report")} ${r.date}`, subject: r.project.name },
     header: { text: `${r.project.code} ${r.project.name}`, color: MUTED, fontSize: 7, margin: [36, 24, 36, 0] },
-    footer: (page: number, pages: number) => ({ text: `Daily report ${r.date} · page ${page} of ${pages}`, alignment: "center", color: MUTED, fontSize: 7, margin: [0, 14, 0, 0] }),
-    content: [{ text: "Daily progress report", style: "h1" }, { text: reportDate(r.date), style: "sub" }, ...body],
+    footer: (page: number, pages: number) => ({ text: `${label("daily_report")} ${r.date} · page ${page} of ${pages}`, alignment: "center", color: MUTED, fontSize: 7, margin: [0, 14, 0, 0] }),
+    content: [{ text: label("daily_report"), style: "h1" }, { text: reportDate(r.date), style: "sub" }, ...body],
     defaultStyle: { font: "Roboto", fontSize: 8, color: INK, lineHeight: 1.15 },
     styles: {
       h1: { fontSize: 16, bold: true, color: VIOLET },

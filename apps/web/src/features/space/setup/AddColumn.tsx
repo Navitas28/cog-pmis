@@ -24,6 +24,8 @@ export function AddColumn({ projectId, model }: { projectId: string; model: Spac
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [upper, setUpper] = useState("4");
+  // What a try that failed part way already made, so the next one continues and does not add a second column.
+  const [made, setMade] = useState<{ columnId: string; levels: number } | null>(null);
   const space = model.space.kind === "stack" ? model.space : null;
   const pack = project.data ? getPack(project.data.vertical) : null;
   const parents = space && pack ? model.nodes.filter((n) => pack.nodeTypes.find((t) => t.key === n.nodeType)?.children.includes(space.column)) : [];
@@ -36,11 +38,17 @@ export function AddColumn({ projectId, model }: { projectId: string; model: Spac
   const create = useMutation({
     mutationFn: async () => {
       const at = `/projects/${projectId}/locations`;
-      const column = await api.post<{ id: string }>(at, { parentId: parent!.id, nodeType: space!.column, name: name.trim() });
+      let done = made ?? { columnId: (await api.post<{ id: string }>(at, { parentId: parent!.id, nodeType: space!.column, name: name.trim() })).id, levels: 0 };
+      setMade(done);
       // One at a time: each takes the next code and place in the order.
-      for (const level of numbered.slice(0, count + 1)) await api.post(at, { parentId: column.id, nodeType: space!.level, name: level.name });
+      for (const level of numbered.slice(done.levels, count + 1)) {
+        await api.post(at, { parentId: done.columnId, nodeType: space!.level, name: level.name });
+        done = { ...done, levels: done.levels + 1 };
+        setMade(done);
+      }
     },
     onSuccess: () => {
+      setMade(null);
       setOpen(false);
       setName("");
     },
@@ -61,7 +69,7 @@ export function AddColumn({ projectId, model }: { projectId: string; model: Spac
     <fieldset className="space-y-2 rounded-lg border border-line p-2">
       <legend className="px-1 text-xs font-medium">New {column}</legend>
       <Field label="Name">
-        <Input aria-label="Name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
+        <Input aria-label="Name" value={name} maxLength={200} disabled={!!made} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field label={`${L(space.level, "many")} above ${numbered[0]!.name.toLowerCase()}`}>
         <Input aria-label={`Number of ${inSentence(L(space.level, "many"))}`} type="number" min={0} max={MAX_UPPER} value={upper} onChange={(e) => setUpper(e.target.value)} />
@@ -71,7 +79,13 @@ export function AddColumn({ projectId, model }: { projectId: string; model: Spac
         <Button size="sm" variant="primary" disabled={!valid} loading={create.isPending} onClick={() => create.mutate()}>
           Add
         </Button>
-        <Button size="sm" onClick={() => setOpen(false)}>
+        <Button
+          size="sm"
+          onClick={() => {
+            setMade(null);
+            setOpen(false);
+          }}
+        >
           Cancel
         </Button>
       </div>

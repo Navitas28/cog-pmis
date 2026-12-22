@@ -54,6 +54,7 @@ export class FromDrawingService {
     if (space.kind !== "stack") throw new BadRequestException("This project is not drawn as stacked levels, so it has no buildings to trace");
     const removed: FromDrawingResponse["removed"] = [];
     const roomsCleared: string[] = [];
+    const outlinesRemoved: string[] = [];
 
     await this.db.transaction(async (tx) => {
       const { label } = await projectLabels(tx, ctx.tenantId, projectId);
@@ -62,6 +63,13 @@ export class FromDrawingService {
       if (sheetFiles.has(input.fileId) || sheetFiles.size !== input.sheets.length) throw new BadRequestException("Each drawing once");
       for (const d of [input, ...input.sheets]) await this.assertReady(ctx, tx, projectId, d);
 
+      // Levels with an outline of their own now, to say which lose it.
+      const outlined = (await tx.execute(sql`
+        select s.node_id, c.id as column_id from node_shapes s
+        join location_nodes n on n.id = s.node_id and n.tenant_id = s.tenant_id
+        join location_nodes c on c.id = n.parent_id and c.tenant_id = n.tenant_id
+        where s.tenant_id = ${ctx.tenantId} and s.project_id = ${projectId} and s.source = 'generated' and s.footprint is not null and n.node_type = ${space.level}
+      `)).rows as { node_id: string; column_id: string }[];
       const before = await this.models.originIn(tx, ctx.tenantId, projectId);
       const names = new Map<string, string>();
       for (const block of input.blocks) names.set(block.columnNodeId, await this.shape(ctx, tx, projectId, space, columnWord, input, block));
@@ -162,10 +170,24 @@ export class FromDrawingService {
           returning s.node_id
         `);
         if (rooms.rows.length) roomsCleared.push(name);
+        // A plan with no room shapes left no longer gives its levels their rooms, so another plan can.
+        await tx.execute(sql`
+          update model_placement_levels l set provides_regions = false
+          from model_placements p
+          where p.id = l.placement_id and p.tenant_id = l.tenant_id and l.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId}
+            and p.column_node_id = ${block.columnNodeId} and l.provides_regions
+            and not exists (select 1 from node_shapes s where s.placement_id = p.id and s.tenant_id = p.tenant_id and s.source = 'dxf')
+        `);
+      }
+      for (const [columnId, name] of names) {
+        for (const level of outlined.filter((o) => o.column_id === columnId)) {
+          const gone = (await tx.execute(sql`select 1 from node_shapes where node_id = ${level.node_id} and tenant_id = ${ctx.tenantId} and footprint is null`)).rows.length > 0;
+          if (gone && !outlinesRemoved.includes(name)) outlinesRemoved.push(name);
+        }
       }
       await this.audit.record(ctx, { action: "build_from_drawing", entityType: "design_file", entityId: input.fileId, after: { version: input.versionId, columns: input.blocks.map((b) => b.columnNodeId), removed: removed.length } }, tx);
     });
-    return { model: await this.models.get(ctx, projectId), removed, roomsCleared };
+    return { model: await this.models.get(ctx, projectId), removed, roomsCleared, outlinesRemoved };
   }
 
   private async assertReady(ctx: RequestContext, tx: Tx, projectId: string, d: { fileId: string; versionId: string }) {
@@ -208,12 +230,12 @@ export class FromDrawingService {
     block: FromDrawingBlockInput,
   ): Promise<string> {
     const column = (await tx.execute(sql`
-      select n.node_type, n.name, s.source
+      select n.node_type, n.name, s.source, ST_AsGeoJSON(s.footprint, 7) as footprint
       from location_nodes n
       left join node_shapes s on s.node_id = n.id and s.tenant_id = n.tenant_id and s.project_id = n.project_id
       where n.id = ${block.columnNodeId} and n.project_id = ${projectId} and n.tenant_id = ${ctx.tenantId}
       for update of n
-    `)).rows[0] as { node_type: string; name: string; source: string | null } | undefined;
+    `)).rows[0] as { node_type: string; name: string; source: string | null; footprint: string | null } | undefined;
     if (!column) throw new NotFoundException("Location not found");
     if (column.node_type !== space.column) throw new BadRequestException(`An outline is traced for a ${columnWord}, not for this location`);
     if (column.source === "ifc") throw new ConflictException(`The shape of ${column.name} comes from a BIM model and is not replaced by a drawing`);
@@ -235,6 +257,9 @@ export class FromDrawingService {
     } catch (e) {
       throw e instanceof BadRequestException ? new BadRequestException(`${column.name}: the traced outline crosses itself. Use "Flatten to a rectangle" for it instead.`) : e;
     }
+    // A level's own outline stays while the building's does; a building that moved or changed takes its levels along.
+    const drawn = (await tx.execute(sql`select ST_AsGeoJSON(ST_SetSRID(ST_GeomFromGeoJSON(${footprint}), 4326), 7) as g`)).rows[0] as { g: string };
+    const sameOutline = drawn.g === column.footprint;
     await tx.execute(sql`
       insert into node_shapes (tenant_id, project_id, node_id, source, footprint, base_elevation_m, height_m)
       values (${ctx.tenantId}, ${projectId}, ${block.columnNodeId}, 'generated', ST_SetSRID(ST_GeomFromGeoJSON(${footprint}), 4326), null, null)
@@ -249,7 +274,7 @@ export class FromDrawingService {
       await tx.execute(sql`
         insert into node_shapes (tenant_id, project_id, node_id, source, footprint, base_elevation_m, height_m)
         values (${ctx.tenantId}, ${projectId}, ${id}, 'generated', null, ${l.baseElevationM}, ${l.heightM})
-        on conflict (node_id) do update set footprint = null, base_elevation_m = excluded.base_elevation_m, height_m = excluded.height_m, updated_at = now()
+        on conflict (node_id) do update set footprint = case when ${sameOutline}::boolean then node_shapes.footprint end, base_elevation_m = excluded.base_elevation_m, height_m = excluded.height_m, updated_at = now()
         where node_shapes.source = 'generated'
       `);
     }

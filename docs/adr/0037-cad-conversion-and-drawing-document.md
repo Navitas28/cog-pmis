@@ -20,7 +20,7 @@ Every screen that shows a drawing (the design file page now, the 3D space and no
 - **The `cad-converter` service** (`services/cad-converter`, Node 22) does the work: `POST /derive` takes the raw file and answers a zip of `drawing.v1.json`, `thumbnail.png` and, for DWG, `converted.dxf`.
   It is stateless, has no database and calls nothing.
   A derivation runs in a worker thread with a time cap (120 s) and a heap cap (1.5 GB), so a hostile or huge file stops only that thread.
-  At most two run at once.
+  One job runs at a time (`MAX_CONCURRENT`), and a watch on the memory of the whole process stops it, besides the heap cap.
   Limits: 100 MB in, 64 MB of drawing document out.
 - **DWG is read by LibreDWG as WebAssembly** (`@mlightcad/libredwg-web`) inside that worker thread, then the same DXF reader handles it (shortcut 155).
   The plan named the `dwg2dxf` program under `prlimit`; the container is the isolation either way, and the module needs no C toolchain on developer machines.

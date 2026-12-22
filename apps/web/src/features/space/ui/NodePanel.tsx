@@ -767,7 +767,7 @@ function DrawingsTab({ projectId, files, loading, error }: { projectId: string; 
   if (loading) return <p className="py-6 text-center text-xs text-muted">Loading</p>;
   if (error) return <p className="rounded-xl border border-dashed border-line px-4 py-4 text-center text-xs text-muted">{error instanceof Error ? error.message : "Could not load"}</p>;
   if (!files?.length)
-    return <p className="rounded-xl border border-dashed border-line px-4 py-4 text-center text-xs text-muted">No {inSentence(L("drawing", "many"))} are linked here. Link a file from its page in Design.</p>;
+    return <p className="rounded-xl border border-dashed border-line px-4 py-4 text-center text-xs text-muted">No {inSentence(L("drawing", "many"))} are linked here. Link a file from its page in {L("design")}.</p>;
   return (
     <ul aria-label={L("drawing", "many")} className="space-y-2">
       {files.map((f) => (

@@ -339,7 +339,13 @@ export class DesignService {
           earlier.flatMap((e) => [e.reviewTaskId, e.reworkTaskId]),
         );
         await designEvent(tx, ctx, fileId, v.version, v.version === 1 ? "uploaded" : "new_version", v.note);
-        await this.giveReviewTask(tx, ctx, file, v);
+        // Two uploads can finish out of order: only the latest version can be decided, so only it gets a review task.
+        const [newer] = await tx
+          .select({ id: designVersions.id })
+          .from(designVersions)
+          .where(and(eq(designVersions.fileId, fileId), eq(designVersions.tenantId, ctx.tenantId), eq(designVersions.ready, true), sql`${designVersions.version} > ${v.version}`))
+          .limit(1);
+        if (!newer) await this.giveReviewTask(tx, ctx, file, v);
         if (isCadFile(v.fileName)) await this.derive.enqueue(tx, ctx.tenantId, projectId, v.id);
         await this.audit.record(ctx, { action: v.version === 1 ? "upload_design_file" : "upload_design_version", entityType: "design_file", entityId: fileId, after: { version: v.version, fileName: v.fileName } }, tx);
       });
@@ -353,7 +359,7 @@ export class DesignService {
    */
   private async sweep(tx: Tx, ctx: RequestContext, projectId: string): Promise<string[]> {
     const stale = await tx.execute(sql`
-      select v.id from design_versions v join design_files f on f.id = v.file_id
+      select v.id from design_versions v join design_files f on f.id = v.file_id and f.tenant_id = v.tenant_id
       where v.tenant_id = ${ctx.tenantId} and f.project_id = ${projectId} and not v.ready and v.uploaded_at < ${new Date(Date.now() - PENDING_TTL_MS)}
     `);
     const ids = (stale.rows as { id: string }[]).map((r) => r.id);

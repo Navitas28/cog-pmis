@@ -21,8 +21,6 @@ Drawings and the 3D space are meant to become one system (plans on levels, regio
 - **Text** is troika (through drei `Text`) with Roboto, only for texts big enough to read on screen and inside the view, at most 350, chosen again when the view stops moving.
 - **View:** orthographic camera, `MapControls` without rotation, zoom to the cursor, a "Fit" that uses `robustExtents` (so strays do not make a dot) and an "Areas" list for sheets with several plans.
   Frames are drawn on demand.
-- **Picking** is by a grid index over plan regions then an exact test (`RegionIndex`), not by raycasting lines.
-  Not used by a screen yet (slice 6).
 - **`WebGLGate`** (`components/webgl`) shows a fallback when the browser cannot make a WebGL 2 context: the drawing viewer shows the server's thumbnail and the download; the 3D space says so and its table still works.
   `?nowebgl` forces it in tests.
 - **One `three` copy** in the build: `vite.config.ts` puts `three`, react-three-fiber, drei and troika in one `three-vendor` chunk shared by the space and the drawing viewer.

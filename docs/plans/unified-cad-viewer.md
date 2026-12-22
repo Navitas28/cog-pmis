@@ -65,7 +65,7 @@ Un-pauses backlog H1 (2D CAD plans, DWG and DXF) and covers H2 (IFC, optional), 
 |---|---|
 | `@mlightcad/libredwg-web`, `apps/web/src/features/design/dwg-to-dxf.ts`, the `libredwgWasm()` plugin in `apps/web/vite.config.ts` | GPL in browsers (decision 1); the WASM is also emitted twice (plugin plus Vite's own asset). |
 | `dxf-viewer`, `DxfViewerPane.tsx`, `dxf-worker.ts` | Second three copy in two chunks (decision 3); replaced in slice 3. |
-| The sidebar spacing change in `apps/web/src/components/AppShell.tsx` (`space-y-px`, `py-[0.125rem]`) | Global change unrelated to the design module. |
+| The sidebar spacing change in `apps/web/src/components/AppShell.tsx` (`space-y-px`, `py-[0.125rem]`) | Global change unrelated to the design module. Later: the Design and Daily report entries made the navigation too tall for a laptop screen, so it is tighter on screens up to 1000px high only. |
 | `chokidar` in `apps/api/package.json` devDependencies | Nothing in the branch imports it. |
 | Literal "Client rejected", "Design", "Design frozen", "Rejected by the customer" in UI code | Must resolve through labels (`customer`, `design`). |
 
@@ -266,7 +266,7 @@ Scope (on `feature/design-module`, retargeted to `main` since its base `order-an
 - A daily pg-boss sweep job for unfinished uploads older than a day and orphan prefixes (pays the second half of 151).
 - Labels: "Client rejected", "Rejected by the customer", "Design", "Design frozen", "Design review", "Design pending" through `L("customer")` and `L("design")` in `packages/shared/src/design.ts` and the design pages.
 - Remove `@mlightcad/libredwg-web`, `dwg-to-dxf.ts` and the vite plugin; DWG downloads (shortcut 153); rewrite ADR 0036 as DXF-only interim; keep `dxf-viewer` (shortcut 152).
-- Revert the AppShell spacing change; drop `chokidar`.
+- Revert the AppShell spacing change (replaced by a tighter spacing on short screens only, needed by the longer navigation); drop `chokidar`.
 - Move the DXF e2e into `e2e/design-viewer.spec.ts` under the SwiftShader projects with a screenshot.
 Acceptance:
 - API test: a freeze racing a decision and an upload completion (two connections, deliberate interleaving) never leaves a frozen design with an unapproved latest version.

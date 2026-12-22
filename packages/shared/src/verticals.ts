@@ -157,7 +157,7 @@ export const BUILDING_PACK: VerticalPack = {
   layers: [],
   labels: {},
   overview: { kind: "stack", column: "tower", level: "floor" },
-  space: { kind: "stack", column: "tower", level: "floor", groundLevel: "Ground", regionTypes: ["unit", "zone"], roomType: "zone", roomNames: ["living", "bed ?room", "m[.]? ?bed", "kitchen", "dining", "toilet", "bath", "utility", "lobby", "balcony", "study", "store", "foyer", "pooja", "puja", "office", "shop", "hall", "room", "lounge", "wc"] },
+  space: { kind: "stack", column: "tower", level: "floor", groundLevel: "Ground", regionTypes: ["unit", "zone"], roomType: "zone", outlineLayers: ["wall", "bld.?out", "out.?line", "balcony", "col.?hatch", "column"], roomLayers: ["wall", "col.?hatch", "column", "door", "window", "beam", "furn", "fixture", "plumb"], roomNames: ["living", "bed ?room", "m[.]? ?bed", "kitchen", "dining", "toilet", "bath", "utility", "lobby", "balcony", "study", "store", "foyer", "pooja", "puja", "office", "shop", "hall", "room", "lounge", "wc"] },
   exampleProject: { name: "Lakeview Residences", code: "LVR-01" },
 };
 

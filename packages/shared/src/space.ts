@@ -78,6 +78,9 @@ export const spacePackConfigSchema = z.discriminatedUnion("kind", [
     roomType: z.string().optional(),
     /** Words on a plan that name a room, as regular expression parts. */
     roomNames: z.array(z.string()).default([]),
+    /** Drawing layer names that hold a building's outer lines, and those that bound a room, as regular expression parts. */
+    outlineLayers: z.array(z.string()).default([]),
+    roomLayers: z.array(z.string()).default([]),
   }),
   z.object({ kind: z.literal("corridor") }),
 ]);

@@ -3,13 +3,14 @@
 Status: 22 December 2026.
 A first version of phases 0 to 4 is built (ADR 0042), with box proposals and raised walls.
 Still open: outline quality on linked buildings, wall visibility, browser tests for phases 2 to 4.
+Also not built: the overlay to check a sheet's alignment and the two-point fallback (a doubtful position is accepted with a tick, and a sheet that fails is placed by hand from its own page), and per-sheet unit and rotation (shortcut 170).
 
 ## 1. The problem
 
 A person draws each tower by hand on a map, then uploads drawings and places each one with typed coordinates.
 The two never meet.
 
-Measured on the "MFlora" test project:
+Measured on a test project built from real drawings:
 
 | What | Value |
 |---|---|
@@ -94,7 +95,7 @@ Limits to accept: a proposed block box needs checking, and is drawn by hand wher
   So they can also be adjusted on the map.
 - `model_placements` is unique on file and tower, with any list of levels.
   The table already allows separate floors; only the form does not.
-- New terms go into the domain model glossary first, and the decision into ADR 0040.
+- New terms go into the domain model glossary first, and the decision into ADR 0042.
 
 ### API
 
@@ -116,7 +117,7 @@ Limits to accept: a proposed block box needs checking, and is drawn by hand wher
 | Phase | What | Done when |
 |---|---|---|
 | 0. Stop the confusion | Tick boxes for levels in Place on levels; place on several towers where references exist; "not placed" notice; plans visible after placing | The typical plan sits on 2, 4, 5, 8, 9, 10 only |
-| 1. Outlines from the drawing | Box per block, traced outline, site placement once | MFlora: five blocks, each within 10% of its traced area, in their true relative positions, no tracing on the map |
+| 1. Outlines from the drawing | Box per block, traced outline, site placement once | Sample set: five blocks, each within 10% of its traced area, in their true relative positions, no tracing on the map |
 | 2. Sheets line themselves up | Text matching with overlay check; build all placements in one step | Five drawings placed on five blocks with no typed coordinates |
 | 3. Walls | Raise wall-layer lines on the isolated floor | Floor 1 of Block A reads as a floor with walls, at an acceptable frame rate on a tablet |
 | 4. Rooms | Propose rooms and create their locations from them | A floor's rooms are created and coloured by progress after one review |
