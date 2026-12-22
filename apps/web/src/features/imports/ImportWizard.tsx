@@ -242,7 +242,8 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
     </Field>
   );
   const missingKey = fields.filter((f) => f.businessKey && f.required && mapping[f.key] === undefined);
-  const mappedFields = fields.filter((f) => mapping[f.key] !== undefined);
+  // Mapped columns, then the fields the import looks up when the file has no column for them (a vendor's legal name and address).
+  const mappedFields = fields.filter((f) => mapping[f.key] !== undefined || f.lookedUp);
   const toWrite = b ? b.counts.create + b.counts.update : 0;
 
   const footer =
@@ -625,8 +626,8 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
                       const changed = r.action === "update" && r.before && f.key in r.before;
                       return (
                         <td key={f.key} title={issue?.message} className={cn("max-w-[16rem] px-3 py-2", issue && "bg-red-100/70 text-red-800 ring-1 ring-red-200 ring-inset")}>
-                          <span className={cn("block truncate", changed && "font-medium")}>{f.hidden ? sourceFieldsLine(r.values[f.key]) : cellText(entity, f.key, r.values[f.key], L)}</span>
-                          {changed && <span className="block truncate text-[0.8125rem] text-muted line-through">{(f.hidden ? sourceFieldsLine(r.before![f.key]) : cellText(entity, f.key, r.before![f.key], L)) || "empty"}</span>}
+                          <span className={cn("block truncate", changed && "font-medium")}>{f.hidden && !f.lookedUp ? sourceFieldsLine(r.values[f.key]) : cellText(entity, f.key, r.values[f.key], L)}</span>
+                          {changed && <span className="block truncate text-[0.8125rem] text-muted line-through">{(f.hidden && !f.lookedUp ? sourceFieldsLine(r.before![f.key]) : cellText(entity, f.key, r.before![f.key], L)) || "empty"}</span>}
                         </td>
                       );
                     })}

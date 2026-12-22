@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { GSTIN_CHECK_PROBLEM, isValidGstin, looksLikeGstin, normalizeGstin, NOT_A_GSTIN_PROBLEM } from "@pmis/shared";
+import { GSTIN_CHECK_PROBLEM, isValidGstin, looksLikeGstin, normalizeGstin } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "../common/tree";
 import type { GstDetails } from "../gst/gst-details";
@@ -66,29 +66,34 @@ export class PartyImportAdapter implements ImportAdapter {
 
   /**
    * Fills the GST details of rows that carry a GSTIN (ADR 0035). A GSTIN is stored as upper case without spaces. One
-   * lookup per distinct GSTIN fills the fields the sheet leaves blank; what the sheet gives is kept. A GSTIN that fails
-   * its check, a failed lookup or a registration that is not active is a warning on its row, never an error: the row
-   * imports with what the sheet gave. Any other tax id (a PAN) is left alone. Runs in the dry run and again in the commit.
+   * lookup per distinct GSTIN fills the fields the sheet leaves blank; what the sheet gives is kept. A value that is
+   * not a GSTIN, a GSTIN that fails its check, a failed lookup or a registration that is not active is a warning on
+   * its row, never an error: the row imports with what the sheet gave. Runs in the dry run and again in the commit.
+   *
+   * A stored GST problem changes only on what the lookup says: it is set when the provider has no registration for
+   * the GSTIN or the registration is not active, and cleared when the lookup passes or the GSTIN changes. A lookup
+   * that fails for another reason (no key, a timeout, a used-up plan) leaves it as it was. The problems that the
+   * number alone shows (not a GSTIN, a wrong check digit) are never stored; the list works them out.
+   * When a party's GSTIN changes, what was saved from the old one is emptied first, so it cannot outlive its number.
    */
-  async prepare(_scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[]): Promise<string[]> {
+  async prepare(_scope: ImportScope, rows: (ValidatedRow & { row: Record<string, unknown> })[], existing: ExistingRecord[]): Promise<string[]> {
     const warn = (r: ValidatedRow, message: string) => r.issues.push({ field: "taxId", column: null, message, level: "warning" });
-    // A row that gives a tax id starts without a GST problem; the checks below set one. A file with no tax id column leaves it as it is.
-    for (const r of rows) if ("taxId" in r.row) r.row.gstProblem = null;
-    // Anything in the GSTIN column that is not a GSTIN (a PAN, a short number) is kept as typed, never looked up, and says so.
+    const saved = new Map(existing.map((e) => [String(e.values.name).trim().toLowerCase(), e]));
+    const valid: (ValidatedRow & { row: Record<string, unknown> })[] = [];
     for (const r of rows) {
-      if (typeof r.row.taxId === "string" && r.row.taxId.trim() && !looksLikeGstin(r.row.taxId)) {
-        r.row.gstProblem = NOT_A_GSTIN_PROBLEM;
-        warn(r, `"${r.row.taxId.trim().slice(0, 30)}" is not a GSTIN, so no details were fetched. Only a 15-character GSTIN is accepted.`);
-      }
+      // A file with no GSTIN column says nothing about it: the party keeps its details and its problem.
+      if (!("taxId" in r.row)) continue;
+      const typed = typeof r.row.taxId === "string" ? r.row.taxId.trim() : "";
+      if (typed && looksLikeGstin(typed)) r.row.taxId = normalizeGstin(typed);
+      const before = saved.get(String(r.row.name).trim().toLowerCase())?.values.taxId;
+      const changed = !!saved.has(String(r.row.name).trim().toLowerCase()) && normalizeGstin(String(before ?? "")) !== normalizeGstin(typed);
+      if (changed) for (const [field] of GST_FIELDS) if (blank(r.row[field])) r.row[field] = null;
+      if (changed || !typed || !isValidGstin(typed)) r.row.gstProblem = null;
+      if (!typed) continue;
+      if (!looksLikeGstin(typed)) warn(r, `"${typed.slice(0, 30)}" is not a GSTIN, so no details were fetched. Only a 15-character GSTIN is accepted.`);
+      else if (!isValidGstin(typed)) warn(r, `${GSTIN_CHECK_PROBLEM} No details were fetched.`);
+      else valid.push(r);
     }
-    const withGstin = rows.filter((r) => typeof r.row.taxId === "string" && looksLikeGstin(r.row.taxId));
-    for (const r of withGstin) r.row.taxId = normalizeGstin(String(r.row.taxId));
-    const valid = withGstin.filter((r) => {
-      if (isValidGstin(String(r.row.taxId))) return true;
-      r.row.gstProblem = GSTIN_CHECK_PROBLEM;
-      warn(r, `${GSTIN_CHECK_PROBLEM} No details were fetched.`);
-      return false;
-    });
     if (!valid.length) return [];
     if (!this.gst.configured) return [`${valid.length === 1 ? "1 row has" : `${valid.length} rows have`} a GSTIN, but the GST lookup is not set up, so their details were not filled in.`];
 
@@ -113,14 +118,14 @@ export class PartyImportAdapter implements ImportAdapter {
       if (hit === undefined) warn(r, "Details were not fetched for this GSTIN: too many in one file.");
       else if (hit instanceof GstLookupError) {
         warn(r, `Details were not fetched: ${hit.message}`);
-        // Only what the provider says about this GSTIN stays on the party; a refused key or a lookup that did not answer says nothing about it.
+        // Only what the provider says about this GSTIN is kept; a refused key or a lookup that did not answer says nothing about it.
         if (hit.aboutGstin) r.row.gstProblem = hit.message;
       } else {
         for (const [field, key] of GST_FIELDS) if (blank(r.row[field]) && hit[key]) r.row[field] = hit[key];
         if (hit.status && !/^active$/i.test(hit.status)) {
           r.row.gstProblem = `The GST registration is ${hit.status.toLowerCase()}, not active.`;
           warn(r, `This GSTIN is ${hit.status.toLowerCase()}, not active.`);
-        }
+        } else r.row.gstProblem = null;
       }
     }
     return warnings;
@@ -145,8 +150,16 @@ export class PartyImportAdapter implements ImportAdapter {
     }
   }
 
-  /** A created party is used once a member, a project's customer or a contract names it. */
+  /** A created party is used once a member, a project's customer or a contract names it; an updated one cannot get back a GSTIN another party holds. */
   async usage(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<string | null> {
+    // A revert puts an old GSTIN back; another party may hold it by now, and the unique index would refuse it.
+    for (const u of records.updated) {
+      const g = typeof u.before.taxId === "string" && looksLikeGstin(u.before.taxId) ? normalizeGstin(u.before.taxId) : null;
+      if (!g) continue;
+      const res = await tx.execute(sql`select name from parties where tenant_id = ${scope.ctx.tenantId} and tax_id = ${g} and id <> ${u.id} limit 1`);
+      const held = (res.rows as { name: string }[])[0];
+      if (held) return `GSTIN ${g} is now held by ${scope.label("party", "one").toLowerCase()} ${held.name}, so it cannot be put back.`;
+    }
     if (!records.created.length) return null;
     const res = await tx.execute(sql`
       select p.name,

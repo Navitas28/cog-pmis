@@ -93,10 +93,13 @@ export interface FieldDef {
   /** Matched to a header only when equal, never by its start: short names (a location code "A") would catch longer headers ("Amount"). */
   matchExact?: boolean;
   /**
-   * Import fields only a file reader writes (a schedule file's source fields, as JSON): matched to their column by
-   * name as any field, but never offered on the mapping step, where people could only get them wrong.
+   * Import fields people are not asked to fill: matched to their column by name as any field, but never offered on the
+   * mapping step or as a template column. Two kinds: fields only a file reader writes (a schedule file's source
+   * fields, as JSON, shown by the import's check step as a list of codes) and fields the import looks up (`lookedUp`).
    */
   importHidden?: boolean;
+  /** With importHidden: the import fills the field from a lookup, and its check step shows the value as plain text, also when the file has no such column. */
+  lookedUp?: boolean;
   /** Import fields shown together under this heading on the mapping step, only when matched or added (quantities per location). */
   group?: string;
   /** One line of guidance for the template, with {label key} placeholders. */

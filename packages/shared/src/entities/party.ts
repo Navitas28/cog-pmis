@@ -30,12 +30,12 @@ export const PARTY_DEFINITION = defineEntity({
       help: "Optional. The 15-character GSTIN, not a PAN. Legal name, trade name, address, state and GST status are filled from the GST records when the lookup is set up",
     },
     // The next five fields are filled by the GST lookup, so the template asks for the name, roles and GSTIN only (importHidden); a file that has these columns is still read.
-    { key: "legalName", label: "Legal name", type: "text", source: "input", validation: { maxLength: 200 }, width: 32, aliases: ["legal name of business", "registered name"], importHidden: true },
-    { key: "tradeName", label: "Trade name", type: "text", source: "input", validation: { maxLength: 200 }, width: 28, aliases: ["trade name", "business name"], importHidden: true },
-    { key: "address", label: "Address", type: "text", source: "input", validation: { maxLength: 500 }, width: 40, aliases: ["principal address", "registered address", "business address"], importHidden: true },
-    { key: "state", label: "State", type: "text", source: "input", validation: { maxLength: 60 }, width: 20, aliases: ["place of supply", "gst state"], importHidden: true },
+    { key: "legalName", label: "Legal name", type: "text", source: "input", validation: { maxLength: 200 }, width: 32, aliases: ["legal name of business", "registered name"], importHidden: true, lookedUp: true },
+    { key: "tradeName", label: "Trade name", type: "text", source: "input", validation: { maxLength: 200 }, width: 28, aliases: ["trade name", "business name"], importHidden: true, lookedUp: true },
+    { key: "address", label: "Address", type: "text", source: "input", validation: { maxLength: 500 }, width: 40, aliases: ["principal address", "registered address", "business address"], importHidden: true, lookedUp: true },
+    { key: "state", label: "State", type: "text", source: "input", validation: { maxLength: 60 }, width: 20, aliases: ["place of supply", "gst state"], importHidden: true, lookedUp: true },
     // gstProblem is what is wrong with the GSTIN (not found, cancelled, ...), set by the lookup; never read from a file or exported.
     { key: "gstProblem", label: "GST problem", type: "text", source: "input", validation: { maxLength: 200 }, importHidden: true, exported: false },
-    { key: "gstStatus", label: "GST status", type: "text", source: "input", validation: { maxLength: 40 }, width: 16, aliases: ["gstin status", "registration status"], importHidden: true },
+    { key: "gstStatus", label: "GST status", type: "text", source: "input", validation: { maxLength: 40 }, width: 16, aliases: ["gstin status", "registration status"], importHidden: true, lookedUp: true },
   ],
 });

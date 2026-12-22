@@ -4,7 +4,9 @@
  * costs a call to the lookup provider (ADR 0035).
  */
 
-const SHAPE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/** The shape of a GSTIN, upper case. The database's unique index uses the same pattern (parties_tenant_gstin). */
+export const GSTIN_SHAPE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const SHAPE = GSTIN_SHAPE;
 const CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /** GST state and union territory codes, the first two digits of a GSTIN. */

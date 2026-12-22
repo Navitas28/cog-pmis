@@ -18,6 +18,19 @@ describe("GstLookupClient", () => {
     expect((init!.headers as Record<string, string>)["x-rapidapi-key"]).toBe("k");
   });
 
+  it("asks once for a GSTIN the provider does not know, and again for failures that say nothing about it", async () => {
+    const spy = reply(200, { success: false, message: "No such registration" });
+    const client = new GstLookupClient(config);
+    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ aboutGstin: true });
+    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ aboutGstin: true });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+    reply(429, {});
+    await expect(client.lookup("29AAACA0001A1Z5")).rejects.toMatchObject({ retryable: true });
+    await expect(client.lookup("29AAACA0001A1Z5")).rejects.toMatchObject({ retryable: true });
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses without a key and without calling out", async () => {
     const spy = reply(200, {});
     const client = new GstLookupClient({ ...config, apiKey: null });
@@ -27,16 +40,21 @@ describe("GstLookupClient", () => {
   });
 
   it("says what went wrong, and whether trying again can help", async () => {
+    // One GSTIN for each case: the provider's "no such registration" is kept for an hour.
     const client = new GstLookupClient(config);
     reply(403, { message: "You are not subscribed to this API." });
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ retryable: false, message: "The GST lookup refused the key. You are not subscribed to this API." });
+    await expect(client.lookup("27AAPFU0939F1Z1")).rejects.toMatchObject({ retryable: false, message: "The GST lookup refused the key. You are not subscribed to this API." });
     reply(429, {});
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ retryable: true });
+    await expect(client.lookup("27AAPFU0939F1Z2")).rejects.toMatchObject({ retryable: true });
+    // A wrong path or host is not a fact about the GSTIN.
+    reply(404, {});
+    await expect(client.lookup("27AAPFU0939F1Z3")).rejects.toMatchObject({ retryable: false, aboutGstin: false });
     reply(200, { success: false, message: "GSTIN not found" });
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ retryable: false, message: "GSTIN not found" });
+    await expect(client.lookup("27AAPFU0939F1Z4")).rejects.toMatchObject({ retryable: false, aboutGstin: true, message: "GSTIN not found" });
     reply(200, { success: true, data: { unknown: 1 } });
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toBeInstanceOf(GstLookupError);
+    await expect(client.lookup("27AAPFU0939F1Z5")).rejects.toBeInstanceOf(GstLookupError);
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("boom"));
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ retryable: true });
+    await expect(client.lookup("27AAPFU0939F1Z6")).rejects.toMatchObject({ retryable: true });
   });
+
 });

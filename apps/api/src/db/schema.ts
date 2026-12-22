@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, DEFAULT_PAYMENT_TERMS, SPACE_SHAPE_SOURCES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
+import { COST_CURVES, DEFAULT_PAYMENT_TERMS, GSTIN_SHAPE, SPACE_SHAPE_SOURCES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { DEFAULT_TIMEZONE } from "../common/dates";
 import {
@@ -134,7 +134,7 @@ export const parties = pgTable(
     // One party per GSTIN in a tenant, so a vendor cannot be added twice under two names. Other tax ids are free text.
     uniqueIndex("parties_tenant_gstin")
       .on(t.tenantId, t.taxId)
-      .where(sql`${t.taxId} ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'`),
+      .where(sql`${t.taxId} ~ ${sql.raw(`'${GSTIN_SHAPE.source}'`)}`),
   ],
 );
 

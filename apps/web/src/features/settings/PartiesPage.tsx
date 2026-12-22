@@ -27,6 +27,7 @@ interface PartyRow {
 
 /** Asks before removing a party nobody uses; the server refuses one that is used and says where (ADR 0035). */
 function RemovePartyModal({ party, onClose }: { party: PartyRow; onClose: () => void }) {
+  const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const remove = useMutation({
@@ -42,7 +43,7 @@ function RemovePartyModal({ party, onClose }: { party: PartyRow; onClose: () => 
       open
       onClose={onClose}
       title={`Remove ${party.name}?`}
-      subtitle="This cannot be undone. A party that a contract, project, order or person uses cannot be removed."
+      subtitle={`This cannot be undone. A ${inSentence(L("party"))} that a ${inSentence(L("contract"))}, ${inSentence(L("project"))}, ${inSentence(L("vendor_order"))} or person uses cannot be removed.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

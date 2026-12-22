@@ -437,6 +437,9 @@ The list was checked against every variable `apps/api/src` reads (through `proce
 | `DEMO_LOGIN_CODES` | No | `false` | Shows demo tenants' codes on screen; keep `false` in production. | Not set |
 | `SCHEDULE_CONVERTER_URL` | Yes for MPP, XER, PMXML | `http://schedule-converter.railway.internal:9095` | Import jobs (ADR 0025). | File (reference) |
 | `SCHEDULE_CONVERTER_TIMEOUT_MS` | No | `90000` | Conversion timeout. | Not set |
+| `GST_LOOKUP_API_KEY` | For GSTIN lookups | RapidAPI key | Fills a party's details from its GSTIN in the party import (ADR 0035); without it the import works and says the details were not filled. | Dashboard, sealed |
+| `GST_LOOKUP_API_HOST` | No | `gst-insights-api.p.rapidapi.com` | The lookup provider's host. | Not set |
+| `GST_LOOKUP_TIMEOUT_MS` | No | `20000` | One lookup's timeout. | Not set |
 | `GUIDES_DIR` | Set in the image | `/app/docs/guides` | Tester guides and, in their `files/` folder, the help samples (ADR 0029). | Image |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | Railway | `20` | SIGTERM to SIGKILL gap. | File |
 | `VITE_MAPTILER_KEY` | Build, optional | MapTiler key restricted to the app's domain | Web basemaps; public by nature, baked into the JavaScript. | Dashboard |

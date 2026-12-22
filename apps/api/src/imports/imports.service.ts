@@ -759,6 +759,7 @@ export class ImportsService implements OnModuleInit {
         guidance: fieldGuidance(f, ctxDef),
         ...(f.group ? { group: withLabels(f.group, scope.label) } : {}),
         ...(f.importHidden ? { hidden: true as const } : {}),
+        ...(f.lookedUp ? { lookedUp: true as const } : {}),
       })),
       mapping,
       ignored: ignoredColumns(scope.definition, headers, scope.label, ctx.access.fields),

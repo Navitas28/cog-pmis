@@ -90,6 +90,13 @@ export function trustProxyHops(value: string | undefined): number | undefined {
   return Number(value.trim());
 }
 
+/** A timeout in milliseconds from a variable (3 to `maxDigits` digits), or the default when it is not set. Throws on anything else, so the API refuses to start. */
+function timeoutFrom(env: NodeJS.ProcessEnv, name: string, fallback: number, maxDigits: number): number {
+  const t = env[name]?.trim();
+  if (t && !new RegExp(`^\\d{3,${maxDigits}}$`).test(t)) throw new Error(`${name} must be a number of milliseconds, not "${t}"`);
+  return t ? Number(t) : fallback;
+}
+
 /** How long the API waits for the schedule converter by default: a little longer than the converter's own limit. */
 export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
 
@@ -112,9 +119,7 @@ export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
     url = raw.replace(/\/+$/, "");
   }
-  const t = env.SCHEDULE_CONVERTER_TIMEOUT_MS?.trim();
-  if (t && !/^\d{3,7}$/.test(t)) throw new Error(`SCHEDULE_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
-  return { url, timeoutMs: t ? Number(t) : SCHEDULE_CONVERTER_TIMEOUT_MS };
+  return { url, timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
 }
 
 /** How long one GST lookup may take by default: the provider's own answers are slow, about six seconds. */
@@ -133,7 +138,5 @@ export const GST_LOOKUP_DEFAULT_HOST = "gst-insights-api.p.rapidapi.com";
 export function gstLookupConfig(env: NodeJS.ProcessEnv = process.env): { apiKey: string | null; host: string; timeoutMs: number } {
   const host = env.GST_LOOKUP_API_HOST?.trim() || GST_LOOKUP_DEFAULT_HOST;
   if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error(`GST_LOOKUP_API_HOST must be a host name such as ${GST_LOOKUP_DEFAULT_HOST}, not "${host}"`);
-  const t = env.GST_LOOKUP_TIMEOUT_MS?.trim();
-  if (t && !/^\d{3,6}$/.test(t)) throw new Error(`GST_LOOKUP_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
-  return { apiKey: env.GST_LOOKUP_API_KEY?.trim() || null, host, timeoutMs: t ? Number(t) : GST_LOOKUP_TIMEOUT_MS };
+  return { apiKey: env.GST_LOOKUP_API_KEY?.trim() || null, host, timeoutMs: timeoutFrom(env, "GST_LOOKUP_TIMEOUT_MS", GST_LOOKUP_TIMEOUT_MS, 6) };
 }

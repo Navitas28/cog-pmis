@@ -29,18 +29,31 @@ const BETA = gstin("29", serial);
 const CANCELLED = gstin("24", serial);
 const MISSING = gstin("33", serial);
 const FIXED = gstin("30", serial);
+const G1 = gstin("32", serial);
+const G2 = gstin("34", serial);
+const G3 = gstin("35", serial);
+const G4 = gstin("31", serial);
+const LAPSED = gstin("36", serial);
 
 const DETAILS: Record<string, GstDetails> = {
   [ACME]: { legalName: "ACME CEMENT PRIVATE LIMITED", tradeName: "Acme Cement", address: "12 MG Road, Pune", state: "Maharashtra", status: "Active" },
   [BETA]: { legalName: "BETA STEEL LLP", tradeName: null, address: "Ring Road, Bengaluru", state: "Karnataka", status: "Active" },
   [FIXED]: { legalName: "DELTA PROJECTS", tradeName: null, address: null, state: "Goa", status: "Active" },
+  [G1]: { legalName: "ONE LTD", tradeName: null, address: "1 First Road", state: "Kerala", status: "Active" },
+  [G2]: { legalName: "TWO LTD", tradeName: null, address: "2 Second Road", state: "Puducherry", status: "Active" },
+  [G3]: { legalName: "THREE LTD", tradeName: null, address: null, state: "Andhra Pradesh", status: "Active" },
+  [G4]: { legalName: "FOUR LTD", tradeName: null, address: null, state: "Lakshadweep", status: "Active" },
+  [LAPSED]: { legalName: "LAPSED TRADERS", tradeName: null, address: null, state: "Tamil Nadu", status: "Cancelled" },
   [CANCELLED]: { legalName: "GAMMA TRADERS", tradeName: null, address: null, state: "Gujarat", status: "Cancelled" },
 };
 const calls: string[] = [];
+/** While true the provider does not answer in time. */
+let down = false;
 const gstLookup = {
   configured: true,
   async lookup(g: string) {
     calls.push(g);
+    if (down) throw new GstLookupError("The GST lookup did not answer in time.", true);
     const d = DETAILS[g];
     if (!d) throw new GstLookupError("No registration was found for this GSTIN.", false, true);
     return d;
@@ -159,7 +172,9 @@ describe("party GST problems and removal", () => {
   const importRows = async (rows: (string | null)[][]) => {
     const { id } = await dryRun(admin, await xlsx([["Company name", "Roles", "GSTIN"], ...rows]));
     await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
+    return id;
   };
+  const partyRow = async (n: string) => (await db.query(`select tax_id, legal_name, address, gst_problem from parties where name = $1`, [name(n)])).rows[0];
 
   it("keeps what is wrong with a GSTIN on the party, and clears it when a re-import fixes it", async () => {
     const wrongCheck = ACME.slice(0, 14) + (ACME[14] === "A" ? "B" : "A");
@@ -180,6 +195,43 @@ describe("party GST problems and removal", () => {
     // The same party with a GSTIN that is on the register: the problem goes, and the details come.
     await importRows([[name("Unknown"), "Vendor", FIXED]]);
     expect((await list()).find((p) => p.name === name("Unknown"))!.gstProblem).toBeNull();
+  });
+
+  it("keeps a stored problem when a later lookup fails for another reason", async () => {
+    await importRows([[name("Lapsed"), "Vendor", LAPSED]]);
+    expect((await partyRow("Lapsed")).gst_problem).toContain("cancelled");
+    down = true;
+    try {
+      await importRows([[name("Lapsed"), "Vendor", LAPSED]]);
+    } finally {
+      down = false;
+    }
+    expect((await partyRow("Lapsed")).gst_problem).toContain("cancelled");
+    expect((await list()).find((p) => p.name === name("Lapsed"))!.gstProblem).toContain("cancelled");
+  });
+
+  it("empties what was saved from the old GSTIN when the GSTIN changes, even if the lookup then fails", async () => {
+    await importRows([[name("Mover"), "Vendor", G1]]);
+    expect(await partyRow("Mover")).toMatchObject({ tax_id: G1, legal_name: "ONE LTD", address: "1 First Road" });
+    down = true;
+    try {
+      await importRows([[name("Mover"), "Vendor", G2]]);
+    } finally {
+      down = false;
+    }
+    expect(await partyRow("Mover")).toMatchObject({ tax_id: G2, legal_name: null, address: null, gst_problem: null });
+    await importRows([[name("Mover"), "Vendor", G2]]);
+    expect(await partyRow("Mover")).toMatchObject({ legal_name: "TWO LTD", address: "2 Second Road" });
+  });
+
+  it("refuses to revert an import when another party now holds the GSTIN it would put back", async () => {
+    await importRows([[name("Holder"), "Vendor", G3]]);
+    const moved = await importRows([[name("Holder"), "Vendor", G4]]);
+    await importRows([[name("Taker"), "Vendor", G3]]);
+    const res = await admin.post(`/api/v1/imports/batches/${moved}/revert`);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain(`GSTIN ${G3} is now held by party ${name("Taker")}`);
+    expect((await partyRow("Holder")).tax_id).toBe(G4);
   });
 
   it("shows a check digit problem for a party that was saved before the lookup existed", async () => {
