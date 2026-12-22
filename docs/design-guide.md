@@ -1,6 +1,6 @@
 # Design: how to use it
 
-For anyone trying the Design screen on the demo data (Whitefield Residences, `WFR-01`). The rules behind it are in `docs/adr/0035-design-files.md` and `docs/domain-model.md` section 16.1; the CAD viewer is in `docs/adr/0036-dxf-viewer.md`.
+For anyone trying the Design screen on the demo data (Whitefield Residences, `WFR-01`). The rules behind it are in `docs/adr/0043-design-files.md` and `docs/domain-model.md` section 16.1; the CAD viewer is in `docs/adr/0036-dxf-viewer.md`.
 
 ## What is there after seeding
 

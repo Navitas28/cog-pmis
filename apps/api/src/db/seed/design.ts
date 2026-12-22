@@ -1,5 +1,5 @@
 /**
- * Design files on the demo projects (domain model 16, ADR 0035): folders on both, and on the building project
+ * Design files on the demo projects (domain model 16, ADR 0043): folders on both, and on the building project
  * WFR-01 a small set of files in every status, so each screen and button can be tried without uploading first.
  * The files are real: a generated PDF per version, a photo and a small DXF drawing, written to object storage.
  * If storage cannot be reached, the files are skipped with a warning and only the folders are seeded.

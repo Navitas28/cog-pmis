@@ -43,7 +43,7 @@ interface Task {
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
 
-/** Design files (domain model 16, ADR 0035) on the seeded demo tenant and local object storage. */
+/** Design files (domain model 16, ADR 0043) on the seeded demo tenant and local object storage. */
 describe("design", () => {
   let app: INestApplication;
   let pm: Agent;

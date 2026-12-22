@@ -1,6 +1,6 @@
 {
-  "id": "c9b0aa5f-335a-43af-8a61-1856325c5eac",
-  "prevId": "c8733208-808d-4370-a9fa-3c1ae0ad32e7",
+  "id": "b8fbff94-6c62-4f94-9216-3a3f7af00b3b",
+  "prevId": "8ff0858f-1f0f-47e8-9bd1-10cf74c843e2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5749,6 +5749,12 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "lookups": {
+          "name": "lookups",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7023,189 +7029,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.model_mappings": {
-      "name": "model_mappings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "placement_id": {
-          "name": "placement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_key": {
-          "name": "source_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "level_node_id": {
-          "name": "level_node_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "node_id": {
-          "name": "node_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "model_mappings_per_level": {
-          "name": "model_mappings_per_level",
-          "columns": [
-            {
-              "expression": "placement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "level_node_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"model_mappings\".\"level_node_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "model_mappings_whole": {
-          "name": "model_mappings_whole",
-          "columns": [
-            {
-              "expression": "placement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"model_mappings\".\"level_node_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "model_mappings_tenant_id_tenants_id_fk": {
-          "name": "model_mappings_tenant_id_tenants_id_fk",
-          "tableFrom": "model_mappings",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "model_mappings_placement_id_model_placements_id_fk": {
-          "name": "model_mappings_placement_id_model_placements_id_fk",
-          "tableFrom": "model_mappings",
-          "tableTo": "model_placements",
-          "columnsFrom": [
-            "placement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "model_mappings_level_node_id_location_nodes_id_fk": {
-          "name": "model_mappings_level_node_id_location_nodes_id_fk",
-          "tableFrom": "model_mappings",
-          "tableTo": "location_nodes",
-          "columnsFrom": [
-            "level_node_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "model_mappings_node_id_location_nodes_id_fk": {
-          "name": "model_mappings_node_id_location_nodes_id_fk",
-          "tableFrom": "model_mappings",
-          "tableTo": "location_nodes",
-          "columnsFrom": [
-            "node_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "model_mappings_kind": {
-          "name": "model_mappings_kind",
-          "value": "\"model_mappings\".\"kind\" in ('layer', 'region', 'ifc_storey', 'ifc_space')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.model_placement_levels": {
       "name": "model_placement_levels",
       "schema": "",
@@ -7254,22 +7077,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "model_placement_levels_regions": {
-          "name": "model_placement_levels_regions",
-          "columns": [
-            {
-              "expression": "level_node_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"model_placement_levels\".\"provides_regions\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -7395,13 +7202,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "region_pattern": {
-          "name": "region_pattern",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{label}'"
         },
         "transform": {
           "name": "transform",
@@ -7618,12 +7418,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "placement_id": {
-          "name": "placement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7716,29 +7510,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "node_shapes_placement_id_model_placements_id_fk": {
-          "name": "node_shapes_placement_id_model_placements_id_fk",
-          "tableFrom": "node_shapes",
-          "tableTo": "model_placements",
-          "columnsFrom": [
-            "placement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "node_shapes_provenance": {
-          "name": "node_shapes_provenance",
-          "value": "\"node_shapes\".\"source\" = 'generated' or \"node_shapes\".\"placement_id\" is not null"
-        },
         "node_shapes_source": {
           "name": "node_shapes_source",
           "value": "\"node_shapes\".\"source\" in ('generated', 'dxf', 'ifc')"
@@ -8517,6 +8294,42 @@
           "primaryKey": false,
           "notNull": false
         },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trade_name": {
+          "name": "trade_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_status": {
+          "name": "gst_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_problem": {
+          "name": "gst_problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8525,7 +8338,30 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "parties_tenant_gstin": {
+          "name": "parties_tenant_gstin",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tax_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"parties\".\"tax_id\" ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "parties_tenant_id_tenants_id_fk": {
           "name": "parties_tenant_id_tenants_id_fk",
@@ -9132,150 +8968,6 @@
           "tableTo": "identities",
           "columnsFrom": [
             "closed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.plan_regions": {
-      "name": "plan_regions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "placement_id": {
-          "name": "placement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ring": {
-          "name": "ring",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "plan_regions_key": {
-          "name": "plan_regions_key",
-          "columns": [
-            {
-              "expression": "placement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "plan_regions_tenant_id_tenants_id_fk": {
-          "name": "plan_regions_tenant_id_tenants_id_fk",
-          "tableFrom": "plan_regions",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "plan_regions_project_id_projects_id_fk": {
-          "name": "plan_regions_project_id_projects_id_fk",
-          "tableFrom": "plan_regions",
-          "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "plan_regions_placement_id_model_placements_id_fk": {
-          "name": "plan_regions_placement_id_model_placements_id_fk",
-          "tableFrom": "plan_regions",
-          "tableTo": "model_placements",
-          "columnsFrom": [
-            "placement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "plan_regions_created_by_identities_id_fk": {
-          "name": "plan_regions_created_by_identities_id_fk",
-          "tableFrom": "plan_regions",
-          "tableTo": "identities",
-          "columnsFrom": [
-            "created_by"
           ],
           "columnsTo": [
             "id"

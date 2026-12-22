@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from "@nestjs/common";
 import { VERTICAL_KEYS } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
@@ -38,6 +38,14 @@ export class LookupsController {
   @Permission("projects", "view")
   parties(@Ctx() ctx: RequestContext, @Query("role") role?: string) {
     return this.projects.parties(ctx, role);
+  }
+
+  /** Removes a party nobody uses: company settings, Parties (ADR 0035). */
+  @Delete("parties/:id")
+  @HttpCode(204)
+  @Permission("settings", "edit")
+  async removeParty(@Ctx() ctx: RequestContext, @Param("id", ParseUUIDPipe) id: string) {
+    await this.projects.removeParty(ctx, id);
   }
 
   @Get("portfolio-groups")

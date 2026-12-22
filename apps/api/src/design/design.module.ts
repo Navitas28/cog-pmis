@@ -10,7 +10,7 @@ import { DesignLinksService } from "./design-links.service";
 import { DesignService } from "./design.service";
 import { DesignSweep } from "./design-sweep";
 
-/** Design files, their versions and the design freeze (domain model 16, ADR 0035): review work is handed out as tasks. */
+/** Design files, their versions and the design freeze (domain model 16, ADR 0043): review work is handed out as tasks. */
 @Module({
   imports: [TasksModule],
   controllers: [DesignController],

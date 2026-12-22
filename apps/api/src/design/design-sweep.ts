@@ -12,7 +12,7 @@ export const DESIGN_SWEEP_QUEUE = "design.sweep";
 export const DESIGN_SWEEP_CRON = "30 2 * * *";
 
 /**
- * Daily clean-up of design uploads (ADR 0035). Two things are left behind when an upload or a storage delete does not
+ * Daily clean-up of design uploads (ADR 0043). Two things are left behind when an upload or a storage delete does not
  * finish: a version row that never became ready, and bytes in storage that no version row points at. Safe to run twice
  * and on many API instances at once: every step only removes what is already unwanted.
  */

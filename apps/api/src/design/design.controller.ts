@@ -20,7 +20,7 @@ import { DesignLinksService } from "./design-links.service";
 import { DesignService } from "./design.service";
 
 /**
- * Design files of a project (domain model 16, ADR 0035). Deciding a version also needs someone other than its
+ * Design files of a project (domain model 16, ADR 0043). Deciding a version also needs someone other than its
  * uploader; the service checks that and the freeze.
  */
 @Controller("projects/:projectId/design")

@@ -1,5 +1,5 @@
 /**
- * Design contracts (domain model 16, ADR 0035): drawings and specifications as files in folders, each a chain of
+ * Design contracts (domain model 16, ADR 0043): drawings and specifications as files in folders, each a chain of
  * versions with a review status, ending in a freeze of the whole design. Shared by the API and the web app.
  */
 import { z } from "zod";

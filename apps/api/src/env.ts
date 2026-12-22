@@ -92,6 +92,13 @@ export function trustProxyHops(value: string | undefined): number | undefined {
   return Number(value.trim());
 }
 
+/** A timeout in milliseconds from a variable (3 to `maxDigits` digits), or the default when it is not set. Throws on anything else, so the API refuses to start. */
+function timeoutFrom(env: NodeJS.ProcessEnv, name: string, fallback: number, maxDigits: number): number {
+  const t = env[name]?.trim();
+  if (t && !new RegExp(`^\\d{3,${maxDigits}}$`).test(t)) throw new Error(`${name} must be a number of milliseconds, not "${t}"`);
+  return t ? Number(t) : fallback;
+}
+
 /** How long the API waits for the schedule converter by default: a little longer than the converter's own limit. */
 export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
 
@@ -114,9 +121,26 @@ export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
     url = raw.replace(/\/+$/, "");
   }
-  const t = env.SCHEDULE_CONVERTER_TIMEOUT_MS?.trim();
-  if (t && !/^\d{3,7}$/.test(t)) throw new Error(`SCHEDULE_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
-  return { url, timeoutMs: t ? Number(t) : SCHEDULE_CONVERTER_TIMEOUT_MS };
+  return { url, timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
+}
+
+/** How long one GST lookup may take by default: the provider's own answers are slow, about six seconds. */
+export const GST_LOOKUP_TIMEOUT_MS = 20_000;
+/** The lookup provider's host when GST_LOOKUP_API_HOST is not set (ADR 0035). */
+export const GST_LOOKUP_DEFAULT_HOST = "gst-insights-api.p.rapidapi.com";
+
+/**
+ * GST_LOOKUP_API_KEY: the key of the GSTIN lookup provider (ADR 0035). Optional: without it a GSTIN in an import is
+ * stored as it is and the details are left for people to type. Secret; set it in the repo-root .env or the host's
+ * dashboard, never in code.
+ * GST_LOOKUP_API_HOST: the provider's host, a name without scheme or path (default GST_LOOKUP_DEFAULT_HOST).
+ * GST_LOOKUP_TIMEOUT_MS: how long one lookup may take, in milliseconds. Throws on a value that is not a host name or
+ * a number, so the API refuses to start.
+ */
+export function gstLookupConfig(env: NodeJS.ProcessEnv = process.env): { apiKey: string | null; host: string; timeoutMs: number } {
+  const host = env.GST_LOOKUP_API_HOST?.trim() || GST_LOOKUP_DEFAULT_HOST;
+  if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error(`GST_LOOKUP_API_HOST must be a host name such as ${GST_LOOKUP_DEFAULT_HOST}, not "${host}"`);
+  return { apiKey: env.GST_LOOKUP_API_KEY?.trim() || null, host, timeoutMs: timeoutFrom(env, "GST_LOOKUP_TIMEOUT_MS", GST_LOOKUP_TIMEOUT_MS, 6) };
 }
 
 /** How long the API waits for the CAD converter by default: a little longer than the converter's own limit of 120 s. */

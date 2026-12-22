@@ -2,7 +2,7 @@ import { type Browser, expect, test } from "@playwright/test";
 import { login, pick, watchConsole } from "./helpers";
 
 /**
- * Design files (domain model 16, ADR 0035) on the seeded building project: one project manager uploads a drawing and a
+ * Design files (domain model 16, ADR 0043) on the seeded building project: one project manager uploads a drawing and a
  * new version, another approves it, the design is frozen and then reopened.
  */
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n") });

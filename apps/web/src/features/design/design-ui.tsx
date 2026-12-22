@@ -43,7 +43,7 @@ interface Started {
 }
 
 /**
- * Uploads one design file in the three steps of ADR 0035: the API records it and gives a signed link, the browser
+ * Uploads one design file in the three steps of ADR 0043: the API records it and gives a signed link, the browser
  * sends the bytes straight to storage, and the API checks them. `fileId` makes it a new version of that file.
  */
 export async function uploadDesignFile(projectId: string, file: File, details: { folderId?: string; fileId?: string; name?: string; fileType?: string | null; note?: string | null }, onProgress?: (fraction: number) => void) {

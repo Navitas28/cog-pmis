@@ -45,7 +45,7 @@ const named = (id: unknown, name: unknown): Named | null => (id ? { id: String(i
 const DECIDABLE: DesignStatus[] = ["draft", "reviewed"];
 
 /**
- * Design files (domain model 16, ADR 0035). A file is a chain of versions; each version is draft, then optionally
+ * Design files (domain model 16, ADR 0043). A file is a chain of versions; each version is draft, then optionally
  * reviewed, then approved or rejected, and an approved one can be rejected by the customer. Approving needs someone
  * other than the uploader. When every file's latest version is approved the design can be frozen.
  */

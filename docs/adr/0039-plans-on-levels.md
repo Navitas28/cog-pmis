@@ -2,7 +2,7 @@
 
 Date: 2026-12-18.
 Status: accepted (slices 5 and 6).
-Amends ADR 0027 and ADR 0035.
+Amends ADR 0027 and ADR 0043.
 Plan: `docs/plans/unified-cad-viewer.md`.
 
 ## Context

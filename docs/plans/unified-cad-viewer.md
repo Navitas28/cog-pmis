@@ -3,7 +3,7 @@
 Date: 2026-12-17. Status: proposed, for the product owner's review.
 Slice 0 done on `daily-report` (2026-12-18): freeze locks, storage deletes after commit, daily sweep, labels, DWG removed from the browser, e2e moved to `e2e/design-viewer.spec.ts`. Shortcut numbers in this plan run one lower than `docs/shortcuts.md`, where the daily report took 145 (design is 146 to 152 there, and the interim rows are 153 and 154).
 Written against `origin/main` at 56d3ce2 (the local `main` checkout was behind it) and `origin/feature/design-module` at 12878f8 (PR #13).
-Serves two screens with one capability: the 3D space (ADR 0027, `docs/plans/3d-project-space.md`, `docs/plans/3d-space-phase-a*.md`) and the design module (PR #13: ADR 0035 and 0036, `docs/plans/design-module.md`).
+Serves two screens with one capability: the 3D space (ADR 0027, `docs/plans/3d-project-space.md`, `docs/plans/3d-space-phase-a*.md`) and the design module (PR #13: ADR 0043 and 0036, `docs/plans/design-module.md`).
 Un-pauses backlog H1 (2D CAD plans, DWG and DXF) and covers H2 (IFC, optional), with H5 (documents in the node panel) along the way.
 
 ## 0. Fixed decisions (product owner, 2026-12-17)
@@ -329,7 +329,7 @@ Risk: low to do, high in what it may reveal.
 
 ### Slice 2 - Server conversion and derived files
 
-Scope: `services/cad-converter/` (server, normaliser chosen in slice 1, region extraction v1, thumbnail), `packages/shared/src/cad-drawing.ts`, `packages/shared/src/cad/tessellate.ts`, `apps/api/src/design/cad/*`, `design_derivations` and `design_artifacts` (migration `0006_design_derivations.sql`), storage keys, derived route, `env.ts` (`CAD_CONVERTER_URL`), `docker-compose.yml`, `.railway/railway.ts`, `docs/plans/docker-deployment.md` sections 5, 7, 8 and 13, ADR 0037.
+Scope: `services/cad-converter/` (server, normaliser chosen in slice 1, region extraction v1, thumbnail), `packages/shared/src/cad-drawing.ts`, `packages/shared/src/cad/tessellate.ts`, `apps/api/src/design/cad/*`, `design_derivations` and `design_artifacts` (migration `0009_design_derivations.sql`), storage keys, derived route, `env.ts` (`CAD_CONVERTER_URL`), `docker-compose.yml`, `.railway/railway.ts`, `docs/plans/docker-deployment.md` sections 5, 7, 8 and 13, ADR 0037.
 The design file page shows the derivation status ("Preparing the drawing", failed with the reason and "Try again"), and the list shows thumbnails.
 DWG then opens in the interim viewer through `converted.dxf` (shortcut 153 paid).
 Acceptance:
@@ -339,7 +339,7 @@ Acceptance:
 - Playwright: upload a DWG fixture, see "Preparing the drawing", then the drawing.
 Risk: medium (LibreDWG build, Railway memory).
 
-> **Slices 2 and 3 done (2026-12-18).** Built as written, with these differences: the drawing document has no `blocks` or `inserts` (the converter expands them) and gains `areas`; DWG is read by LibreDWG as WebAssembly in a worker thread, not `dwg2dxf` under `prlimit` (ADR 0037); the migration is `0007_design_derivations.sql`; existing versions are queued at API start; the 3D space shows a notice without WebGL and keeps its table; picking (`RegionIndex`) is built and tested but no screen uses it yet. Not done: the list thumbnails, the speed measurements of the acceptance list, a DWG fixture committed for tests (client files stay out of the repo; the real-DWG test runs where `docs/samples/cad` exists). Plan shortcut numbers 152 to 158 are 153 to 160 in `docs/shortcuts.md`; 153 and 154 are paid.
+> **Slices 2 and 3 done (2026-12-18).** Built as written, with these differences: the drawing document has no `blocks` or `inserts` (the converter expands them) and gains `areas`; DWG is read by LibreDWG as WebAssembly in a worker thread, not `dwg2dxf` under `prlimit` (ADR 0037); the migration is `0010_design_derivations.sql`; existing versions are queued at API start; the 3D space shows a notice without WebGL and keeps its table; picking (`RegionIndex`) is built and tested but no screen uses it yet. Not done: the list thumbnails, the speed measurements of the acceptance list, a DWG fixture committed for tests (client files stay out of the repo; the real-DWG test runs where `docs/samples/cad` exists). Plan shortcut numbers 152 to 158 are 153 to 160 in `docs/shortcuts.md`; 153 and 154 are paid.
 
 ### Slice 3 - Shared R3F renderer replacing `dxf-viewer`
 
@@ -353,7 +353,7 @@ Acceptance:
 - The largest sample opens in under 3 s after the derivation is ready and pans smoothly on the development laptop (measured and recorded in ADR 0038).
 Risk: medium (text quality and performance on big sheets).
 
-> **Slice 4 done (2026-12-18).** Migration `0008_design_file_nodes.sql`; the files of a location come from `GET .../design/files?node=` (the location and everything below it through `ltree`); the panel counts them from that list rather than from the node summary (shortcut 161, which replaces 106); the link picker is on the file page (`Link` / `Change links`). Tested in `apps/api/test/design-nodes.test.ts` and in `e2e/design-viewer.spec.ts`.
+> **Slice 4 done (2026-12-18).** Migration `0011_design_file_nodes.sql`; the files of a location come from `GET .../design/files?node=` (the location and everything below it through `ltree`); the panel counts them from that list rather than from the node summary (shortcut 161, which replaces 106); the link picker is on the file page (`Link` / `Change links`). Tested in `apps/api/test/design-nodes.test.ts` and in `e2e/design-viewer.spec.ts`.
 
 ### Slice 4 - Node links, Drawings tab, Open in 3D
 
@@ -365,7 +365,7 @@ Acceptance:
 Pays back 106 (H5).
 Risk: low.
 
-> **Slice 5 done in part (2026-12-18).** Done: migration `0009_model_placements.sql`, `space-frame.ts` and `cad-placement.ts` in shared, `GET/PUT/DELETE /projects/:id/space/plans`, the placement card and modal on the file page, `CadPlanLayer`, the Plans toggle and the `plans` URL param, ADR 0039, tests (math, API, e2e screenshot). Not done: holes in footprints in `massing.ts` (shortcut 110 stays), a seeded typical plan for the plan's screenshot (the e2e places the seeded staircase drawing instead), the unit-test of the frame round trip in shared (it stays in the web tests through the re-export). Shortcuts 162 and 163 are new.
+> **Slice 5 done in part (2026-12-18).** Done: migration `0012_model_placements.sql`, `space-frame.ts` and `cad-placement.ts` in shared, `GET/PUT/DELETE /projects/:id/space/plans`, the placement card and modal on the file page, `CadPlanLayer`, the Plans toggle and the `plans` URL param, ADR 0039, tests (math, API, e2e screenshot). Not done: holes in footprints in `massing.ts` (shortcut 110 stays), a seeded typical plan for the plan's screenshot (the e2e places the seeded staircase drawing instead), the unit-test of the frame round trip in shared (it stays in the web tests through the re-export). Shortcuts 162 and 163 are new.
 
 ### Slice 5 - Plan on a level, with reference points
 
@@ -376,7 +376,7 @@ Acceptance:
 - Playwright screenshot: the seeded typical plan on an isolated level lines up with the footprint at the top camera preset.
 Risk: medium (the placement screen's usability).
 
-> **Slice 6 done in part (2026-12-18).** Migrations `0010_model_mappings.sql` and `0011_placement_pattern.sql`; shared `cad-regions.ts` (names, pattern, matching); `GET/PUT /space/plans/:id/mapping` and `POST /space/plans/:id/update`; the mapping screen (layer roles, pattern, per level region to node) and "Update to V3" on the placement card; region prisms in `Regions.tsx`. Not done: 6b (`plan_regions` and the pick-inside tool), holes (shortcut 110), the pack-wide check of a typical plan on levels 1 to 9 with a real DWG (the tests use a fixture and the seeded staircase drawing). Shortcuts 107 and 108 are reworded, 164 is new.
+> **Slice 6 done in part (2026-12-18).** Migrations `0013_model_mappings.sql` and `0014_placement_pattern.sql`; shared `cad-regions.ts` (names, pattern, matching); `GET/PUT /space/plans/:id/mapping` and `POST /space/plans/:id/update`; the mapping screen (layer roles, pattern, per level region to node) and "Update to V3" on the placement card; region prisms in `Regions.tsx`. Not done: 6b (`plan_regions` and the pick-inside tool), holes (shortcut 110), the pack-wide check of a typical plan on levels 1 to 9 with a real DWG (the tests use a fixture and the seeded staircase drawing). Shortcuts 107 and 108 are reworded, 164 is new.
 
 ### Slice 6 - Regions and model mapping
 
@@ -391,7 +391,7 @@ Acceptance (backlog H1):
 Pays back 107, 108 (DXF and DWG), 110.
 Risk: medium to high (real drawings are messy; slice 1 sets the expectation).
 
-> **Slice 6b done (2026-12-18).** Pick-inside (`faces.ts`, `PickInsidePanel.tsx`), `plan_regions` (migration `0012_plan_regions.sql`), `POST/DELETE /space/plans/:id/regions`, the label rule in the converter (version 2). Tested on the real first floor sheet: 30 rooms picked in 8 s, 30 valid shapes written whose areas equal the picked areas; see ADR 0039 for what the layers and openings do to the result. Not done: a flat-level region for repeated room names (shortcut 166) and holes (110).
+> **Slice 6b done (2026-12-18).** Pick-inside (`faces.ts`, `PickInsidePanel.tsx`), `plan_regions` (migration `0015_plan_regions.sql`), `POST/DELETE /space/plans/:id/regions`, the label rule in the converter (version 2). Tested on the real first floor sheet: 30 rooms picked in 8 s, 30 valid shapes written whose areas equal the picked areas; see ADR 0039 for what the layers and openings do to the result. Not done: a flat-level region for repeated room names (shortcut 166) and holes (110).
 
 ### Slice 7 - PDF pages and pins
 

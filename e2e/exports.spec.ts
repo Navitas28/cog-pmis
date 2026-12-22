@@ -90,7 +90,7 @@ test("parties list in the company settings exports with its role filter", async 
   await page.screenshot({ path: "test-results/exports-parties.png", fullPage: true });
   const parties = await download(page, () => exportButton(page).click());
   expect(parties.name).toBe("navkar-parties.xlsx");
-  expect(parties.header).toEqual(["Name", "Roles", "Tax id"]);
+  expect(parties.header).toEqual(["Name", "Roles", "GSTIN", "Legal name", "Trade name", "Address", "State", "GST status"]);
   expect(parties.rows.length).toBe(customers);
   expect(parties.rows.every((r) => r[1] === "Customer")).toBe(true);
   noErrors();

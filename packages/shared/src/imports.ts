@@ -97,6 +97,8 @@ export interface ImportFieldView {
   group?: string;
   /** Matched automatically and not shown on the mapping step: a column a file reader writes for the import itself. */
   hidden?: true;
+  /** Filled by a lookup during the import (with `hidden`): the check step shows it as text, in a column of its own. */
+  lookedUp?: true;
 }
 
 /** The file read with a sheet and header row: what the mapping step needs. */

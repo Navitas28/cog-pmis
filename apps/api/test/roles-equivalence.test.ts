@@ -145,6 +145,8 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "DailyReportController.startPhotos": "any",
   "DailyReportController.completePhotos": "any",
   "DailyReportController.removePhoto": "any",
+  // Removing a party nobody uses (ADR 0035): company settings, which only admins may change.
+  "LookupsController.removeParty": ["admin"],
   // Taking a wrong payment back (needs delete on running bills).
   "BillsController.reverseReceipt": ["project_manager"],
   "BillsController.reopen": ["project_manager"],
@@ -241,7 +243,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "SnagsController.uploads": "any",
   "SnagsController.complete": "any",
   "SnagsController.photo": "any",
-  // Design files (ADR 0035). The project manager does everything; the site engineer only looks. The service adds the
+  // Design files (ADR 0043). The project manager does everything; the site engineer only looks. The service adds the
   // rule that nobody decides a version they uploaded, and that a frozen design does not change.
   "DesignController.overview": "any",
   "DesignController.createFolder": ["project_manager"],

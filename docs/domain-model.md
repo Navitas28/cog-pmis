@@ -114,6 +114,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Help video | A short narrated video for customers that shows one task from start to finish, numbered "playlist.video" (3.3). Generated from code: a script performs the steps on an invented sample company while a synthetic voice reads customer-worded narration, separate from the tester guides. Listed in `docs/guides/videos.json` and hosted on the Cognecto YouTube channel (ADR 0031). |
 | Test checklist | Each tester's state of every walkthrough step in a test company: not started, passed, failed or blocked, with a note saying what failed or blocked it. Keyed by the step's permanent id (ADR 0029); the company's admins see every tester's progress. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
+| GSTIN | The 15-character GST registration number. Held in a party's GSTIN field, once per tenant; two digits of state code, the holder's PAN, an entity number, "Z" and a check character (ADR 0035). |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
 | Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |
 | Project | One delivery commitment to one customer, with its own team, location tree, contracts and schedule. |
@@ -310,6 +311,8 @@ Rules:
 - One **Party** entity for every organisation: the tenant's own company, customers, vendors, subcontractors, consultants.
 - A party has roles (customer, vendor, subcontractor, consultant) and can hold several.
 - A party has billing entities (legal name, tax registration, address), because one company can bill from several registrations.
+- A party keeps what the GST records say about its GSTIN: legal name, trade name, address, state and status.
+- The party import fills them from a lookup when a row has a GSTIN; a GSTIN is never required (ADR 0035).
 - A party is added to a project with a project role and a scope (for example "Orders", "Snags").
 - Vendor-level data: rate contracts, performance history (quality issues, delays), documents.
 
@@ -685,7 +688,7 @@ Violations are flagged.
   The system writes the report, branded per tenant.
 - **Built (ADR 0041):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
   Schedule and Progress read the same entries, so an activity's figure in the report is its linked work's, never a second number.
-  Manpower, equipment and materials consumed are not built yet (shortcut 145).
+  Manpower, equipment and materials consumed are not built yet (shortcut 169).
 
 ### 12.6 Period review
 
@@ -837,7 +840,7 @@ Quality is continuous, not only a final snag stage.
 - **Correspondence:** formal letters logged with reference numbers and linked entities.
 - CAD and GIS files are documents too, with extra spatial processing (see [section 18](#18-spatial-viewer)).
 
-### 16.1 Design files (ADR 0035)
+### 16.1 Design files (ADR 0043)
 
 The design side of a project, as RDash shows it: folder tabs, files with versions and a review status, and a freeze.
 

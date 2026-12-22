@@ -1,4 +1,4 @@
-/** Design files as the API returns them (domain model 16, ADR 0035). */
+/** Design files as the API returns them (domain model 16, ADR 0043). */
 import type { DerivationView } from "./cad-drawing.js";
 import type { DesignEventKind, DesignStage, DesignStatus } from "./design.js";
 

@@ -1,4 +1,4 @@
-# ADR 0035 - Design files: versions, a review status per version, and a project freeze
+# ADR 0043 - Design files: versions, a review status per version, and a project freeze
 
 Date: 2026-12-17.
 Status: accepted.

@@ -464,7 +464,7 @@ export class ImportsService implements OnModuleInit {
 
   private async runDryRun(scope: ImportScope, batch: Batch, table?: ImportTable) {
     const t = table ?? readTable(await this.bookOf(batch), batch.sheet!);
-    const { rows, warnings: found } = await this.plan(scope, batch, t, this.db);
+    const { rows, warnings: found } = await this.plan({ ...scope, phase: "check" }, batch, t, this.db);
     const warnings = [
       ...ignoredColumns(scope.definition, headerCells(t, batch.headerRow), scope.label, scope.ctx.access.fields).map((c) => `Column "${c.header}" is not read: your role does not see this field.`),
       ...found,
@@ -492,7 +492,7 @@ export class ImportsService implements OnModuleInit {
       const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
       if (!locked || !["validated", "committing"].includes(locked.status)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
       await this.lockEntity(tx, scope.ctx.tenantId, locked);
-      const { rows } = await this.plan(scope, locked, table, tx);
+      const { rows } = await this.plan({ ...scope, phase: "commit" }, locked, table, tx);
       const write = rows.filter((r) => r.action === "create" || r.action === "update");
       if (write.length) await adapter.apply(scope, tx, write);
       // A created row names its record, unless the adapter wrote it elsewhere (and said where in a warning).
@@ -759,6 +759,7 @@ export class ImportsService implements OnModuleInit {
         guidance: fieldGuidance(f, ctxDef),
         ...(f.group ? { group: withLabels(f.group, scope.label) } : {}),
         ...(f.importHidden ? { hidden: true as const } : {}),
+        ...(f.lookedUp ? { lookedUp: true as const } : {}),
       })),
       mapping,
       ignored: ignoredColumns(scope.definition, headers, scope.label, ctx.access.fields),

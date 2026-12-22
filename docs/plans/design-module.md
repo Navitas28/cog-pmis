@@ -3,7 +3,7 @@
 Date: 2026-12-17.
 Branch `order-and-client-billing`.
 Source: "RDASH - Complete Product Functional Documentation", section 4.4 (pages 18 to 20), the Design rows of the role grid (page 59), feature DES-05/07 (page 54) and workflow WF-03.
-Why it works this way: `docs/adr/0035-design-files.md`.
+Why it works this way: `docs/adr/0043-design-files.md`.
 Where it sits in the larger plan: phase 4 of `docs/plans/rdash-parity.md`.
 
 ## 1. What RDASH does (Verified in the recording)
@@ -36,7 +36,7 @@ We build the same structure on our model, with no vertical words in code: a **fo
 | File with V1..Vn | `design_files` (numbered DSG-001 per project) and `design_versions` |
 | Statuses | `draft`, `reviewed`, `approved`, `rejected`, `client_rejected` on a version; a file shows its latest version's status |
 | Design Freeze stage and status history | `design_freezes`, one row per freeze, with who reopened it; the project's design status is derived: pending, in review, frozen |
-| Permission grid | Module `design` (view, create, edit, delete, approve, reject) and module `design_freeze` (view, edit). See ADR 0035 for what each action means |
+| Permission grid | Module `design` (view, create, edit, delete, approve, reject) and module `design_freeze` (view, edit). See ADR 0043 for what each action means |
 | Comment thread | The existing comments (ADR 0022) on entity type `design_file` |
 | Notifications | Tasks for the reviewer and for the person who must rework (ADR 0022 already notifies and emails tasks) |
 
@@ -63,7 +63,7 @@ We build the same structure on our model, with no vertical words in code: a **fo
 8. Deleting a file removes its bytes and comments and cancels its open tasks; it is refused when the design is frozen.
    A folder can be deleted only when empty.
 
-## 4. Database (migration `0006_design.sql`)
+## 4. Database (migration `0009_design.sql`)
 
 New tables: `design_folders`, `design_files`, `design_versions`, `design_events`, `design_freezes`.
 All carry `tenant_id` and `project_id` (versions and events through their file), all queries filter by them.
@@ -109,5 +109,5 @@ Pins on drawings, per-status view rights, a separate "mark reviewed" right, clie
    Done when `apps/api/test/design.test.ts` passes: upload and complete, versions, status flow, maker-checker, tasks, freeze and reopen, tenant isolation, permissions.
 4. Web pages.
    Done when the Playwright test `e2e/design.spec.ts` uploads a file, approves it as another user and freezes.
-5. Docs: ADR 0035, domain model section 16, shortcuts, demo script.
+5. Docs: ADR 0043, domain model section 16, shortcuts, demo script.
    `npm run check` passes.

@@ -8,7 +8,7 @@
 export const projectPrefix = (tenantId: string, projectId: string) => `${tenantId}/${projectId}/`;
 export const mediaPrefix = (tenantId: string, projectId: string, mediaId: string) => `${projectPrefix(tenantId, projectId)}media/${mediaId}/`;
 
-/** One design file version (ADR 0035): `{tenantId}/{projectId}/design/{versionId}/{file name}`. The name is cleaned; ids are server-made. */
+/** One design file version (ADR 0043): `{tenantId}/{projectId}/design/{versionId}/{file name}`. The name is cleaned; ids are server-made. */
 /** Everything design files of one project keep in storage: one sub-folder per version. */
 export const designPrefix = (tenantId: string, projectId: string) => `${projectPrefix(tenantId, projectId)}design/`;
 export const designVersionPrefix = (tenantId: string, projectId: string, versionId: string) => `${projectPrefix(tenantId, projectId)}design/${versionId}/`;

@@ -6,7 +6,7 @@ See `docs/plans/unified-cad-viewer.md`.
 
 ## Context
 
-Design files (ADR 0035) include CAD drawings, and people expect to look at one without installing a CAD app.
+Design files (ADR 0043) include CAD drawings, and people expect to look at one without installing a CAD app.
 Browsers draw PDFs and photos themselves; a CAD file needs a viewer library.
 The libraries that read DWG (the closed AutoCAD format) are built on libredwg, which is licensed GPL-3.0.
 Shipping that to every user's browser is distribution under the GPL, so the product owner decided (2026-12-17) that no GPL code reaches a browser: DWG is converted on the server, by a separate program, in a later step.
