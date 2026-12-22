@@ -62,6 +62,16 @@ describe("normalise", () => {
     expect(room!.area).toBeGreaterThan(10_000_000);
   });
 
+  it("gives the same rooms the same keys in a version whose extents differ", () => {
+    // The next version of the sheet: the same rooms, and more drawn well to one side of them.
+    const added = Array.from({ length: 40 }, (_, i) => ["0", "LINE", "8", "WALLS", "10", String(20_000 + i * 500), "20", "0", "11", String(20_000 + i * 500), "21", "9000"].join("\n")).join("\n");
+    const text = FIXTURE.replace(/\r\n/g, "\n").replace(/(\nENTITIES\n[\s\S]*?)(\n\s*0\nENDSEC)/, `$1\n${added}$2`);
+    const next = normalise({ text, fileName: "plan.dxf", format: "dxf", converter: "test" });
+    expect(next.offset).not.toEqual(d.offset);
+    expect(d.regions.length).toBeGreaterThan(0);
+    expect(next.regions.map((r) => r.key)).toEqual(expect.arrayContaining(d.regions.map((r) => r.key)));
+  });
+
   it("keeps numbers small with an offset and gives the viewer a fit box", () => {
     expect(d.robustExtents).not.toBeNull();
     expect(d.areas.length).toBeGreaterThan(0);

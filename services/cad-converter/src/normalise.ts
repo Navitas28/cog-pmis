@@ -64,6 +64,9 @@ export interface NormaliseInput {
   converter: string;
 }
 
+/** What a region's coordinates are rounded to before they are hashed into its key, in drawing units. */
+const KEY_STEP = 0.001;
+
 export function normalise(input: NormaliseInput): CadDrawing {
   const doc = parseDxf(input.text);
   return new Builder(doc, input).run();
@@ -585,7 +588,8 @@ class Builder {
       const area = Math.abs(ringArea(c.ring));
       if (!(area > tol * tol * 100) || area > maxArea) continue;
       const rounded: string[] = [];
-      for (let i = 0; i < c.ring.length; i++) rounded.push(String(Math.round(c.ring[i]! / tol)));
+      // The key must be the same in every version of the drawing, so its rounding may not depend on the extents.
+      for (let i = 0; i < c.ring.length; i++) rounded.push(String(Math.round(c.ring[i]! / KEY_STEP)));
       const key = createHash("sha1").update(`${this.layerNames[c.l]}|${rounded.join(",")}`).digest("hex").slice(0, 12);
       if (seen.has(key)) continue;
       seen.add(key);
