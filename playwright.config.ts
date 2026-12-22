@@ -1,4 +1,6 @@
 import { defineConfig, type Project } from "@playwright/test";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { converterUrl } from "./e2e/converter";
 
 /**
@@ -39,6 +41,9 @@ const apiEnv = {
   APP_URL: `http://localhost:${WEB_PORT}`,
   // The schedule converter from docker compose (ADR 0025), for MPP, XER, P6 XML and MPX schedules.
   SCHEDULE_CONVERTER_URL: converterUrl(),
+  // The GST lookup is answered by a stand-in (e2e/fake-gst-provider.mjs), never by the real provider.
+  GST_LOOKUP_API_KEY: "e2e-fake-key",
+  NODE_OPTIONS: `--import ${pathToFileURL(path.resolve(__dirname, "e2e/fake-gst-provider.mjs")).href}`,
   JOBS_WORKERS: "true",
   JOBS_POLL_SECONDS: "1",
   // A fixed test key for secrets sealed in job payloads (ADR 0020).

@@ -132,6 +132,7 @@ const KIND_TEXT: Record<NotificationKind, (L: ReturnType<typeof useLabels>) => {
   mention: (L) => ({ title: "Mentions", body: `Someone mentions you in a ${inSentence(L("comment"))}.` }),
   task_assigned: (L) => ({ title: `${L("task", "many")} given to you`, body: `Someone gives you a ${inSentence(L("task"))}, or a ${inSentence(L("task"))} is passed on to you.` }),
   task_reminder: (L) => ({ title: "Overdue reminders", body: `Once a day while a ${inSentence(L("task"))} of yours is past its due date.` }),
+  gst_lookup_done: (L) => ({ title: `GST details of imported ${L("party", "many")}`, body: `The GST details of an imported file's ${inSentence(L("party", "many"))} have been fetched, with any that are unknown or not active.` }),
 };
 
 type Choice = "default" | "on" | "off";

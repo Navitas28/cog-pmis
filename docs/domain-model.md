@@ -299,6 +299,7 @@ Rules:
 - A party has billing entities (legal name, tax registration, address), because one company can bill from several registrations.
 - A party keeps what the GST records say about its GSTIN: legal name, trade name, address, state and status.
 - The party import fills them from a lookup when a row has a GSTIN; a GSTIN is never required (ADR 0035).
+- A party whose details the lookup has not given yet is "GST details pending". A background job fetches them after the import, and the person who imported is told when the file is done. A pending vendor can still be picked for an order, labelled "GST not checked yet" (ADR 0035).
 - A party is added to a project with a project role and a scope (for example "Orders", "Snags").
 - Vendor-level data: rate contracts, performance history (quality issues, delays), documents.
 

@@ -3,12 +3,14 @@ import { type GstDetails, mapGstDetails } from "./gst-details";
 
 /**
  * A lookup that gave no details. `message` is for people; `aboutGstin` says the provider found the GSTIN itself
- * wanting (no such registration), not the key, the plan or the line.
+ * wanting (no such registration), not the key, the plan or the line. `quota` says the plan's limit is used up: no
+ * other GSTIN will be answered until the plan renews, so callers stop asking and try again later.
  */
 export class GstLookupError extends Error {
   constructor(
     message: string,
     readonly aboutGstin = false,
+    readonly quota = false,
   ) {
     super(message);
     this.name = "GstLookupError";
@@ -18,6 +20,8 @@ export class GstLookupError extends Error {
 /** How long an answer is reused, so the dry run and the commit of one import ask the provider once (ADR 0035). */
 const CACHE_MS = 60 * 60 * 1000;
 const CACHE_MAX = 2000;
+/** What the gateway says when the plan's limit is used up (HTTP 200 with `success: false`, or 403 "exceeded the MONTHLY quota"). */
+const QUOTA_USED_UP = /quota|rate limit|limit .*(exceed|reach|used)|exceed.*limit|too many requests/i;
 /** What the provider says when it has no registration for a GSTIN. */
 const NOT_FOUND = /invalid gst number|no gst details found/i;
 
@@ -70,9 +74,10 @@ export class GstLookupClient {
       } catch {
         /* a refusal without a JSON body */
       }
+      if (QUOTA_USED_UP.test(why)) throw new GstLookupError(`The GST lookup limit for this plan is used up.${why}`, false, true);
       throw new GstLookupError(`The GST lookup refused the key.${why}`);
     }
-    if (status === 429) throw new GstLookupError("The GST lookup limit for this plan is used up.");
+    if (status === 429) throw new GstLookupError("The GST lookup limit for this plan is used up.", false, true);
     // The provider answers an unknown GSTIN with HTTP 200 and `success: false` (below). A 400 or 404 is a wrong path or
     // host, not a fact about the GSTIN, so it is never kept against a party.
     if (status === 400 || status === 404) throw new GstLookupError(`The GST lookup does not accept this request (${status}). Check GST_LOOKUP_API_HOST.`);
@@ -89,6 +94,7 @@ export class GstLookupClient {
       const message = typeof o.message === "string" && o.message.trim() ? o.message.trim().slice(0, 200) : "";
       // Only the provider's "no such registration" is a fact about the GSTIN (it says "Invalid GST number! or No GST Details found").
       // Any other `success: false` (a quota, an outage) is the provider's own trouble: shown, never kept against a party or cached.
+      if (QUOTA_USED_UP.test(message)) throw new GstLookupError(`The GST lookup limit for this plan is used up: ${message}`, false, true);
       if (!NOT_FOUND.test(message)) throw new GstLookupError(message ? `The GST lookup failed: ${message}` : "The GST lookup failed.");
       const error = new GstLookupError(message, true);
       this.remember(gstin, error);

@@ -213,6 +213,8 @@ export class ProjectsService {
         gstStatus: p.gstStatus,
         // What the lookup found wrong with the GSTIN, or what its check digit shows without a lookup (ADR 0035).
         gstProblem: p.gstProblem ?? gstinProblemOf(p.taxId),
+        // The background fetch of the details (ADR 0035): pending, done or failed; null when the party never waited for one.
+        gstLookupState: p.gstLookupState,
       }));
   }
 
