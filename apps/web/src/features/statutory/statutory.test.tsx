@@ -37,6 +37,7 @@ const doc = (id: string, uploader: string): StatutoryDocument => ({
   reviewedAt: null,
   reviewComment: null,
   replacesId: null,
+  replacedBy: null,
 });
 
 /** The signed-in person (identity i1) with the given actions on the statutory module. */

@@ -321,7 +321,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "StatutoryController.reject": ["project_manager", "site_engineer"],
   "StatutoryController.getDocument": "any",
   "StatutoryController.file": "any",
-  "StatutoryController.removeDocument": ["project_manager", "site_engineer"],
+  "StatutoryController.removeDocument": "any",
 };
 
 /**

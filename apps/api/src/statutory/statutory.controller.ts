@@ -91,10 +91,13 @@ export class StatutoryController {
     res.redirect(302, url);
   }
 
-  /** Your own unverified document with create; anyone's unverified document needs delete too (checked in the service). */
+  /**
+   * Your own unverified document with create or delete; anyone's unverified document with delete. Either action
+   * will do, so the route asks only for view and the service decides (ADR 0036).
+   */
   @Delete("documents/:documentId")
   @HttpCode(204)
-  @Permission("statutory", "create")
+  @Permission("statutory", "view")
   removeDocument(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("documentId") documentId: string) {
     return this.statutory.removeDocument(ctx, projectId, documentId);
   }

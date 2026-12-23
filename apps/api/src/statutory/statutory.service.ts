@@ -4,6 +4,7 @@ import {
   can,
   STATUTORY_APPROVAL_ENTITY,
   STATUTORY_DOC_EXTENSIONS,
+  STATUTORY_DOC_MIME_TYPES,
   STATUTORY_DOCUMENT_ENTITY,
   STATUTORY_DOCUMENT_KIND_NAMES,
   type StatutoryApproval,
@@ -15,18 +16,20 @@ import {
   type StatutoryDocumentUploadInput,
 } from "@pmis/shared";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, lt, ne, type SQL, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { formatDate } from "../common/dates";
 import { InjectDb, type Db } from "../common/db.module";
 import { memberName } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
+import { canOpenProject, mayApprove } from "../common/project-people";
 import type { RequestContext } from "../common/request-context";
-import { notifications, statutoryApprovals, statutoryDocuments } from "../db/schema";
+import { statutoryApprovals, statutoryDocuments } from "../db/schema";
+import { imageTypeOf } from "../media/image";
 import { NotificationsService } from "../notifications/notifications.service";
 import { ProjectAccessService } from "../projects/project-access.service";
-import { statutoryApprovalPrefix, statutoryDocumentKey } from "../storage/keys";
+import { statutoryApprovalPrefix, statutoryDocumentKey, statutoryUploadKey } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
 
 /** Uploads not completed within this time are removed with their bytes. */
@@ -40,11 +43,22 @@ type DocumentRow = typeof statutoryDocuments.$inferSelect;
 /** The type a file's first bytes show, among the types statutory documents may have; null for anything else. */
 export function documentTypeOf(bytes: Buffer): StatutoryDocMimeType | null {
   if (bytes.length >= 5 && bytes.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
-  if (bytes.length >= 12 && bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
-  return null;
+  const image = bytes.length >= 12 ? imageTypeOf(bytes)?.mime : undefined;
+  return image && (STATUTORY_DOC_MIME_TYPES as readonly string[]).includes(image) ? (image as StatutoryDocMimeType) : null;
 }
+
+/** Columns and joins of a document as the API shows it, with the document that replaced it, if any. */
+const DOCUMENT_SELECT = sql`
+  select d.id, d.approval_id, d.kind, d.reference_no, d.file_name, d.content_type, d.size_bytes, d.status, d.uploaded_by, u.name as uploaded_by_name, d.uploaded_at,
+         d.reviewed_by, r.name as reviewed_by_name, d.reviewed_at, d.review_comment, d.replaces_id, nx.id as replaced_by, nx.file_name as replaced_by_file_name
+  from statutory_documents d
+  left join identities u on u.id = d.uploaded_by
+  left join identities r on r.id = d.reviewed_by
+  left join lateral (
+    select x.id, x.file_name from statutory_documents x
+    where x.replaces_id = d.id and x.tenant_id = d.tenant_id and x.status <> 'uploading'
+    order by x.created_at limit 1
+  ) nx on true`;
 
 /**
  * Statutory approvals of a project and the documents behind them (domain model 16.1, ADR 0035).
@@ -86,9 +100,11 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(statutoryApprovals.tenantId, ctx.tenantId), eq(statutoryApprovals.projectId, projectId)))
       .orderBy(asc(statutoryApprovals.sortOrder), asc(statutoryApprovals.createdAt));
     const counts = await this.db.execute(sql`
-      select approval_id, status, count(*)::int as n from statutory_documents
-      where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and status <> 'uploading'
-      group by approval_id, status
+      select d.approval_id, d.status, count(*)::int as n from statutory_documents d
+      where d.tenant_id = ${ctx.tenantId} and d.project_id = ${projectId} and d.status <> 'uploading'
+        -- A rejected document that was replaced is settled: its replacement counts instead.
+        and not (d.status = 'rejected' and exists (select 1 from statutory_documents x where x.replaces_id = d.id and x.tenant_id = d.tenant_id and x.status <> 'uploading'))
+      group by d.approval_id, d.status
     `);
     const byApproval = new Map<string, StatutoryApproval["documents"]>();
     for (const c of counts.rows as { approval_id: string; status: "submitted" | "verified" | "rejected"; n: number }[]) {
@@ -111,6 +127,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
         .returning();
       if (!row) throw new ConflictException(`This project already has an approval named "${input.name}"`);
       await this.audit.record(ctx, { action: "create_statutory_approval", entityType: "statutory_approval", entityId: row.id, after: input }, tx);
+      if (row.status === "approved") await this.tellApproved(tx, ctx, row);
       return approvalView(row);
     });
   }
@@ -141,19 +158,16 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   async remove(ctx: RequestContext, projectId: string, id: string) {
     await this.access.get(ctx, projectId);
     const row = await this.approval(ctx, projectId, id);
-    const verified = await this.db
-      .select({ id: statutoryDocuments.id })
-      .from(statutoryDocuments)
-      .where(and(eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.approvalId, id), eq(statutoryDocuments.status, "verified")))
-      .limit(1);
-    if (verified.length) throw new ConflictException("This approval has verified documents and cannot be deleted");
     await this.db.transaction(async (tx) => {
+      // Locked, so a verification cannot land between this check and the delete.
       const docs = await tx
-        .select({ id: statutoryDocuments.id })
+        .select({ id: statutoryDocuments.id, status: statutoryDocuments.status })
         .from(statutoryDocuments)
-        .where(and(eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.approvalId, id)));
-      await this.forget(tx, ctx.tenantId, STATUTORY_APPROVAL_ENTITY, [id]);
-      await this.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, docs.map((d) => d.id));
+        .where(and(eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.approvalId, id)))
+        .for("update");
+      if (docs.some((d) => d.status === "verified")) throw new ConflictException("This approval has verified documents and cannot be deleted");
+      await this.notifications.forget(tx, ctx.tenantId, STATUTORY_APPROVAL_ENTITY, [id]);
+      await this.notifications.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, docs.map((d) => d.id));
       await tx.delete(statutoryApprovals).where(and(eq(statutoryApprovals.id, id), eq(statutoryApprovals.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "delete_statutory_approval", entityType: "statutory_approval", entityId: id, before: { name: row.name, authority: row.authority, status: row.status } }, tx);
     });
@@ -165,16 +179,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   async documents(ctx: RequestContext, projectId: string, approvalId: string): Promise<StatutoryDocument[]> {
     await this.access.get(ctx, projectId);
     await this.approval(ctx, projectId, approvalId);
-    const res = await this.db.execute(sql`
-      select d.id, d.approval_id, d.kind, d.reference_no, d.file_name, d.content_type, d.size_bytes, d.status, d.uploaded_by, u.name as uploaded_by_name, d.uploaded_at,
-             d.reviewed_by, r.name as reviewed_by_name, d.reviewed_at, d.review_comment, d.replaces_id
-      from statutory_documents d
-      left join identities u on u.id = d.uploaded_by
-      left join identities r on r.id = d.reviewed_by
-      where d.tenant_id = ${ctx.tenantId} and d.project_id = ${projectId} and d.approval_id = ${approvalId} and d.status <> 'uploading'
-      order by d.uploaded_at desc nulls last, d.created_at desc
-    `);
-    return (res.rows as Record<string, unknown>[]).map(documentView);
+    return this.documentRows(ctx.tenantId, sql`d.project_id = ${projectId} and d.approval_id = ${approvalId} and d.status <> 'uploading'`);
   }
 
   /** Step 1: records the document as uploading and returns a signed link that accepts exactly this size and type. */
@@ -185,10 +190,13 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       const old = await this.document(ctx, projectId, input.replacesId);
       if (old.approvalId !== approvalId) throw new BadRequestException("The document to replace belongs to another approval");
       if (old.status !== "rejected") throw new BadRequestException("Only a rejected document can be replaced");
+      const [view] = await this.documentRows(ctx.tenantId, sql`d.id = ${old.id}`);
+      if (view?.replacedBy) throw new ConflictException(`${old.fileName} is already replaced by ${view.replacedBy.fileName}`);
     }
     const uploader = person(ctx);
     const id = randomUUID();
-    const storageKey = statutoryDocumentKey(ctx.tenantId, projectId, approvalId, id, STATUTORY_DOC_EXTENSIONS[input.contentType]);
+    const ext = STATUTORY_DOC_EXTENSIONS[input.contentType];
+    const storageKey = statutoryDocumentKey(ctx.tenantId, projectId, approvalId, id, ext);
     await this.db.insert(statutoryDocuments).values({
       id,
       tenantId: ctx.tenantId,
@@ -204,28 +212,36 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       uploadedBy: uploader,
       replacesId: input.replacesId,
     });
-    return { documentId: id, method: "PUT" as const, url: await this.storage.uploadUrl(storageKey, input.size, input.contentType), headers: { "content-type": input.contentType } };
+    const url = await this.storage.uploadUrl(statutoryUploadKey(ctx.tenantId, projectId, approvalId, id, ext), input.size, input.contentType);
+    return { documentId: id, method: "PUT" as const, url, headers: { "content-type": input.contentType } };
   }
 
   /**
-   * Step 2: checks the uploaded bytes and submits the document for verification. A file that is missing, has another
-   * size than announced or is not what its type says is removed and refused.
+   * Step 2: copies the upload to the document's own key, checks the copy and submits the document for verification.
+   * A file that is missing, has another size than announced or is not what its type says is removed and refused.
+   * The document row is locked throughout, so a second call (or the sweep) waits and then finds it already done.
    */
   async complete(ctx: RequestContext, projectId: string, documentId: string): Promise<StatutoryDocument> {
     await this.access.get(ctx, projectId);
     const row = await this.document(ctx, projectId, documentId, true);
     if (row.uploadedBy !== ctx.identityId) throw new ForbiddenException("Only the person who uploaded a document can submit it");
-    if (row.status !== "uploading") return this.documentById(ctx, documentId);
-    const problem = await this.check(row);
-    if (problem) {
-      await this.removeRow(row);
-      throw new BadRequestException(`${row.fileName}: ${problem}`);
-    }
-    await this.db.transaction(async (tx) => {
+    const problem = await this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(statutoryDocuments)
+        .where(and(eq(statutoryDocuments.id, documentId), eq(statutoryDocuments.tenantId, ctx.tenantId)))
+        .for("update");
+      if (!locked) throw new NotFoundException("Document not found");
+      if (locked.status !== "uploading") return null;
+      const refused = await this.receive(locked);
+      if (refused) {
+        await tx.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, documentId), eq(statutoryDocuments.tenantId, ctx.tenantId)));
+        return refused;
+      }
       await tx
         .update(statutoryDocuments)
         .set({ status: "submitted", uploadedAt: new Date() })
-        .where(and(eq(statutoryDocuments.id, documentId), eq(statutoryDocuments.tenantId, ctx.tenantId)));
+        .where(and(eq(statutoryDocuments.id, documentId), eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.status, "uploading")));
       await this.audit.record(
         ctx,
         { action: "submit_statutory_document", entityType: "statutory_document", entityId: documentId, after: { approvalId: row.approvalId, kind: row.kind, referenceNo: row.referenceNo, fileName: row.fileName, replacesId: row.replacesId } },
@@ -234,7 +250,12 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       await this.tellReviewers(tx, ctx, row);
       // A new document is something sent in: the approval is submitted again, unless the authority already approved it.
       await this.moveStatus(tx, ctx, row.approvalId, "submitted", ["not_due", "not_submitted", "in_review", "rejected"]);
+      return null;
     });
+    if (problem) {
+      await this.removeFiles(row).catch((e) => this.log.warn(`Files of refused statutory document ${row.id} were not deleted: ${e}`));
+      throw new BadRequestException(`${row.fileName}: ${problem}`);
+    }
     return this.documentById(ctx, documentId);
   }
 
@@ -260,18 +281,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       // Someone has looked at it: the approval is in review. An approval already approved or rejected keeps its status.
       await this.moveStatus(tx, ctx, row.approvalId, "in_review", ["not_due", "not_submitted", "submitted"]);
       // The other reviewers' "new document" notifications are done with: they stay as history, read.
-      await tx
-        .update(notifications)
-        .set({ readAt: new Date() })
-        .where(
-          and(
-            eq(notifications.tenantId, ctx.tenantId),
-            eq(notifications.kind, "statutory_document_submitted"),
-            eq(notifications.entityType, STATUTORY_DOCUMENT_ENTITY),
-            eq(notifications.entityId, documentId),
-            sql`${notifications.readAt} is null`,
-          ),
-        );
+      await this.notifications.markReadFor(tx, ctx.tenantId, "statutory_document_submitted", STATUTORY_DOCUMENT_ENTITY, documentId);
     });
     return this.documentById(ctx, documentId);
   }
@@ -291,19 +301,25 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Deletes a document that is not verified: your own with create on the module, anyone's with delete.
+   * Deletes a document that is not verified: your own with create or delete on the module, anyone's with delete.
    * Verified documents are evidence and stay.
    */
   async removeDocument(ctx: RequestContext, projectId: string, documentId: string) {
     await this.access.get(ctx, projectId);
     const row = await this.document(ctx, projectId, documentId, true);
     const own = row.uploadedBy === ctx.identityId;
-    if (!own && !can(ctx.access, "statutory", "delete")) throw new ForbiddenException("You can delete only documents you uploaded");
+    const mayDeleteAny = can(ctx.access, "statutory", "delete");
+    if (!mayDeleteAny && !(own && can(ctx.access, "statutory", "create"))) throw new ForbiddenException(own ? "You cannot delete documents" : "You can delete only documents you uploaded");
     if (row.status === "verified") throw new ConflictException("A verified document cannot be deleted");
     await this.db.transaction(async (tx) => {
-      await tx.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, ctx.tenantId)));
+      // Only while it is still unverified: a verification that lands first wins.
+      const gone = await tx
+        .delete(statutoryDocuments)
+        .where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, ctx.tenantId), ne(statutoryDocuments.status, "verified")))
+        .returning({ id: statutoryDocuments.id });
+      if (!gone.length) throw new ConflictException("This document was verified just now and cannot be deleted");
       // Nobody is left to review or hear about a document that is gone, so its notifications go too.
-      await this.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, [row.id]);
+      await this.notifications.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, [row.id]);
       await this.audit.record(ctx, { action: "delete_statutory_document", entityType: "statutory_document", entityId: documentId, before: { approvalId: row.approvalId, fileName: row.fileName, status: row.status } }, tx);
       // The last document gone from a submitted approval: nothing is submitted any more.
       const left = await tx
@@ -323,8 +339,18 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       .from(statutoryDocuments)
       .where(and(eq(statutoryDocuments.status, "uploading"), lt(statutoryDocuments.createdAt, olderThan)))
       .limit(500);
-    for (const row of stale) await this.removeRow(row);
-    return stale.length;
+    let removed = 0;
+    for (const row of stale) {
+      // Only if it is still uploading: a document completed since the list was read stays, with its file.
+      const gone = await this.db
+        .delete(statutoryDocuments)
+        .where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, row.tenantId), eq(statutoryDocuments.status, "uploading")))
+        .returning({ id: statutoryDocuments.id });
+      if (!gone.length) continue;
+      removed++;
+      await this.removeFiles(row).catch((e) => this.log.warn(`Files of unfinished statutory document ${row.id} were not deleted: ${e}`));
+    }
+    return removed;
   }
 
   // ---------- Helpers ----------
@@ -349,18 +375,32 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async documentById(ctx: RequestContext, id: string): Promise<StatutoryDocument> {
-    const res = await this.db.execute(sql`
-      select d.id, d.approval_id, d.kind, d.reference_no, d.file_name, d.content_type, d.size_bytes, d.status, d.uploaded_by, u.name as uploaded_by_name, d.uploaded_at,
-             d.reviewed_by, r.name as reviewed_by_name, d.reviewed_at, d.review_comment, d.replaces_id
-      from statutory_documents d
-      left join identities u on u.id = d.uploaded_by
-      left join identities r on r.id = d.reviewed_by
-      where d.tenant_id = ${ctx.tenantId} and d.id = ${id}
-    `);
-    return documentView(res.rows[0] as Record<string, unknown>);
+    const [doc] = await this.documentRows(ctx.tenantId, sql`d.id = ${id}`);
+    if (!doc) throw new NotFoundException("Document not found");
+    return doc;
   }
 
-  /** Why the uploaded bytes are refused, or null when they are what was announced. */
+  /** Documents of the tenant matching `where` (on `d`), newest upload first. */
+  private async documentRows(tenantId: string, where: SQL): Promise<StatutoryDocument[]> {
+    const res = await this.db.execute(sql`${DOCUMENT_SELECT} where d.tenant_id = ${tenantId} and ${where} order by d.uploaded_at desc nulls last, d.created_at desc`);
+    return (res.rows as Record<string, unknown>[]).map(documentView);
+  }
+
+  /**
+   * Moves the browser's upload to the document's own key and checks it there. Returns why it is refused, or null.
+   * The size is checked before copying, so an oversized file is never copied.
+   */
+  private async receive(row: DocumentRow): Promise<string | null> {
+    const upload = statutoryUploadKey(row.tenantId, row.projectId, row.approvalId, row.id, STATUTORY_DOC_EXTENSIONS[row.contentType as StatutoryDocMimeType]);
+    const head = await this.storage.head(upload);
+    if (!head) return "the upload did not finish";
+    if (head.size !== row.sizeBytes) return "the uploaded size does not match";
+    await this.storage.copy(upload, row.storageKey);
+    await this.storage.delete([upload]);
+    return this.check(row);
+  }
+
+  /** Why the stored bytes are refused, or null when they are what was announced. */
   private async check(row: DocumentRow): Promise<string | null> {
     const head = await this.storage.head(row.storageKey);
     if (!head) return "the upload did not finish";
@@ -369,11 +409,6 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     if (!type) return "not a PDF, JPEG, PNG or WebP file";
     if (type !== row.contentType) return "the file's contents do not match its type";
     return null;
-  }
-
-  private async removeRow(row: DocumentRow) {
-    await this.removeFiles(row);
-    await this.db.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, row.id), eq(statutoryDocuments.tenantId, row.tenantId)));
   }
 
   private async removeFiles(row: DocumentRow) {
@@ -391,7 +426,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     await this.notifications.notify(tx, {
       tenantId: ctx.tenantId,
       kind: "statutory_document_submitted",
-      recipientIds: await this.reviewers(tx, ctx.tenantId, doc.projectId),
+      recipientIds: await this.reviewers(tx, ctx.tenantId, doc.projectId, doc.uploadedBy),
       projectId: doc.projectId,
       entityType: STATUTORY_DOCUMENT_ENTITY,
       entityId: doc.id,
@@ -454,35 +489,22 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     await this.audit.record(ctx, { action: "update_statutory_approval", entityType: "statutory_approval", entityId: approvalId, before: { status: current.status }, after: { status: to }, source: "auto" }, tx);
   }
 
-  /** Deletes the notifications that point at these records. */
-  private async forget(tx: Tx, tenantId: string, entityType: string, ids: string[]) {
-    if (!ids.length) return;
-    await tx.delete(notifications).where(and(eq(notifications.tenantId, tenantId), eq(notifications.entityType, entityType), inArray(notifications.entityId, ids)));
-  }
-
   private async approvalName(tx: Tx, tenantId: string, id: string): Promise<string> {
     const [a] = await tx.select({ name: statutoryApprovals.name }).from(statutoryApprovals).where(and(eq(statutoryApprovals.id, id), eq(statutoryApprovals.tenantId, tenantId)));
     return a?.name ?? "an approval";
   }
 
   /**
-   * People who can open the project (same rule as approvers in approvals.service.ts): the admin role, a role over
-   * every project, or a member of this one. Only active memberships.
+   * Who may verify the uploader's document on the project: roles with approve on statutory, never the uploader.
+   * Admins are asked only when nobody else can, as for approval steps, so they are not told about every project's
+   * documents. Same rules as approvers in approvals.service.ts.
    */
-  private onProject(tenantId: string, projectId: string) {
-    return sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
-  }
-
-  /**
-   * Who may verify documents on the project: roles with approve on statutory. Admins are asked only when nobody
-   * else can, as for approval steps, so they are not told about every project's documents.
-   */
-  private async reviewers(tx: Tx, tenantId: string, projectId: string): Promise<string[]> {
+  private async reviewers(tx: Tx, tenantId: string, projectId: string, uploaderId: string): Promise<string[]> {
     const res = await tx.execute(sql`
       select m.identity_id as id, r.key = ${ADMIN_ROLE} as admin
       from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and ${this.onProject(tenantId, projectId)}
-        and (r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> 'statutory', '[]'::jsonb) @> '["approve"]'::jsonb)
+      where m.tenant_id = ${tenantId} and m.active and m.identity_id <> ${uploaderId}
+        and ${canOpenProject(tenantId, projectId)} and ${mayApprove("statutory")}
     `);
     const rows = res.rows as { id: string; admin: boolean }[];
     const named = rows.filter((r) => !r.admin);
@@ -493,7 +515,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     const res = await tx.execute(sql`
       select m.identity_id as id
       from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and ${this.onProject(tenantId, projectId)}
+      where m.tenant_id = ${tenantId} and m.active and ${canOpenProject(tenantId, projectId)}
     `);
     return (res.rows as { id: string }[]).map((r) => r.id);
   }
@@ -540,5 +562,6 @@ function documentView(r: Record<string, unknown>): StatutoryDocument {
     reviewedAt: iso(r.reviewed_at),
     reviewComment: (r.review_comment as string) ?? null,
     replacesId: (r.replaces_id as string) ?? null,
+    replacedBy: r.replaced_by ? { id: String(r.replaced_by), fileName: String(r.replaced_by_file_name ?? "") } : null,
   };
 }

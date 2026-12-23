@@ -1,5 +1,6 @@
 import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
+import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { demoPdf } from "../src/db/seed/statutory";
 import { StatutoryService } from "../src/statutory/statutory.service";
@@ -26,7 +27,7 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
       .send({ kind: "application", fileName: opts.fileName ?? "application.pdf", size: opts.size ?? bytes.length, contentType: opts.contentType ?? "application/pdf", replacesId: opts.replacesId ?? null, referenceNo: opts.referenceNo })
       .expect(201);
     expect(r.body.url).toMatch(/^http:\/\/localhost:9010\/pmis-files-test\//);
-    expect(r.body.url).toContain(`/statutory/${approvalId}/${r.body.documentId}/source`);
+    expect(r.body.url).toContain(`/statutory/${approvalId}/${r.body.documentId}/upload`);
     return { id: r.body.documentId as string, upload: r.body as { url: string; headers: Record<string, string> } };
   }
 
@@ -85,6 +86,10 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
     expect(done.body).toMatchObject({ id, status: "submitted", referenceNo: "INW/2026/77", contentType: "application/pdf", uploadedBy: { name: "Ravi Kumar" }, reviewedBy: null });
     // Completing again is harmless.
     await site.post(url(`/documents/${id}/complete`)).expect(200);
+    // The upload was copied to the document's own key and is gone from where the browser put it.
+    const storage = app.get(StorageService);
+    const uploadKey = u.url.split("/pmis-files-test/")[1]!.split("?")[0]!;
+    expect(await storage.head(uploadKey)).toBeNull();
 
     await site.post(url(`/documents/${id}/verify`)).send({}).expect(403);
     await planner.post(url(`/documents/${id}/verify`)).send({}).expect(403);
@@ -93,6 +98,10 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
     expect(verified.body.reviewedAt).toBeTruthy();
     await pm.post(url(`/documents/${id}/reject`)).send({ comment: "Too late" }).expect(409);
 
+    // The upload link is still valid, but writing through it again cannot change the verified file.
+    const forged = Buffer.from(pdf);
+    forged.write("FORGED", pdf.length - 20, "latin1");
+    expect((await put(u, forged)).status).toBe(200);
     // Everyone on the project opens it through a short-lived link.
     const file = await planner.get(url(`/documents/${id}/file?download=1`)).expect(302);
     const bytes = Buffer.from(await (await fetch(file.headers.location!)).arrayBuffer());
@@ -122,6 +131,16 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
     await put(second.upload, pdf);
     const done = await pm.post(url(`/documents/${second.id}/complete`)).expect(200);
     expect(done.body).toMatchObject({ status: "submitted", replacesId: first.id, referenceNo: null });
+    // The rejected document is settled by its replacement: it shows the link, leaves the counts, and is not replaced twice.
+    const byId = new Map(((await site.get(url(`/${approvalId}/documents`)).expect(200)).body as { id: string; replacedBy: unknown }[]).map((d) => [d.id, d]));
+    expect(byId.get(first.id)!.replacedBy).toEqual({ id: second.id, fileName: "labour licence signed.pdf" });
+    expect(byId.get(second.id)!.replacedBy).toBeNull();
+    const counts = ((await pm.get(url()).expect(200)).body as { id: string; documents: Record<string, number> }[]).find((a) => a.id === approvalId)!.documents;
+    expect(counts).toEqual({ submitted: 1, verified: 0, rejected: 0 });
+    await pm
+      .post(url(`/${approvalId}/documents/uploads`))
+      .send({ kind: "application", fileName: "again.pdf", size: 10, contentType: "application/pdf", replacesId: first.id })
+      .expect(409);
     // Only a rejected document is replaced.
     await pm
       .post(url(`/${approvalId}/documents/uploads`))
@@ -306,6 +325,86 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
       const late = await sent(approvalId, "Tree form late");
       await pm.post(url(`/documents/${late}/verify`)).send({}).expect(200);
       expect(await status(approvalId)).toBe("approved");
+    });
+  });
+
+  describe("review fixes", () => {
+    let db: Client;
+    beforeAll(async () => {
+      db = new Client({ connectionString: process.env.DATABASE_URL });
+      await db.connect();
+    });
+    afterAll(async () => {
+      await db.end();
+    });
+
+    /** A new member of the demo company with a role made for the test, on `onProject`, signed in by phone code. */
+    async function memberWithRole(key: string, permissions: Record<string, string[]>, onProject: string) {
+      const tenant = (await db.query(`select id from tenants where code = 'navkar'`)).rows[0].id;
+      await db.query(`insert into roles (tenant_id, key, name, permissions, fields) values ($1, $2, $2, $3, '[]') on conflict (tenant_id, key) do update set permissions = excluded.permissions`, [tenant, key, JSON.stringify(permissions)]);
+      const phone = `+9191${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+      const identity = (await db.query(`insert into identities (home_tenant_id, email, phone, name) values ($1, $2, $3, 'Statutory tester') returning id`, [tenant, `${phone.slice(1)}@navkar.test`, phone])).rows[0].id;
+      const membership = (await db.query(`insert into memberships (tenant_id, identity_id, role) values ($1, $2, $3) returning id`, [tenant, identity, key])).rows[0].id;
+      await db.query(`insert into project_members (project_id, membership_id, tenant_id) values ($1, $2, $3)`, [onProject, membership, tenant]);
+      const agent = request.agent(app.getHttpServer());
+      const sent = await agent.post("/api/v1/auth/otp/request").send({ phone }).expect(200);
+      await agent.post("/api/v1/auth/otp/verify").send({ phone, code: sent.body.devCode }).expect(200);
+      return agent;
+    }
+    const notesAbout = async (agent: Agent, entityId: string) => ((await agent.get("/api/v1/notifications?limit=100").expect(200)).body.items as { entityId: string | null; kind: string }[]).filter((n) => n.entityId === entityId);
+    async function sentBy(agent: Agent, approvalId: string, name: string, base = url) {
+      const pdf = demoPdf(name);
+      const r = await agent.post(base(`/${approvalId}/documents/uploads`)).send({ kind: "application", fileName: `${name}.pdf`, size: pdf.length, contentType: "application/pdf" }).expect(201);
+      await put(r.body, pdf);
+      return r.body.documentId as string;
+    }
+
+    it("tells the admins when the uploader is the only one on the project who may verify", async () => {
+      const admin = await loginAs(app, "admin@navkar.demo");
+      const soloProject = (await admin.post("/api/v1/projects").send({ code: `SA-${Date.now() % 100000}`, name: "Solo statutory", vertical: "building" }).expect(201)).body.id as string;
+      const solo = await memberWithRole("statutory_solo", { statutory: ["view", "create", "edit", "approve", "reject"] }, soloProject);
+      const soloUrl = (p = "") => `/api/v1/projects/${soloProject}/statutory-approvals${p}`;
+      const approvalId = (await solo.post(soloUrl()).send({ name: "Solo NOC", authority: "City" }).expect(201)).body.id as string;
+      const id = await sentBy(solo, approvalId, "Solo form", soloUrl);
+      await solo.post(soloUrl(`/documents/${id}/complete`)).expect(200);
+      expect((await notesAbout(admin, id)).map((n) => n.kind)).toEqual(["statutory_document_submitted"]);
+      expect(await notesAbout(solo, id)).toEqual([]);
+    });
+
+    it("tells the project when an approval is added already approved", async () => {
+      const r = await pm.post(url()).send({ name: "Old lift licence", authority: "Lift inspectorate", status: "approved", referenceNo: "LIFT/1" }).expect(201);
+      expect((await notesAbout(site, r.body.id)).map((n) => n.kind)).toEqual(["statutory_approved"]);
+      expect(await notesAbout(pm, r.body.id)).toEqual([]);
+    });
+
+    it("lets a role with delete but not create remove another person's unverified document", async () => {
+      const cleaner = await memberWithRole("statutory_cleaner", { statutory: ["view", "delete"] }, projectId);
+      const approvalId = await addApproval("Scaffolding permit");
+      const id = await sentBy(site, approvalId, "Scaffolding form");
+      await site.post(url(`/documents/${id}/complete`)).expect(200);
+      await cleaner.post(url(`/${approvalId}/documents/uploads`)).send({ kind: "application", fileName: "x.pdf", size: 10, contentType: "application/pdf" }).expect(403);
+      // A view-only role deletes nothing.
+      await planner.delete(url(`/documents/${id}`)).expect(403);
+      await cleaner.delete(url(`/documents/${id}`)).expect(204);
+    });
+
+    it("submits a document once when completing twice at the same time", async () => {
+      const approvalId = await addApproval("Hoarding licence");
+      const id = await sentBy(site, approvalId, "Hoarding licence form");
+      const [a, b] = await Promise.all([site.post(url(`/documents/${id}/complete`)), site.post(url(`/documents/${id}/complete`))]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const submits = (await db.query(`select count(*)::int as n from audit_log where entity_id = $1 and action = 'submit_statutory_document'`, [id])).rows[0].n;
+      expect(submits).toBe(1);
+      expect(await notesAbout(pm, id)).toHaveLength(1);
+    });
+
+    it("sweeps only uploads still unfinished", async () => {
+      const approvalId = await addApproval("Water tanker licence");
+      const id = await sentBy(site, approvalId, "Tanker form");
+      await site.post(url(`/documents/${id}/complete`)).expect(200);
+      await app.get(StatutoryService).sweepUploading(new Date(Date.now() + 1000));
+      await planner.get(url(`/documents/${id}`)).expect(200);
+      await planner.get(url(`/documents/${id}/file`)).expect(302);
     });
   });
 });

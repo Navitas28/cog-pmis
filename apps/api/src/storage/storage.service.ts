@@ -1,4 +1,4 @@
-import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, NotFound, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, NotFound, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Global, Injectable, Module, NotFoundException } from "@nestjs/common";
 import { loadEnv } from "../env";
@@ -79,6 +79,12 @@ export class StorageService {
       if (isMissing(e)) throw new NotFoundException("File not found");
       throw e;
     }
+  }
+
+  /** Copies an object inside the bucket; the storage service does the copying, the bytes never pass through the API. */
+  async copy(from: string, to: string) {
+    const source = `${this.config.bucket}/${from}`.split("/").map(encodeURIComponent).join("/");
+    await this.s3.send(new CopyObjectCommand({ Bucket: this.config.bucket, Key: to, CopySource: source }));
   }
 
   /** Size and type of a stored object, or null when it does not exist. */

@@ -143,4 +143,6 @@ export interface StatutoryDocument {
   reviewedAt: string | null;
   reviewComment: string | null;
   replacesId: string | null;
+  /** The document uploaded in place of this rejected one; a replaced document is settled. */
+  replacedBy: { id: string; fileName: string } | null;
 }

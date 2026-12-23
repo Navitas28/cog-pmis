@@ -29,3 +29,9 @@ export const statutoryApprovalPrefix = (tenantId: string, projectId: string, app
 /** One statutory document's bytes; `ext` such as ".pdf". */
 export const statutoryDocumentKey = (tenantId: string, projectId: string, approvalId: string, documentId: string, ext: string) =>
   `${statutoryApprovalPrefix(tenantId, projectId, approvalId)}${documentId}/source${ext}`;
+/**
+ * Where the browser uploads a statutory document. Completing the upload copies it to the document's own key, which no
+ * signed link ever writes to, so the file kept as evidence cannot be replaced afterwards.
+ */
+export const statutoryUploadKey = (tenantId: string, projectId: string, approvalId: string, documentId: string, ext: string) =>
+  `${statutoryApprovalPrefix(tenantId, projectId, approvalId)}${documentId}/upload${ext}`;
