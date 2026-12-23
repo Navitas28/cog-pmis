@@ -135,7 +135,7 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
-  // Removing a party nobody uses (ADR 0035): company settings, which only admins may change.
+  // Removing a party nobody uses (ADR 0044): company settings, which only admins may change.
   "LookupsController.removeParty": ["admin"],
   // Taking a wrong payment back (needs delete on running bills).
   "BillsController.reverseReceipt": ["project_manager"],
@@ -309,7 +309,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "TasksController.create": "any",
   "TasksController.get": "any",
   "ProjectsController.setCustomer": ["project_manager"],
-  // Statutory approvals (ADR 0035): everyone views; project managers and site engineers upload and verify.
+  // Statutory approvals (ADR 0044): everyone views; project managers and site engineers upload and verify.
   "StatutoryController.list": "any",
   "StatutoryController.create": ["project_manager", "site_engineer"],
   "StatutoryController.update": ["project_manager", "site_engineer"],

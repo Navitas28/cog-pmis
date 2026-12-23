@@ -7,7 +7,7 @@ import { DOWNLOAD_URL_TTL_S } from "../storage/storage.service";
 import { StatutoryService } from "./statutory.service";
 
 /**
- * Statutory approvals of a project and their documents (domain model 16.1, ADR 0035).
+ * Statutory approvals of a project and their documents (domain model 16.1, ADR 0044).
  * Create uploads documents, approve verifies and reject rejects them; nobody decides on a document they uploaded.
  */
 @Controller("projects/:projectId/statutory-approvals")
@@ -93,7 +93,7 @@ export class StatutoryController {
 
   /**
    * Your own unverified document with create or delete; anyone's unverified document with delete. Either action
-   * will do, so the route asks only for view and the service decides (ADR 0036).
+   * will do, so the route asks only for view and the service decides (ADR 0044).
    */
   @Delete("documents/:documentId")
   @HttpCode(204)

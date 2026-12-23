@@ -634,10 +634,10 @@ Acceptance:
 
 ### H6. Statutory approvals upkeep
 
-Pays back 148 to 153.
+Pays back 171 to 175.
 
 - Reminders before due dates and before `valid_until` (submitted, decided and granted are notified already).
-- Status suggested from verified documents; a standard approval list per vertical pack.
+- A standard approval list per vertical pack.
 - Move onto the approval engine if multi-step verification is needed; fold into the documents module with H5; one hourly sweep job instead of a timer per process.
 
 Depends on Phase F (jobs and notifications).

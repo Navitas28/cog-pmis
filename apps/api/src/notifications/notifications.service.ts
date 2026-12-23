@@ -113,7 +113,7 @@ export class NotificationsService {
 
   /**
    * Deletes every notification about these records, for all recipients. Only for records that are gone, so nobody
-   * opens a link to nothing; this departs from keeping every notification as the record of what was sent (ADR 0036).
+   * opens a link to nothing; this departs from keeping every notification as the record of what was sent (ADR 0044).
    */
   async forget(tx: Tx, tenantId: string, entityType: string, entityIds: string[]) {
     if (!entityIds.length) return;

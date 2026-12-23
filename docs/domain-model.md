@@ -828,16 +828,27 @@ Quality is continuous, not only a final snag stage.
 ### 16.1 Statutory approvals
 
 - **Register:** per project, the government approvals and NOCs the work needs, with authority, status, due date, dependency note, reference number, approval date and valid-until date.
-  Status follows the documents: not submitted without one, submitted when one is uploaded, in review once one is verified or rejected, and not submitted again when the last is deleted. Approved and rejected are never set automatically.
-  The documents drawer offers Approve once any document is verified and Reject once any is rejected, side by side, to people with edit; the status select still allows any change.
+  Five figures head the register: total, approved, waiting for approval (submitted or in review), overdue (past the due date and not approved) and rejected.
+- **Status:** follows the documents.
+  An approval is not submitted without a document, submitted when one is uploaded, and in review once one is verified or rejected.
+  It is not submitted again when its last document is deleted.
+  Approved and rejected are never set automatically.
+  The documents drawer offers Approve once any document is verified and Reject once any rejected document is not replaced, side by side, to people with edit.
+  The status select still allows any change.
 - **Documents:** each approval holds documents (application, supporting, authority letter, other) as PDF or image up to 25 MB, kept in object storage ([ADR 0008](adr/0008-object-storage.md)).
-- **Verification:** single-step maker-checker. A second person verifies a document, or rejects it with a comment.
-  Uploader, reviewer, time and comment are kept. A rejected document is replaced by a new upload that links to it.
-- **Rules:** the uploader cannot decide on their own document. A verified document cannot be deleted, and an approval holding one cannot be deleted.
-- **Access:** module `statutory`. Everyone on the project can view; create uploads, approve verifies, reject rejects. By default the project manager and the site engineer upload and verify.
+- **Verification:** single-step maker-checker.
+  A second person verifies a document, or rejects it with a comment.
+  Uploader, reviewer, time and comment are kept.
+  A rejected document is replaced once, by a new upload that links to it; the replaced document shows its replacement and no longer counts as rejected.
+- **Rules:** the uploader cannot decide on their own document.
+  A verified document cannot be deleted, and an approval holding one cannot be deleted.
+- **Access:** module `statutory`.
+  Everyone on the project can view; create uploads, approve verifies, reject rejects, delete removes anyone's unverified documents.
+  By default the project manager and the site engineer upload and verify.
 - **Place:** the Execution group of the project sidebar.
-- **Notifications:** reviewers are told of a submitted document, the uploader of its verification or rejection, and everyone on the project when an approval is set to Approved. A deleted document takes its notifications with it.
-- Not on the generic approval engine yet ([ADR 0035](adr/0035-statutory-approvals.md)).
+- **Notifications:** reviewers are told of a submitted document, the uploader of its verification or rejection, and everyone on the project when an approval is added or set as Approved.
+  A deleted document takes its notifications with it.
+- Not on the generic approval engine yet ([ADR 0044](adr/0044-statutory-approvals.md)).
 
 ## 17. Collaboration and workflow
 

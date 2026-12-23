@@ -124,7 +124,7 @@ async function main() {
     await seedCollaboration(tx, { tenantId, projectCode: "WFR-01", pm: identityIds.project_manager!, site: identityIds.site_engineer! });
     await seedRangeCorrection(tx, roadCtx, roadId);
     await seedSnags(tx, { tenantId, raisedBy: identityIds.site_engineer!, checker: identityIds.project_manager! });
-    // Statutory approvals (ADR 0035): the site engineer uploads, the project manager verifies.
+    // Statutory approvals (ADR 0044): the site engineer uploads, the project manager verifies.
     const people = { uploader: identityIds.site_engineer!, reviewer: identityIds.project_manager! };
     statutoryFiles.push(...(await seedStatutory(tx, { tenantId, projectId: buildingId, vertical: "building", ...people })));
     statutoryFiles.push(...(await seedStatutory(tx, { tenantId, projectId: roadId, vertical: "road", ...people })));

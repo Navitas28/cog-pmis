@@ -120,7 +120,7 @@ export const parties = pgTable(
     roles: text("roles").array().notNull().default(sql`'{}'::text[]`),
     /** The GSTIN (the column keeps its old name, tax_id). Only a GSTIN is meant to be here; anything else shows a problem. Held once per tenant (parties_tenant_gstin). */
     taxId: text("tax_id"),
-    /** What the GST records say about a GSTIN (ADR 0035): filled by the import's lookup, or typed in the sheet. */
+    /** What the GST records say about a GSTIN (ADR 0044): filled by the import's lookup, or typed in the sheet. */
     legalName: text("legal_name"),
     tradeName: text("trade_name"),
     address: text("address"),
@@ -1959,7 +1959,7 @@ export const helpChecklistEntries = pgTable(
   ],
 );
 
-// ---------- Statutory approvals (domain model 16.1, ADR 0035) ----------
+// ---------- Statutory approvals (domain model 16.1, ADR 0044) ----------
 
 const sqlList = (values: readonly string[]) => sql.raw(`(${values.map((v) => `'${v}'`).join(", ")})`);
 

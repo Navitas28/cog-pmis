@@ -61,10 +61,10 @@ const DOCUMENT_SELECT = sql`
   ) nx on true`;
 
 /**
- * Statutory approvals of a project and the documents behind them (domain model 16.1, ADR 0035).
+ * Statutory approvals of a project and the documents behind them (domain model 16.1, ADR 0044).
  * Documents are uploaded straight to object storage with signed links (ADR 0008), checked by their bytes, and then
  * verified or rejected by a second person: whoever uploaded a document never decides on it.
- * Notifications (ADR 0035): reviewers hear of a submitted document, its uploader of the decision, and everyone on the
+ * Notifications (ADR 0044): reviewers hear of a submitted document, its uploader of the decision, and everyone on the
  * project of an approval granted. A deleted document takes its notifications with it.
  */
 @Injectable()
