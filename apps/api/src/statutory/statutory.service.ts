@@ -466,50 +466,6 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     `);
     return (res.rows as { id: string }[]).map((r) => r.id);
   }
-
-  /** Deletes the notifications that point at these records. */
-  private async forget(tx: Tx, tenantId: string, entityType: string, ids: string[]) {
-    if (!ids.length) return;
-    await tx.delete(notifications).where(and(eq(notifications.tenantId, tenantId), eq(notifications.entityType, entityType), inArray(notifications.entityId, ids)));
-  }
-
-  private async approvalName(tx: Tx, tenantId: string, id: string): Promise<string> {
-    const [a] = await tx.select({ name: statutoryApprovals.name }).from(statutoryApprovals).where(and(eq(statutoryApprovals.id, id), eq(statutoryApprovals.tenantId, tenantId)));
-    return a?.name ?? "an approval";
-  }
-
-  /**
-   * People who can open the project (same rule as approvers in approvals.service.ts): the admin role, a role over
-   * every project, or a member of this one. Only active memberships.
-   */
-  private onProject(tenantId: string, projectId: string) {
-    return sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
-  }
-
-  /**
-   * Who may verify documents on the project: roles with approve on statutory. Admins are asked only when nobody
-   * else can, as for approval steps, so they are not told about every project's documents.
-   */
-  private async reviewers(tx: Tx, tenantId: string, projectId: string): Promise<string[]> {
-    const res = await tx.execute(sql`
-      select m.identity_id as id, r.key = ${ADMIN_ROLE} as admin
-      from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and ${this.onProject(tenantId, projectId)}
-        and (r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> 'statutory', '[]'::jsonb) @> '["approve"]'::jsonb)
-    `);
-    const rows = res.rows as { id: string; admin: boolean }[];
-    const named = rows.filter((r) => !r.admin);
-    return (named.length ? named : rows).map((r) => r.id);
-  }
-
-  private async projectPeople(tx: Tx, tenantId: string, projectId: string): Promise<string[]> {
-    const res = await tx.execute(sql`
-      select m.identity_id as id
-      from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and ${this.onProject(tenantId, projectId)}
-    `);
-    return (res.rows as { id: string }[]).map((r) => r.id);
-  }
 }
 
 /** The signed-in person; these records are always someone's doing, never an API key's. */

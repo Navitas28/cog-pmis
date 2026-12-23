@@ -58,7 +58,7 @@ CREATE UNIQUE INDEX "statutory_approvals_name" ON "statutory_approvals" USING bt
 CREATE INDEX "statutory_documents_approval" ON "statutory_documents" USING btree ("approval_id","created_at");--> statement-breakpoint
 CREATE INDEX "statutory_documents_project" ON "statutory_documents" USING btree ("tenant_id","project_id","status");--> statement-breakpoint
 CREATE INDEX "statutory_documents_uploading" ON "statutory_documents" USING btree ("status","created_at");--> statement-breakpoint
--- Statutory approvals (ADR 0035): existing roles get the new module. Everyone on a project views; project managers
+-- Statutory approvals (ADR 0036): existing roles get the new module. Everyone on a project views; project managers
 -- get every action; site engineers upload, edit and verify. Admins need nothing: their access is always everything.
 UPDATE "roles" SET "permissions" = "permissions" || jsonb_build_object('statutory', CASE "key"
   WHEN 'project_manager' THEN '["view", "create", "edit", "delete", "approve", "reject"]'::jsonb
