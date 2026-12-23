@@ -12,7 +12,9 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
 ## Decision
 
 - **Register per project.** `statutory_approvals`: name, authority, status (`not_due`, `not_submitted`, `submitted`, `in_review`, `approved`, `rejected`), due date, a note for the dependency, reference number, approved on and valid until.
-  The status is set by people. It is not derived from documents.
+  Documents move the status forward on their own: a completed upload makes it `submitted` (from not due, not submitted, in review or rejected), a verification or rejection makes it `in_review` (from not due, not submitted or submitted), and deleting the last document of a `submitted` approval makes it `not_submitted` again.
+  These changes are audited with source `auto`, as the person whose action caused them. `approved` and `rejected` are only ever set by people: in the documents drawer, Approve appears once any document is verified and Reject once any is rejected, for people with edit on the module. The status select still allows any change.
+  Amended 2026-12-22: the first version left the status entirely to people.
 - **Documents per approval.** `statutory_documents`, of kind `application`, `supporting`, `authority_letter` or `other`, each with its own reference number (the authority's inward or acknowledgement number). PDF, JPEG, PNG or WebP, up to 25 MB.
   The first document can be uploaded in the same form that adds the approval; it takes the form's reference number.
 - **Upload as in ADR 0008.** The browser gets a signed `PUT` that binds the size and type and uploads straight to storage. The server then checks the size (HEAD) and the type (first bytes) and marks the document submitted.
@@ -28,7 +30,7 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
 ## Alternatives rejected
 
 - **Build on the approval engine now.** One decision per document is enough today; chains, tasks and request-changes would add clicks. A document can become an approvable record type later (ADR 0011).
-- **Derive the status from documents.** Real approvals depend on the authority, not on our files; people set it.
+- **Derive the whole status from documents.** Real approvals depend on the authority, not on our files: documents move only the early steps, people decide approved and rejected.
 - **Wait for the documents module.** It has no versions or drawing register yet to share; the register stands alone and can move into it (shortcut 106).
 
 ## Consequences

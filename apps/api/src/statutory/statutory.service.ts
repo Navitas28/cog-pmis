@@ -8,13 +8,14 @@ import {
   STATUTORY_DOCUMENT_KIND_NAMES,
   type StatutoryApproval,
   type StatutoryApprovalInput,
+  type StatutoryApprovalStatus,
   type StatutoryApprovalUpdateInput,
   type StatutoryDocMimeType,
   type StatutoryDocument,
   type StatutoryDocumentUploadInput,
 } from "@pmis/shared";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { formatDate } from "../common/dates";
 import { InjectDb, type Db } from "../common/db.module";
@@ -231,6 +232,8 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
         tx,
       );
       await this.tellReviewers(tx, ctx, row);
+      // A new document is something sent in: the approval is submitted again, unless the authority already approved it.
+      await this.moveStatus(tx, ctx, row.approvalId, "submitted", ["not_due", "not_submitted", "in_review", "rejected"]);
     });
     return this.documentById(ctx, documentId);
   }
@@ -254,6 +257,8 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
         tx,
       );
       await this.tellUploader(tx, ctx, row, decision, comment);
+      // Someone has looked at it: the approval is in review. An approval already approved or rejected keeps its status.
+      await this.moveStatus(tx, ctx, row.approvalId, "in_review", ["not_due", "not_submitted", "submitted"]);
       // The other reviewers' "new document" notifications are done with: they stay as history, read.
       await tx
         .update(notifications)
@@ -300,6 +305,13 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       // Nobody is left to review or hear about a document that is gone, so its notifications go too.
       await this.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, [row.id]);
       await this.audit.record(ctx, { action: "delete_statutory_document", entityType: "statutory_document", entityId: documentId, before: { approvalId: row.approvalId, fileName: row.fileName, status: row.status } }, tx);
+      // The last document gone from a submitted approval: nothing is submitted any more.
+      const left = await tx
+        .select({ id: statutoryDocuments.id })
+        .from(statutoryDocuments)
+        .where(and(eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.approvalId, row.approvalId), ne(statutoryDocuments.status, "uploading")))
+        .limit(1);
+      if (!left.length) await this.moveStatus(tx, ctx, row.approvalId, "not_submitted", ["submitted"]);
     });
     await this.removeFiles(row).catch((e) => this.log.warn(`File of statutory document ${row.id} was not deleted: ${e}`));
   }
@@ -421,6 +433,25 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       title: `${a.name} approved by ${a.authority}`,
       body: [a.referenceNo ? `Ref ${a.referenceNo}` : null, a.approvedOn ? `Approved on ${formatDate(a.approvedOn)}` : null, a.validUntil ? `Valid until ${formatDate(a.validUntil)}` : null].filter(Boolean).join("\n") || null,
     });
+  }
+
+  /**
+   * Moves an approval to `to` when its status is one of `from`, as a change by the person whose action caused it,
+   * recorded in the audit log with source `auto`. Documents move the status on their own; approved and rejected are
+   * set by people.
+   */
+  private async moveStatus(tx: Tx, ctx: RequestContext, approvalId: string, to: StatutoryApprovalStatus, from: StatutoryApprovalStatus[]) {
+    const [current] = await tx
+      .select({ status: statutoryApprovals.status })
+      .from(statutoryApprovals)
+      .where(and(eq(statutoryApprovals.id, approvalId), eq(statutoryApprovals.tenantId, ctx.tenantId)))
+      .for("update");
+    if (!current || !from.includes(current.status as StatutoryApprovalStatus)) return;
+    await tx
+      .update(statutoryApprovals)
+      .set({ status: to, updatedBy: ctx.identityId, updatedAt: new Date() })
+      .where(and(eq(statutoryApprovals.id, approvalId), eq(statutoryApprovals.tenantId, ctx.tenantId)));
+    await this.audit.record(ctx, { action: "update_statutory_approval", entityType: "statutory_approval", entityId: approvalId, before: { status: current.status }, after: { status: to }, source: "auto" }, tx);
   }
 
   /** Deletes the notifications that point at these records. */

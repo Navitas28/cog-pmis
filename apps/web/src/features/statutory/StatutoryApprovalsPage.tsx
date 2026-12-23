@@ -11,7 +11,7 @@ import {
 } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Download, ExternalLink, FileText, Landmark, Plus, Trash2, Upload } from "lucide-react";
+import { Check, Download, ExternalLink, FileText, Landmark, Plus, Trash2, Upload, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
 import { Page } from "@/components/Page";
@@ -229,7 +229,7 @@ export function StatutoryApprovalsPage() {
 
       {editing && <ApprovalFormDrawer projectId={projectId} approval={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       <Drawer open={!!open} onClose={closeDocuments} title={open?.name ?? L("statutory_document", "many")} subtitle={open ? `${open.authority} - ${L("statutory_document", "many")}` : undefined}>
-        {open && <ApprovalDocuments projectId={projectId} approvalId={open.id} />}
+        {open && <ApprovalDocuments projectId={projectId} approvalId={open.id} status={open.status} />}
       </Drawer>
     </Page>
   );
@@ -392,8 +392,11 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
   );
 }
 
-/** The documents of one approval: upload, open, download, verify or reject, replace, delete. */
-export function ApprovalDocuments({ projectId, approvalId }: { projectId: string; approvalId: string }) {
+/**
+ * The documents of one approval: upload, open, download, verify or reject, replace, delete. Above them, Approve once
+ * any document is verified and Reject once any is rejected, for the people who can edit the approval.
+ */
+export function ApprovalDocuments({ projectId, approvalId, status }: { projectId: string; approvalId: string; status: StatutoryApprovalStatus }) {
   const L = useLabels();
   const { can } = useAccess();
   const { data: me } = useMe();
@@ -426,6 +429,14 @@ export function ApprovalDocuments({ projectId, approvalId }: { projectId: string
     },
     onError: (e) => toast("error", e.message),
   });
+  const decideApproval = useMutation({
+    mutationFn: (to: "approved" | "rejected") => api.patch(`${base}/${approvalId}`, { status: to }),
+    onSuccess: async (_, to) => {
+      toast("ok", `${L("statutory_approval")} ${STATUTORY_APPROVAL_STATUS_NAMES[to].toLowerCase()}`);
+      await refresh();
+    },
+    onError: (e) => toast("error", e.message),
+  });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`${base}/documents/${id}`),
     onSuccess: async () => {
@@ -435,8 +446,26 @@ export function ApprovalDocuments({ projectId, approvalId }: { projectId: string
     onError: (e) => toast("error", e.message),
   });
 
+  const list = docs.data ?? [];
+  const canApprove = can("statutory", "edit") && status !== "approved" && list.some((d) => d.status === "verified");
+  const canReject = can("statutory", "edit") && status !== "rejected" && list.some((d) => d.status === "rejected");
+
   return (
     <div className="space-y-5">
+      {(canApprove || canReject) && (
+        <div className="flex flex-wrap gap-2">
+          {canApprove && (
+            <Button variant="primary" loading={decideApproval.isPending && decideApproval.variables === "approved"} disabled={decideApproval.isPending} onClick={() => decideApproval.mutate("approved")}>
+              <Check className="size-4" /> Approve
+            </Button>
+          )}
+          {canReject && (
+            <Button variant="danger" loading={decideApproval.isPending && decideApproval.variables === "rejected"} disabled={decideApproval.isPending} onClick={() => decideApproval.mutate("rejected")}>
+              <X className="size-4" /> Reject
+            </Button>
+          )}
+        </div>
+      )}
       {can("statutory", "create") && <UploadForm projectId={projectId} approvalId={approvalId} replacesId={null} onUploaded={refresh} />}
       {docs.isLoading ? (
         <PageLoading />

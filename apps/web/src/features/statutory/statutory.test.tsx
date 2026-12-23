@@ -56,13 +56,13 @@ const renderPage = (actions: Action[], approvals: StatutoryApproval[] = [approva
   });
 const empty: StatutoryApproval = { ...approval, id: "a2", name: "Tree permission", status: "not_submitted", documents: { submitted: 0, verified: 0, rejected: 0 } };
 
-const renderDocs = (actions: Action[]) =>
+const renderDocs = (actions: Action[], docs: StatutoryDocument[] = [doc("own", "i1"), doc("theirs", "i2")], status: StatutoryApproval["status"] = "submitted") =>
   renderAt({
-    ui: () => <ApprovalDocuments projectId={PROJECT} approvalId="a1" />,
+    ui: () => <ApprovalDocuments projectId={PROJECT} approvalId="a1" status={status} />,
     path: "/",
     url: "/",
     me: meWith(actions),
-    data: [[["statutory", PROJECT, "a1", "documents"], [doc("own", "i1"), doc("theirs", "i2")]]],
+    data: [[["statutory", PROJECT, "a1", "documents"], docs]],
   });
 
 describe("statutory approvals page", () => {
@@ -155,5 +155,23 @@ describe("approval documents", () => {
     const html = await renderDocs(["view", "approve", "reject"]);
     expect(html.match(/>Verify</g)).toHaveLength(1);
     expect(html.match(/>Reject</g)).toHaveLength(1);
+  });
+
+  it("offers Approve once a document is verified and Reject once one is rejected, side by side", async () => {
+    const verified = { ...doc("v", "i2"), status: "verified" as const };
+    const rejected = { ...doc("r", "i2"), status: "rejected" as const };
+    expect(await renderDocs(["view", "edit"])).not.toMatch(/Approve<|> Reject</);
+    const one = await renderDocs(["view", "edit"], [verified]);
+    expect(one).toMatch(/Approve</);
+    expect(one).not.toMatch(/> Reject</);
+    const both = await renderDocs(["view", "edit"], [verified, rejected], "in_review");
+    expect(both).toMatch(/Approve</);
+    expect(both).toMatch(/> Reject</);
+  });
+
+  it("hides Approve on an approved approval and both without edit", async () => {
+    const verified = { ...doc("v", "i2"), status: "verified" as const };
+    expect(await renderDocs(["view", "edit"], [verified], "approved")).not.toMatch(/Approve</);
+    expect(await renderDocs(["view", "approve", "reject"], [verified])).not.toMatch(/Approve</);
   });
 });

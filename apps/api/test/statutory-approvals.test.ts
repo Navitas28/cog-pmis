@@ -1,4 +1,5 @@
 import { type INestApplication } from "@nestjs/common";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { demoPdf } from "../src/db/seed/statutory";
 import { StatutoryService } from "../src/statutory/statutory.service";
@@ -254,6 +255,57 @@ describe("statutory approvals and their verified documents (ADR 0035)", () => {
       await pm.delete(url(`/${approvalId}`)).expect(204);
       expect(await notes(pm, id)).toEqual([]);
       expect(await notes(site, approvalId)).toEqual([]);
+    });
+  });
+
+  describe("status follows the documents", () => {
+    const status = async (approvalId: string) => ((await pm.get(url()).expect(200)).body as { id: string; status: string }[]).find((a) => a.id === approvalId)!.status;
+    async function sent(approvalId: string, name: string) {
+      const pdf = demoPdf(name);
+      const { id, upload: u } = await upload(site, approvalId, pdf, { fileName: `${name}.pdf` });
+      await put(u, pdf);
+      await site.post(url(`/documents/${id}/complete`)).expect(200);
+      return id;
+    }
+
+    it("is not submitted without documents, submitted with one, in review once one is decided", async () => {
+      const approvalId = await addApproval("Water connection");
+      expect(await status(approvalId)).toBe("not_submitted");
+      const first = await sent(approvalId, "Water form");
+      expect(await status(approvalId)).toBe("submitted");
+      await pm.post(url(`/documents/${first}/reject`)).send({ comment: "Wrong page" }).expect(200);
+      expect(await status(approvalId)).toBe("in_review");
+      // A new document is sent in again; deciding it puts the approval back in review.
+      const second = await sent(approvalId, "Water form again");
+      expect(await status(approvalId)).toBe("submitted");
+      await pm.post(url(`/documents/${second}/verify`)).send({}).expect(200);
+      expect(await status(approvalId)).toBe("in_review");
+      // The changes are in the audit log as automatic, by the person whose action caused them.
+      const db = new Client({ connectionString: process.env.DATABASE_URL });
+      await db.connect();
+      try {
+        const rows = (await db.query(`select a.after->>'status' as status, a.source, i.email from audit_log a join identities i on i.id = a.actor_id where a.entity_id = $1 and a.source = 'auto' order by a.at`, [approvalId])).rows;
+        expect(rows).toEqual([
+          { status: "submitted", source: "auto", email: "site@navkar.demo" },
+          { status: "in_review", source: "auto", email: "pm@navkar.demo" },
+          { status: "submitted", source: "auto", email: "site@navkar.demo" },
+          { status: "in_review", source: "auto", email: "pm@navkar.demo" },
+        ]);
+      } finally {
+        await db.end();
+      }
+    });
+
+    it("never undoes approved, and goes back to not submitted when its only document is deleted", async () => {
+      const approvalId = await addApproval("Tree cutting permit");
+      const doc = await sent(approvalId, "Tree form");
+      await site.delete(url(`/documents/${doc}`)).expect(204);
+      expect(await status(approvalId)).toBe("not_submitted");
+
+      await pm.patch(url(`/${approvalId}`)).send({ status: "approved" }).expect(200);
+      const late = await sent(approvalId, "Tree form late");
+      await pm.post(url(`/documents/${late}/verify`)).send({}).expect(200);
+      expect(await status(approvalId)).toBe("approved");
     });
   });
 });

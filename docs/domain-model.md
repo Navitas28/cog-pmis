@@ -248,7 +248,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Adapter | An integration component that translates between an external system and the public API. |
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
-| Statutory approval | A government approval, permission or no-objection certificate (NOC) a project needs from an authority, for example fire NOC or environmental clearance. One row per approval in the project's register, with status (not due, not submitted, submitted, in review, approved, rejected), due date, a note on what it depends on, and once granted its reference number, approval date and validity. The status is set by people, never derived from its documents. |
+| Statutory approval | A government approval, permission or no-objection certificate (NOC) a project needs from an authority, for example fire NOC or environmental clearance. One row per approval in the project's register, with status (not due, not submitted, submitted, in review, approved, rejected), due date, a note on what it depends on, and once granted its reference number, approval date and validity. Documents move the status from not submitted to submitted to in review; approved and rejected are set by people. |
 | Statutory document | A file held against a statutory approval: the application, a supporting paper, the authority's letter or another, with the authority's reference number for it. A second person verifies or rejects it; the uploader never decides on their own document. Verified documents are evidence and are never deleted. |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
@@ -828,7 +828,8 @@ Quality is continuous, not only a final snag stage.
 ### 16.1 Statutory approvals
 
 - **Register:** per project, the government approvals and NOCs the work needs, with authority, status, due date, dependency note, reference number, approval date and valid-until date.
-  The status is changed by people; documents do not change it.
+  Status follows the documents: not submitted without one, submitted when one is uploaded, in review once one is verified or rejected, and not submitted again when the last is deleted. Approved and rejected are never set automatically.
+  The documents drawer offers Approve once any document is verified and Reject once any is rejected, side by side, to people with edit; the status select still allows any change.
 - **Documents:** each approval holds documents (application, supporting, authority letter, other) as PDF or image up to 25 MB, kept in object storage ([ADR 0008](adr/0008-object-storage.md)).
 - **Verification:** single-step maker-checker. A second person verifies a document, or rejects it with a comment.
   Uploader, reviewer, time and comment are kept. A rejected document is replaced by a new upload that links to it.
