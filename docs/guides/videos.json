@@ -1940,8 +1940,8 @@
         "height": 985
       },
       "contentHash": "308400422f052e3a",
-      "videoHash": "4a6cbd80a514e5f3",
-      "durationSeconds": 153.616,
+      "videoHash": "f9f1e22ee854b40b",
+      "durationSeconds": 149.055,
       "chapters": [
         {
           "title": "Introduction",
@@ -1949,31 +1949,38 @@
         },
         {
           "title": "Open Progress",
-          "start": 13.491
+          "start": 13.864
         },
         {
           "title": "Choose the location",
-          "start": 34.692
+          "start": 34.45
         },
         {
           "title": "By stage",
-          "start": 49.276
+          "start": 48.122
         },
         {
           "title": "By quantity",
-          "start": 69.116
+          "start": 67.621
         },
         {
           "title": "Add photos",
-          "start": 88.576
+          "start": 87.394
         },
         {
           "title": "What moved",
-          "start": 100.853
+          "start": 99.704
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "4Oa_0_tse5Q",
+        "videoHash": "f9f1e22ee854b40b",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "c3041583013232fc",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "5.2",
@@ -2016,8 +2023,8 @@
         "height": 985
       },
       "contentHash": "cf9237f793b1bc39",
-      "videoHash": "0156b0f27dd477bb",
-      "durationSeconds": 103.892,
+      "videoHash": "366ece54a17df378",
+      "durationSeconds": 100.24,
       "chapters": [
         {
           "title": "Introduction",
@@ -2025,23 +2032,30 @@
         },
         {
           "title": "Record from the floor",
-          "start": 11.943
+          "start": 11.691
         },
         {
           "title": "A correction with a reason",
-          "start": 29.257
+          "start": 28.974
         },
         {
           "title": "The history",
-          "start": 50.209
+          "start": 47.519
         },
         {
           "title": "Photos",
-          "start": 70.79
+          "start": 68.101
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SOAY4dmCfVQ",
+        "videoHash": "366ece54a17df378",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "9e1e03a47c392ee0",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "5.3",
@@ -2087,8 +2101,8 @@
         "height": 985
       },
       "contentHash": "2813b1f1a74b145d",
-      "videoHash": "d86160231d62b578",
-      "durationSeconds": 130.411,
+      "videoHash": "7f25af87f8976c36",
+      "durationSeconds": 129.354,
       "chapters": [
         {
           "title": "Introduction",
@@ -2096,27 +2110,34 @@
         },
         {
           "title": "What Photon sends",
-          "start": 13.395
+          "start": 13.393
         },
         {
           "title": "The review queue",
-          "start": 43.952
+          "start": 42.764
         },
         {
           "title": "Reported against AI",
-          "start": 58.165
+          "start": 57.259
         },
         {
           "title": "Accept",
-          "start": 71.997
+          "start": 71.139
         },
         {
           "title": "Reject with a reason",
-          "start": 88.686
+          "start": 88.603
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "hQLDUNd-9BI",
+        "videoHash": "7f25af87f8976c36",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": null,
+        "metadataHash": "d22c2bbcc6e9c2b2",
+        "replaced": []
+      },
+      "status": "captions"
     },
     {
       "id": "5.4",
@@ -2163,8 +2184,8 @@
         "height": 985
       },
       "contentHash": "a942b850a5eb34ec",
-      "videoHash": "1fc01d5041719dbb",
-      "durationSeconds": 145.277,
+      "videoHash": "8f3a9d3d011a1b92",
+      "durationSeconds": 143.835,
       "chapters": [
         {
           "title": "Introduction",
@@ -2172,19 +2193,19 @@
         },
         {
           "title": "Why measure",
-          "start": 12
+          "start": 11.715
         },
         {
           "title": "Dimension rows",
-          "start": 34.617
+          "start": 33.421
         },
         {
           "title": "A deduction",
-          "start": 73.366
+          "start": 70.603
         },
         {
           "title": "Save and submit for checking",
-          "start": 97.259
+          "start": 95.167
         }
       ],
       "youtube": null,
