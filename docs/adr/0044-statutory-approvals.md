@@ -20,18 +20,21 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
 - **Status follows the documents.**
   A completed upload makes the approval `submitted` (from not due, not submitted, in review or rejected).
   A verification or rejection makes it `in_review` (from not due, not submitted or submitted).
-  Deleting the last document of a `submitted` approval makes it `not_submitted` again.
+  Deleting the last document of a `submitted` or `in_review` approval makes it `not_submitted` again; verified documents are never deleted, so nothing reviewed is left.
   These changes are audited with source `auto`, as the person whose action caused them.
   `approved` and `rejected` are only ever set by people.
   In the documents drawer, Approve appears once any document is verified, and Reject once any document is rejected and not replaced, for people with edit on the module.
   The status select still allows any change.
+  A change reads the approval locked, so two people approving at once give one change and one notification.
+  The edit form sends only the fields changed in it, so it never puts back a status that moved while it was open.
 - **Documents per approval.**
   `statutory_documents`, of kind `application`, `supporting`, `authority_letter` or `other`, each with its own reference number (the authority's inward or acknowledgement number).
   PDF, JPEG, PNG or WebP, up to 25 MB.
   The first document can be uploaded in the same form that adds the approval; it takes the form's reference number.
 - **Upload as in ADR 0008, to a separate key.**
   The browser gets a signed `PUT` that binds the size and type, for `{tenant}/{project}/statutory/{approvalId}/{documentId}/upload.ext`.
-  Completing the upload copies it to `.../{documentId}/source.ext`, deletes the upload, and checks the copy: its size (HEAD) and its type (first bytes).
+  Completing the upload copies it to `.../{documentId}/source.ext` and checks the copy: its size (HEAD) and its type (first bytes).
+  The upload is deleted only once the document is saved, so a retry after a failure partway still finds it.
   No signed link ever writes to `source.ext`, so the file kept as evidence cannot be replaced while the upload link is still valid.
   Completing locks the document row, so a second call, or the sweep, waits and then finds it done.
   Unfinished uploads are swept hourly, and only while they are still unfinished.
@@ -40,6 +43,7 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
   The uploader can never decide on their own document; a database check constraint enforces it as well as the service.
   Uploader, reviewer, time and comment are kept.
   A rejected document is replaced by a new upload linked through `replaces_id`, once.
+  Completing a replacement locks the replaced document, so of two replacements started at once only the first is submitted; the second is refused and removed.
   A replaced document shows what replaced it and leaves the document counts.
 - **Nothing verified is deleted.**
   A verified document cannot be deleted, and neither can an approval that holds one.

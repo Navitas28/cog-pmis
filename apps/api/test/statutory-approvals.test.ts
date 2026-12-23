@@ -1,8 +1,9 @@
 import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { demoPdf } from "../src/db/seed/statutory";
+import { NotificationsService } from "../src/notifications/notifications.service";
 import { StatutoryService } from "../src/statutory/statutory.service";
 import { StorageService } from "../src/storage/storage.service";
 import { createTestApp, loginAs } from "./helpers";
@@ -405,6 +406,67 @@ describe("statutory approvals and their verified documents (ADR 0044)", () => {
       await app.get(StatutoryService).sweepUploading(new Date(Date.now() + 1000));
       await planner.get(url(`/documents/${id}`)).expect(200);
       await planner.get(url(`/documents/${id}/file`)).expect(302);
+    });
+
+    const status = async (approvalId: string) => ((await pm.get(url()).expect(200)).body as { id: string; status: string }[]).find((a) => a.id === approvalId)!.status;
+    const keyOf = (u: { url: string }) => u.url.split("/pmis-files-test/")[1]!.split("?")[0]!;
+
+    it("goes back to not submitted when its only, rejected, document is deleted", async () => {
+      const approvalId = await addApproval("Drain connection");
+      const id = await sentBy(site, approvalId, "Drain form");
+      await site.post(url(`/documents/${id}/complete`)).expect(200);
+      await pm.post(url(`/documents/${id}/reject`)).send({ comment: "Wrong drawing" }).expect(200);
+      expect(await status(approvalId)).toBe("in_review");
+      await site.delete(url(`/documents/${id}`)).expect(204);
+      expect(await status(approvalId)).toBe("not_submitted");
+    });
+
+    it("keeps the upload when completing fails partway, so a retry still submits it", async () => {
+      const approvalId = await addApproval("Hoarding extension");
+      const pdf = demoPdf("Hoarding extension form");
+      const { id, upload: u } = await upload(site, approvalId, pdf, { fileName: "extension.pdf" });
+      await put(u, pdf);
+      const storage = app.get(StorageService);
+      const spy = vi.spyOn(app.get(NotificationsService), "notify").mockRejectedValueOnce(new Error("connection lost"));
+      try {
+        await site.post(url(`/documents/${id}/complete`)).expect(500);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await storage.head(keyOf(u))).not.toBeNull();
+      const done = await site.post(url(`/documents/${id}/complete`)).expect(200);
+      expect(done.body).toMatchObject({ id, status: "submitted" });
+      expect(await storage.head(keyOf(u))).toBeNull();
+      await pm.get(url(`/documents/${id}/file`)).expect(302);
+    });
+
+    it("submits only one of two replacements of the same document started at once", async () => {
+      const approvalId = await addApproval("Compound wall permit");
+      const id = await sentBy(site, approvalId, "Compound wall form");
+      await site.post(url(`/documents/${id}/complete`)).expect(200);
+      await pm.post(url(`/documents/${id}/reject`)).send({ comment: "Unsigned" }).expect(200);
+      const pdfA = demoPdf("Compound wall form signed");
+      const pdfB = demoPdf("Compound wall form signed again");
+      const a = await upload(site, approvalId, pdfA, { fileName: "signed.pdf", replacesId: id });
+      const b = await upload(site, approvalId, pdfB, { fileName: "signed-again.pdf", replacesId: id });
+      await put(a.upload, pdfA);
+      await put(b.upload, pdfB);
+      await site.post(url(`/documents/${a.id}/complete`)).expect(200);
+      const r = await site.post(url(`/documents/${b.id}/complete`)).expect(409);
+      expect(r.body.message).toMatch(/already replaced by signed\.pdf/);
+      const docs = (await pm.get(url(`/${approvalId}/documents`)).expect(200)).body as { id: string; replacedBy: { fileName: string } | null }[];
+      expect(docs.map((d) => d.id).sort()).toEqual([id, a.id].sort());
+      expect(docs.find((d) => d.id === id)!.replacedBy).toMatchObject({ fileName: "signed.pdf" });
+      expect(await app.get(StorageService).head(keyOf(b.upload))).toBeNull();
+    });
+
+    it("tells the project once when two people approve at the same time", async () => {
+      const approvalId = await addApproval("Rooftop solar approval");
+      const [x, y] = await Promise.all([pm.patch(url(`/${approvalId}`)).send({ status: "approved" }), site.patch(url(`/${approvalId}`)).send({ status: "approved" })]);
+      expect([x.status, y.status]).toEqual([200, 200]);
+      expect(await notesAbout(planner, approvalId)).toHaveLength(1);
+      const fresh = (await db.query(`select count(*)::int as n from audit_log where entity_id = $1 and action = 'update_statutory_approval' and before->>'status' <> 'approved'`, [approvalId])).rows[0].n;
+      expect(fresh).toBe(1);
     });
   });
 });

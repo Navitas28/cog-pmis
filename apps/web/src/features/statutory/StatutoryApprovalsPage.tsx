@@ -233,6 +233,11 @@ export function StatutoryApprovalsPage() {
   );
 }
 
+/** The fields of an edit form that differ from the approval as it was loaded. */
+export function changedFields<T extends Record<string, unknown>>(approval: Partial<Record<keyof T, unknown>>, body: T): Partial<T> {
+  return Object.fromEntries(Object.entries(body).filter(([k, v]) => (approval[k as keyof T] ?? null) !== v)) as Partial<T>;
+}
+
 /** Add or edit form of an approval, in a drawer. Delete is offered when editing, with the delete permission. */
 function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: string; approval: StatutoryApproval | null; onClose: () => void }) {
   const L = useLabels();
@@ -264,7 +269,10 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
     mutationFn: async () => {
       const body = { name: name.trim(), authority: authority.trim(), status, dueDate: dueDate || null, referenceNo: referenceNo.trim() || null, approvedOn: approvedOn || null, validUntil: validUntil || null, note: note.trim() || null };
       if (approval) {
-        await api.patch(`${base}/${approval.id}`, body);
+        // Only what was changed here: the status moves on its own as documents come in, and must not be put back.
+        const changes = changedFields(approval, body);
+        if (!Object.keys(changes).length) return "No changes";
+        await api.patch(`${base}/${approval.id}`, changes);
         return "Saved";
       }
       const created = await api.post<StatutoryApproval>(base, body);

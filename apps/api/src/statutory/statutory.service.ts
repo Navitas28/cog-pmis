@@ -134,8 +134,15 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
 
   async update(ctx: RequestContext, projectId: string, id: string, input: StatutoryApprovalUpdateInput): Promise<StatutoryApproval> {
     await this.access.get(ctx, projectId);
-    const before = await this.approval(ctx, projectId, id);
+    await this.approval(ctx, projectId, id);
     return this.db.transaction(async (tx) => {
+      // Read locked, so two changes at once are decided (and notified) one after the other, each against the other's result.
+      const [before] = await tx
+        .select()
+        .from(statutoryApprovals)
+        .where(and(eq(statutoryApprovals.id, id), eq(statutoryApprovals.tenantId, ctx.tenantId)))
+        .for("update");
+      if (!before) throw new NotFoundException("Statutory approval not found");
       const changes = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
       const [row] = await tx
         .update(statutoryApprovals)
@@ -225,19 +232,42 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     await this.access.get(ctx, projectId);
     const row = await this.document(ctx, projectId, documentId, true);
     if (row.uploadedBy !== ctx.identityId) throw new ForbiddenException("Only the person who uploaded a document can submit it");
-    const problem = await this.db.transaction(async (tx) => {
+    const outcome = await this.db.transaction(async (tx): Promise<{ problem: string; conflict: boolean } | { done: boolean }> => {
       const [locked] = await tx
         .select()
         .from(statutoryDocuments)
         .where(and(eq(statutoryDocuments.id, documentId), eq(statutoryDocuments.tenantId, ctx.tenantId)))
         .for("update");
       if (!locked) throw new NotFoundException("Document not found");
-      if (locked.status !== "uploading") return null;
-      const refused = await this.receive(locked);
-      if (refused) {
+      if (locked.status !== "uploading") return { done: false };
+      const refuse = async (problem: string, conflict: boolean) => {
         await tx.delete(statutoryDocuments).where(and(eq(statutoryDocuments.id, documentId), eq(statutoryDocuments.tenantId, ctx.tenantId)));
-        return refused;
+        return { problem, conflict };
+      };
+      if (locked.replacesId) {
+        // The replaced document is locked, so two replacements started at once are completed one after the other
+        // and the second finds the first.
+        const [old] = await tx
+          .select({ fileName: statutoryDocuments.fileName })
+          .from(statutoryDocuments)
+          .where(and(eq(statutoryDocuments.id, locked.replacesId), eq(statutoryDocuments.tenantId, ctx.tenantId)))
+          .for("update");
+        const [other] = await tx
+          .select({ fileName: statutoryDocuments.fileName })
+          .from(statutoryDocuments)
+          .where(
+            and(
+              eq(statutoryDocuments.tenantId, ctx.tenantId),
+              eq(statutoryDocuments.replacesId, locked.replacesId),
+              ne(statutoryDocuments.status, "uploading"),
+              ne(statutoryDocuments.id, documentId),
+            ),
+          )
+          .limit(1);
+        if (other) return refuse(`${old?.fileName ?? "The document"} is already replaced by ${other.fileName}`, true);
       }
+      const refused = await this.receive(locked);
+      if (refused) return refuse(`${row.fileName}: ${refused}`, false);
       await tx
         .update(statutoryDocuments)
         .set({ status: "submitted", uploadedAt: new Date() })
@@ -250,11 +280,15 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       await this.tellReviewers(tx, ctx, row);
       // A new document is something sent in: the approval is submitted again, unless the authority already approved it.
       await this.moveStatus(tx, ctx, row.approvalId, "submitted", ["not_due", "not_submitted", "in_review", "rejected"]);
-      return null;
+      return { done: true };
     });
-    if (problem) {
+    if ("problem" in outcome) {
       await this.removeFiles(row).catch((e) => this.log.warn(`Files of refused statutory document ${row.id} were not deleted: ${e}`));
-      throw new BadRequestException(`${row.fileName}: ${problem}`);
+      throw outcome.conflict ? new ConflictException(outcome.problem) : new BadRequestException(outcome.problem);
+    }
+    if (outcome.done) {
+      // Only now that the document is saved: had anything above failed, a retry still finds the upload.
+      await this.storage.delete([this.uploadKey(row)]).catch((e) => this.log.warn(`Upload of statutory document ${row.id} was not deleted: ${e}`));
     }
     return this.documentById(ctx, documentId);
   }
@@ -321,13 +355,14 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
       // Nobody is left to review or hear about a document that is gone, so its notifications go too.
       await this.notifications.forget(tx, ctx.tenantId, STATUTORY_DOCUMENT_ENTITY, [row.id]);
       await this.audit.record(ctx, { action: "delete_statutory_document", entityType: "statutory_document", entityId: documentId, before: { approvalId: row.approvalId, fileName: row.fileName, status: row.status } }, tx);
-      // The last document gone from a submitted approval: nothing is submitted any more.
+      // The last document gone: nothing is submitted any more, and nothing is in review either, since verified
+      // documents are never deleted.
       const left = await tx
         .select({ id: statutoryDocuments.id })
         .from(statutoryDocuments)
         .where(and(eq(statutoryDocuments.tenantId, ctx.tenantId), eq(statutoryDocuments.approvalId, row.approvalId), ne(statutoryDocuments.status, "uploading")))
         .limit(1);
-      if (!left.length) await this.moveStatus(tx, ctx, row.approvalId, "not_submitted", ["submitted"]);
+      if (!left.length) await this.moveStatus(tx, ctx, row.approvalId, "not_submitted", ["submitted", "in_review"]);
     });
     await this.removeFiles(row).catch((e) => this.log.warn(`File of statutory document ${row.id} was not deleted: ${e}`));
   }
@@ -387,17 +422,21 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Moves the browser's upload to the document's own key and checks it there. Returns why it is refused, or null.
+   * Copies the browser's upload to the document's own key and checks it there. Returns why it is refused, or null.
    * The size is checked before copying, so an oversized file is never copied.
+   * The upload itself is deleted by the caller once the document is saved, so a retry after a failure still finds it.
    */
   private async receive(row: DocumentRow): Promise<string | null> {
-    const upload = statutoryUploadKey(row.tenantId, row.projectId, row.approvalId, row.id, STATUTORY_DOC_EXTENSIONS[row.contentType as StatutoryDocMimeType]);
+    const upload = this.uploadKey(row);
     const head = await this.storage.head(upload);
     if (!head) return "the upload did not finish";
     if (head.size !== row.sizeBytes) return "the uploaded size does not match";
     await this.storage.copy(upload, row.storageKey);
-    await this.storage.delete([upload]);
     return this.check(row);
+  }
+
+  private uploadKey(row: DocumentRow) {
+    return statutoryUploadKey(row.tenantId, row.projectId, row.approvalId, row.id, STATUTORY_DOC_EXTENSIONS[row.contentType as StatutoryDocMimeType]);
   }
 
   /** Why the stored bytes are refused, or null when they are what was announced. */

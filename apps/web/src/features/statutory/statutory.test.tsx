@@ -3,7 +3,7 @@ import type { Action } from "@pmis/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordTarget } from "@/features/collaboration/records";
 import { makeMe, renderAt } from "@/test/render";
-import { ApprovalDocuments, StatutoryApprovalsPage, statutoryKpis, validateStatutorySearch } from "./StatutoryApprovalsPage";
+import { ApprovalDocuments, changedFields, StatutoryApprovalsPage, statutoryKpis, validateStatutorySearch } from "./StatutoryApprovalsPage";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -194,5 +194,18 @@ describe("labels", () => {
     const html = await renderPage(["view"]);
     expect(html).not.toContain("Approval / NOC");
     expect(html).toContain("2 statutory documents waiting for verification");
+  });
+});
+
+describe("edit form", () => {
+  const form = { name: "Fire NOC", authority: "Fire department", status: "submitted", dueDate: "2030-01-01", referenceNo: null, approvedOn: null, validUntil: null, note: null };
+
+  it("sends only what was changed, so a status that moved meanwhile is not put back", () => {
+    expect(changedFields(approval, { ...form, note: "Inspection booked" })).toEqual({ note: "Inspection booked" });
+    expect(changedFields(approval, { ...form, status: "approved", approvedOn: "2026-12-20" })).toEqual({ status: "approved", approvedOn: "2026-12-20" });
+  });
+
+  it("sends nothing when nothing was changed", () => {
+    expect(changedFields(approval, form)).toEqual({});
   });
 });
