@@ -12,7 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Check, Download, ExternalLink, FileText, Landmark, Plus, Trash2, Upload, X } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { Drawer, useToast } from "@/components/overlay";
 import { Page } from "@/components/Page";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorNote, Field, Input, PageLoading, Select, StatTile } from "@/components/ui";
@@ -20,7 +20,7 @@ import { useAccess, useMe } from "@/features/auth/session";
 import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatBytes, formatDate, formatDateTime, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import { documentProblem, uploadStatutoryDocument } from "@/lib/uploads";
 
@@ -28,9 +28,6 @@ const approvalsKey = (projectId: string) => ["statutory", projectId] as const;
 const documentsKey = (projectId: string, approvalId: string) => ["statutory", projectId, approvalId, "documents"] as const;
 
 const DOC_TONE = { submitted: "warn", verified: "ok", rejected: "bad" } as const;
-
-const formatBytes = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Colour of each register status in the status column, kept when the select is read-only. */
 const STATUS_TONE: Record<StatutoryApprovalStatus, string> = {
@@ -42,7 +39,7 @@ const STATUS_TONE: Record<StatutoryApprovalStatus, string> = {
   rejected: "border-red-200 bg-red-50 text-red-700 disabled:bg-red-50 disabled:text-red-700",
 };
 
-const isOverdue = (a: StatutoryApproval) => !!a.dueDate && a.dueDate < today() && a.status !== "approved";
+const isOverdue = (a: StatutoryApproval) => !!a.dueDate && a.dueDate < todayIso() && a.status !== "approved";
 
 /**
  * Register figures for the tiles. Waiting means submitted to the authority or in its review.
@@ -130,6 +127,7 @@ export function StatutoryApprovalsPage() {
   const approvals = list.data ?? [];
   const waiting = approvals.reduce((s, a) => s + a.documents.submitted, 0);
   const kpis = statutoryKpis(approvals);
+  const waitingText = `${waiting} ${inSentence(L("statutory_document", waiting === 1 ? "one" : "many"))} waiting for verification`;
   const canEdit = can("statutory", "edit");
   const open = approvals.find((a) => a.id === documentsOf) ?? null;
 
@@ -137,7 +135,7 @@ export function StatutoryApprovalsPage() {
     <Page
       title={L("statutory_approval", "many")}
       subtitle="Track authority, status, due date and dependency."
-      titleAside={waiting > 0 ? <Badge tone="warn">{waiting} document{waiting === 1 ? "" : "s"} waiting for verification</Badge> : undefined}
+      titleAside={waiting > 0 ? <Badge tone="warn">{waitingText}</Badge> : undefined}
       actions={
         can("statutory", "create") && (
           <Button variant="primary" onClick={() => setEditing("new")}>
@@ -155,7 +153,7 @@ export function StatutoryApprovalsPage() {
       </div>
 
       <Card>
-        <CardHeader title={L("statutory_approval", "many")} subtitle={waiting > 0 ? `${waiting} document${waiting === 1 ? "" : "s"} waiting for verification across the project.` : "No documents waiting for verification."} />
+        <CardHeader title={L("statutory_approval", "many")} subtitle={waiting > 0 ? `${waitingText} across the project.` : `No ${inSentence(L("statutory_document", "many"))} waiting for verification.`} />
         <CardBody className="pt-2">
           {approvals.length === 0 ? (
             <EmptyState
@@ -168,7 +166,7 @@ export function StatutoryApprovalsPage() {
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Approval / NOC</th>
+                    <th className="px-4 py-2.5 font-medium">{L("statutory_approval")}</th>
                     <th className="px-4 py-2.5 font-medium">{L("authority")}</th>
                     <th className="px-4 py-2.5 font-medium">Status</th>
                     <th className="px-4 py-2.5 font-medium">Due date</th>
@@ -255,7 +253,7 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docProblem, setDocProblem] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
-  const missing = !name.trim() ? "Enter the approval" : !authority.trim() ? `Enter the ${inSentence(L("authority"))}` : null;
+  const missing = !name.trim() ? `Enter the ${inSentence(L("statutory_approval"))}` : !authority.trim() ? `Enter the ${inSentence(L("authority"))}` : null;
   const base = `/projects/${projectId}/statutory-approvals`;
   const done = async (message: string) => {
     toast("ok", message);
@@ -270,16 +268,16 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
         return "Saved";
       }
       const created = await api.post<StatutoryApproval>(base, body);
-      if (!docFile) return `${L("statutory_document")} added`;
+      if (!docFile) return `${L("statutory_approval")} added`;
       try {
-        await uploadStatutoryDocument(projectId, created.id, docFile, docKind, null, setProgress, referenceNo);
+        await uploadStatutoryDocument({ projectId, approvalId: created.id, file: docFile, kind: docKind, referenceNo, onProgress: setProgress });
       } catch (e) {
         // The approval is saved; the file can be uploaded again from its documents.
         await qc.invalidateQueries({ queryKey: approvalsKey(projectId) });
         onClose();
-        throw new Error(`${L("statutory_document")} added, but the file was not uploaded: ${(e as Error).message}`, { cause: e });
+        throw new Error(`${L("statutory_approval")} added, but the file was not uploaded: ${(e as Error).message}`, { cause: e });
       }
-      return `${L("statutory_document")} added with its file`;
+      return `${L("statutory_approval")} added with its file`;
     },
     onSuccess: (message) => done(message),
     onError: (e) => toast("error", e.message),
@@ -299,7 +297,7 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
     <Drawer
       open
       onClose={onClose}
-      title={approval ? `Edit ${inSentence(L("statutory_approval"))}` : `Add ${inSentence(L("statutory_document"))}`}
+      title={approval ? `Edit ${inSentence(L("statutory_approval"))}` : `Add ${inSentence(L("statutory_approval"))}`}
       footer={
         <>
           {canDelete &&
@@ -322,7 +320,7 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
       }
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Approval / NOC">
+        <Field label={L("statutory_approval")}>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Fire NOC" autoFocus />
         </Field>
         <Field label={L("authority")}>
@@ -360,31 +358,17 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
             <p className="text-sm font-medium">
               Upload a file <span className="font-normal text-muted">(optional)</span>
             </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Kind">
-                <Select value={docKind} onChange={(e) => setDocKind(e.target.value as StatutoryDocumentKind)} disabled={save.isPending}>
-                  {STATUTORY_DOCUMENT_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {STATUTORY_DOCUMENT_KIND_NAMES[k]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="File" hint="PDF, JPEG, PNG or WebP, up to 25 MB. Saved with the reference no. above.">
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.webp"
-                  disabled={save.isPending}
-                  className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:text-sm"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] ?? null;
-                    setDocProblem(f ? documentProblem(f) : null);
-                    setDocFile(f);
-                  }}
-                />
-              </Field>
-            </div>
-            {docProblem && <ErrorNote compact error={docProblem} />}
+            <DocumentPicker
+              kind={docKind}
+              onKind={setDocKind}
+              onFile={(f, problem) => {
+                setDocFile(f);
+                setDocProblem(problem);
+              }}
+              problem={docProblem}
+              disabled={save.isPending}
+              fileHint="PDF, JPEG, PNG or WebP, up to 25 MB. Saved with the reference no. above."
+            />
           </fieldset>
         )}
       </form>
@@ -448,7 +432,8 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
 
   const list = docs.data ?? [];
   const canApprove = can("statutory", "edit") && status !== "approved" && list.some((d) => d.status === "verified");
-  const canReject = can("statutory", "edit") && status !== "rejected" && list.some((d) => d.status === "rejected");
+  // A rejected document that was replaced is settled and no longer argues for rejecting the approval.
+  const canReject = can("statutory", "edit") && status !== "rejected" && list.some((d) => d.status === "rejected" && !d.replacedBy);
 
   return (
     <div className="space-y-5">
@@ -472,7 +457,7 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
       ) : docs.error ? (
         <ErrorNote error={docs.error} />
       ) : (docs.data ?? []).length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">No documents uploaded yet.</p>
+        <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">No {inSentence(L("statutory_document", "many"))} uploaded yet.</p>
       ) : (
         <ul className="space-y-3">
           {docs.data!.map((d) => {
@@ -502,6 +487,7 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
                   </p>
                 )}
                 {d.reviewComment && <p className="mt-1 text-sm">{d.reviewComment}</p>}
+                {d.replacedBy && <p className="mt-1 text-[0.8125rem] font-medium text-ok">Replaced by {d.replacedBy.fileName}</p>}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <a href={file} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-[0.8125rem] font-medium hover:bg-slate-50">
                     <ExternalLink className="size-4" /> Open
@@ -519,7 +505,7 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
                       Reject
                     </Button>
                   )}
-                  {d.status === "rejected" && can("statutory", "create") && (
+                  {d.status === "rejected" && !d.replacedBy && can("statutory", "create") && (
                     <Button size="sm" onClick={() => setReplacing(replacing === d.id ? null : d.id)}>
                       <Upload className="size-4" /> Upload replacement
                     </Button>
@@ -545,7 +531,7 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
                     </Field>
                     <div className="flex gap-2">
                       <Button size="sm" variant="danger" loading={reject.isPending} disabled={!rejecting.comment.trim()} onClick={() => reject.mutate(rejecting)}>
-                        Reject document
+                        Reject {inSentence(L("statutory_document"))}
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setRejecting(null)}>
                         Cancel
@@ -578,6 +564,7 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
 
 /** Kind and file pickers with an Upload button. Checks type and size before anything is sent. */
 function UploadForm({ projectId, approvalId, replacesId, initialKind = "supporting", onUploaded }: { projectId: string; approvalId: string; replacesId: string | null; initialKind?: StatutoryDocumentKind; onUploaded: () => Promise<void> }) {
+  const L = useLabels();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<StatutoryDocumentKind>(initialKind);
@@ -586,9 +573,9 @@ function UploadForm({ projectId, approvalId, replacesId, initialKind = "supporti
   const [progress, setProgress] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const upload = useMutation({
-    mutationFn: () => uploadStatutoryDocument(projectId, approvalId, file!, kind, replacesId, setProgress, referenceNo),
+    mutationFn: () => uploadStatutoryDocument({ projectId, approvalId, file: file!, kind, replacesId, referenceNo, onProgress: setProgress }),
     onSuccess: async () => {
-      toast("ok", replacesId ? "Replacement uploaded" : "Document uploaded");
+      toast("ok", replacesId ? "Replacement uploaded" : `${L("statutory_document")} uploaded`);
       setFile(null);
       setReferenceNo("");
       if (input.current) input.current.value = "";
@@ -599,9 +586,57 @@ function UploadForm({ projectId, approvalId, replacesId, initialKind = "supporti
   });
   return (
     <div className="space-y-3 rounded-xl bg-slate-50 p-4">
+      <DocumentPicker
+        kind={kind}
+        onKind={setKind}
+        referenceNo={referenceNo}
+        onReferenceNo={setReferenceNo}
+        onFile={(f, fileProblem) => {
+          setFile(f);
+          setProblem(fileProblem);
+        }}
+        problem={problem}
+        disabled={upload.isPending}
+        inputRef={input}
+        fileHint="PDF, JPEG, PNG or WebP, up to 25 MB."
+      />
+      <Button variant="primary" size="sm" loading={upload.isPending} disabled={!file || !!problem} onClick={() => upload.mutate()}>
+        <Upload className="size-4" /> {upload.isPending && progress !== null ? `Uploading ${Math.round(progress * 100)}%` : replacesId ? "Upload replacement" : "Upload"}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Kind, reference number (when `onReferenceNo` is given) and file of a statutory document. The file's type and size
+ * are checked as soon as it is picked; `onFile` gets the file and why it is refused, or null.
+ */
+function DocumentPicker({
+  kind,
+  onKind,
+  referenceNo,
+  onReferenceNo,
+  onFile,
+  problem,
+  disabled,
+  inputRef,
+  fileHint,
+}: {
+  kind: StatutoryDocumentKind;
+  onKind: (kind: StatutoryDocumentKind) => void;
+  referenceNo?: string;
+  onReferenceNo?: (referenceNo: string) => void;
+  onFile: (file: File | null, problem: string | null) => void;
+  problem: string | null;
+  disabled: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  fileHint: string;
+}) {
+  return (
+    <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Kind">
-          <Select value={kind} onChange={(e) => setKind(e.target.value as StatutoryDocumentKind)} disabled={upload.isPending}>
+          <Select value={kind} onChange={(e) => onKind(e.target.value as StatutoryDocumentKind)} disabled={disabled}>
             {STATUTORY_DOCUMENT_KINDS.map((k) => (
               <option key={k} value={k}>
                 {STATUTORY_DOCUMENT_KIND_NAMES[k]}
@@ -609,28 +644,26 @@ function UploadForm({ projectId, approvalId, replacesId, initialKind = "supporti
             ))}
           </Select>
         </Field>
-        <Field label="Reference no.">
-          <Input value={referenceNo} onChange={(e) => setReferenceNo(e.target.value)} disabled={upload.isPending} placeholder="Inward or acknowledgement number" />
-        </Field>
-        <Field label="File" hint="PDF, JPEG, PNG or WebP, up to 25 MB.">
+        {onReferenceNo && (
+          <Field label="Reference no.">
+            <Input value={referenceNo ?? ""} onChange={(e) => onReferenceNo(e.target.value)} disabled={disabled} placeholder="Inward or acknowledgement number" />
+          </Field>
+        )}
+        <Field label="File" hint={fileHint}>
           <input
-            ref={input}
+            ref={inputRef}
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,.webp"
-            disabled={upload.isPending}
+            disabled={disabled}
             className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:text-sm"
             onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
-              setProblem(f ? documentProblem(f) : null);
-              setFile(f);
+              onFile(f, f ? documentProblem(f) : null);
             }}
           />
         </Field>
       </div>
       {problem && <ErrorNote compact error={problem} />}
-      <Button variant="primary" size="sm" loading={upload.isPending} disabled={!file || !!problem} onClick={() => upload.mutate()}>
-        <Upload className="size-4" /> {upload.isPending && progress !== null ? `Uploading ${Math.round(progress * 100)}%` : replacesId ? "Upload replacement" : "Upload"}
-      </Button>
-    </div>
+    </>
   );
 }

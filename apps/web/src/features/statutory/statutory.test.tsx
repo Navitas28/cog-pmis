@@ -70,7 +70,7 @@ describe("statutory approvals page", () => {
   it("shows the register and the review queue to a view-only role, without Add", async () => {
     const html = await renderPage(["view"]);
     expect(html).toContain("Fire NOC");
-    expect(html).toContain("2 documents waiting for verification");
+    expect(html).toContain("2 statutory documents waiting for verification");
     expect(html).not.toMatch(/Add (<!-- -->)?statutory approval/);
   });
 
@@ -174,5 +174,25 @@ describe("approval documents", () => {
     const verified = { ...doc("v", "i2"), status: "verified" as const };
     expect(await renderDocs(["view", "edit"], [verified], "approved")).not.toMatch(/Approve</);
     expect(await renderDocs(["view", "approve", "reject"], [verified])).not.toMatch(/Approve</);
+  });
+
+  it("shows what replaced a rejected document, without offering another replacement or the approval's Reject", async () => {
+    const rejected = { ...doc("old", "i2"), status: "rejected" as const };
+    const replaced = { ...rejected, replacedBy: { id: "new", fileName: "new.pdf" } };
+    const open = await renderDocs(["view", "create", "edit"], [rejected], "in_review");
+    expect(open).toContain("Upload replacement");
+    expect(open).toMatch(/> Reject</);
+    const settled = await renderDocs(["view", "create", "edit"], [replaced, { ...doc("new", "i2"), replacesId: "old" }], "in_review");
+    expect(settled).toMatch(/Replaced by (<!-- -->)?new\.pdf/);
+    expect(settled).not.toContain("Upload replacement");
+    expect(settled).not.toMatch(/> Reject</);
+  });
+});
+
+describe("labels", () => {
+  it("names the register column and the waiting documents with the label helper", async () => {
+    const html = await renderPage(["view"]);
+    expect(html).not.toContain("Approval / NOC");
+    expect(html).toContain("2 statutory documents waiting for verification");
   });
 });

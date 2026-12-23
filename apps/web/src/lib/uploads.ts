@@ -92,15 +92,24 @@ export const mediaUrl = (projectId: string, mediaId: string, variant: "thumb" | 
  * Uploads one statutory approval document: asks the API for a signed link, PUTs the file with progress, then asks the
  * API to check it. API refusals (a file that is not what it says it is) reject with the API's message.
  */
-export async function uploadStatutoryDocument(
-  projectId: string,
-  approvalId: string,
-  file: File,
-  kind: StatutoryDocumentKind,
-  replacesId: string | null,
-  onProgress?: (fraction: number) => void,
-  referenceNo: string | null = null,
-): Promise<StatutoryDocument> {
+export async function uploadStatutoryDocument({
+  projectId,
+  approvalId,
+  file,
+  kind,
+  replacesId = null,
+  referenceNo = null,
+  onProgress,
+}: {
+  projectId: string;
+  approvalId: string;
+  file: File;
+  kind: StatutoryDocumentKind;
+  /** The rejected document this one replaces. */
+  replacesId?: string | null;
+  referenceNo?: string | null;
+  onProgress?: (fraction: number) => void;
+}): Promise<StatutoryDocument> {
   const base = `/projects/${projectId}/statutory-approvals`;
   const slot = await api.post<{ documentId: string; method: "PUT"; url: string; headers: Record<string, string> }>(`${base}/${approvalId}/documents/uploads`, {
     kind,
