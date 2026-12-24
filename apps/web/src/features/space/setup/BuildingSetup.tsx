@@ -115,14 +115,14 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
 
   const submit = () => {
     if (!checked?.ok || !columnId) return;
-    save.mutate(
-      { nodeId: columnId, input: checked.input },
-      {
-        onSuccess: (m) => {
-          toast("ok", `${node?.name ?? column} is in the model`);
-          onDone(m);
-        },
+    // Not `mutate` with callbacks: the saved model can take this screen down first, and those are then never called.
+    save.mutateAsync({ nodeId: columnId, input: checked.input }).then(
+      (m) => {
+        toast("ok", `${node?.name ?? column} is in the model`);
+        onDone(m);
       },
+      // The form shows the error from `save.error`.
+      () => {},
     );
   };
   const error = save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, save.error.message, null) : null;

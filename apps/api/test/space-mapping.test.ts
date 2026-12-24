@@ -255,6 +255,31 @@ describe("plan regions and model mapping", () => {
     });
   });
 
+  it("lets another plan map a level once a build from the drawing has cleared its rooms", async () => {
+    const other = await upload("after-build");
+    const res = await pm
+      .put(space("/plans/from-drawing"))
+      .send({
+        fileId: drawing.fileId,
+        versionId: (((await pm.get(space("/plans")).expect(200)).body as PlansResponse).placements.find((p) => p.id === plan.id)!).versionId,
+        metresPerUnit: 0.001,
+        pivot: [10000, 7500],
+        anchor: { lon: 77.752, lat: 12.973 },
+        rotationDeg: 0,
+        groundLevelHeightM: 3.6,
+        typicalLevelHeightM: 3,
+        belowGroundLevelHeightM: 3.3,
+        blocks: [{ columnNodeId: tower, groundLevelNodeId: levels[0], box: [0, 0, 20000, 15000], ring: [[0, 0], [20000, 0], [20000, 15000], [0, 15000]] }],
+        sheets: [{ fileId: other.fileId, versionId: other.versionId, shift: [0, 0], levels: [{ columnNodeId: tower, levelNodeIds: [levels[0]] }] }],
+      })
+      .expect(200);
+    expect((res.body as { roomsCleared: string[] }).roomsCleared).toHaveLength(1);
+    const placed = ((await pm.get(space("/plans")).expect(200)).body as PlansResponse).placements.find((p) => p.fileId === other.fileId)!;
+    await pm.put(space(`/plans/${placed.id}/mapping`)).send({ pattern: "{label}", layerRoles: {}, regions: [{ levelNodeId: levels[0], regionKey: "room-01", nodeId: units["101"] }] }).expect(200);
+    // Its shapes go with it, so the next test starts from the first drawing alone.
+    await pm.delete(design(`/files/${other.fileId}`)).expect(204);
+  });
+
   it("deleting the design file takes its shapes with it", async () => {
     await pm.delete(design(`/files/${drawing.fileId}`)).expect(204);
     expect(await shapeOf(units["101"]!)).toBeNull();

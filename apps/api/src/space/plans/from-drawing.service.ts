@@ -141,6 +141,10 @@ export class FromDrawingService {
           if (!levels.length) await this.putOnLevels(ctx, tx, projectId, space, saved, block.columnNodeId, [block.groundLevelNodeId]);
         }
 
+        // Levels this build shows a sheet on, and those a sheet gave an outline of their own.
+        const covered = new Set(block.levelNodeIds ?? [block.groundLevelNodeId]);
+        const ringed = new Set<string>();
+
         // The other sheets draw the same spots `shift` away, so their two corners are the same places on the ground.
         for (const sheet of input.sheets) {
           const on = sheet.levels.find((l) => l.columnNodeId === block.columnNodeId);
@@ -155,11 +159,21 @@ export class FromDrawingService {
           await this.putOnLevels(ctx, tx, projectId, space, other, block.columnNodeId, on.levelNodeIds);
           // A level with a drawing of its own takes that outline. The traced sheet's levels keep the building's.
           const own = on.levelNodeIds.filter((id) => !(block.levelNodeIds ?? [block.groundLevelNodeId]).includes(id));
-          if (on.ring && own.length) await this.outlineLevels(ctx, tx, projectId, input, own, on.ring.map(([x, y]) => [x - dx, y - dy] as Pt));
+          for (const id of on.levelNodeIds) covered.add(id);
+          if (on.ring && own.length && (await this.outlineLevels(ctx, tx, projectId, input, own, on.ring.map(([x, y]) => [x - dx, y - dy] as Pt)))) for (const id of own) ringed.add(id);
           // Rooms picked by hand on this sheet follow it to a newer version too. Without `mine` the old placement, rooms
           // and all, was removed above.
           const was = mine && old.find((p) => p.file_id === sheet.fileId);
           if (was) await this.mapping.shiftRegions(tx, ctx.tenantId, other, await this.mapping.versionShift(ctx.tenantId, projectId, was.version_id, sheet.versionId));
+        }
+
+        // A sheet that sends no outline puts its levels back on the building's.
+        for (const id of covered) {
+          if (ringed.has(id)) continue;
+          await tx.execute(sql`
+            update node_shapes set footprint = null, updated_at = now()
+            where node_id = ${id} and source = 'generated' and project_id = ${projectId} and tenant_id = ${ctx.tenantId} and footprint is not null
+          `);
         }
 
         const rooms = await tx.execute(sql`
@@ -202,13 +216,13 @@ export class FromDrawingService {
   }
 
   /** `ring` is in the traced sheet's units. An outline that crosses itself is left out: the levels keep the building's. */
-  private async outlineLevels(ctx: RequestContext, tx: Tx, projectId: string, input: FromDrawingInput, levelNodeIds: string[], ring: Pt[]) {
+  private async outlineLevels(ctx: RequestContext, tx: Tx, projectId: string, input: FromDrawingInput, levelNodeIds: string[], ring: Pt[]): Promise<boolean> {
     const points = ring.map((p) => drawingToLonLat(input, p));
     const footprint = JSON.stringify({ type: "Polygon", coordinates: [[...points, points[0]]] });
     try {
       await this.models.assertValid(tx, footprint);
     } catch (e) {
-      if (e instanceof BadRequestException) return;
+      if (e instanceof BadRequestException) return false;
       throw e;
     }
     for (const id of levelNodeIds) {
@@ -217,6 +231,7 @@ export class FromDrawingService {
         where node_id = ${id} and source = 'generated' and project_id = ${projectId} and tenant_id = ${ctx.tenantId}
       `);
     }
+    return true;
   }
 
   /** Writes a building's traced outline and stacks its levels; returns its name. */

@@ -112,7 +112,7 @@ export function DesignFilePage() {
       }
     >
       <Link to="/projects/$projectId/design" params={{ projectId }} className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline">
-        <ChevronLeft className="size-4" /> All design files
+        <ChevronLeft className="size-4" /> All {inSentence(L("design"))} files
       </Link>
 
       {f.latest.uploadedBy && (f.status === "draft" || f.status === "reviewed") && !rights.approve && !rights.reject && (

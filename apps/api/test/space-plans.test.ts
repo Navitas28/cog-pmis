@@ -273,6 +273,26 @@ describe("plans on levels", () => {
       expect(footprint(levels[2]!)).toBeNull();
     });
 
+    it("keeps a level's own outline until its sheet is built again without one", async () => {
+      const main = await drawing("Keep ground");
+      const upper = await drawing("Keep basement");
+      const ring = [[0, 0], [10000, 0], [10000, 8000], [0, 8000]];
+      const sheet = (over: Record<string, unknown>) => ({ sheets: [{ fileId: upper.fileId, versionId: upper.versionId, shift: [0, 0], levels: [{ columnNodeId: tower, levelNodeIds: [levels[1]], ...over }] }] });
+      const run = async (over: Record<string, unknown>) => {
+        const res = (await pm.put(space("/from-drawing")).send(build(main, over)).expect(200)).body as { model: Model; outlinesRemoved: string[] };
+        return { own: res.model.nodes.find((n) => n.id === levels[1])!.shape!.footprint, removed: res.outlinesRemoved };
+      };
+      expect((await run(sheet({ ring }))).own).toBeTruthy();
+      // Built again without that sheet, and the building's outline unchanged: the level keeps its own.
+      const kept = await run({});
+      expect(kept.own).toBeTruthy();
+      expect(kept.removed).toEqual([]);
+      // Built again with the sheet and its outline left off.
+      const cleared = await run(sheet({}));
+      expect(cleared.own).toBeNull();
+      expect(cleared.removed).toHaveLength(1);
+    });
+
     it("moves rooms picked by hand on another sheet when that sheet is built from a newer version", async () => {
       const main = await drawing("Shift ground");
       const upper = await drawing("Shift typical");

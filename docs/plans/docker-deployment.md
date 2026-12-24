@@ -29,7 +29,7 @@ A real production environment later gets its own Supabase project and bucket, in
 | D16 | Set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=20` on `app`. | Railway's default gap between SIGTERM and SIGKILL is 0 seconds, which would cut pg-boss's 10 second graceful stop. |
 | D17 | No lock around the migration for now (shortcut 114). | One `app` replica and one deploy at a time make a race unlikely; the payback is a `pg_advisory_lock` around `migrate.ts` (backlog A6). |
 | D18 | Restart policy `ON_FAILURE` (10 retries) for all services; the converter has no public domain. | A hostile file exits the JVM with an error, which `ON_FAILURE` restarts; `ALWAYS` is not available on Railway's free and trial plans. |
-| D19 | Both services in Railway's Singapore region (`asia-southeast1-eqsg3a`). | Railway's only Asia-Pacific region. The database (Supabase Seoul) and the bucket (Mumbai) stay where they are for now, with the latency accepted (decided 2026-12-15, shortcut 121, section 13.9). |
+| D19 | All services in Railway's Singapore region (`asia-southeast1-eqsg3a`). | Railway's only Asia-Pacific region. The database (Supabase Seoul) and the bucket (Mumbai) stay where they are for now, with the latency accepted (decided 2026-12-15, shortcut 121, section 13.9). |
 | D20 | The Railway deployment is a hosted development environment that shares the existing Supabase project and bucket with local development; it is not production. | Decided 2026-12-15 by the product owner; sharing has its own risks (section 10, risk 12). |
 | D21 | `EMAIL_PROVIDER=none` in `.railway/railway.ts`: no email is sent. `SMS_PROVIDER=msg91` since 2026-12-17: sign-in codes go by SMS. | No SMTP account yet (decided 2026-12-15); every email job fails visibly instead of being dropped (ADR 0020). The MSG91 sender id `COGNCT` and OTP template were approved on 2026-12-17; until then `SMS_PROVIDER` was `none` and only admins with a password could sign in. |
 | D22 | The schedule converter runs on Railway without the compose hardening (shortcut 113). | Accepted for now (decided 2026-12-15); revisit before onboarding customers who are not fully trusted, or when a security review asks, by moving the converter to Fly.io machines or Cloud Run with a read-only root and network locks, called over HTTPS with a shared key. |
@@ -573,7 +573,7 @@ Everything is in the Railway and Supabase dashboards except the Railway CLI step
    railway config apply    # confirm the same changes
    ```
 
-   Both services start a first build at once.
+   All services start a first build at once.
    The app's first deploy fails at the pre-deploy step because its secrets are not set yet; that is expected and harmless.
 3. If the plan refuses `preserve()` for variables that do not exist yet, create the variables of section 13.5 in the dashboard on two empty services named exactly `app` and `schedule-converter`, then plan and apply again.
 

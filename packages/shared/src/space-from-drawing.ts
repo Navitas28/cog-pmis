@@ -71,7 +71,7 @@ export interface FromDrawingResponse {
   removed: { columnName: string; fileName: string }[];
   /** Columns whose room shapes were removed with the old position: save their room mapping again. */
   roomsCleared: string[];
-  /** Columns where a level lost the outline a drawing had given it, because the building's outline changed. */
+  /** Columns where a level lost the outline a drawing had given it, because the building's outline changed or its drawing no longer gives one. */
   outlinesRemoved: string[];
 }
 

@@ -106,7 +106,7 @@ export function FromDrawingModal({ projectId, model, initialFileId, onClose, onB
       void qc.invalidateQueries({ queryKey: spaceKeys.timeline(projectId) });
       const again = r.removed.length ? ` Place these again: ${r.removed.map((x) => `${x.fileName} on ${x.columnName}`).join(", ")}.` : "";
       const cleared = r.roomsCleared.length ? ` Mapped room shapes were removed on ${r.roomsCleared.join(", ")}: map those plans again.` : "";
-      const outlines = r.outlinesRemoved.length ? ` Outlines of single ${inSentence(L(space!.level, "many"))} were replaced by the new outline on ${r.outlinesRemoved.join(", ")}: tick their drawings and build again to get them back.` : "";
+      const outlines = r.outlinesRemoved.length ? ` Outlines of single ${inSentence(L(space!.level, "many"))} were replaced by the building's outline on ${r.outlinesRemoved.join(", ")}. To get them back, build again with their drawings and outlines ticked.` : "";
       toast("ok", again || cleared || outlines ? `Model built.${again}${cleared}${outlines}` : "Model built from the drawing");
       onBuilt();
     },

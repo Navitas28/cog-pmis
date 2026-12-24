@@ -203,6 +203,23 @@ describe("design", () => {
     await qs.post(url(`/files/${f.id}/versions/${started.body.versionId}/complete`)).expect(403);
   });
 
+  it("gives no review task to an upload that finishes after a newer version", async () => {
+    const v1 = await upload(pm, PDF, "Out of order.pdf");
+    const start = async () => {
+      const res = await pm.post(url(`/files/${v1.id}/versions/uploads`)).send({ file: { fileName: "Out of order.pdf", size: PDF.length } }).expect(201);
+      const { upload: slot, versionId } = res.body as { upload: { url: string; headers: Record<string, string> }; versionId: string };
+      await fetch(slot.url, { method: "PUT", body: new Uint8Array(PDF), headers: slot.headers });
+      return versionId;
+    };
+    const [second, third] = [await start(), await start()];
+    const open = async () => (await tasksOf(pm, v1.id)).filter((t) => t.status === "open").map((t) => t.id);
+    await pm.post(url(`/files/${v1.id}/versions/${third}/complete`)).expect(201);
+    const after = await open();
+    expect(after).toHaveLength(1);
+    await pm.post(url(`/files/${v1.id}/versions/${second}/complete`)).expect(201);
+    expect(await open()).toEqual(after);
+  });
+
   it("renames, moves and deletes a file with its bytes, tasks and comments", async () => {
     const other = ((await pm.post(url("/folders")).send({ name: `Other ${Date.now()}` }).expect(201)).body as { id: string }).id;
     const f = await upload(pm, PDF, "Detail.pdf");
