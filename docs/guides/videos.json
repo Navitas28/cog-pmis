@@ -1407,7 +1407,7 @@
         "videoHash": "988b015dcad42396",
         "playlistId": "PLEodbCw78E8k",
         "playlistItemId": "UExFb2RiQ3c3OEU4ay5DQUNERDQ2NkIzRUQxNTY1",
-        "metadataHash": "53433bdcebf47ecb",
+        "metadataHash": "3ae14d264bb0f747",
         "replaced": []
       },
       "status": "in-playlist"
@@ -1891,7 +1891,7 @@
         "videoHash": "2380c121098d900f",
         "playlistId": "PLfJnCdw1QSRo",
         "playlistItemId": "UExmSm5DZHcxUVNSby4xMkVGQjNCMUM1N0RFNEUx",
-        "metadataHash": "dc5cc2e7d1fce855",
+        "metadataHash": "31f6e96399d24723",
         "replaced": []
       },
       "status": "in-playlist"
@@ -1977,7 +1977,7 @@
         "videoHash": "f9f1e22ee854b40b",
         "playlistId": "PLULEGSCZZFc8",
         "playlistItemId": "UExVTEVHU0NaWkZjOC41NkI0NEY2RDEwNTU3Q0M2",
-        "metadataHash": "c3041583013232fc",
+        "metadataHash": "5be9196bed154b62",
         "replaced": []
       },
       "status": "in-playlist"
@@ -2052,7 +2052,7 @@
         "videoHash": "366ece54a17df378",
         "playlistId": "PLULEGSCZZFc8",
         "playlistItemId": "UExVTEVHU0NaWkZjOC4yODlGNEE0NkRGMEEzMEQy",
-        "metadataHash": "9e1e03a47c392ee0",
+        "metadataHash": "8a39d9d29e8af68f",
         "replaced": []
       },
       "status": "in-playlist"
@@ -2133,11 +2133,11 @@
         "id": "hQLDUNd-9BI",
         "videoHash": "7f25af87f8976c36",
         "playlistId": "PLULEGSCZZFc8",
-        "playlistItemId": null,
-        "metadataHash": "d22c2bbcc6e9c2b2",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "03716d851c5ba9c0",
         "replaced": []
       },
-      "status": "captions"
+      "status": "in-playlist"
     },
     {
       "id": "5.4",
@@ -2208,8 +2208,15 @@
           "start": 95.167
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "4-L9x4OitLs",
+        "videoHash": "8f3a9d3d011a1b92",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "778c840f907f434d",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.1",
@@ -2254,8 +2261,8 @@
         "height": 700
       },
       "contentHash": "2d673cf0ac2b7a87",
-      "videoHash": "8ebd6e5eb0501bfe",
-      "durationSeconds": 130.329,
+      "videoHash": "38df930add558b7d",
+      "durationSeconds": 129.159,
       "chapters": [
         {
           "title": "Introduction",
@@ -2263,19 +2270,26 @@
         },
         {
           "title": "Your tasks",
-          "start": 13.077
+          "start": 12.74
         },
         {
           "title": "Approve the measurement",
-          "start": 36.313
+          "start": 36.193
         },
         {
           "title": "Item position columns",
-          "start": 67.886
+          "start": 67.946
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "X7NrD-4noYk",
+        "videoHash": "38df930add558b7d",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "2df9cf19a768effa",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.2",
@@ -2323,8 +2337,8 @@
         "height": 700
       },
       "contentHash": "7e81c64b290d9f65",
-      "videoHash": "395a75a26b28ec92",
-      "durationSeconds": 126.555,
+      "videoHash": "c66cde99c3132777",
+      "durationSeconds": 129.206,
       "chapters": [
         {
           "title": "Introduction",
@@ -2332,23 +2346,30 @@
         },
         {
           "title": "Payment terms and retention",
-          "start": 12.895
+          "start": 12.825
         },
         {
           "title": "Up to previous, this bill, up to date",
-          "start": 54.146
+          "start": 56.16
         },
         {
           "title": "Adjust a claim",
-          "start": 74.865
+          "start": 77.41
         },
         {
           "title": "Submit",
-          "start": 90.889
+          "start": 93.735
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Ix9Bv2a7w8g",
+        "videoHash": "c66cde99c3132777",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "33acebdd602c7797",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.3",
