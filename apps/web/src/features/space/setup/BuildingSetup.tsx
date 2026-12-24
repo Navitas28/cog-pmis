@@ -115,14 +115,14 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
 
   const submit = () => {
     if (!checked?.ok || !columnId) return;
-    save.mutate(
-      { nodeId: columnId, input: checked.input },
-      {
-        onSuccess: (m) => {
-          toast("ok", `${node?.name ?? column} is in the model`);
-          onDone(m);
-        },
+    // Not `mutate` with callbacks: the saved model can take this screen down first, and those are then never called.
+    save.mutateAsync({ nodeId: columnId, input: checked.input }).then(
+      (m) => {
+        toast("ok", `${node?.name ?? column} is in the model`);
+        onDone(m);
       },
+      // The form shows the error from `save.error`.
+      () => {},
     );
   };
   const error = save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, save.error.message, null) : null;
@@ -194,6 +194,11 @@ export function BuildingSetup({ projectId, model, columnNodeId, onDone, onCancel
           noValidate
         >
           <div className="space-y-5">
+            {space && levels.some((l) => l.shape?.footprint) && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Some {inSentence(L(space.level, "many"))} have their own outline from a drawing. Changing the {inSentence(L("footprint"))} replaces them.
+              </p>
+            )}
             {!checked?.ok && (checked?.errors.footprint || checked?.errors.groundLevelNodeId) && (
               <ErrorNote compact error={checked.errors.footprint ?? checked.errors.groundLevelNodeId!}>
                 {checked.errors.footprint && (

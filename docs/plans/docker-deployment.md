@@ -2,7 +2,7 @@
 
 Status: accepted (ADR 0030); the code changes of section 4.4 are merged, the images and `.railway/railway.ts` are written, nothing is deployed yet.
 Date: 2026-12-15.
-Scope: the production images for the `app` service (API, web and job workers in one Node process) and the `schedule-converter` service (Java), how they run on Railway, and how the same images run on any other container platform.
+Scope: the production images for the `app` service (API, web and job workers in one Node process) the `schedule-converter` service (Java) and the `cad-converter` service (Node, ADR 0037), how they run on Railway, and how the same images run on any other container platform.
 Local development and tests keep `docker-compose.yml` as it is; nothing here depends on it.
 The images and the configuration are built to production standards, but the first Railway deployment is a hosted development environment, not production: it shares the Supabase database and the bucket with local development (decided 2026-12-15, section 13.9).
 A real production environment later gets its own Supabase project and bucket, in Singapore (`ap-southeast-1`, shortcut 121).
@@ -28,8 +28,8 @@ A real production environment later gets its own Supabase project and bucket, in
 | D15 | Healthcheck path `/api/v1/health` on Railway; a Dockerfile `HEALTHCHECK` that uses `node` for platforms that honour it. | The endpoint already exists and checks the database (ADR 0024). |
 | D16 | Set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=20` on `app`. | Railway's default gap between SIGTERM and SIGKILL is 0 seconds, which would cut pg-boss's 10 second graceful stop. |
 | D17 | No lock around the migration for now (shortcut 114). | One `app` replica and one deploy at a time make a race unlikely; the payback is a `pg_advisory_lock` around `migrate.ts` (backlog A6). |
-| D18 | Restart policy `ON_FAILURE` (10 retries) for both services; the converter has no public domain. | A hostile file exits the JVM with an error, which `ON_FAILURE` restarts; `ALWAYS` is not available on Railway's free and trial plans. |
-| D19 | Both services in Railway's Singapore region (`asia-southeast1-eqsg3a`). | Railway's only Asia-Pacific region. The database (Supabase Seoul) and the bucket (Mumbai) stay where they are for now, with the latency accepted (decided 2026-12-15, shortcut 121, section 13.9). |
+| D18 | Restart policy `ON_FAILURE` (10 retries) for all services; the converter has no public domain. | A hostile file exits the JVM with an error, which `ON_FAILURE` restarts; `ALWAYS` is not available on Railway's free and trial plans. |
+| D19 | All services in Railway's Singapore region (`asia-southeast1-eqsg3a`). | Railway's only Asia-Pacific region. The database (Supabase Seoul) and the bucket (Mumbai) stay where they are for now, with the latency accepted (decided 2026-12-15, shortcut 121, section 13.9). |
 | D20 | The Railway deployment is a hosted development environment that shares the existing Supabase project and bucket with local development; it is not production. | Decided 2026-12-15 by the product owner; sharing has its own risks (section 10, risk 12). |
 | D21 | `EMAIL_PROVIDER=none` in `.railway/railway.ts`: no email is sent. `SMS_PROVIDER=msg91` since 2026-12-17: sign-in codes go by SMS. | No SMTP account yet (decided 2026-12-15); every email job fails visibly instead of being dropped (ADR 0020). The MSG91 sender id `COGNCT` and OTP template were approved on 2026-12-17; until then `SMS_PROVIDER` was `none` and only admins with a password could sign in. |
 | D22 | The schedule converter runs on Railway without the compose hardening (shortcut 113). | Accepted for now (decided 2026-12-15); revisit before onboarding customers who are not fully trusted, or when a security review asks, by moving the converter to Fly.io machines or Cloud Run with a read-only root and network locks, called over HTTPS with a shared key. |
@@ -374,7 +374,7 @@ Notes on the choices:
   Admins can still sign in with email and password (`ADMIN_PASSWORD` when the tenant is created).
 - `EMAIL_PROVIDER` is `none` until an SMTP account exists (backlog F3), so every email job fails and shows as failed.
   To switch later, set it to `smtp` and add `SMTP_URL` and `EMAIL_FROM` to the file as `preserve()`, with their values in the dashboard; the API refuses to start with `smtp` alone.
-- The file owns every variable of both services: a variable set only in the dashboard is deleted by the next apply unless the file declares it (as a value or as `preserve()`), or the project's `variables.ignore` lists it.
+- The file owns every variable of all three services: a variable set only in the dashboard is deleted by the next apply unless the file declares it (as a value or as `preserve()`), or the project's `variables.ignore` lists it.
 - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=20` is a variable (https://docs.railway.com/deployments/deployment-teardown); Railway's default is 0, so pg-boss would be killed in the middle of its graceful stop (D16).
 - Railway checks the healthcheck only during a deploy, from the host `healthcheck.railway.app`, needs a 2xx within the timeout, and uses the service's `PORT` (https://docs.railway.com/deployments/healthchecks).
   The API does no host filtering and listens on the injected `PORT`; the converter's `PORT` is fixed at 9095 so the healthcheck, the private URL and the image default agree.
@@ -573,7 +573,7 @@ Everything is in the Railway and Supabase dashboards except the Railway CLI step
    railway config apply    # confirm the same changes
    ```
 
-   Both services start a first build at once.
+   All services start a first build at once.
    The app's first deploy fails at the pre-deploy step because its secrets are not set yet; that is expected and harmless.
 3. If the plan refuses `preserve()` for variables that do not exist yet, create the variables of section 13.5 in the dashboard on two empty services named exactly `app` and `schedule-converter`, then plan and apply again.
 
@@ -676,3 +676,11 @@ Still open:
 
 - Which SMTP provider and sender domain, when email is switched on (backlog F3).
 - The customer domain, and who manages its DNS.
+
+## 14. The `cad-converter` service (ADR 0037)
+
+- Image: `services/cad-converter/Dockerfile`, built from the repo root because it bundles `packages/shared`; `Dockerfile.dockerignore` beside it keeps the context small. Node 22 on the same pinned base as `app`, `tini` as PID 1, non-root user 10001, production dependencies only (`sharp`, `@mlightcad/libredwg-web`).
+- Compose: `cad-converter` on `127.0.0.1:9096`, `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, `pids_limit`, `mem_limit: 2g`, no DNS.
+- Railway: a third service in `.railway/railway.ts`, private network only (no domain), `dockerfilePath: services/cad-converter/Dockerfile`, watch patterns `services/cad-converter/**`, `packages/shared/**`, `package.json`, `package-lock.json`; `PORT=9096`, `MAX_HEAP_MB=1536`, `MAX_RSS_MB=1792`, `MAX_CONCURRENT=1`. Set the service's memory limit to 2 GB in the dashboard. `CAD_CONVERTER_URL` on `app` is a reference to its private domain. Like the schedule converter it runs without the compose hardening (shortcut 113).
+- Variables of the converter: `PORT` (9096), `TIMEOUT_SECONDS` (120), `MAX_HEAP_MB` (1536), `MAX_RSS_MB` (1792), `MAX_CONCURRENT` (1). Variables of `app`: `CAD_CONVERTER_URL` (optional; without it drawings are not prepared) and `CAD_CONVERTER_TIMEOUT_MS` (150000).
+- The `app` image's `.dockerignore` lets in `services/cad-converter/package.json`: `npm ci` needs a manifest for every workspace.

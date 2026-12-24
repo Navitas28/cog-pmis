@@ -67,7 +67,21 @@ export type SpaceBounds = z.infer<typeof spaceBoundsSchema>;
  * ground. corridor: linear work swept along the alignment with the cross-section template.
  */
 export const spacePackConfigSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("stack"), column: z.string(), level: z.string(), groundLevel: z.string() }),
+  z.object({
+    kind: z.literal("stack"),
+    column: z.string(),
+    level: z.string(),
+    groundLevel: z.string(),
+    /** Node types under a level that a plan region may become the shape of (for buildings, the units and zones). */
+    regionTypes: z.array(z.string()).default([]),
+    /** The region type that is a single room, where the pack has one. */
+    roomType: z.string().optional(),
+    /** Words on a plan that name a room, as regular expression parts. */
+    roomNames: z.array(z.string()).default([]),
+    /** Drawing layer names that hold a building's outer lines, and those that bound a room, as regular expression parts. */
+    outlineLayers: z.array(z.string()).default([]),
+    roomLayers: z.array(z.string()).default([]),
+  }),
   z.object({ kind: z.literal("corridor") }),
 ]);
 export type SpacePackConfig = z.infer<typeof spacePackConfigSchema>;
