@@ -31,14 +31,16 @@ const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
 export function PlaceOnLevelsModal({
   projectId,
   fileId,
-  version,
+  versions,
+  latest,
   model,
   plans,
   onClose,
 }: {
   projectId: string;
   fileId: string;
-  version: DesignVersion;
+  versions: readonly DesignVersion[];
+  latest: DesignVersion;
   model: SpaceModel;
   plans: PlansResponse;
   onClose: () => void;
@@ -58,12 +60,15 @@ export function PlaceOnLevelsModal({
     return model.nodes.filter((n) => n.nodeType === space.level && under(n.id));
   };
 
-  const existing = plans.placements.find((p) => p.fileId === fileId);
-  const [tower, setTower] = useState(existing?.columnNodeId ?? towers[0]?.id ?? "");
+  const placedOn = (towerId: string) => plans.placements.find((p) => p.fileId === fileId && p.columnNodeId === towerId);
+  const [tower, setTower] = useState(plans.placements.find((p) => p.fileId === fileId)?.columnNodeId ?? towers[0]?.id ?? "");
+  const existing = placedOn(tower);
+  // A plan already placed is changed on the version it was placed with: its points and clip are in that version's numbers.
+  const version = versions.find((v) => v.id === existing?.versionId) ?? latest;
   const levels = useMemo(() => levelsOf(tower), [tower]); // eslint-disable-line react-hooks/exhaustive-deps
   // Null until the person ticks: the levels already placed, else all of them.
   const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null);
-  const before = existing && existing.columnNodeId === tower ? existing.levelNodeIds : null;
+  const before = existing?.levelNodeIds ?? null;
   const chosen = levels.filter((l) => (ticked ? ticked.has(l.id) : before ? before.includes(l.id) : true));
   const tick = (id: string) => {
     const next = new Set(chosen.map((l) => l.id));
@@ -76,13 +81,23 @@ export function PlaceOnLevelsModal({
   const [clip, setClip] = useState<string[]>(existing?.clip?.map(String) ?? ["", "", "", ""]);
   // A tower that already has points offers their names, so every plan of it uses the same two.
   const nameFor = (towerId: string, i: 0 | 1) => plans.referencePoints.filter((r) => r.columnNodeId === towerId)[i]?.name ?? (i === 0 ? "A1" : "D4");
-  const [rows, setRows] = useState<[RefRow, RefRow]>(() => {
+  const rowsFor = (towerId: string): [RefRow, RefRow] => {
     const row = (i: 0 | 1): RefRow => {
-      const r = existing?.references[i];
-      return r ? { ...emptyRef(r.name), x: String(r.drawing[0]), y: String(r.drawing[1]) } : emptyRef(nameFor(tower, i));
+      const r = placedOn(towerId)?.references[i];
+      return r ? { ...emptyRef(r.name), x: String(r.drawing[0]), y: String(r.drawing[1]) } : emptyRef(nameFor(towerId, i));
     };
     return [row(0), row(1)];
-  });
+  };
+  const [rows, setRows] = useState<[RefRow, RefRow]>(() => rowsFor(tower));
+  /** Each building has its own placement of the file, so the form is filled again from the chosen one. */
+  const chooseTower = (towerId: string) => {
+    const at = placedOn(towerId);
+    setTower(towerId);
+    setTicked(null);
+    setRows(rowsFor(towerId));
+    setClip(at?.clip?.map(String) ?? ["", "", "", ""]);
+    if (at) setMetres(at.transform.metresPerUnit);
+  };
   const [picking, setPicking] = useState<0 | 1>(0);
 
   const points = plans.referencePoints.filter((r) => r.columnNodeId === tower);
@@ -176,7 +191,7 @@ export function PlaceOnLevelsModal({
         </div>
         <div className="space-y-4 text-sm">
           <Field label={L(space.column)}>
-            <Select value={tower} onChange={(e) => { const t = e.target.value; setTower(t); setTicked(null); setRows((r) => [{ ...r[0], name: nameFor(t, 0) }, { ...r[1], name: nameFor(t, 1) }]); }}>
+            <Select value={tower} onChange={(e) => chooseTower(e.target.value)}>
               {towers.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}

@@ -34,4 +34,7 @@ Drawings and the 3D space are meant to become one system (plans on levels, regio
 
 - Hatch patterns show their boundary, linetypes are solid, drawing fonts are Roboto (shortcut 156); no measuring or markup (shortcut 160).
 - Lines are 1 px GL lines.
-- Performance on the largest sample (a 20 MB drawing document, 170 000 paths) was not measured with the numbers the plan asks for; do it before slice 4 (docs/plans/unified-cad-viewer.md).
+- Performance on the largest sample (a 20 MB drawing document, 170 000 paths), measured on 24 December 2026 on the development laptop (Intel i5-11300H, Iris Xe graphics, 8 GB, Chrome in a visible window, Vite dev server).
+  Upload, conversion and first draw took 24.7 s.
+  Opening the page again once the drawing was prepared took 3.3 s, 1.5 s and 2.0 s, against a target of under 3 s (docs/plans/unified-cad-viewer.md).
+  Panning and zooming held a median frame of 8 ms and a 95th percentile of 9 ms, with one frame of 58 ms while panning zoomed in.

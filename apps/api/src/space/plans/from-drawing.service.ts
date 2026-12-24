@@ -114,6 +114,11 @@ export class FromDrawingService {
             const w = [a!, b!].map((r) => move(applyPlacement(p.transform, ...r.drawing))) as [Pt, Pt];
             const moved = fitPlacement(p.transform.metresPerUnit, a!.drawing, b!.drawing, w[0], w[1]);
             if (moved.ok) await tx.execute(sql`update model_placements set transform = ${JSON.stringify(moved.transform)}::jsonb, updated_at = now() where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
+            // A plan that no longer fits (its unit differs from the corrected one) is removed and named, not left behind.
+            else if (!input.sheets.some((x) => x.fileId === p.file_id && x.levels.some((l) => l.columnNodeId === block.columnNodeId))) {
+              await tx.execute(sql`delete from model_placements where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
+              removed.push({ columnName: name, fileName: p.file_name });
+            }
           }
         } else {
           for (const p of others) {

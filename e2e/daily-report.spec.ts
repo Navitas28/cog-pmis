@@ -71,7 +71,7 @@ test("the report of the day shows progress, the note and its photo, and download
   await page.close();
 });
 
-test("a click on a day of the daily progress chart opens that day's report", async ({ browser }) => {
+test("the Progress page shows the daily progress chart and links to the daily report", async ({ browser }) => {
   const { page, noErrors } = await as(browser, "pm@navkar.demo");
   await page.getByRole("link", { name: "Progress", exact: true }).click();
   await expect(page.getByText("Daily progress")).toBeVisible();

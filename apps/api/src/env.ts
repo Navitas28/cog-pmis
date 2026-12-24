@@ -99,6 +99,20 @@ function timeoutFrom(env: NodeJS.ProcessEnv, name: string, fallback: number, max
   return t ? Number(t) : fallback;
 }
 
+/** A converter service's address, without its trailing slash; null when unset. Throws on a value that is not a URL. */
+function serviceUrlFrom(env: NodeJS.ProcessEnv, name: string): string | null {
+  const raw = env[name]?.trim();
+  if (!raw) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`${name} must be an http or https URL, not "${raw}"`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`${name} must be an http or https URL, not "${raw}"`);
+  return raw.replace(/\/+$/, "");
+}
+
 /** How long the API waits for the schedule converter by default: a little longer than the converter's own limit. */
 export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
 
@@ -109,19 +123,7 @@ export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
  * URL or a number, so the API refuses to start.
  */
 export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
-  const raw = env.SCHEDULE_CONVERTER_URL?.trim();
-  let url: string | null = null;
-  if (raw) {
-    let parsed: URL;
-    try {
-      parsed = new URL(raw);
-    } catch {
-      throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
-    url = raw.replace(/\/+$/, "");
-  }
-  return { url, timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
+  return { url: serviceUrlFrom(env, "SCHEDULE_CONVERTER_URL"), timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
 }
 
 /** How long one GST lookup may take by default: the provider's own answers are slow, about six seconds. */
@@ -152,19 +154,5 @@ export const CAD_CONVERTER_TIMEOUT_MS = 150_000;
  * CAD_CONVERTER_TIMEOUT_MS: how long one derivation may take. Throws on a value that is not a URL or a number.
  */
 export function cadConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
-  const raw = env.CAD_CONVERTER_URL?.trim();
-  let url: string | null = null;
-  if (raw) {
-    let parsed: URL;
-    try {
-      parsed = new URL(raw);
-    } catch {
-      throw new Error(`CAD_CONVERTER_URL must be an http or https URL, not "${raw}"`);
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`CAD_CONVERTER_URL must be an http or https URL, not "${raw}"`);
-    url = raw.replace(/\/+$/, "");
-  }
-  const t = env.CAD_CONVERTER_TIMEOUT_MS?.trim();
-  if (t && !/^\d{3,7}$/.test(t)) throw new Error(`CAD_CONVERTER_TIMEOUT_MS must be a number of milliseconds, not "${t}"`);
-  return { url, timeoutMs: t ? Number(t) : CAD_CONVERTER_TIMEOUT_MS };
+  return { url: serviceUrlFrom(env, "CAD_CONVERTER_URL"), timeoutMs: timeoutFrom(env, "CAD_CONVERTER_TIMEOUT_MS", CAD_CONVERTER_TIMEOUT_MS, 7) };
 }

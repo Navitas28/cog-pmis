@@ -242,6 +242,16 @@ describe("plans on levels", () => {
       expect(Math.hypot(point.east - east!, point.north - north!)).toBeLessThan(0.02);
     });
 
+    it("removes and names a plan that no longer fits once the building is built with another unit", async () => {
+      const main = await drawing("Unit ground");
+      await pm.put(space("/from-drawing")).send(build(main)).expect(200);
+      const hand = await drawing("Unit by hand");
+      await pm.put(space()).send(body(hand, { levelNodeIds: [levels[2]], references: [{ name: "SW", drawing: [500, 500] }, { name: "SE", drawing: [20500, 500] }] })).expect(200);
+      const res = (await pm.put(space("/from-drawing")).send(build(main, { metresPerUnit: 0.002 })).expect(200)).body as { removed: { fileName: string }[] };
+      expect(res.removed.map((r) => r.fileName)).toContain("Unit by hand");
+      expect(((await pm.get(space()).expect(200)).body as Plans).placements.some((p) => p.fileId === hand.fileId)).toBe(false);
+    });
+
     it("places the other sheets of the set, lined up by their shift, on the levels named", async () => {
       const main = await drawing("Set ground");
       const upper = await drawing("Set typical");

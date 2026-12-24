@@ -1,6 +1,8 @@
 # Creating the 3D model from drawings
 
-Status: 21 December 2026. A first version. The design and the research behind it are in `docs/plans/drawing-driven-3d.md`.
+Status: 21 December 2026.
+A first version.
+The design and the research behind it are in `docs/plans/drawing-driven-3d.md`.
 
 The drawing is the source of the 3D model: nothing is traced by hand on the map, and no coordinates are typed.
 
@@ -14,25 +16,39 @@ The drawing is the source of the 3D model: nothing is traced by hand on the map,
 
 In **Design**, upload each floor plan as DWG or DXF (ground floor, typical floor, basement) and wait until each one can be viewed.
 
-Linking a drawing to locations is optional. It only files the drawing under a building or floor, so it shows in that location's Drawings tab. It does not put anything in 3D.
+Linking a drawing to locations is optional.
+It only files the drawing under a building or floor, so it shows in that location's Drawings tab.
+It does not put anything in 3D.
 
 ## 2. Open the builder
 
-Click **Build from drawings** in **Design**: above the file list, or under **Show in 3D view** on a drawing, which opens with that drawing chosen. The same button is in **3D view** (bottom right with nothing modelled, then an icon in the view tools).
+Click **Build from drawings** in **Design**: above the file list, or under **Show in 3D view** on a drawing, which opens with that drawing chosen.
+The same button is in **3D view** (bottom right with nothing modelled, then an icon in the view tools).
 
 ## 3. Box each building
 
 1. Choose the sheet that shows **every** building, usually the ground floor, and check its unit (often millimetres).
-2. Where the drawing writes a building's name once, as it is in Locations (for example "BLOCK A"), its box is already proposed. Check each one. For any building without a box, or with a wrong one, click **Box it** (or **Box again**), scroll to zoom in, and click two opposite corners around **only that building**. A yellow note appears on a box that holds another building's name or covers much the same ground as another box.
-3. Check the area shown under each name. It should be about the size of one building's floor (a few hundred m² on the sample set).
+2. Where the drawing writes a building's name once, as it is in Locations (for example "BLOCK A"), its box is already proposed.
+   Check each one.
+   For any building without a box, or with a wrong one, click **Box it** (or **Box again**), scroll to zoom in, and click two opposite corners around **only that building**.
+   A yellow note appears on a box that holds another building's name or covers much the same ground as another box.
+3. Check the area shown under each name.
+   It should be about the size of one building's floor (a few hundred m² on the sample set).
 
-A site plan draws every building's floor side by side. Each building takes only its own part. Do not select the whole sheet for each building: that puts them all in the same place, each the size of the site.
+A site plan draws every building's floor side by side.
+Each building takes only its own part.
+Do not select the whole sheet for each building: that puts them all in the same place, each the size of the site.
 
-**Flatten to a rectangle** throws the traced outline away and keeps a plain rectangle; you do not need it to accept a box. Use it only when the traced outline is wrong. **Leave out** drops a building from this build.
+**Flatten to a rectangle** throws the traced outline away and keeps a plain rectangle; you do not need it to accept a box.
+Use it only when the traced outline is wrong.
+**Leave out** drops a building from this build.
 
 ## 4. Add the other sheets
 
-Click **Next: the other sheets**. Each other drawing is lined up automatically, by the labels it shares with the first one. Tick the floors each drawing shows. The ticks are proposed from the file name, so check them.
+Click **Next: the other sheets**.
+Each other drawing is lined up automatically, by the labels it shares with the first one.
+Tick the floors each drawing shows.
+The ticks are proposed from the file name, so check them.
 
 | Sample drawing | Floors |
 |---|---|
@@ -40,7 +56,8 @@ Click **Next: the other sheets**. Each other drawing is lined up automatically, 
 | Typical floor plan 2,4,5,8,9 & 10 | Floors 2, 4, 5, 8, 9, 10 |
 | Basement floor plan | Basement |
 
-A sheet that cannot be lined up is left out. Place it by hand from its page in the design module (**Place on floors**).
+A sheet that cannot be lined up is left out.
+Place it by hand from its page in the design module (**Place on floors**).
 
 ## 5. Place the site on the map
 
@@ -49,7 +66,8 @@ A sheet that cannot be lined up is left out. Place it by hand from its page in t
 3. Set the floor heights and check which level is at ground for each building.
 4. Click **Build the model**.
 
-Building again replaces the outlines. Progress is kept.
+Building again replaces the outlines.
+Progress is kept.
 
 ## 6. Look at the result
 
@@ -59,7 +77,9 @@ Building again replaces the outlines. Progress is kept.
 
 ## 7. Rooms (optional)
 
-In **Design**, open a floor plan, click **Map regions**, open **Find rooms from their names on the plan**, untick the wrong ones and click **Create**. Each room becomes a location under the chosen floor and can take its own progress. Check the list first: some sizes can be wrong.
+In **Design**, open a floor plan, click **Map regions**, open **Find rooms from their names on the plan**, untick the wrong ones and click **Create**.
+Each room becomes a location under the chosen floor and can take its own progress.
+Check the list first: some sizes can be wrong.
 
 ## What was developed
 

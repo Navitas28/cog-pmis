@@ -323,7 +323,7 @@ class Builder {
         const p = [0, 1, 2, 3].map((k) => [num(e, 10 + k), num(e, 20 + k)] as const);
         const ring = [p[0]!, p[1]!, p[3]!, p[2]!];
         const dedup = ring.filter((q, k) => k === 0 || q[0] !== ring[k - 1]![0] || q[1] !== ring[k - 1]![1]);
-        this.fill(l(), dedup.flat(), e, ctx);
+        this.fill(l(), num(e, 230, 1) < 0 ? flipX(dedup.flat()) : dedup.flat(), e, ctx);
         return;
       }
       case "3DFACE": {
@@ -341,7 +341,10 @@ class Builder {
       }
       case "TEXT": {
         const t = textAnchor(e, 73);
-        this.text(l(), cleanText(str(e, 1) ?? ""), t.x, t.y, num(e, 40), num(e, 50), e, ctx, t.anchor);
+        // A mirrored text stays readable: it hangs from the mirrored point and runs the other way from it.
+        const mirrored = num(e, 230, 1) < 0;
+        const anchor: Anchor = mirrored && t.anchor.ax !== "center" ? { ...t.anchor, ax: t.anchor.ax === "right" ? undefined : "right" } : t.anchor;
+        this.text(l(), cleanText(str(e, 1) ?? ""), mirrored ? -t.x : t.x, t.y, num(e, 40), mirrored ? -num(e, 50) : num(e, 50), e, ctx, anchor);
         return;
       }
       case "MTEXT": {
@@ -419,9 +422,18 @@ class Builder {
     this.vertices(this.layerFor(head, ctx), xs, ys, bulges, (flags & 1) === 1, head, ctx);
   }
 
-  private vertices(l: number, xs: number[], ys: number[], bulges: number[], closed: boolean, e: Ent, ctx: Ctx) {
-    const n = xs.length;
+  private vertices(l: number, xs: number[], ys: number[], bulges: number[], flagged: boolean, e: Ent, ctx: Ctx) {
+    let n = xs.length;
     if (n < 2) return;
+    // Many drawings close a room by ending where it began, without the closed flag: take it as closed, within a hair.
+    let closed = flagged;
+    if (!closed && n > 3) {
+      const box = boxOf(xs.flatMap((x, k) => [x, ys[k]!]))!;
+      if (Math.hypot(xs[n - 1]! - xs[0]!, ys[n - 1]! - ys[0]!) <= Math.hypot(box[2] - box[0], box[3] - box[1]) * 1e-3) {
+        closed = true;
+        n -= 1;
+      }
+    }
     const pts: number[] = [xs[0]!, ys[0]!];
     const last = closed ? n : n - 1;
     for (let k = 0; k < last; k++) {
@@ -436,6 +448,7 @@ class Builder {
 
   private hatch(e: Ent, ctx: Ctx) {
     const l = this.layerFor(e, ctx);
+    const mirrored = num(e, 230, 1) < 0;
     const solid = num(e, 70) === 1;
     // Walk the boundary paths: 92 starts a path with its type flags.
     const rings: number[][] = [];
@@ -499,11 +512,13 @@ class Builder {
             const ccw = (g[73] ?? 1) !== 0;
             const a0 = ((g[50] ?? 0) * Math.PI) / 180;
             const a1 = ((g[51] ?? 360) * Math.PI) / 180;
-            ring.push(...(ccw ? arcPoints(g[10] ?? 0, g[20] ?? 0, g[40] ?? 0, a0, a1) : reversePairs(arcPoints(g[10] ?? 0, g[20] ?? 0, g[40] ?? 0, a1, a0))), -Infinity);
+            // A clockwise edge stores its angles negated: 270 to 360 runs from 90 down to 0.
+            ring.push(...(ccw ? arcPoints(g[10] ?? 0, g[20] ?? 0, g[40] ?? 0, a0, a1) : reversePairs(arcPoints(g[10] ?? 0, g[20] ?? 0, g[40] ?? 0, -a1, -a0))), -Infinity);
           } else if (type === 3) {
             const t0 = ((g[50] ?? 0) * Math.PI) / 180;
             const t1 = ((g[51] ?? 360) * Math.PI) / 180;
-            ring.push(...ellipsePoints(g[10] ?? 0, g[20] ?? 0, g[11] ?? 0, g[21] ?? 0, g[40] ?? 1, t0, t1), -Infinity);
+            const ellipse = (from: number, to: number) => ellipsePoints(g[10] ?? 0, g[20] ?? 0, g[11] ?? 0, g[21] ?? 0, g[40] ?? 1, from, to);
+            ring.push(...((g[73] ?? 1) !== 0 ? ellipse(t0, t1) : reversePairs(ellipse(-t1, -t0))), -Infinity);
           } else if (type === 4) {
             for (let q = 0; q < Math.min(xs.length, ys.length); q++) ring.push(xs[q]!, ys[q]!);
             ring.push(-Infinity);
@@ -514,7 +529,8 @@ class Builder {
       // Skip the source boundary object list (97 and 330s) before the next 92.
       while (i < n && at(i) !== 92 && at(i) !== 75) i++;
     }
-    for (const r of rings) {
+    for (const raw of rings) {
+      const r = mirrored ? flipX(raw) : raw;
       if (r.length < 6) continue;
       if (solid) this.fill(l, r, e, ctx);
       else this.path(l, r, true, e, ctx);

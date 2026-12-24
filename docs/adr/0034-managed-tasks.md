@@ -28,7 +28,7 @@ And the only way to close a task was `done`, so a check that was not passed read
 ## Consequences
 
 - Migration `0004_task_managed_by` adds the column with check constraints on `managed_by` and `status`, and fills it for existing tasks: approval tasks by record type, recovery actions by period, and snag tasks a snag points at.
-  A snag check task already let go of by a send back is recognised by its title (shortcut 146).
+  A snag check task already let go of by a send back is recognised by its title (shortcut 145).
 - A task outlives its record: a deleted snag leaves its cancelled tasks on record.
   `TaskRow.entityGone` says the record is gone (a named record type that no longer resolves), and the task screens then show "Snag deleted" instead of a link to nothing.
 - A new feature that makes tasks adds itself to `TASK_MANAGERS` and the check constraint.

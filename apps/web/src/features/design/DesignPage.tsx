@@ -74,7 +74,8 @@ export function DesignPage() {
       (!type || f.fileType === type) &&
       (!by || f.latest.uploadedBy?.id === by) &&
       (!status || f.status === status) &&
-      (!on || f.latest.uploadedAt.slice(0, 10) === on),
+      // The day as the table shows it, in the reader's own time zone (en-CA writes it year-month-day).
+      (!on || new Date(f.latest.uploadedAt).toLocaleDateString("en-CA") === on),
   );
   const groups = tab ? [{ folder: tab, files: shown.filter((f) => f.folderId === tab.id) }, ...subFolders.map((s) => ({ folder: s, files: shown.filter((f) => f.folderId === s.id) }))] : [];
   const frozen = stage.status === "frozen";

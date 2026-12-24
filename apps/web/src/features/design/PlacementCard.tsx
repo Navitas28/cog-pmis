@@ -121,7 +121,7 @@ export function PlacementCard({ projectId, file }: { projectId: string; file: De
       </CardBody>
       {building && <BuildFromDrawing projectId={projectId} fileId={file.id} onClose={() => setBuilding(false)} />}
       {mapping && regionType && mine.find((p) => p.id === mapping) && <MappingModal projectId={projectId} placement={mine.find((p) => p.id === mapping)!} regionTypeLabel={L(regionType)} levelKey={level} onClose={() => setMapping(null)} />}
-      {open && <PlaceOnLevelsModal projectId={projectId} fileId={file.id} version={file.latest} model={model.data} plans={plans.data} onClose={() => setOpen(false)} />}
+      {open && <PlaceOnLevelsModal projectId={projectId} fileId={file.id} versions={file.versions} latest={file.latest} model={model.data} plans={plans.data} onClose={() => setOpen(false)} />}
     </Card>
   );
 }

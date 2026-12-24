@@ -243,7 +243,9 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   /** Removes one file, with its bytes. The caller has checked the record it belongs to. */
   async deleteOne(ctx: RequestContext, mediaId: string) {
     const [row] = await this.db.select().from(media).where(and(eq(media.id, mediaId), eq(media.tenantId, ctx.tenantId)));
-    if (row) await this.remove(row);
+    if (!row) return;
+    await this.remove(row);
+    await this.audit.record(ctx, { action: "delete_media", entityType: "media", entityId: row.id, before: row });
   }
 
   /** Removes the files of one record, with their bytes. */

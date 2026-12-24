@@ -173,3 +173,38 @@ describe("server", () => {
     expect((await b.json()).message).toMatch(/could not be read/);
   });
 });
+
+describe("shapes some drawing programs write differently", () => {
+  const dxf = (entities: (string | number)[]) => ["0", "SECTION", "2", "ENTITIES", ...entities.map(String), "0", "ENDSEC", "0", "EOF"].join("\n");
+  const read = (entities: (string | number)[]) => normalise({ text: dxf(entities), fileName: "t.dxf", format: "dxf", converter: "test" });
+  /** Points in the file's own numbers: the converter keeps them small with an offset. */
+  const placed = (d: ReturnType<typeof read>, p: readonly number[]) => p.map((v, i) => Math.round(v + d.offset[i % 2]!));
+
+  it("sweeps a clockwise hatch arc the way its negated angles say", () => {
+    // A quarter disc: 270 to 360 clockwise is 90 degrees down to 0, so it stays above and right of the centre.
+    const d = read(["0", "HATCH", "8", "A", "70", 1, "91", 1, "92", 1, "93", 3,
+      "72", 1, "10", 0, "20", 0, "11", 0, "21", 1000,
+      "72", 2, "10", 0, "20", 0, "40", 1000, "50", 270, "51", 360, "73", 0,
+      "72", 1, "10", 1000, "20", 0, "11", 0, "21", 0,
+      "97", 0, "75", 0]);
+    const ring = placed(d, d.fills[0]!.ring);
+    expect(Math.min(...ring)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ring)).toBe(1000);
+  });
+
+  it("mirrors solids and texts that are drawn from below", () => {
+    const d = read(["0", "SOLID", "8", "A", "10", 100, "20", 0, "11", 200, "21", 0, "12", 100, "22", 100, "13", 200, "23", 100, "230", -1,
+      "0", "TEXT", "8", "A", "1", "Store", "10", 100, "20", 50, "40", 10, "230", -1]);
+    expect(Math.max(...placed(d, d.fills[0]!.ring).filter((_, i) => i % 2 === 0))).toBe(-100);
+    expect(placed(d, [d.texts[0]!.x, d.texts[0]!.y])[0]).toBe(-100);
+    expect(d.texts[0]!.ax).toBe("right");
+  });
+
+  it("offers a room that ends where it began as a region, without the closed flag", () => {
+    const corners = [[0, 0], [4000, 0], [4000, 3000], [0, 3000], [0, 0]].flatMap(([x, y]) => ["10", x!, "20", y!]);
+    // Other lines around it, so the sheet's fit box is a sheet's and not the one room's.
+    const around = Array.from({ length: 100 }, (_, i) => ["0", "LINE", "8", "A", "10", (i % 10) * 1000, "20", Math.floor(i / 10) * 1000, "11", (i % 10) * 1000 + 100, "21", Math.floor(i / 10) * 1000]).flat();
+    const d = read(["0", "LWPOLYLINE", "8", "A", "90", 5, "70", 0, ...corners, ...around]);
+    expect(d.regions).toHaveLength(1);
+  });
+});

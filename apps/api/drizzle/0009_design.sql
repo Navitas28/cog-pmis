@@ -97,11 +97,11 @@ CREATE INDEX "design_folders_project" ON "design_folders" USING btree ("tenant_i
 CREATE INDEX "design_freezes_project" ON "design_freezes" USING btree ("tenant_id","project_id","frozen_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "design_versions_file_version" ON "design_versions" USING btree ("file_id","version");--> statement-breakpoint
 CREATE INDEX "design_versions_tenant_file" ON "design_versions" USING btree ("tenant_id","file_id");--> statement-breakpoint
--- Design permissions for the system roles of existing tenants (domain model 16, ADR 0035). New tenants get them from
+-- Design permissions for the system roles of existing tenants (domain model 16, ADR 0043). New tenants get them from
 -- SYSTEM_ROLES in @pmis/shared; the admin role has every action whatever is stored; custom roles are left to their admin.
 UPDATE "roles" SET "permissions" = "permissions" || '{"design": ["view", "create", "edit", "delete", "approve", "reject"], "design_freeze": ["view", "edit"]}'::jsonb WHERE "system" AND "key" IN ('admin', 'project_manager');--> statement-breakpoint
 UPDATE "roles" SET "permissions" = "permissions" || '{"design": ["view"]}'::jsonb WHERE "system" AND "key" = 'site_engineer';
 --> statement-breakpoint
--- Design review and rework tasks follow their file version (ADR 0035), so tasks.managed_by gains design.
+-- Design review and rework tasks follow their file version (ADR 0043), so tasks.managed_by gains design.
 ALTER TABLE "tasks" DROP CONSTRAINT "tasks_managed_by";--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_managed_by" CHECK ("tasks"."managed_by" in ('approval', 'period', 'snag', 'design'));

@@ -4,7 +4,7 @@ A small stateless Node service that turns DWG and DXF drawings into the `CadDraw
 
 - `POST /derive?fileName=<name>` with the raw file: 200 a zip (`drawing.v1.json`, `thumbnail.png`, `converted.dxf` for DWG); 413 too large, 415 not a drawing, 422 unreadable, each as `{ error, message }`.
 - `GET /health`.
-- Each derivation runs in a worker thread with a time cap (`TIMEOUT_SECONDS`, 120) and a heap cap (`MAX_HEAP_MB`, 1536); `MAX_CONCURRENT` (2) run at once.
+- Each derivation runs in a worker thread with a time cap (`TIMEOUT_SECONDS`, 120) and a heap cap (`MAX_HEAP_MB`, 1536); `MAX_CONCURRENT` (1) run at once.
 
 Run: `docker compose up -d cad-converter` (port 9096), or `npm run dev -w @pmis/cad-converter`. Tests: `npm test -w @pmis/cad-converter` (builds first). `UPDATE_GOLDEN=1` rewrites `test/fixtures/plan.golden.json` after a deliberate change to the document.
 The real DWG test reads a client sample from `docs/samples/cad` (ignored by git) and skips when it is not there.
