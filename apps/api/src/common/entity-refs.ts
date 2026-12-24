@@ -44,6 +44,7 @@ const SOURCES: Record<EntityType | typeof APPROVAL_TASK_ENTITY, (tenantId: strin
   client_order: (t, ids) => sql`select r.id, r.project_id, 'CO-' || lpad(r.number::text, 3, '0') || ' ' || r.reference as name from client_orders r where r.tenant_id = ${t} and r.id in ${ids}`,
   client_invoice: (t, ids) => sql`select r.id, r.project_id, 'CI-' || lpad(r.number::text, 3, '0') as name from client_invoices r where r.tenant_id = ${t} and r.id in ${ids}`,
   snag: (t, ids) => sql`select s.id, s.project_id, 'SNG-' || lpad(s.number::text, 3, '0') || ' ' || s.title as name from snags s where s.tenant_id = ${t} and s.id in ${ids}`,
+  design_file: (t, ids) => sql`select f.id, f.project_id, 'DSG-' || lpad(f.number::text, 3, '0') || ' ' || f.name as name from design_files f where f.tenant_id = ${t} and f.id in ${ids}`,
   task: (t, ids) => sql`select k.id, k.project_id, k.title as name from tasks k where k.tenant_id = ${t} and k.id in ${ids}`,
   [APPROVAL_TASK_ENTITY]: (t, ids) => sql`select r.id, r.project_id, r.title as name from approval_requests r where r.tenant_id = ${t} and r.id in ${ids}`,
 };

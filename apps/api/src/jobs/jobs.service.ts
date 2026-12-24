@@ -22,13 +22,13 @@ export type JobHandler<T> = (payload: T, job: JobInfo) => Promise<void>;
  * deleted 7 days after they finished. Set here rather than left to pg-boss's defaults, so an upgrade cannot change
  * them. `work(queue, handler, options)` can set a queue's own.
  */
-export const DEFAULT_QUEUE_OPTIONS: QueueOptions = {
+export const DEFAULT_QUEUE_OPTIONS = {
   retryLimit: 3,
   retryDelay: 30,
   retryBackoff: true,
   expireInSeconds: 15 * 60,
   deleteAfterSeconds: 7 * 24 * 3600,
-};
+} satisfies QueueOptions;
 
 /**
  * Key names a payload must not use, because payloads are stored in plain text in the jobs tables and their history:

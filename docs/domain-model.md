@@ -196,6 +196,10 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Home layout | A company setting: the order of each home screen's widgets and which are hidden (ADR 0023). |
 | Task | A piece of work for one person, with a due date and status (open, done or cancelled), linked back to the entity and location it is about. Any comment can become one. The assignee is notified when it becomes theirs and reminded once a day while it is overdue (ADR 0022). |
 | Managed task | A task made by a feature (an approval step, a recovery action, a snag) that the feature keeps in step and closes; it never changes by hand. Cancelled when the feature no longer needs it (ADR 0034). |
+| Placed plan | One version of a drawing put on levels of one column of the building, with the drawing's unit, an optional clip box, and scaled and turned by two reference points, so the plan is drawn on those levels in the 3D view (ADR 0039). |
+| Reference point | A named spot on a building column, in metres from the project origin, that every plan of that column is lined up by (ADR 0039). |
+| Build from a drawing | Making the 3D model from one sheet: a box round each building, its traced outline, its stacked levels and the sheet placed on them (ADR 0042). |
+| Sheet alignment | The shift between two sheets of one set, found from the labels they share, so that the second is placed without picking points again (ADR 0042). |
 | Comment | A note on one record of a project, such as a BOQ item or a running bill, readable by everyone who can open that record. |
 | Mention | Naming a person in a comment, which notifies them. Only people who can open the record can be mentioned. |
 | Notification | Something a person is told: a mention, a task given to them, or a reminder of an overdue task. Every notification shows in the app; each kind also goes by email unless the setting or the person's own choice says otherwise. |
@@ -242,6 +246,14 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Receivable | Net amount payable on certified bills that has not been received yet. |
 | Inspection request | A request to check completed work before the next stage can start. |
 | NCR | Non-conformance report: a recorded quality failure that needs correction. |
+| Design file | A drawing or specification in a design folder: a chain of versions V1 to Vn, each with its own status (draft, reviewed, approved, rejected, client rejected), numbered DSG-001 per project (16.1). |
+| Drawing document | Our own versioned form of a CAD drawing, made on the server from a DWG or DXF (ADR 0037); every screen reads it, never the original file. |
+| Derived file | A file the server makes from a design file version (the drawing document, its thumbnail, a converted DXF), kept beside the version and removed with it. |
+| Derivation | The server's processing of one design file version into its derived files, with a status: queued, running, ready, failed or unsupported. |
+| Node link | A link from a design file to a location; a file can link to many locations, and a location shows the files linked to it and to what is below it (the Drawings tab of the 3D view). |
+| Model mapping | The link from a layer of a placed plan (rooms, backdrop or hidden) and from each region on each placed level to a location node; saving it writes the nodes' shapes (ADR 0039). |
+| Plan region | A closed outline in a drawing (polyline, circle or hatch boundary) that can later become a location's shape; not the same as the zone location type. |
+| Design freeze | The whole design of a project locked once every file's latest version is approved; reopened only with a reason, and kept in the history (16.1). |
 | Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
 | Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
@@ -672,6 +684,9 @@ Violations are flagged.
 - The DPR is generated from entries, inventory movements, manpower, equipment, hindrances and the daily log.
 - The site team only enters data.
   The system writes the report, branded per tenant.
+- **Built (ADR 0041):** the report of any day, from that day's progress entries, the schedule links and the active baseline, with the optional **daily notes** of the site team (today's work, blockers, tomorrow's plan, photos) and the hindrances still open.
+  Schedule and Progress read the same entries, so an activity's figure in the report is its linked work's, never a second number.
+  Manpower, equipment and materials consumed are not built yet (shortcut 169).
 
 ### 12.6 Period review
 
@@ -822,6 +837,25 @@ Quality is continuous, not only a final snag stage.
 - **Transmittal:** a record of documents sent to or received from a party, with date and acknowledgement.
 - **Correspondence:** formal letters logged with reference numbers and linked entities.
 - CAD and GIS files are documents too, with extra spatial processing (see [section 18](#18-spatial-viewer)).
+
+### 16.1 Design files (ADR 0043)
+
+The design side of a project, as RDash shows it: folder tabs, files with versions and a review status, and a freeze.
+
+- **Folders:** a tab per kind of file, each with sub-folders one level deep. Only an empty folder is deleted.
+- **File:** name, free-text type (suggestions: drawing, CAD file, layout, specification ...), folder, and a number DSG-001 per project. Its content and status are in its versions; the file shows its latest version's status.
+- **Version:** an uploaded revision, V1 to Vn, from an allowlist of file types up to 100 MB. A new version can be uploaded at any time until the design is frozen; earlier versions keep their status and cannot be decided any more.
+- **Statuses of a version:** draft, then optionally reviewed, then approved or rejected; an approved version can be marked client rejected, with a reason. Rejected and client rejected need a reason and give the uploader a rework task.
+- **Maker-checker:** nobody reviews, approves or rejects a version they uploaded. A new version gives a reviewer (someone who can approve, the project manager first) a task.
+- **Design freeze:** needs at least one file and every file's latest version approved. Frozen, nothing is uploaded, decided, moved or deleted. Reopening needs a reason; every freeze and reopening is kept.
+- **Design status of the project:** design pending (no files), design review, design frozen. Derived, not stored.
+- **Rights:** module `design` (view, create uploads, edit renames and moves, delete, approve marks reviewed, approves and records a customer rejection, reject) and module `design_freeze` (edit freezes and reopens). Default roles: project managers do everything, site engineers only look.
+- **Links to locations:** a file is linked to any number of locations of its project (needs `design` edit; allowed while the design is frozen, since a link changes no file); every location added or removed is a history row. A location's Drawings tab in the 3D view lists the latest version of the files linked to it or to anything below it, and the file page has "Open in 3D" for a linked location.
+- **Plans on levels (ADR 0039):** a ready DWG or DXF is placed on levels of a tower from its file page (needs `locations` edit; open while the design is frozen); the plan then shows on those levels in the 3D view, on an isolated level or with the Plans toggle. A version that is not approved may be placed and is badged.
+- **Mapping regions (ADR 0039):** the rooms of a placed plan are matched by name to the units and zones of each level and confirmed; saving gives those nodes a shape in the 3D view. A new version of the drawing is applied to the placement by "Update to V3", which keeps the mapping by region key and lists rooms that are gone.
+- **Picked rooms (ADR 0039):** where a plan draws rooms as loose wall lines, a room is picked by clicking inside it (layers taken as walls and the width of an opening to close are set by the person); it is named from the text inside, kept with the plan and mapped like any region.
+- **Drawings (ADR 0037, 0038):** a DWG or DXF version is turned by the server into a drawing document, with a thumbnail, and shown in the browser; the page says "Preparing the drawing" until then, and a failure shows its reason with "Try again". Preparing changes no design file, so it works while the design is frozen. Without a converter, drawings still upload and download.
+- Comments with mentions are on the file (ADR 0022).
 
 ## 17. Collaboration and workflow
 

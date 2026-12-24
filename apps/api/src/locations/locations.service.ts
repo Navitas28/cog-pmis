@@ -8,6 +8,7 @@ import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { childPath, newId } from "../common/tree";
 import { alignments, locationNodes } from "../db/schema";
+import { SpaceModelService } from "../space/model.service";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { locationWithoutAllocations } from "./location-gaps";
 import { inTreeOrder } from "./tree-order";
@@ -34,6 +35,7 @@ export class LocationsService {
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly models: SpaceModelService,
   ) {}
 
   async list(ctx: RequestContext, projectId: string): Promise<LocationRow[]> {
@@ -174,7 +176,10 @@ export class LocationsService {
       const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
       throw new ConflictException(`This ${label("location").toLowerCase()} or one below it has ${label("snag", "many").toLowerCase()}. Move or delete those first.`);
     }
-    await this.db.execute(sql`delete from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and path <@ ${node.path}::ltree`);
+    // Deleting the first building with an outline can move the 3D origin.
+    await this.db.transaction((tx) =>
+      this.models.keepingPlans(ctx, tx, projectId, () => tx.execute(sql`delete from location_nodes where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and path <@ ${node.path}::ltree`)),
+    );
     await this.audit.record(ctx, { action: "delete", entityType: "location_node", entityId: nodeId, before: node });
   }
 

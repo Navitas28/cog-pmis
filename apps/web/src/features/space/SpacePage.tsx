@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPack, type SpaceModel, type SpaceTimeline } from "@pmis/shared";
-import { AlertTriangle, BookOpen, Box, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, RotateCw, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, Box, FileUp, HelpCircle, Layers, Maximize2, Minimize2, PencilRuler, Plus, RotateCw, Ruler, Table2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
@@ -15,7 +15,7 @@ import { ViewPresets } from "./CameraRig";
 import { buildMassing } from "./geometry/massing";
 import { useImmersiveMode } from "./hooks/useImmersiveMode";
 import { usePlayback } from "./hooks/usePlayback";
-import { spaceKeys, useSpaceModel, useSpaceNode, useSpaceTimeline } from "./hooks/useSpace";
+import { spaceKeys, usePlans, useSpaceModel, useSpaceNode, useSpaceTimeline } from "./hooks/useSpace";
 import { useSpaceSearch } from "./hooks/useSpaceSearch";
 import { PillButton, PillGroup } from "./page/chrome";
 import { LayerChips, type RoadGround, RoadTools } from "./page/RoadControls";
@@ -26,10 +26,13 @@ import { useShortcuts } from "./page/useShortcuts";
 import { FLOATING_SHADOW } from "./scene-utils";
 import { Scene } from "./Scene";
 import { SectionSlicer } from "./SectionSlicer";
+import { columnsOf } from "./setup/answers";
+import { FromDrawingModal } from "./setup/FromDrawingModal";
 import { Breadcrumbs, trailOf } from "./ui/Breadcrumbs";
 import { ModeSwitch } from "./ui/ModeSwitch";
 import { NodePanel } from "./ui/NodePanel";
 import { SpaceTable } from "./ui/SpaceTable";
+import { webglShown } from "@/components/webgl/WebGLGate";
 import { spaceTableRows } from "./ui/table-rows";
 import { TimelineSummary, TimeSlider } from "./ui/TimeSlider";
 import { floorAppearance } from "./view-model/floor-appearance";
@@ -52,6 +55,7 @@ export function SpacePage(): ReactNode {
   const { can } = useAccess();
   const [setup, setSetup] = useState<{ columnNodeId: string | null } | null>(null);
   const [intro, setIntro] = useState(false);
+  const [fromDrawing, setFromDrawing] = useState(false);
   // The first setup was closed: an empty state offers it again.
   const [dismissed, setDismissed] = useState(false);
   const L = useLabels();
@@ -87,6 +91,20 @@ export function SpacePage(): ReactNode {
 
   const settings = project.data.settings;
   const canEdit = can("locations", "edit");
+  const canTrace = canEdit && can("design", "view") && model.data.space.kind === "stack";
+  const drawingModal = fromDrawing && (
+    <FromDrawingModal
+      projectId={projectId}
+      model={model.data}
+      onClose={() => setFromDrawing(false)}
+      onBuilt={() => {
+        setFromDrawing(false);
+        setSetup(null);
+        setDismissed(false);
+        setIntro(true);
+      }}
+    />
+  );
   if (needsSetup && (!canEdit || (dismissed && !setup))) {
     return (
       <Frame>
@@ -110,6 +128,14 @@ export function SpacePage(): ReactNode {
   if (setup || needsSetup) {
     return (
       <Frame>
+        {drawingModal}
+        {canTrace && (
+          <div className="absolute bottom-16 right-4 z-20">
+            <Button size="sm" onClick={() => setFromDrawing(true)} data-testid="space-from-drawing">
+              <FileUp className="size-4" /> Build from drawings
+            </Button>
+          </div>
+        )}
         <SpaceSetup
           projectId={projectId}
           model={model.data}
@@ -131,6 +157,7 @@ export function SpacePage(): ReactNode {
 
   return (
     <Frame>
+      {drawingModal}
       <SpaceView
         project={project.data}
         model={model.data}
@@ -141,6 +168,7 @@ export function SpacePage(): ReactNode {
         intro={intro}
         onIntroDone={() => setIntro(false)}
         onEditModel={canEdit ? (columnNodeId) => setSetup({ columnNodeId }) : undefined}
+        onFromDrawing={canTrace ? () => setFromDrawing(true) : undefined}
       />
     </Frame>
   );
@@ -175,6 +203,7 @@ function SpaceView({
   intro,
   onIntroDone,
   onEditModel,
+  onFromDrawing,
 }: {
   project: Project;
   model: SpaceModel;
@@ -185,6 +214,7 @@ function SpaceView({
   intro: boolean;
   onIntroDone: () => void;
   onEditModel?: (columnNodeId: string | null) => void;
+  onFromDrawing?: () => void;
 }) {
   const L = useLabels();
   const qc = useQueryClient();
@@ -192,15 +222,22 @@ function SpaceView({
   const [reframe, setReframe] = useState(0);
   const introTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(introTimer.current), []);
-  const [isolatedRaw, setIsolatedId] = useState<string | null>(null);
-  const [tableOpen, setTableOpen] = useState(false);
+  // Arriving from "Show in 3D" (plans on, a level selected) shows that level alone, else the levels above hide its plan.
+  const [isolatedRaw, setIsolatedId] = useState<string | null>(() =>
+    search.plans && search.node && model.space.kind === "stack" && model.nodes.some((n) => n.id === search.node && n.nodeType === (model.space as { level: string }).level) ? search.node : null,
+  );
+  // Without WebGL there is no model to look at, so the table is there from the start.
+  const [tableOpen, setTableOpen] = useState(() => !webglShown());
   const [helpOpen, setHelpOpen] = useState(false);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const [immersive, setImmersive] = useImmersiveMode();
   const road = model.space.kind === "corridor";
+  const plans = usePlans(model.projectId, !road);
   const [section, setSection] = useState<number | null>(null);
   const [flying, setFlying] = useState(false);
   const [ground, setGround] = useState<RoadGround>("terrain");
+  // Columns with no outline yet are not drawn, so the view says how many are missing and offers to add them.
+  const unplaced = useMemo(() => columnsOf(model).filter((c) => !c.shape?.footprint), [model]);
 
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
   const selectedId = search.node && nodeById.has(search.node) ? search.node : null;
@@ -209,6 +246,7 @@ function SpaceView({
   const mode = search.mode ?? "progress";
   const view = search.view ?? "3d";
   const explode = search.explode ?? 0;
+  const showPlans = search.plans === true;
   const layers = search.layers ?? [];
 
   const frames = useMemo(() => timeline?.frames.map((f) => f.date) ?? [], [timeline]);
@@ -327,6 +365,8 @@ function SpaceView({
         view={intro ? (view === "top" ? "south" : "top") : view}
         reframe={reframe}
         explode={explode}
+        plans={plans.data?.placements}
+        showPlans={showPlans}
         layers={layers}
         settings={settings}
         selectedId={selectedId}
@@ -364,6 +404,7 @@ function SpaceView({
               <div className="flex flex-col items-end gap-2">
                 <ViewPresets view={view} onChange={setView} className="pointer-events-auto" />
                 <PillGroup label="View tools" className="pointer-events-auto">
+                  {!road && !!plans.data?.placements.length && <PillButton icon={Ruler} label="Plans" pressed={showPlans} onClick={() => update({ plans: !showPlans })} testId="space-plans" />}
                   {!road && <PillButton icon={Layers} label="Explode" pressed={explode > 0} onClick={toggleExplode} shortcut="E" testId="space-explode" />}
                   <PillButton icon={Table2} label="Table" iconOnly pressed={tableOpen} onClick={() => setTableOpen((o) => !o)} shortcut="T" testId="space-table-toggle" />
                   <PillButton
@@ -375,6 +416,7 @@ function SpaceView({
                     shortcut="F"
                     testId="space-immersive"
                   />
+                  {onFromDrawing && <PillButton icon={FileUp} label="Build from drawings" iconOnly onClick={onFromDrawing} testId="space-from-drawing" />}
                   {onEditModel && (
                     <PillButton
                       icon={PencilRuler}
@@ -392,6 +434,17 @@ function SpaceView({
                     <PillButton icon={HelpCircle} label="Keyboard shortcuts" iconOnly pressed={helpOpen} onClick={() => setHelpOpen((o) => !o)} shortcut="?" />
                   </span>
                 </PillGroup>
+                {onEditModel && model.space.kind === "stack" && unplaced.length > 0 && (
+                  <PillGroup label="Missing from the model" className="pointer-events-auto">
+                    <PillButton
+                      icon={Plus}
+                      label={`${unplaced.length} ${inSentence(L(model.space.column, unplaced.length === 1 ? "one" : "many"))} not placed - add`}
+                      // One left opens straight on its outline; several open the list to pick from.
+                      onClick={() => onEditModel(unplaced.length === 1 ? unplaced[0]!.id : null)}
+                      testId="space-add-columns"
+                    />
+                  </PillGroup>
+                )}
               </div>
               {road && model.crossSection && (
                 <>

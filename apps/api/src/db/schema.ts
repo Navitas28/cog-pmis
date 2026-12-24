@@ -303,11 +303,14 @@ export const nodeShapes = pgTable(
     footprint: polygon("footprint"),
     baseElevationM: metres("base_elevation_m"),
     heightM: metres("height_m"),
+    /** The placement a `dxf` shape came from (plan slice 6): deleting the plan, or its file, deletes the shape. */
+    placementId: uuid("placement_id").references((): AnyPgColumn => modelPlacements.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("node_shapes_node").on(t.nodeId),
+    check("node_shapes_provenance", sql`${t.source} = 'generated' or ${t.placementId} is not null`),
     index("node_shapes_project").on(t.tenantId, t.projectId),
     check("node_shapes_source", sql`${t.source} in ${shapeSourceList}`),
     check("node_shapes_height", sql`${t.heightM} is null or ${t.heightM} > 0`),
@@ -1683,7 +1686,7 @@ export const tasks = pgTable(
     /** When the assignee was last reminded the task is overdue; at most once a day in the project's timezone. */
     lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
     /**
-     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag); null
+     * TASK_MANAGERS in @pmis/shared: the feature that made the task and keeps it in step (approval, period, snag, design); null
      * for a task made by a person. Set once and never cleared, so a managed task stays locked after the feature lets go of it.
      */
     managedBy: text("managed_by"),
@@ -1694,7 +1697,7 @@ export const tasks = pgTable(
     index("tasks_overdue").on(t.dueDate).where(sql`status = 'open' and due_date is not null`),
     uniqueIndex("tasks_source_comment").on(t.sourceCommentId),
     check("tasks_status", sql`${t.status} in ('open', 'done', 'cancelled')`),
-    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag')`),
+    check("tasks_managed_by", sql`${t.managedBy} in ('approval', 'period', 'snag', 'design')`),
   ],
 );
 
@@ -1957,4 +1960,332 @@ export const helpChecklistEntries = pgTable(
     check("help_checklist_entries_status", sql`${t.status} in ('not_started', 'passed', 'failed', 'blocked')`),
     check("help_checklist_entries_note", sql`${t.status} in ('not_started', 'passed') or ${t.note} is not null`),
   ],
+);
+
+/**
+ * One person's note for one day of a project (domain model 12.5, ADR 0041): today's work, blockers and tomorrow's plan,
+ * all optional, with photos attached through media_links. The report for a day lists every note of that day.
+ */
+export const dailyNotes = pgTable(
+  "daily_notes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    noteDate: date("note_date").notNull(),
+    todayWork: text("today_work"),
+    blockers: text("blockers"),
+    tomorrowPlan: text("tomorrow_plan"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("daily_notes_project_date_author").on(t.projectId, t.noteDate, t.createdBy), index("daily_notes_project_date").on(t.tenantId, t.projectId, t.noteDate)],
+);
+
+// ---------- Design files (domain model 16, ADR 0043) ----------
+
+/** A tab of design files, or one sub-folder inside a tab (one level only). Deleted only when empty. */
+export const designFolders = pgTable(
+  "design_folders",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    parentId: uuid("parent_id").references((): AnyPgColumn => designFolders.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull().default(0),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("design_folders_project").on(t.tenantId, t.projectId, t.parentId)],
+);
+
+/** A drawing or document, numbered per project (DSG-001). Its content and status are in its versions. */
+export const designFiles = pgTable(
+  "design_files",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    folderId: uuid("folder_id")
+      .notNull()
+      .references(() => designFolders.id),
+    number: integer("number").notNull(),
+    name: text("name").notNull(),
+    /** Free text, with suggestions in @pmis/shared. */
+    fileType: text("file_type"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("design_files_project_number").on(t.projectId, t.number), index("design_files_folder").on(t.tenantId, t.projectId, t.folderId)],
+);
+
+/**
+ * One uploaded revision of a file: V1, V2 ... with its own status. A row is `ready` once its bytes are in storage;
+ * rows that never became ready are ignored everywhere.
+ */
+export const designVersions = pgTable(
+  "design_versions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => designFiles.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** draft, reviewed, approved, rejected or client_rejected */
+    status: text("status").notNull().default("draft"),
+    ready: boolean("ready").notNull().default(false),
+    storageKey: text("storage_key").notNull(),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    note: text("note"),
+    uploadedBy: uuid("uploaded_by").references(() => identities.id),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedBy: uuid("reviewed_by").references(() => identities.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** Who approved, rejected or client-rejected it last, and why. */
+    decidedBy: uuid("decided_by").references(() => identities.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    /** The reviewer's task for this version, and the uploader's task to rework it. Both follow the version. */
+    reviewTaskId: uuid("review_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+    reworkTaskId: uuid("rework_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("design_versions_file_version").on(t.fileId, t.version),
+    index("design_versions_tenant_file").on(t.tenantId, t.fileId),
+    check("design_versions_status", sql`${t.status} in ('draft', 'reviewed', 'approved', 'rejected', 'client_rejected')`),
+  ],
+);
+
+/**
+ * What the server made of one design file version (ADR 0037): queued, running, ready, failed or unsupported. Only CAD
+ * files (DWG, DXF) have one. `summary` is for the list and the notice under the viewer; the drawing itself is a file.
+ */
+export const designDerivations = pgTable(
+  "design_derivations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => designVersions.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("queued"),
+    /** A message for people when failed or unsupported. */
+    error: text("error"),
+    /** Converter name and version. */
+    converter: text("converter"),
+    summary: jsonb("summary"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("design_derivations_version").on(t.versionId),
+    check("design_derivations_status", sql`${t.status} in ('queued', 'running', 'ready', 'failed', 'unsupported')`),
+  ],
+);
+
+/** A file derived from a version: the converted DXF, the drawing document, the thumbnail. Removed with the version. */
+export const designArtifacts = pgTable(
+  "design_artifacts",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => designVersions.id, { onDelete: "cascade" }),
+    /** DERIVED_KINDS in @pmis/shared. */
+    kind: text("kind").notNull(),
+    storageKey: text("storage_key").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    sha256: text("sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("design_artifacts_version_kind").on(t.versionId, t.kind),
+    check("design_artifacts_kind", sql`${t.kind} in ('converted_dxf', 'drawing', 'thumbnail')`),
+  ],
+);
+
+/** A design file linked to a location node (plan slice 4): a node shows the files linked to it and to what is below it. */
+export const designFileNodes = pgTable(
+  "design_file_nodes",
+  {
+    tenantId: tenantId(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => designFiles.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.fileId, t.nodeId] }), index("design_file_nodes_node").on(t.tenantId, t.nodeId)],
+);
+
+/** A named point of a column (for example a grid intersection) with its place in the project's frame, so every placed plan of the column lines up on the same origin (plan slice 5, ADR 0039). */
+export const referencePoints = pgTable(
+  "reference_points",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    columnNodeId: uuid("column_node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Metres east and north of the project origin (space-frame.ts). */
+    east: numeric("east_m", { precision: 14, scale: 4 }).notNull(),
+    north: numeric("north_m", { precision: 14, scale: 4 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("reference_points_column_name").on(t.columnNodeId, t.name)],
+);
+
+/** A design file version placed on levels of one column: units, a clip box and two reference points give the transform. */
+export const modelPlacements = pgTable(
+  "model_placements",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    /** `plan`; `ifc` comes with slice 8. */
+    kind: text("kind").notNull().default("plan"),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => designFiles.id, { onDelete: "cascade" }),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => designVersions.id, { onDelete: "cascade" }),
+    columnNodeId: uuid("column_node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    metresPerUnit: numeric("metres_per_unit", { precision: 20, scale: 10 }).notNull(),
+    /** [minX, minY, maxX, maxY] in drawing units, or null for the whole drawing. */
+    clip: jsonb("clip").$type<[number, number, number, number] | null>(),
+    /** The two reference points' names and where they are in the drawing, as picked: `[{ name, drawing: [x, y] }, ...]`. */
+    references: jsonb("references").$type<{ name: string; drawing: [number, number] }[]>().notNull(),
+    /** The name pattern that matches a drawing's region labels to location names (plan slice 6). */
+    regionPattern: text("region_pattern").notNull().default("{label}"),
+    /** PlanTransform from @pmis/shared, computed when saved. */
+    transform: jsonb("transform").$type<{ metresPerUnit: number; rotation: number; east: number; north: number }>().notNull(),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One placement of a file per column: placing it again replaces the old one.
+    uniqueIndex("model_placements_file_column").on(t.fileId, t.columnNodeId),
+    index("model_placements_project").on(t.tenantId, t.projectId),
+    check("model_placements_kind", sql`${t.kind} in ('plan', 'ifc')`),
+  ],
+);
+
+/** The levels a placement shows on. `providesRegions` is for slice 6: one placement per level gives its regions. */
+export const modelPlacementLevels = pgTable(
+  "model_placement_levels",
+  {
+    tenantId: tenantId(),
+    placementId: uuid("placement_id")
+      .notNull()
+      .references(() => modelPlacements.id, { onDelete: "cascade" }),
+    levelNodeId: uuid("level_node_id")
+      .notNull()
+      .references(() => locationNodes.id, { onDelete: "cascade" }),
+    providesRegions: boolean("provides_regions").notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.placementId, t.levelNodeId] }),
+    index("model_placement_levels_level").on(t.tenantId, t.levelNodeId),
+    // One placement gives the regions of a level.
+    uniqueIndex("model_placement_levels_regions").on(t.levelNodeId).where(sql`${t.providesRegions}`),
+  ],
+);
+
+/** A room picked inside by hand on a placed plan (plan slice 6b): its outline in drawing units, kept with the placement. */
+export const planRegions = pgTable(
+  "plan_regions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    placementId: uuid("placement_id")
+      .notNull()
+      .references(() => modelPlacements.id, { onDelete: "cascade" }),
+    /** A hash of the outline, so picking the same room again finds the same region. */
+    key: text("key").notNull(),
+    /** x, y pairs in the drawing document's coordinates, not repeating the first point. */
+    ring: jsonb("ring").$type<number[]>().notNull(),
+    label: text("label"),
+    createdBy: uuid("created_by").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("plan_regions_key").on(t.placementId, t.key)],
+);
+
+/**
+ * How a placement's drawing maps onto the location tree (plan slice 6): the role of each layer (`layer`, source key the
+ * layer name, role in `role`), and for each placed level which node each region becomes (`region`, source key the
+ * region key, `node_id` null for a region left out).
+ */
+export const modelMappings = pgTable(
+  "model_mappings",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    placementId: uuid("placement_id")
+      .notNull()
+      .references(() => modelPlacements.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    sourceKey: text("source_key").notNull(),
+    levelNodeId: uuid("level_node_id").references(() => locationNodes.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id").references(() => locationNodes.id, { onDelete: "cascade" }),
+    role: text("role"),
+  },
+  (t) => [
+    uniqueIndex("model_mappings_per_level").on(t.placementId, t.kind, t.sourceKey, t.levelNodeId).where(sql`${t.levelNodeId} is not null`),
+    uniqueIndex("model_mappings_whole").on(t.placementId, t.kind, t.sourceKey).where(sql`${t.levelNodeId} is null`),
+    check("model_mappings_kind", sql`${t.kind} in ('layer', 'region', 'ifc_storey', 'ifc_space')`),
+  ],
+);
+
+/** What happened to a file, in order. Appended only. */
+export const designEvents = pgTable(
+  "design_events",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => designFiles.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** DESIGN_EVENT_KINDS in @pmis/shared. */
+    kind: text("kind").notNull(),
+    note: text("note"),
+    actorId: uuid("actor_id").references(() => identities.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("design_events_file").on(t.tenantId, t.fileId, t.createdAt)],
+);
+
+/** The design of a project frozen, and later maybe reopened. A row without `reopenedAt` is the current freeze. */
+export const designFreezes = pgTable(
+  "design_freezes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    projectId: projectId(),
+    frozenBy: uuid("frozen_by").references(() => identities.id),
+    frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
+    note: text("note"),
+    reopenedBy: uuid("reopened_by").references(() => identities.id),
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
+    reopenNote: text("reopen_note"),
+  },
+  (t) => [index("design_freezes_project").on(t.tenantId, t.projectId, t.frozenAt)],
 );

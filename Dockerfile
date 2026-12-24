@@ -17,6 +17,7 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY services/cad-converter/package.json services/cad-converter/
 
 # 2. Every dependency, for building. Install scripts stay on: esbuild and SWC check their native binaries in them.
 FROM base AS deps

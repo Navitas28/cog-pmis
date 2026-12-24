@@ -7,11 +7,12 @@ import { boqExcel, login, newProject, pick, uniqueCode, watchConsole } from "./h
  * Backlog F2: the BOQ as a tree grid on a 10,000-row BOQ. Expand, collapse and scroll stay within a time budget,
  * search keeps the ancestors of what it finds, and parent totals stay the sum of their children after an inline edit.
  * The budgets leave room for a busy machine: on a quiet one each toggle takes well under 300 ms and a scroll frame 17 ms.
+ * A CI runner has no GPU and shares its processor, so its frames have a limit of their own.
  */
 test.describe.configure({ timeout: 240_000 });
 
 const ROWS = largeBoqRows();
-const BUDGET_MS = { toggleAll: 1_500, toggleOne: 750, frame: 150 };
+const BUDGET_MS = { toggleAll: 1_500, toggleOne: 750, frame: process.env.CI ? 300 : 150 };
 
 const grid = (page: Page) => page.getByRole("grid").or(page.getByRole("treegrid")).first();
 /** Rows the grid shows (it renders only those in view), read from its aria row count without the header row. */

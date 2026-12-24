@@ -5,7 +5,7 @@ import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
-import { media, mediaLinks, progressEntries, snags } from "../db/schema";
+import { dailyNotes, media, mediaLinks, progressEntries, snags } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { mediaPrefix, projectPrefix } from "../storage/keys";
 import { StorageService } from "../storage/storage.service";
@@ -240,6 +240,14 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
     return stale.length;
   }
 
+  /** Removes one file, with its bytes. The caller has checked the record it belongs to. */
+  async deleteOne(ctx: RequestContext, mediaId: string) {
+    const [row] = await this.db.select().from(media).where(and(eq(media.id, mediaId), eq(media.tenantId, ctx.tenantId)));
+    if (!row) return;
+    await this.remove(row);
+    await this.audit.record(ctx, { action: "delete_media", entityType: "media", entityId: row.id, before: row });
+  }
+
   /** Removes the files of one record, with their bytes. */
   async deleteOwned(ctx: RequestContext, owner: MediaOwner) {
     const rows = await this.db
@@ -297,6 +305,14 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
           .from(snags)
           .where(and(eq(snags.tenantId, ctx.tenantId), eq(snags.projectId, projectId), inArray(snags.id, ids)));
         if (found.length !== ids.length) throw new NotFoundException("Record not found");
+        return;
+      }
+      case "daily_note": {
+        const found = await this.db
+          .select({ id: dailyNotes.id })
+          .from(dailyNotes)
+          .where(and(eq(dailyNotes.tenantId, ctx.tenantId), eq(dailyNotes.projectId, projectId), inArray(dailyNotes.id, ids)));
+        if (found.length !== ids.length) throw new NotFoundException("Daily note not found");
         return;
       }
       default:
