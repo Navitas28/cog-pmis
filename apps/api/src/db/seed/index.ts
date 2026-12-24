@@ -15,6 +15,7 @@ import { seedProcurement } from "./procurement";
 import { seedCollaboration } from "./collaboration";
 import { ROAD_REVIEWS, seedRangeCorrection, seedRoad } from "./road";
 import { seedSnags } from "./snags";
+import { type SeededFile, seedStatutory, storeStatutoryFiles } from "./statutory";
 import { DEMO_PASSWORD, DEMO_USERS } from "./users";
 import { seedDirectorApproval, seedVariations } from "./variations";
 
@@ -29,6 +30,7 @@ async function main() {
 
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
+  const statutoryFiles: SeededFile[] = [];
   await db.transaction(async (tx) => {
     // Main tenant: a contractor.
     const tenantId = newId();
@@ -48,6 +50,7 @@ async function main() {
         variations: ["view"],
         schedule: ["view", "create", "edit"],
         progress: ["view"],
+        statutory: ["view"],
         observations: ["view"],
         measurements: ["view"],
         snags: ["view"],
@@ -121,6 +124,10 @@ async function main() {
     await seedCollaboration(tx, { tenantId, projectCode: "WFR-01", pm: identityIds.project_manager!, site: identityIds.site_engineer! });
     await seedRangeCorrection(tx, roadCtx, roadId);
     await seedSnags(tx, { tenantId, raisedBy: identityIds.site_engineer!, checker: identityIds.project_manager! });
+    // Statutory approvals (ADR 0044): the site engineer uploads, the project manager verifies.
+    const people = { uploader: identityIds.site_engineer!, reviewer: identityIds.project_manager! };
+    statutoryFiles.push(...(await seedStatutory(tx, { tenantId, projectId: buildingId, vertical: "building", ...people })));
+    statutoryFiles.push(...(await seedStatutory(tx, { tenantId, projectId: roadId, vertical: "road", ...people })));
 
     // Second tenant, to prove tenant isolation.
     const otherTenant = newId();
@@ -133,6 +140,7 @@ async function main() {
     }
     await tx.insert(s.projects).values({ tenantId: otherTenant, code: "OC-01", name: "Other Co Warehouse", vertical: "building" });
   });
+  await storeStatutoryFiles(statutoryFiles);
 
   await pool.end();
   console.log(

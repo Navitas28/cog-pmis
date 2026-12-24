@@ -14,6 +14,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
+import { canOpenProject, mayApprove } from "../common/project-people";
 import type { RequestContext } from "../common/request-context";
 import { approvalRequests, approvalSteps, approvalWorkflows } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -336,12 +337,11 @@ export class ApprovalsService {
    */
   private async approvers(tx: Tx | Db, tenantId: string, projectId: string, step: StepApprover, submittedBy: string, module: ModuleKey): Promise<string[]> {
     const who = step.approverId ? sql`i.id = ${step.approverId}` : sql`m.role = ${step.approverRole}`;
-    const onProject = sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
-    const mayApprove = sql`(r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> ${module}, '[]'::jsonb) @> '["approve"]'::jsonb)`;
+    const chosen = sql`(${who} and ${canOpenProject(tenantId, projectId)} and ${mayApprove(module)})`;
     const res = await tx.execute(sql`
-      select i.id, (${who} and ${onProject} and ${mayApprove}) as named
+      select i.id, ${chosen} as named
       from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and ((${who} and ${onProject} and ${mayApprove}) or r.key = ${ADMIN_ROLE})
+      where m.tenant_id = ${tenantId} and m.active and i.id <> ${submittedBy} and (${chosen} or r.key = ${ADMIN_ROLE})
     `);
     const rows = res.rows as { id: string; named: boolean }[];
     const named = rows.filter((r) => r.named);

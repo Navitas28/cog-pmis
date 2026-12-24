@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { emailsFor, type NotificationKind, type NotificationPreferences, notificationPreferences, type NotificationEmailSetting } from "@pmis/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
@@ -109,6 +109,23 @@ export class NotificationsService {
       if (c.emailStatus === "pending") await this.jobs.send<NotificationEmailJob>(NOTIFICATION_EMAIL_QUEUE, { tenantId: n.tenantId, notificationId: c.id }, inTransaction(tx));
     }
     return created.map((c) => c.id);
+  }
+
+  /**
+   * Deletes every notification about these records, for all recipients. Only for records that are gone, so nobody
+   * opens a link to nothing; this departs from keeping every notification as the record of what was sent (ADR 0044).
+   */
+  async forget(tx: Tx, tenantId: string, entityType: string, entityIds: string[]) {
+    if (!entityIds.length) return;
+    await tx.delete(notifications).where(and(eq(notifications.tenantId, tenantId), eq(notifications.entityType, entityType), inArray(notifications.entityId, entityIds)));
+  }
+
+  /** Marks the unread notifications of this kind about one record read, for all recipients: what they asked for is done. */
+  async markReadFor(tx: Tx, tenantId: string, kind: NotificationKind, entityType: string, entityId: string) {
+    await tx
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(and(eq(notifications.tenantId, tenantId), eq(notifications.kind, kind), eq(notifications.entityType, entityType), eq(notifications.entityId, entityId), isNull(notifications.readAt)));
   }
 
   private async emailSetting(tenantId: string, projectId: string | null): Promise<NotificationEmailSetting> {

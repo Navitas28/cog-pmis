@@ -309,6 +309,19 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "TasksController.create": "any",
   "TasksController.get": "any",
   "ProjectsController.setCustomer": ["project_manager"],
+  // Statutory approvals (ADR 0044): everyone views; project managers and site engineers upload and verify.
+  "StatutoryController.list": "any",
+  "StatutoryController.create": ["project_manager", "site_engineer"],
+  "StatutoryController.update": ["project_manager", "site_engineer"],
+  "StatutoryController.remove": ["project_manager"],
+  "StatutoryController.documents": "any",
+  "StatutoryController.upload": ["project_manager", "site_engineer"],
+  "StatutoryController.complete": ["project_manager", "site_engineer"],
+  "StatutoryController.verify": ["project_manager", "site_engineer"],
+  "StatutoryController.reject": ["project_manager", "site_engineer"],
+  "StatutoryController.getDocument": "any",
+  "StatutoryController.file": "any",
+  "StatutoryController.removeDocument": "any",
 };
 
 /**

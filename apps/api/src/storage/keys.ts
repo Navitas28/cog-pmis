@@ -23,3 +23,15 @@ export const projectImportFileKey = (tenantId: string, importId: string, file: "
 
 /** What a reader's prepare step made of an imported file (a converted schedule document), beside it: `.../read.json`. */
 export const importReadKey = (fileKey: string) => `${fileKey.slice(0, fileKey.lastIndexOf("/") + 1)}read.json`;
+
+/** Folder of one statutory approval's documents (domain model 16.1): removed whole when the approval is deleted. */
+export const statutoryApprovalPrefix = (tenantId: string, projectId: string, approvalId: string) => `${projectPrefix(tenantId, projectId)}statutory/${approvalId}/`;
+/** One statutory document's bytes; `ext` such as ".pdf". */
+export const statutoryDocumentKey = (tenantId: string, projectId: string, approvalId: string, documentId: string, ext: string) =>
+  `${statutoryApprovalPrefix(tenantId, projectId, approvalId)}${documentId}/source${ext}`;
+/**
+ * Where the browser uploads a statutory document. Completing the upload copies it to the document's own key, which no
+ * signed link ever writes to, so the file kept as evidence cannot be replaced afterwards.
+ */
+export const statutoryUploadKey = (tenantId: string, projectId: string, approvalId: string, documentId: string, ext: string) =>
+  `${statutoryApprovalPrefix(tenantId, projectId, approvalId)}${documentId}/upload${ext}`;

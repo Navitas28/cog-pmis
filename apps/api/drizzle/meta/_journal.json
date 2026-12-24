@@ -57,6 +57,13 @@
       "when": 1797914702071,
       "tag": "0007_import_batch_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798021119721,
+      "tag": "0008_statutory_approvals",
+      "breakpoints": true
     }
   ]
 }

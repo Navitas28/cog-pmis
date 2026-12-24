@@ -115,6 +115,12 @@ function notificationKindName(kind: NotificationKind, L: ReturnType<typeof useLa
       return `New ${inSentence(L("task", "many"))}`;
     case "task_reminder":
       return `Overdue ${inSentence(L("task"))} reminders`;
+    case "statutory_document_submitted":
+      return `${L("statutory_document", "many")} to verify`;
+    case "statutory_document_reviewed":
+      return `${L("statutory_document", "many")} verified or rejected`;
+    case "statutory_approved":
+      return `${L("statutory_approval", "many")} granted`;
   }
 }
 

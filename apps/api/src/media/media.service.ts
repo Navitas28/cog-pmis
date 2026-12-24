@@ -229,7 +229,11 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Removes uploads that were never completed, with any bytes that reached storage. */
+  /**
+   * Removes uploads that were never completed, with any bytes that reached storage.
+   * A housekeeping job for every company at once, so the list is not filtered by tenant; each row is removed by its
+   * own tenant. No request reaches it, so no company sees another's rows (ADR 0044 records this exception).
+   */
   async sweepPending(olderThan = new Date(Date.now() - PENDING_TTL_MS)) {
     const stale = await this.db
       .select()

@@ -248,6 +248,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Adapter | An integration component that translates between an external system and the public API. |
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
+| Statutory approval | A government approval, permission or no-objection certificate (NOC) a project needs from an authority, for example fire NOC or environmental clearance. One row per approval in the project's register, with status (not due, not submitted, submitted, in review, approved, rejected), due date, a note on what it depends on, and once granted its reference number, approval date and validity. Documents move the status from not submitted to submitted to in review; approved and rejected are set by people. |
+| Authority | The government body that gives a statutory approval, for example the municipal corporation, the fire services or the pollution control board. Free text on each approval, shown with the label of key `authority`. |
+| Statutory document | A file held against a statutory approval: the application, a supporting paper, the authority's letter or another, with the authority's reference number for it. A second person verifies or rejects it; the uploader never decides on their own document. Verified documents are evidence and are never deleted. |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
 | Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module; and any admin, whatever the step names (ADR 0011). Never the person who submitted the request, an admin included. Admins are asked (given the task) only when the step names them or nobody it names can decide it. |
@@ -823,6 +826,31 @@ Quality is continuous, not only a final snag stage.
 - **Correspondence:** formal letters logged with reference numbers and linked entities.
 - CAD and GIS files are documents too, with extra spatial processing (see [section 18](#18-spatial-viewer)).
 
+### 16.1 Statutory approvals
+
+- **Register:** per project, the government approvals and NOCs the work needs, with authority, status, due date, dependency note, reference number, approval date and valid-until date.
+  Five figures head the register: total, approved, waiting for approval (submitted or in review), overdue (past the due date and not approved) and rejected.
+- **Status:** follows the documents.
+  An approval is not submitted without a document, submitted when one is uploaded, and in review once one is verified or rejected.
+  When its last document is deleted, a submitted or in-review approval is not submitted again; verified documents are never deleted, so nothing reviewed is left.
+  Approved and rejected are never set automatically, and documents never change them: the authority's letter can be filed against an approval it has answered.
+  The documents drawer offers Approve once any document is verified and Reject once any rejected document is not replaced, side by side, to people with edit.
+  The status select still allows any change.
+- **Documents:** each approval holds documents (application, supporting, authority letter, other) as PDF or image up to 25 MB, kept in object storage ([ADR 0008](adr/0008-object-storage.md)).
+- **Verification:** single-step maker-checker.
+  A second person verifies a document, or rejects it with a comment.
+  Uploader, reviewer, time and comment are kept.
+  A rejected document is replaced once, by a new upload that links to it; the replaced document shows its replacement and no longer counts as rejected.
+- **Rules:** the uploader cannot decide on their own document.
+  A verified document cannot be deleted, and an approval holding one cannot be deleted.
+- **Access:** module `statutory`.
+  Everyone on the project can view; create uploads, approve verifies, reject rejects, delete removes anyone's unverified documents.
+  By default the project manager and the site engineer upload and verify.
+- **Place:** the Execution group of the project sidebar.
+- **Notifications:** reviewers are told of a submitted document, the uploader of its verification or rejection, and everyone on the project who can view the register when an approval is added or set as Approved.
+  A deleted document takes its notifications with it.
+- Not on the generic approval engine yet ([ADR 0044](adr/0044-statutory-approvals.md)).
+
 ## 17. Collaboration and workflow
 
 - **Comment:** on any entity, with mentions and attachments, including pinned comments on a point in a photo or drawing.
@@ -838,7 +866,7 @@ Quality is continuous, not only a final snag stage.
   - v1 (ADR 0011): sequential steps; approve, reject and request changes. An admin may decide any step, never their own submission.
 - **Notifications:** in-app, email and WhatsApp, with reminders until a task closes.
   Channels and frequency are user and tenant settings.
-  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder) by the `notificationEmail` setting, which each person can override for themselves.
+  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder, statutory document to verify, statutory document decided, statutory approval granted) by the `notificationEmail` setting, where a kind missing from a saved setting takes its default, which each person can override for themselves.
   Emails are sent by background jobs. Reminders go once a day per overdue task, in the project's timezone, until it closes.
   WhatsApp (shortcut 79) and configurable frequency or digests (shortcut 81) come later.
 - **Automations:** simple rules ("no progress on an activity for 5 days, escalate to project manager").

@@ -3,7 +3,7 @@
  * per project. Each top-level setting is replaced whole by an override, never merged field by field.
  */
 import { z } from "zod";
-import { notificationEmailSetting } from "./collaboration.js";
+import { NOTIFICATION_EMAIL_DEFAULTS, notificationEmailSetting } from "./collaboration.js";
 import { categoryKey, COST_CURVES } from "./cost-curves.js";
 import { DEFAULT_HOME_LAYOUT, homeLayoutSchema } from "./widgets.js";
 
@@ -238,7 +238,7 @@ export const DEFAULT_SETTINGS: Settings = {
     },
   ],
   scheduleCalendar: "six_day_week",
-  notificationEmail: { mention: true, task_assigned: true, task_reminder: true },
+  notificationEmail: { ...NOTIFICATION_EMAIL_DEFAULTS },
   homeLayout: DEFAULT_HOME_LAYOUT,
 };
 

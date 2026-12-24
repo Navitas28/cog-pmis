@@ -1,8 +1,9 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { type Action, ADMIN_ROLE, APPROVAL_TASK_ENTITY, ENTITY_TYPES, type EntityType, type ModuleKey } from "@pmis/shared";
+import { type Action, APPROVAL_TASK_ENTITY, ENTITY_TYPES, type EntityType, type ModuleKey } from "@pmis/shared";
 import { type SQL, sql } from "drizzle-orm";
 import { InjectDb, type Db } from "./db.module";
 import { isUuid } from "./ids";
+import { canDoOnProject } from "./project-people";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -97,7 +98,7 @@ export class EntityRefs {
     if (!identityIds.length) return new Set();
     const res = await db.execute(sql`
       select i.id from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and i.id in ${idList(identityIds)} and ${this.canDo(tenantId, projectId, module, "view")}
+      where m.tenant_id = ${tenantId} and m.active and i.id in ${idList(identityIds)} and ${canDoOnProject(tenantId, projectId, module, "view")}
     `);
     return new Set((res.rows as { id: string }[]).map((r) => r.id));
   }
@@ -106,16 +107,10 @@ export class EntityRefs {
   async people(tenantId: string, projectId: string, module: ModuleKey, action: Action = "view") {
     const res = await this.db.execute(sql`
       select i.id, i.name, m.role, r.name as role_name from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and ${this.canDo(tenantId, projectId, module, action)}
+      where m.tenant_id = ${tenantId} and m.active and ${canDoOnProject(tenantId, projectId, module, action)}
       order by i.name
     `);
     return (res.rows as Record<string, unknown>[]).map((r) => ({ id: String(r.id), name: String(r.name), role: String(r.role), roleName: (r.role_name as string) ?? null }));
-  }
-
-  /** On memberships m with roles r: opens the project and has the action on the module. */
-  private canDo(tenantId: string, projectId: string, module: ModuleKey, action: Action) {
-    return sql`(r.key = ${ADMIN_ROLE} or ((r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))
-      and coalesce(r.permissions -> ${module}, '[]'::jsonb) @> ${JSON.stringify([action])}::jsonb))`;
   }
 }
 

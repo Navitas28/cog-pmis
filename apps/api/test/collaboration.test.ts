@@ -250,7 +250,7 @@ describe("comments, tasks and notifications", () => {
 
   it("follows each person's email choice; the app always gets the notification", async () => {
     const prefs = (await mia.agent.get("/api/v1/notifications/preferences").expect(200)).body;
-    expect(prefs).toEqual({ own: { email: {} }, tenantDefault: { mention: true, task_assigned: true, task_reminder: true } });
+    expect(prefs).toEqual({ own: { email: {} }, tenantDefault: { mention: true, task_assigned: true, task_reminder: true, statutory_document_submitted: false, statutory_document_reviewed: false, statutory_approved: false } });
     await mia.agent.put("/api/v1/notifications/preferences").send({ email: { mention: false } }).expect(200);
     const sentBefore = (await mailbox(mia.email)).length;
 

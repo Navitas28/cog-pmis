@@ -1,4 +1,4 @@
-import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, type MediaEntityType, PHOTO_MIME_TYPES } from "@pmis/shared";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD, MAX_STATUTORY_DOC_BYTES, type MediaEntityType, PHOTO_MIME_TYPES, STATUTORY_DOC_MIME_TYPES, type StatutoryDocument, type StatutoryDocumentKind } from "@pmis/shared";
 import { api } from "./api";
 
 interface UploadSlot {
@@ -18,6 +18,14 @@ export interface UploadResult {
 export function photoProblem(file: File): string | null {
   if (!(PHOTO_MIME_TYPES as readonly string[]).includes(file.type)) return `${file.name} is not a JPEG, PNG or WebP photo`;
   if (file.size > MAX_PHOTO_BYTES) return `${file.name} is larger than ${MAX_PHOTO_BYTES / 1024 / 1024} MB`;
+  if (file.size === 0) return `${file.name} is empty`;
+  return null;
+}
+
+/** Why a picked statutory document cannot be uploaded (PDF or image, at most 25 MB), or null when it can. */
+export function documentProblem(file: File): string | null {
+  if (!(STATUTORY_DOC_MIME_TYPES as readonly string[]).includes(file.type)) return `${file.name} is not a PDF, JPEG, PNG or WebP file`;
+  if (file.size > MAX_STATUTORY_DOC_BYTES) return `${file.name} is larger than ${MAX_STATUTORY_DOC_BYTES / 1024 / 1024} MB`;
   if (file.size === 0) return `${file.name} is empty`;
   return null;
 }
@@ -79,3 +87,43 @@ function put(slot: UploadSlot, file: File, onBytes: (n: number) => void) {
 
 /** URL of a stored file. The API answers with a redirect to a short-lived signed link. */
 export const mediaUrl = (projectId: string, mediaId: string, variant: "thumb" | "preview" | "original" = "preview") => `/api/v1/projects/${projectId}/media/${mediaId}?variant=${variant}`;
+
+/**
+ * Uploads one statutory approval document: asks the API for a signed link, PUTs the file with progress, then asks the
+ * API to check it. API refusals (a file that is not what it says it is) reject with the API's message.
+ */
+export async function uploadStatutoryDocument({
+  projectId,
+  approvalId,
+  file,
+  kind,
+  replacesId = null,
+  referenceNo = null,
+  onProgress,
+}: {
+  projectId: string;
+  approvalId: string;
+  file: File;
+  kind: StatutoryDocumentKind;
+  /** The rejected document this one replaces. */
+  replacesId?: string | null;
+  referenceNo?: string | null;
+  onProgress?: (fraction: number) => void;
+}): Promise<StatutoryDocument> {
+  const base = `/projects/${projectId}/statutory-approvals`;
+  const slot = await api.post<{ documentId: string; method: "PUT"; url: string; headers: Record<string, string> }>(`${base}/${approvalId}/documents/uploads`, {
+    kind,
+    fileName: file.name,
+    size: file.size,
+    contentType: file.type,
+    replacesId,
+    referenceNo: referenceNo?.trim() || null,
+  });
+  try {
+    await put({ mediaId: slot.documentId, method: slot.method, url: slot.url, headers: slot.headers }, file, (n) => onProgress?.(n / (file.size || 1)));
+  } catch {
+    throw new Error(`${file.name}: the upload failed, check the connection and try again`);
+  }
+  onProgress?.(1);
+  return api.post<StatutoryDocument>(`${base}/documents/${slot.documentId}/complete`);
+}
