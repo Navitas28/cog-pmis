@@ -23,7 +23,7 @@ import { InjectDb, type Db } from "../common/db.module";
 import { memberName } from "../common/entity-refs";
 import { isUuid } from "../common/ids";
 import { projectLabels } from "../common/labels";
-import { canOpenProject, mayApprove } from "../common/project-people";
+import { canDoOnProject, canOpenProject, mayApprove } from "../common/project-people";
 import type { RequestContext } from "../common/request-context";
 import { statutoryApprovals, statutoryDocuments } from "../db/schema";
 import { imageTypeOf } from "../media/image";
@@ -167,6 +167,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     const row = await this.approval(ctx, projectId, id);
     await this.db.transaction(async (tx) => {
       // Locked, so a verification cannot land between this check and the delete.
+      await this.lockApproval(tx, ctx.tenantId, id);
       const docs = await tx
         .select({ id: statutoryDocuments.id, status: statutoryDocuments.status })
         .from(statutoryDocuments)
@@ -226,13 +227,15 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   /**
    * Step 2: copies the upload to the document's own key, checks the copy and submits the document for verification.
    * A file that is missing, has another size than announced or is not what its type says is removed and refused.
-   * The document row is locked throughout, so a second call (or the sweep) waits and then finds it already done.
+   * The approval and the document row are locked throughout, so a second call (or the sweep) waits and then finds it
+   * already done, and a delete of another document of the approval waits for the status this sets.
    */
   async complete(ctx: RequestContext, projectId: string, documentId: string): Promise<StatutoryDocument> {
     await this.access.get(ctx, projectId);
     const row = await this.document(ctx, projectId, documentId, true);
     if (row.uploadedBy !== ctx.identityId) throw new ForbiddenException("Only the person who uploaded a document can submit it");
     const outcome = await this.db.transaction(async (tx): Promise<{ problem: string; conflict: boolean } | { done: boolean }> => {
+      await this.lockApproval(tx, ctx.tenantId, row.approvalId);
       const [locked] = await tx
         .select()
         .from(statutoryDocuments)
@@ -278,8 +281,9 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
         tx,
       );
       await this.tellReviewers(tx, ctx, row);
-      // A new document is something sent in: the approval is submitted again, unless the authority already approved it.
-      await this.moveStatus(tx, ctx, row.approvalId, "submitted", ["not_due", "not_submitted", "in_review", "rejected"]);
+      // A new document is something sent in: the approval is submitted again, unless the authority has already answered.
+      // An approved or rejected approval keeps its status, so the authority's letter can be filed against it.
+      await this.moveStatus(tx, ctx, row.approvalId, "submitted", ["not_due", "not_submitted", "in_review"]);
       return { done: true };
     });
     if ("problem" in outcome) {
@@ -300,6 +304,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     if (row.uploadedBy === ctx.identityId) throw new ForbiddenException("You uploaded this document, so someone else must verify it");
     if (row.status !== "submitted") throw new ConflictException(`This document is already ${row.status}`);
     await this.db.transaction(async (tx) => {
+      await this.lockApproval(tx, ctx.tenantId, row.approvalId);
       const done = await tx
         .update(statutoryDocuments)
         .set({ status: decision, reviewedBy: ctx.identityId, reviewedAt: new Date(), reviewComment: comment })
@@ -346,6 +351,9 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     if (!mayDeleteAny && !(own && can(ctx.access, "statutory", "create"))) throw new ForbiddenException(own ? "You cannot delete documents" : "You can delete only documents you uploaded");
     if (row.status === "verified") throw new ConflictException("A verified document cannot be deleted");
     await this.db.transaction(async (tx) => {
+      // The approval is locked, so two deletes, or a delete and a completed upload, see each other's result and the
+      // status below follows the documents that are really left.
+      await this.lockApproval(tx, ctx.tenantId, row.approvalId);
       // Only while it is still unverified: a verification that lands first wins.
       const gone = await tx
         .delete(statutoryDocuments)
@@ -367,7 +375,11 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     await this.removeFiles(row).catch((e) => this.log.warn(`File of statutory document ${row.id} was not deleted: ${e}`));
   }
 
-  /** Removes uploads that were never completed, with any bytes that reached storage. */
+  /**
+   * Removes uploads that were never completed, with any bytes that reached storage.
+   * A housekeeping job for every company at once, so the list is not filtered by tenant: each row's delete is, by
+   * its own tenant (ADR 0044, as `MediaService.sweepPending`). No request reaches it, so no company sees another's rows.
+   */
   async sweepUploading(olderThan = new Date(Date.now() - UPLOADING_TTL_MS)) {
     const stale = await this.db
       .select()
@@ -389,6 +401,18 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ---------- Helpers ----------
+
+  /**
+   * Locks an approval for the rest of the transaction. Every change to an approval's documents takes this lock
+   * first, so they run one after the other and always lock in the same order (approval, then documents).
+   */
+  private async lockApproval(tx: Tx, tenantId: string, approvalId: string) {
+    await tx
+      .select({ id: statutoryApprovals.id })
+      .from(statutoryApprovals)
+      .where(and(eq(statutoryApprovals.id, approvalId), eq(statutoryApprovals.tenantId, tenantId)))
+      .for("update");
+  }
 
   private async approval(ctx: RequestContext, projectId: string, id: string): Promise<ApprovalRow> {
     if (!isUuid(id)) throw new NotFoundException("Statutory approval not found");
@@ -428,9 +452,8 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
    */
   private async receive(row: DocumentRow): Promise<string | null> {
     const upload = this.uploadKey(row);
-    const head = await this.storage.head(upload);
-    if (!head) return "the upload did not finish";
-    if (head.size !== row.sizeBytes) return "the uploaded size does not match";
+    const missing = await this.sizeProblem(upload, row.sizeBytes);
+    if (missing) return missing;
     await this.storage.copy(upload, row.storageKey);
     return this.check(row);
   }
@@ -439,11 +462,18 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     return statutoryUploadKey(row.tenantId, row.projectId, row.approvalId, row.id, STATUTORY_DOC_EXTENSIONS[row.contentType as StatutoryDocMimeType]);
   }
 
+  /** Why the object at `key` is refused for its size: missing, or not the size announced; null when it is fine. */
+  private async sizeProblem(key: string, size: number): Promise<string | null> {
+    const head = await this.storage.head(key);
+    if (!head) return "the upload did not finish";
+    if (head.size !== size) return "the uploaded size does not match";
+    return null;
+  }
+
   /** Why the stored bytes are refused, or null when they are what was announced. */
   private async check(row: DocumentRow): Promise<string | null> {
-    const head = await this.storage.head(row.storageKey);
-    if (!head) return "the upload did not finish";
-    if (head.size !== row.sizeBytes) return "the uploaded size does not match";
+    const missing = await this.sizeProblem(row.storageKey, row.sizeBytes);
+    if (missing) return missing;
     const type = documentTypeOf(await this.storage.get(row.storageKey, 16));
     if (!type) return "not a PDF, JPEG, PNG or WebP file";
     if (type !== row.contentType) return "the file's contents do not match its type";
@@ -494,7 +524,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Tells everyone on the project that an approval was granted. */
+  /** Tells everyone on the project who can view statutory approvals that one was granted. */
   private async tellApproved(tx: Tx, ctx: RequestContext, a: ApprovalRow) {
     await this.notifications.notify(tx, {
       tenantId: ctx.tenantId,
@@ -550,11 +580,12 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
     return (named.length ? named : rows).map((r) => r.id);
   }
 
+  /** Everyone on the project who can view statutory approvals: the link in their notification must open for them. */
   private async projectPeople(tx: Tx, tenantId: string, projectId: string): Promise<string[]> {
     const res = await tx.execute(sql`
       select m.identity_id as id
       from memberships m join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and ${canOpenProject(tenantId, projectId)}
+      where m.tenant_id = ${tenantId} and m.active and ${canDoOnProject(tenantId, projectId, "statutory", "view")}
     `);
     return (res.rows as { id: string }[]).map((r) => r.id);
   }

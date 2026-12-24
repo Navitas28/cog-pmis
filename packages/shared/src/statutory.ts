@@ -3,8 +3,12 @@
  * documents behind each, verified by a second person. Shared by the API and the web app.
  */
 import { z } from "zod";
+import { isoDate } from "./billing.js";
 
-/** Where an approval stands with its authority. Set by people; not derived from its documents (docs/shortcuts.md). */
+/**
+ * Where an approval stands with its authority. Follows its documents (not submitted, submitted, in review) until the
+ * authority answers; approved and rejected are set by people (ADR 0044).
+ */
 export const STATUTORY_APPROVAL_STATUSES = ["not_due", "not_submitted", "submitted", "in_review", "approved", "rejected"] as const;
 export type StatutoryApprovalStatus = (typeof STATUTORY_APPROVAL_STATUSES)[number];
 export const STATUTORY_APPROVAL_STATUS_NAMES: Record<StatutoryApprovalStatus, string> = {
@@ -56,7 +60,6 @@ export const STATUTORY_DOC_EXTENSIONS: Record<StatutoryDocMimeType, string> = {
   "image/webp": ".webp",
 };
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date");
 const optionalText = (max: number) =>
   z
     .string()

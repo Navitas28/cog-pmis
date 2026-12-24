@@ -124,8 +124,9 @@ export const NOTIFICATION_EMAIL_DEFAULTS: Record<NotificationKind, boolean> = {
 };
 
 /**
- * Channels a notification goes out on besides the app. In-app notifications are always kept: they are the record of
- * what was sent. WhatsApp is not built yet (docs/shortcuts.md).
+ * Channels a notification goes out on besides the app. In-app notifications are kept as the record of what was sent,
+ * with one exception: the notifications of a deleted statutory approval or document are deleted with it, so none
+ * opens a link to nothing (ADR 0044). WhatsApp is not built yet (docs/shortcuts.md).
  */
 export const NOTIFICATION_CHANNELS = ["email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];

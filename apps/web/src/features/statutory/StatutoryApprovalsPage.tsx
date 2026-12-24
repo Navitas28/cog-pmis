@@ -106,11 +106,17 @@ export function StatutoryApprovalsPage() {
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (linkKey === null && dismissed !== null) setDismissed(null);
   const documentsOf = picked ?? (linkKey && linkKey !== dismissed ? (search.open ?? linked.data?.approvalId ?? null) : null);
-  const setDocumentsOf = setPicked;
   const closeDocuments = () => {
     setPicked(null);
     setDismissed(linkKey);
     if (search.open || search.document) void navigate({ to: "/projects/$projectId/statutory", params: { projectId }, search: {}, replace: true });
+  };
+  // A document opened from a notification and then deleted: the address names its approval instead, so the refresh
+  // after the delete does not look the document up again and report it gone.
+  const forgetLinkedDocument = async (documentId: string, approvalId: string) => {
+    if (search.document !== documentId) return;
+    setDismissed(null);
+    await navigate({ to: "/projects/$projectId/statutory", params: { projectId }, search: { open: approvalId }, replace: true });
   };
 
   const setStatus = useMutation({
@@ -159,7 +165,7 @@ export function StatutoryApprovalsPage() {
             <EmptyState
               icon={Landmark}
               title={`No ${inSentence(L("statutory_approval", "many"))} yet`}
-              body={`List the approvals and NOCs the project needs from each ${inSentence(L("authority"))}, then upload the documents behind them.`}
+              body={`List the ${inSentence(L("statutory_approval", "many"))} the project needs from each ${inSentence(L("authority"))}, then upload the ${inSentence(L("statutory_document", "many"))} behind them.`}
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">
@@ -171,7 +177,7 @@ export function StatutoryApprovalsPage() {
                     <th className="px-4 py-2.5 font-medium">Status</th>
                     <th className="px-4 py-2.5 font-medium">Due date</th>
                     <th className="px-4 py-2.5 font-medium">Dependency / note</th>
-                    <th className="px-4 py-2.5 font-medium">Documents</th>
+                    <th className="px-4 py-2.5 font-medium">{L("statutory_document", "many")}</th>
                     <th className="px-4 py-2.5" />
                   </tr>
                 </thead>
@@ -206,12 +212,12 @@ export function StatutoryApprovalsPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
                           {documentTotal(a.documents) === 0 && can("statutory", "create") ? (
-                            <Button size="sm" onClick={() => setDocumentsOf(a.id)}>
+                            <Button size="sm" onClick={() => setPicked(a.id)}>
                               <Upload className="size-4" /> Upload
                             </Button>
                           ) : (
-                            <Button size="sm" onClick={() => setDocumentsOf(a.id)}>
-                              <FileText className="size-4" /> Documents
+                            <Button size="sm" onClick={() => setPicked(a.id)}>
+                              <FileText className="size-4" /> {L("statutory_document", "many")}
                             </Button>
                           )}
                         </td>
@@ -227,7 +233,7 @@ export function StatutoryApprovalsPage() {
 
       {editing && <ApprovalFormDrawer projectId={projectId} approval={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       <Drawer open={!!open} onClose={closeDocuments} title={open?.name ?? L("statutory_document", "many")} subtitle={open ? `${open.authority} - ${L("statutory_document", "many")}` : undefined}>
-        {open && <ApprovalDocuments projectId={projectId} approvalId={open.id} status={open.status} />}
+        {open && <ApprovalDocuments projectId={projectId} approvalId={open.id} status={open.status} onDeleted={(id) => forgetLinkedDocument(id, open.id)} />}
       </Drawer>
     </Page>
   );
@@ -388,7 +394,18 @@ function ApprovalFormDrawer({ projectId, approval, onClose }: { projectId: strin
  * The documents of one approval: upload, open, download, verify or reject, replace, delete. Above them, Approve once
  * any document is verified and Reject once any is rejected, for the people who can edit the approval.
  */
-export function ApprovalDocuments({ projectId, approvalId, status }: { projectId: string; approvalId: string; status: StatutoryApprovalStatus }) {
+export function ApprovalDocuments({
+  projectId,
+  approvalId,
+  status,
+  onDeleted,
+}: {
+  projectId: string;
+  approvalId: string;
+  status: StatutoryApprovalStatus;
+  /** Called after a document is deleted, before the lists are refreshed. */
+  onDeleted?: (documentId: string) => unknown;
+}) {
   const L = useLabels();
   const { can } = useAccess();
   const { data: me } = useMe();
@@ -431,8 +448,9 @@ export function ApprovalDocuments({ projectId, approvalId, status }: { projectId
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`${base}/documents/${id}`),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
       toast("ok", "Deleted");
+      await onDeleted?.(id);
       await refresh();
     },
     onError: (e) => toast("error", e.message),

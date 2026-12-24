@@ -249,6 +249,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
 | Statutory approval | A government approval, permission or no-objection certificate (NOC) a project needs from an authority, for example fire NOC or environmental clearance. One row per approval in the project's register, with status (not due, not submitted, submitted, in review, approved, rejected), due date, a note on what it depends on, and once granted its reference number, approval date and validity. Documents move the status from not submitted to submitted to in review; approved and rejected are set by people. |
+| Authority | The government body that gives a statutory approval, for example the municipal corporation, the fire services or the pollution control board. Free text on each approval, shown with the label of key `authority`. |
 | Statutory document | A file held against a statutory approval: the application, a supporting paper, the authority's letter or another, with the authority's reference number for it. A second person verifies or rejects it; the uploader never decides on their own document. Verified documents are evidence and are never deleted. |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
@@ -831,8 +832,8 @@ Quality is continuous, not only a final snag stage.
   Five figures head the register: total, approved, waiting for approval (submitted or in review), overdue (past the due date and not approved) and rejected.
 - **Status:** follows the documents.
   An approval is not submitted without a document, submitted when one is uploaded, and in review once one is verified or rejected.
-  It is not submitted again when its last document is deleted.
-  Approved and rejected are never set automatically.
+  When its last document is deleted, a submitted or in-review approval is not submitted again; verified documents are never deleted, so nothing reviewed is left.
+  Approved and rejected are never set automatically, and documents never change them: the authority's letter can be filed against an approval it has answered.
   The documents drawer offers Approve once any document is verified and Reject once any rejected document is not replaced, side by side, to people with edit.
   The status select still allows any change.
 - **Documents:** each approval holds documents (application, supporting, authority letter, other) as PDF or image up to 25 MB, kept in object storage ([ADR 0008](adr/0008-object-storage.md)).
@@ -846,7 +847,7 @@ Quality is continuous, not only a final snag stage.
   Everyone on the project can view; create uploads, approve verifies, reject rejects, delete removes anyone's unverified documents.
   By default the project manager and the site engineer upload and verify.
 - **Place:** the Execution group of the project sidebar.
-- **Notifications:** reviewers are told of a submitted document, the uploader of its verification or rejection, and everyone on the project when an approval is added or set as Approved.
+- **Notifications:** reviewers are told of a submitted document, the uploader of its verification or rejection, and everyone on the project who can view the register when an approval is added or set as Approved.
   A deleted document takes its notifications with it.
 - Not on the generic approval engine yet ([ADR 0044](adr/0044-statutory-approvals.md)).
 

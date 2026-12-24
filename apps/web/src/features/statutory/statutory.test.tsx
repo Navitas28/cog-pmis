@@ -85,18 +85,18 @@ describe("statutory approvals page", () => {
     expect(html).toContain(` disabled=""`);
   });
 
-  it("labels the button Upload for an approval without documents, Documents otherwise", async () => {
+  it("labels the button Upload for an approval without documents, the documents label otherwise", async () => {
     const html = await renderPage(["view", "create"], [approval, empty]);
     expect(html.match(/> Upload</g)).toHaveLength(1);
-    expect(html.match(/> Documents</g)).toHaveLength(1);
+    expect(html.match(/> (<!-- -->)?Statutory documents</g)).toHaveLength(1);
     expect(html).toMatch(/1(<!-- -->)? verified/);
     expect(html).toMatch(/2(<!-- -->)? waiting/);
   });
 
-  it("keeps Documents for a view-only role, who cannot upload", async () => {
+  it("keeps the documents button for a view-only role, who cannot upload", async () => {
     const html = await renderPage(["view"], [empty]);
     expect(html).not.toMatch(/> Upload</);
-    expect(html).toMatch(/> Documents</);
+    expect(html).toMatch(/> (<!-- -->)?Statutory documents</);
   });
 });
 

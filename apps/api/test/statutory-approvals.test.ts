@@ -2,7 +2,7 @@ import { type INestApplication } from "@nestjs/common";
 import { Client } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { demoPdf } from "../src/db/seed/statutory";
+import { DEMO_STATUTORY, demoPdf } from "../src/db/seed/statutory";
 import { NotificationsService } from "../src/notifications/notifications.service";
 import { StatutoryService } from "../src/statutory/statutory.service";
 import { StorageService } from "../src/storage/storage.service";
@@ -467,6 +467,51 @@ describe("statutory approvals and their verified documents (ADR 0044)", () => {
       expect(await notesAbout(planner, approvalId)).toHaveLength(1);
       const fresh = (await db.query(`select count(*)::int as n from audit_log where entity_id = $1 and action = 'update_statutory_approval' and before->>'status' <> 'approved'`, [approvalId])).rows[0].n;
       expect(fresh).toBe(1);
+    });
+
+    async function sentDoc(approvalId: string, name: string, kind = "application") {
+      const pdf = demoPdf(name);
+      const r = await site.post(url(`/${approvalId}/documents/uploads`)).send({ kind, fileName: `${name}.pdf`, size: pdf.length, contentType: "application/pdf" }).expect(201);
+      await put(r.body, pdf);
+      await site.post(url(`/documents/${r.body.documentId}/complete`)).expect(200);
+      return r.body.documentId as string;
+    }
+
+    it("goes back to not submitted when its last two documents are deleted at the same time", async () => {
+      const approvalId = await addApproval("Batching plant consent");
+      const a = await sentDoc(approvalId, "Batching plant form");
+      const b = await sentDoc(approvalId, "Batching plant layout");
+      expect(await status(approvalId)).toBe("submitted");
+      const [x, y] = await Promise.all([site.delete(url(`/documents/${a}`)), pm.delete(url(`/documents/${b}`))]);
+      expect([x.status, y.status]).toEqual([204, 204]);
+      expect(await status(approvalId)).toBe("not_submitted");
+    });
+
+    it("keeps a rejected approval rejected when the authority's letter is filed", async () => {
+      const r = await pm.post(url()).send({ name: "Hoarding at junction", authority: "City", status: "rejected" }).expect(201);
+      await sentDoc(r.body.id, "Refusal letter", "authority_letter");
+      expect(await status(r.body.id)).toBe("rejected");
+    });
+
+    it("tells only people who can view the register that an approval was granted", async () => {
+      const blind = await memberWithRole("statutory_blind", { projects: ["view"] }, projectId);
+      const approvalId = await addApproval("Debris disposal permit");
+      await pm.patch(url(`/${approvalId}`)).send({ status: "approved" }).expect(200);
+      expect(((await blind.get("/api/v1/notifications?limit=100").expect(200)).body.items as { entityId: string }[]).filter((n) => n.entityId === approvalId)).toEqual([]);
+      expect(((await planner.get("/api/v1/notifications?limit=100").expect(200)).body.items as { entityId: string }[]).filter((n) => n.entityId === approvalId)).toHaveLength(1);
+    });
+
+    it("refuses a date that does not exist", async () => {
+      await pm.post(url()).send({ name: "Impossible date permit", authority: "City", dueDate: "2027-02-31" }).expect(400);
+    });
+
+    it("seeds every approval with documents that match its status", () => {
+      for (const a of [...DEMO_STATUTORY.building, ...DEMO_STATUTORY.road]) {
+        const states = (a.documents ?? []).map((d) => d.state);
+        if (a.status === "not_submitted") expect(states, a.name).toEqual([]);
+        if (a.status === "submitted") expect(states.length > 0 && states.every((x) => x === "submitted"), a.name).toBe(true);
+        if (a.status === "in_review") expect(states.some((x) => x !== "submitted"), a.name).toBe(true);
+      }
     });
   });
 });

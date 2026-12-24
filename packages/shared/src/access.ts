@@ -33,7 +33,7 @@ export const MODULES = [
   { key: "variations", labelKey: "variation", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{variation:many} and their lines" },
   { key: "schedule", labelKey: "schedule", labelForm: "one", actions: ["view", "create", "edit", "export"], help: "{activity:many}, imports, links to work and {baseline:many}" },
   { key: "progress", labelKey: "progress_entry", labelForm: "many", actions: ["view", "create"], help: "{progress_entry:many}, photos and {progress} maps" },
-  { key: "statutory", labelKey: "statutory_approval", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{statutory_approval:many} and their documents; create uploads, approve verifies (never your own upload)" },
+  { key: "statutory", labelKey: "statutory_approval", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{statutory_approval:many} and their {statutory_document:many}; create uploads, approve verifies (never your own upload)" },
   { key: "observations", labelKey: "observation", labelForm: "many", actions: ["view", "create", "approve", "reject"], help: "Review queue of {observation:many}: approve accepts one" },
   { key: "measurements", labelKey: "measurement_book", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{measurement:many}; create covers your own drafts" },
   { key: "bills", labelKey: "running_bill", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{running_bill:many}, certification, {receipt:many} and {payment_terms}" },

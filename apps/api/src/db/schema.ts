@@ -45,10 +45,12 @@ export const point = customType<{ data: string; driverData: string }>({
 
 const qty = (name: string) => numeric(name, { precision: 20, scale: 4 });
 const money = (name: string) => numeric(name, { precision: 20, scale: 2 });
+/** Fixed keys as an SQL list, for check constraints. */
+const sqlList = (values: readonly string[]) => sql.raw(`(${values.map((v) => `'${v}'`).join(", ")})`);
 /** The cost loading curve keys as an SQL list, for check constraints. */
-const curveList = sql.raw(`(${COST_CURVES.map((c) => `'${c}'`).join(", ")})`);
+const curveList = sqlList(COST_CURVES);
 /** The node shape sources as an SQL list, for check constraints. */
-const shapeSourceList = sql.raw(`(${SPACE_SHAPE_SOURCES.map((c) => `'${c}'`).join(", ")})`);
+const shapeSourceList = sqlList(SPACE_SHAPE_SOURCES);
 /** A length in metres: a shape's elevation or height, a cross-section width. */
 const metres = (name: string) => numeric(name, { precision: 12, scale: 3 });
 
@@ -120,7 +122,7 @@ export const parties = pgTable(
     roles: text("roles").array().notNull().default(sql`'{}'::text[]`),
     /** The GSTIN (the column keeps its old name, tax_id). Only a GSTIN is meant to be here; anything else shows a problem. Held once per tenant (parties_tenant_gstin). */
     taxId: text("tax_id"),
-    /** What the GST records say about a GSTIN (ADR 0044): filled by the import's lookup, or typed in the sheet. */
+    /** What the GST records say about a GSTIN (ADR 0035): filled by the import's lookup, or typed in the sheet. */
     legalName: text("legal_name"),
     tradeName: text("trade_name"),
     address: text("address"),
@@ -1961,11 +1963,9 @@ export const helpChecklistEntries = pgTable(
 
 // ---------- Statutory approvals (domain model 16.1, ADR 0044) ----------
 
-const sqlList = (values: readonly string[]) => sql.raw(`(${values.map((v) => `'${v}'`).join(", ")})`);
-
 /**
  * A government or statutory approval a project needs (building plan sanction, fire NOC ...), with the authority that
- * gives it. Its status is set by people as the authority answers; documents do not change it.
+ * gives it. Its status follows its documents until the authority answers; approved and rejected are set by people.
  */
 export const statutoryApprovals = pgTable(
   "statutory_approvals",

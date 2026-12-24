@@ -108,8 +108,8 @@ describe("deleting a company from the command line", () => {
     expect(done.rows.otp_challenges).toBe(1);
     expect(done.rows.login_failures).toBe(1);
     expect(done.jobs).toBe(2);
-    // The two above and the six demo statutory approval documents the seed stores (ADR 0044).
-    expect(done.files).toBe(8);
+    // The two above and the ten demo statutory approval documents the seed stores (ADR 0044).
+    expect(done.files).toBe(12);
 
     expect(await holdings(navkar)).toEqual({});
     expect(await rows(`select id from tenants where id = $1`, [navkar])).toEqual([]);

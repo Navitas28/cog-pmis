@@ -49,13 +49,20 @@ const BUILDING: DemoApproval[] = [
   {
     name: "Environmental consent",
     authority: "State Pollution Control Board",
-    status: "submitted",
+    status: "in_review",
     dueIn: 30,
     note: "Awaiting scrutiny / response",
     documents: [{ kind: "application", fileName: "Consent to establish form.pdf", state: "rejected", comment: "Wrong form: use the consent to establish form for red category" }],
   },
   { name: "Tree authority permission", authority: "Tree authority", status: "not_submitted", dueIn: -5, note: "Tree survey and mitigation plan" },
-  { name: "Water & sewer connection", authority: "Water utility", status: "in_review", dueIn: 45, note: "Demand / connection estimate" },
+  {
+    name: "Water & sewer connection",
+    authority: "Water utility",
+    status: "in_review",
+    dueIn: 45,
+    note: "Demand / connection estimate",
+    documents: [{ kind: "application", fileName: "Water and sewer connection application.pdf", state: "verified" }],
+  },
   { name: "Electrical energisation", authority: "Electrical inspectorate / utility", status: "not_due", dueIn: 160, note: "Inspection before energisation" },
   { name: "Occupancy certificate", authority: "Local planning authority", status: "not_due", dueIn: 400, note: "Completion documents and final inspections" },
 ];
@@ -69,9 +76,29 @@ const ROAD: DemoApproval[] = [
     note: "Stage II clearance for the ghat stretch",
     documents: [{ kind: "authority_letter", fileName: "Forest clearance order.pdf", state: "verified" }],
   },
-  { name: "Utility shifting", authority: "Electricity and water utilities", status: "in_review", dueIn: 15, note: "Poles and pipelines along the widened stretch" },
-  { name: "Right of way handover", authority: "Revenue department", status: "submitted", dueIn: 10, note: "Land acquisition award and possession" },
+  {
+    name: "Utility shifting",
+    authority: "Electricity and water utilities",
+    status: "in_review",
+    dueIn: 15,
+    note: "Poles and pipelines along the widened stretch",
+    documents: [
+      { kind: "application", fileName: "Utility shifting proposal.pdf", state: "verified" },
+      { kind: "supporting", fileName: "Pole and pipeline survey.pdf", state: "submitted" },
+    ],
+  },
+  {
+    name: "Right of way handover",
+    authority: "Revenue department",
+    status: "submitted",
+    dueIn: 10,
+    note: "Land acquisition award and possession",
+    documents: [{ kind: "application", fileName: "Possession request.pdf", state: "submitted" }],
+  },
 ];
+
+/** The demo registers, by vertical; a test checks that each status matches its documents (domain model 16.1). */
+export const DEMO_STATUTORY = { building: BUILDING, road: ROAD } as const;
 
 export interface SeededFile {
   key: string;

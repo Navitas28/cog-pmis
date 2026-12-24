@@ -3,6 +3,7 @@
 Date: 2026-12-21. Status: accepted.
 Amended 2026-12-22: the status follows the documents (the first version left it entirely to people).
 Amended 2026-12-23 after review: uploads go to a separate key, replaced documents are settled, and the delete and complete steps are safe against races.
+Amended 2026-12-24 after the second review: changes to an approval's documents lock the approval, uploads leave an answered approval alone, and only people who can view the register hear of an approval granted.
 Numbered 0044 because 0035 to 0043 are taken on `main` or on open branches.
 
 ## Context
@@ -18,7 +19,8 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
   `statutory_approvals`: name, authority, status (`not_due`, `not_submitted`, `submitted`, `in_review`, `approved`, `rejected`), due date, a note for the dependency, reference number, approved on and valid until.
   The page shows five figures above the register: total, approved, waiting for approval (submitted or in review), overdue (past the due date and not approved) and rejected.
 - **Status follows the documents.**
-  A completed upload makes the approval `submitted` (from not due, not submitted, in review or rejected).
+  A completed upload makes the approval `submitted` (from not due, not submitted or in review).
+  An approval the authority has answered, `approved` or `rejected`, keeps its status, so the authority's letter can be filed against it.
   A verification or rejection makes it `in_review` (from not due, not submitted or submitted).
   Deleting the last document of a `submitted` or `in_review` approval makes it `not_submitted` again; verified documents are never deleted, so nothing reviewed is left.
   These changes are audited with source `auto`, as the person whose action caused them.
@@ -27,6 +29,7 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
   The status select still allows any change.
   A change reads the approval locked, so two people approving at once give one change and one notification.
   The edit form sends only the fields changed in it, so it never puts back a status that moved while it was open.
+  Every change to an approval's documents (complete, verify or reject, delete) locks the approval first, so they run one after the other, always lock in the same order, and the status follows the documents that are really there.
 - **Documents per approval.**
   `statutory_documents`, of kind `application`, `supporting`, `authority_letter` or `other`, each with its own reference number (the authority's inward or acknowledgement number).
   PDF, JPEG, PNG or WebP, up to 25 MB.
@@ -38,6 +41,8 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
   No signed link ever writes to `source.ext`, so the file kept as evidence cannot be replaced while the upload link is still valid.
   Completing locks the document row, so a second call, or the sweep, waits and then finds it done.
   Unfinished uploads are swept hourly, and only while they are still unfinished.
+  The sweep is housekeeping for every company at once, so its list is not filtered by tenant; each row is deleted by its own tenant, and no request reaches it.
+  This is the one exception to the tenant filter rule, shared with the media sweep (`MediaService.sweepPending`).
 - **Single-step maker-checker.**
   A second person verifies a document, or rejects it with a comment (required).
   The uploader can never decide on their own document; a database check constraint enforces it as well as the service.
@@ -74,7 +79,7 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
   - a submitted document tells the people who may verify it on the project, never its uploader, and the admins only when nobody else can;
   - a verified or rejected document tells its uploader, never the reviewer;
   - when one reviewer decides, the other reviewers' "new document" notifications are marked read;
-  - an approval added or set as Approved tells everyone on the project except who did it;
+  - an approval added or set as Approved tells everyone on the project who can view the register, except who did it;
   - deleting a document, or an approval with its documents, deletes their notifications.
 - Deleting notifications departs from ADR 0022, which keeps every notification as the record of what was sent.
   These point at records that no longer exist, so they would only lead to a missing page; the audit log keeps what happened.
