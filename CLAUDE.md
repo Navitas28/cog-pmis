@@ -43,6 +43,8 @@ Run from the repo root.
 - `make` - lists the Makefile shortcuts: the commands above (`make up`, `make migrate`, `make check` ...), `make company`, `make test-company` and `make delete-company`, `make admin`, `make pm`, `make site-engineer` (or `make supervisor`) and `make user ROLE=<key>` for people, and `make tester-setup CODE=<code>` for a test company with a dummy admin, project manager and site engineer.
   Like the npm scripts they run against the repo-root `.env` database when it exists, else the local one.
 - Tester guides: the API reads `docs/guides/` at startup (`GUIDES_DIR` points elsewhere) and refuses to start on an invalid guide, naming the file and the problem (ADR 0029).
+- Cortex Analyst (`docs/assistant.md`, ADR 0044): the read-only assistant in `apps/api/src/assistant`, answering free questions only with `GEMINI_API_KEY`.
+  It reads through the GET endpoints as the person asking and never writes to the database; a new screen needs an operation in `packs/pmis/operations.ts`, and its words in `dictionary.ts` to be answered without a model.
 - `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.

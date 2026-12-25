@@ -167,6 +167,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   nav_execution: { one: "Execution", many: "Execution" },
   nav_commercial: { one: "Commercial", many: "Commercial" },
   nav_procurement: { one: "Procurement", many: "Procurement" },
+  assistant: { one: "Cortex Analyst", many: "Cortex Analyst" },
   integration: { one: "Integration", many: "Integrations" },
   contract_money: { one: "Contract rates and amounts", many: "Contract rates and amounts" },
   cost: { one: "Budget and cost", many: "Budget and cost" },

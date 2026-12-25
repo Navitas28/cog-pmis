@@ -2,6 +2,7 @@ import { type INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
+import { Llm } from "../src/assistant/llm/llm";
 import { AUTH_CONFIG, type AuthConfig, authConfigFromEnv } from "../src/auth/auth-config";
 import type { QueueOptions } from "pg-boss";
 import { OTP_QUEUE_OPTIONS } from "../src/auth/sms/otp-delivery";
@@ -29,10 +30,11 @@ export const siteDay = (n: number) => new Date(Date.parse(`${siteToday()}T00:00:
  * (vitest.config.mts); `auth` overrides sign-in settings, such as DEMO_LOGIN_CODES, which is on otherwise;
  * `otpQueue` and `importQueue` replace the retry policies of the one-time code and import job queues; `guides`
  * replaces the tester guides read from docs/guides; `cad` replaces the CAD converter (ADR 0037); `gstLookup` replaces
- * the GSTIN lookup, which calls the provider otherwise (tests never do).
+ * the GSTIN lookup, which calls the provider otherwise (tests never do); `llm` is the assistant's language model, which
+ * is not set up otherwise (ADR 0044).
  */
 export async function createTestApp(
-  options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions; importQueue?: QueueOptions; guides?: GuideLibrary; cad?: CadConverter; gstLookup?: Pick<GstLookupClient, "configured" | "lookup"> } = {},
+  options: { sms?: SmsSender; auth?: Partial<AuthConfig>; otpQueue?: QueueOptions; importQueue?: QueueOptions; guides?: GuideLibrary; cad?: CadConverter; gstLookup?: Pick<GstLookupClient, "configured" | "lookup">; llm?: Llm } = {},
 ): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] });
   if (options.otpQueue) builder.overrideProvider(OTP_QUEUE_OPTIONS).useValue(options.otpQueue);
@@ -40,6 +42,7 @@ export async function createTestApp(
   if (options.sms) builder.overrideProvider(SMS_SENDER).useValue(options.sms);
   // The default is a lookup that is not set up, so no test reaches the provider even when a key is in the environment.
   builder.overrideProvider(GstLookupClient).useValue(options.gstLookup ?? { configured: false, lookup: async () => { throw new Error("not set up"); } });
+  if (options.llm) builder.overrideProvider(Llm).useValue(options.llm);
   if (options.guides) builder.overrideProvider(GUIDE_LIBRARY).useValue(options.guides);
   if (options.cad) builder.overrideProvider(CadConverter).useValue(options.cad);
   if (options.auth) builder.overrideProvider(AUTH_CONFIG).useValue({ ...authConfigFromEnv(process.env), ...options.auth });

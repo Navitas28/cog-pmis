@@ -1,0 +1,267 @@
+import { ASSISTANT_MODEL_TIERS, type AssistantModels, type AssistantModelTier, type AssistantPhoto, type AssistantReply, type AssistantTable } from "@pmis/shared";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, ArrowUp, Download, Expand, Sparkles, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Dropdown } from "@/components/dropdown";
+import { Button } from "@/components/ui";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { formatCount } from "@/lib/format";
+import { useLabels } from "@/lib/labels";
+import { mediaUrl } from "@/lib/uploads";
+import { ask, openTable, pendingQuestions, pick, setDraft, stopAsking, useChat } from "./chat-store";
+import { downloadCsv, formatCell } from "./table";
+
+const PREVIEW_ROWS = 6;
+
+/** Questions to start with; most are answered from the records at once, without the language model. */
+function useStarters(onProject: boolean): string[] {
+  const L = useLabels();
+  const many = (key: string) => L(key, "many").toLowerCase();
+  return onProject
+    ? [`How is this ${L("project").toLowerCase()} doing?`, "Why are we behind plan?", `Which ${many("activity")} are late?`, "What work is measured but not billed yet?", `Which ${many("location")} are behind?`, `Show open ${many("snag")}`]
+    : [`How are my ${many("project")} doing?`, `Which ${many("project")} are behind?`, `Which ${many("task")} are overdue?`, "What is waiting for my approval?", "Where is cost running over budget?", "What does critical path mean?"];
+}
+
+const components: Components = {
+  p: ({ children }) => <p className="my-2 leading-relaxed first:mt-0 last:mb-0">{children}</p>,
+  ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-5 marker:text-slate-400">{children}</ul>,
+  ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-5 marker:text-brand-600">{children}</ol>,
+  strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto rounded-lg border border-line">
+      <table className="w-full text-left text-[0.8125rem] [&_td]:border-t [&_td]:border-line [&_td]:px-3 [&_td]:py-1.5 [&_th]:bg-slate-50 [&_th]:px-3 [&_th]:py-1.5 [&_th]:text-muted">{children}</table>
+    </div>
+  ),
+};
+
+/** The answer's Markdown. Links and pictures are left out: text in the records could otherwise make the browser call another site. */
+const AnswerText = ({ text }: { text: string }) => (
+  <Markdown remarkPlugins={[remarkGfm]} components={components} disallowedElements={["a", "img"]} unwrapDisallowed>
+    {text}
+  </Markdown>
+);
+
+function TablePreview({ table, onOpen }: { table: AssistantTable; onOpen: (t: AssistantTable) => void }) {
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-line">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line bg-slate-50 px-3 py-2">
+        <p className="text-[0.8125rem] font-semibold text-ink">{table.title}</p>
+        <p className="text-xs text-muted">
+          {formatCount(table.rows.length)} {table.rows.length === 1 ? "row" : "rows"}
+          {table.rows.length > PREVIEW_ROWS && `, first ${PREVIEW_ROWS} shown`}
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="tabular w-full whitespace-nowrap text-left text-[0.8125rem]">
+          <thead className="text-muted">
+            <tr>{table.columns.map((c) => <th key={c} className="px-3 py-1.5 font-medium">{c}</th>)}</tr>
+          </thead>
+          <tbody>
+            {table.rows.slice(0, PREVIEW_ROWS).map((r, i) => (
+              <tr key={i} className="border-t border-line">
+                {r.map((v, j) => <td key={j} className={cn("max-w-72 truncate px-3 py-1.5", typeof v === "number" && "text-right")}>{formatCell(v)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex gap-2 border-t border-line px-3 py-2">
+        <Button size="sm" onClick={() => onOpen(table)}><Expand className="size-3.5" /> Open full table</Button>
+        {table.canExport && <Button size="sm" variant="ghost" onClick={() => downloadCsv(table)}><Download className="size-3.5" /> Download CSV</Button>}
+      </div>
+    </div>
+  );
+}
+
+const Avatar = () => <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-600"><Sparkles className="size-4" /></span>;
+
+/** Photos of the project's own media, each opening in a new tab. The browser fetches them with the person's rights. */
+const Photos = ({ photos }: { photos: AssistantPhoto[] }) => (
+  <div className="mt-3 flex flex-wrap gap-2">
+    {photos.map((p) => (
+      <a key={p.id} href={mediaUrl(p.projectId, p.id)} target="_blank" rel="noreferrer" title={p.caption} className="block size-24 overflow-hidden rounded-lg border border-line bg-slate-50">
+        <img src={mediaUrl(p.projectId, p.id, "thumb")} alt={p.caption} className="size-full object-cover" loading="lazy" />
+      </a>
+    ))}
+  </div>
+);
+
+/** What was asked back. It stays in the conversation; only while it waits can an option be chosen. */
+function Asked({ questions, picks, onPick }: { questions: AssistantReply["questions"]; picks: Record<string, string>; onPick?: (question: string, option: string) => void }) {
+  return questions.map((q) => (
+    <fieldset key={q.question} className="mt-3 first:mt-0">
+      <legend className="mb-2 font-medium text-ink">{q.question}</legend>
+      {onPick ? (
+        <div className="flex flex-wrap gap-2">
+          {q.options.map((o) => (
+            <button key={o} type="button" aria-pressed={picks[q.question] === o} onClick={() => onPick(q.question, o)} className={cn("rounded-full border px-3 py-1 text-[0.8125rem]", picks[q.question] === o ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line hover:border-brand-200 hover:bg-brand-50")}>
+              {o}
+            </button>
+          ))}
+        </div>
+      ) : (
+        q.options.length > 0 && <p className="text-[0.8125rem] text-muted">{`Choices: ${q.options.join(", ")}`}</p>
+      )}
+    </fieldset>
+  ));
+}
+
+function Answer({ reply, onOpenTable }: { reply: AssistantReply; onOpenTable: (t: AssistantTable) => void }) {
+  return (
+    <>
+      {reply.message && <AnswerText text={reply.message} />}
+      {reply.unverified.length > 0 && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[0.8125rem] text-warn">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          Check these figures, they were not found in the records read: {reply.unverified.join(", ")}
+        </p>
+      )}
+      {reply.photos.length > 0 && <Photos photos={reply.photos} />}
+      {reply.tables.map((t, i) => <TablePreview key={i} table={t} onOpen={onOpenTable} />)}
+    </>
+  );
+}
+
+/** What the server says it is doing, in words. */
+export function stageWords(stage: ReturnType<typeof useChat>["stage"]): string {
+  if (stage?.name === "querying") return `Reading ${stage.detail.replace(/_/g, " ") || "the records"}`;
+  return stage?.name === "explaining" ? "Writing the answer" : "Understanding the question";
+}
+
+const AUTO = "auto";
+const MODEL_KEY = "pmis.assistant.model";
+
+/** The model this browser chose for its questions; undefined lets each step use its own. */
+function useModelChoice() {
+  const [model, setModel] = useState(() => ASSISTANT_MODEL_TIERS.find((t) => t === localStorage.getItem(MODEL_KEY)));
+  const choose = (v: AssistantModelTier | typeof AUTO) => {
+    localStorage.setItem(MODEL_KEY, v);
+    setModel(v === AUTO ? undefined : v);
+  };
+  return [model, choose] as const;
+}
+
+function ModelPicker({ model, onChoose }: { model?: AssistantModelTier; onChoose: (v: AssistantModelTier | typeof AUTO) => void }) {
+  const { data } = useQuery({ queryKey: ["assistant", "models"], queryFn: () => api.get<{ models: AssistantModels }>("/assistant/models") });
+  if (!data?.models) return null;
+  return (
+    <Dropdown
+      ariaLabel="Language model"
+      className="h-8 w-28 shrink-0 text-[0.8125rem]"
+      value={model ?? AUTO}
+      onChange={onChoose}
+      options={[
+        { value: AUTO, label: "Auto", hint: "Strong only for hard questions" },
+        { value: "fast", label: "Fast", hint: data.models.fast },
+        { value: "strong", label: "Strong", hint: data.models.strong },
+      ]}
+    />
+  );
+}
+
+/** The conversation and the box to type in, for the floating window and the page. */
+export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOpenTable: () => void }) {
+  const { messages, busy, stage, streamed, draft, picks, ...rest } = useChat();
+  const [model, chooseModel] = useModelChoice();
+  const starters = useStarters(!!projectId);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pending = pendingQuestions({ messages, busy, ...rest });
+  const show = (t: AssistantTable) => {
+    openTable(t);
+    onOpenTable();
+  };
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, busy, streamed]);
+
+  const send = () => void ask(draft, projectId, model);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+        <div className="mx-auto max-w-3xl space-y-5">
+          {messages.length === 0 && (
+            <div className="py-4 text-center">
+              <span className="mx-auto grid size-12 place-items-center rounded-full bg-brand-100 text-brand-600"><Sparkles className="size-6" /></span>
+              <h2 className="mt-4 text-lg font-semibold text-ink">What would you like to know?</h2>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted">Ask about progress, delays, bills, cash or approvals. I read the records you can see and never change them.</p>
+              <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
+                {starters.map((q) => (
+                  <button key={q} type="button" onClick={() => void ask(q, projectId, model)} className="rounded-xl border border-line bg-white px-4 py-3 text-left text-sm text-ink hover:border-brand-200 hover:bg-brand-50">
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {messages.map((m) =>
+            m.from === "user" ? (
+              <div key={m.id} className="flex justify-end">
+                <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-white">
+                  {m.answers ? m.answers.map((a) => <p key={a.question}><span className="text-brand-100">{a.question}</span> <strong className="font-semibold">{a.answer}</strong></p>) : m.text}
+                </div>
+              </div>
+            ) : (
+              <div key={m.id} className="flex gap-3">
+                <Avatar />
+                <div className={cn("min-w-0 flex-1 break-words rounded-2xl rounded-tl-md border px-4 py-3", m.from === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-line bg-white")}>
+                  {m.from === "error" ? m.text : <Answer reply={m.reply} onOpenTable={show} />}
+                  {m.from === "bot" && <Asked questions={m.reply.questions} picks={picks} onPick={pending === m.reply.questions ? (q, o) => pick(q, o, projectId, model) : undefined} />}
+                </div>
+              </div>
+            ),
+          )}
+          {busy && (
+            <div className="flex gap-3">
+              <Avatar />
+              <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-line bg-white px-4 py-3">
+                {streamed ? <AnswerText text={streamed} /> : <p role="status" className="animate-pulse text-muted">{stageWords(stage)}...</p>}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <form
+        className="border-t border-line bg-white px-4 py-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <div className="mx-auto max-w-3xl">
+          <div className="flex items-end gap-2 rounded-xl border border-line bg-white p-1.5 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100">
+            <textarea
+              aria-label="Your question"
+              rows={1}
+              maxLength={2000}
+              value={draft}
+              placeholder={pending.length ? "Pick an answer above, or type your own" : "Ask a question"}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter that confirms a word of an input method (Hindi, Kannada) must not send.
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                send();
+              }}
+              className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2.5 py-1.5 leading-normal focus:outline-none"
+            />
+            {busy ? (
+              <Button type="button" size="sm" className="size-9 px-0" aria-label="Stop" onClick={stopAsking}><Square className="size-3.5 fill-current" /></Button>
+            ) : (
+              <Button type="submit" variant="primary" size="sm" className="size-9 px-0" aria-label="Send" disabled={!draft.trim()}><ArrowUp className="size-4" /></Button>
+            )}
+          </div>
+          <div className="mt-2 flex items-center gap-3">
+            <ModelPicker model={model} onChoose={chooseModel} />
+            <p className="min-w-0 flex-1 text-center text-xs text-muted">Answers can be wrong. Check a figure on its screen before you act on it.</p>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

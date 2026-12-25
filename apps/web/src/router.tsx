@@ -46,6 +46,7 @@ import { MeasurementsPage } from "@/features/billing/MeasurementsPage";
 import { ProjectImportLogPage, TenantImportLogPage } from "@/features/imports/ImportLog";
 import { NotificationPreferencesPage, NotificationsPage, OpenNotificationPage } from "@/features/collaboration/NotificationsPage";
 import { TasksPage, validateTasksSearch } from "@/features/collaboration/TasksPage";
+import { validateAnalystSearch } from "@/features/assistant/search";
 import { GuidePage } from "@/features/help/GuidePage";
 import { HelpPage } from "@/features/help/HelpPage";
 import { TeamProgressPage } from "@/features/help/TeamProgressPage";
@@ -82,6 +83,8 @@ const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/sett
 const integrationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/integrations", component: IntegrationsPage });
 const partiesRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings/parties", component: PartiesPage });
 const tasksRoute = createRoute({ getParentRoute: () => appRoute, path: "/tasks", component: TasksPage, validateSearch: validateTasksSearch });
+// Cortex Analyst (ADR 0044), loaded when it is opened.
+const analystRoute = createRoute({ getParentRoute: () => appRoute, path: "/analyst", component: lazyRouteComponent(() => import("@/features/assistant/AnalystPage"), "AnalystPage"), validateSearch: validateAnalystSearch });
 const notificationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications", component: NotificationsPage });
 const notificationPreferencesRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications/preferences", component: NotificationPreferencesPage });
 // The link in notification emails (ADR 0022): marks the notification read and opens what it is about.
@@ -135,7 +138,7 @@ const helpTeamRoute = createRoute({ getParentRoute: () => appRoute, path: "/help
 const guideRoute = createRoute({ getParentRoute: () => appRoute, path: "/help/$slug", component: GuidePage });
 const projectImportsRoute = createRoute({ getParentRoute: () => projectRoute, path: "/imports", component: ProjectImportLogPage });
 
-export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, orderRoute, clientBillingRoute, cashForecastRoute, projectImportsRoute, spaceRoute, snagsRoute, snagRoute, dailyReportRoute, designRoute, designFileRoute])])]);
+export const routeTree = rootRoute.addChildren([loginRoute, appRoute.addChildren([portfolioRoute, tasksRoute, analystRoute, notificationsRoute, notificationPreferencesRoute, openNotificationRoute, settingsRoute, partiesRoute, tenantImportsRoute, integrationsRoute, approvalWorkflowsRoute, homeLayoutRoute, progressStagesRoute, usersRoute, rolesRoute, roleRoute, helpRoute, helpTeamRoute, guideRoute, newProjectRoute, projectImportRoute, projectRoute.addChildren([projectIndexRoute, locationsRoute, boqRoute, scheduleRoute, progressRoute, observationsRoute, itemPositionRoute, periodsRoute, projectSettingsRoute, approvalRoute, variationsRoute, variationRoute, measurementsRoute, measurementRoute, billsRoute, billRoute, orderRoute, clientBillingRoute, cashForecastRoute, projectImportsRoute, spaceRoute, snagsRoute, snagRoute, dailyReportRoute, designRoute, designFileRoute])])]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

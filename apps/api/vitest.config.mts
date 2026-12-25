@@ -31,6 +31,8 @@ export default defineConfig({
       SMTP_URL: "smtp://localhost:1035",
       EMAIL_FROM: "PMIS Test <no-reply@pmis.test>",
       MAILPIT_URL: "http://localhost:8035",
+      // The assistant has no language model in tests, so none reaches Google (ADR 0044).
+      GEMINI_API_KEY: "",
       JOBS_WORKERS: "true",
       JOBS_POLL_SECONDS: "2",
       // A fixed test key for secrets sealed in job payloads (ADR 0020).

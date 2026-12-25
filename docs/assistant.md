@@ -1,0 +1,102 @@
+# Cortex Analyst
+
+A read-only assistant that answers questions about projects from the records a person may see (ADR 0044).
+It is a page in the main navigation and a floating button on every other screen.
+
+## Setting it up
+
+| Variable | Needed | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | For free questions | Secret. In the repo-root `.env` or the host's dashboard. Without it only the known questions are answered. |
+| `GEMINI_MODEL_FAST` | No | Decides what to read and reads out simple results, so it must be a quick model. Default `gemini-flash-lite-latest`. |
+| `GEMINI_MODEL_STRONG` | No | Explains results that need reasoning. Default `gemini-flash-latest`. |
+| `ASSISTANT_DAILY_TOKEN_BUDGET` | No | Model tokens per person in 24 hours. Default 500000. |
+
+Under the question box a person chooses the model: Auto (the fast one, and the strong one for a cause, a comparison or advice), Fast or Strong for the whole question.
+The choice is kept in their browser. If a model is busy, writes nothing for 15 seconds on a quick step, or has not finished in 120 seconds, the other one answers and the first is left alone for 5 minutes; Conversations shows which one did.
+Which two models these are is set only by the variables above, and a change needs a restart of the API.
+
+Admins, project managers and site engineers have it; migration `0016_assistant_roles` gives it to the last two in existing companies.
+For a custom role, tick "Cortex Analyst: view" in Company settings, Roles, where it can also be taken away.
+
+## How a question is answered
+
+The cheapest route that fully understands the question wins:
+
+1. **Dictionary, no model.** Lists, counts, single figures, dates, people, roles and definitions. Every word has to be understood, so nothing is half answered. A missing project is asked for at once.
+2. **Fast model.** It picks the operations, the server runs them, and it reads out the result. The same question asked again the same day skips the picking; the figures are always read fresh.
+3. **Strong model.** Only to explain results that need reasoning.
+
+What a role may not see is refused at once, without a model.
+
+No question is matched to a prepared answer.
+A read can cover one project or all of them, and the model may have its rows filtered, grouped, totalled, sorted or cut to the first few; the server does that, so the model never counts or adds up itself.
+The questions below are examples of what these reads can answer, not a list of what is allowed.
+
+When something is unclear the assistant asks back.
+The question stays in the chat with its choices, the reply shows both the question and the chosen answer, and Conversations keeps both, so a chat can be reviewed later.
+
+## Sample questions
+
+Answered straight from the records, without the language model:
+
+- How are my projects doing?
+- Which projects are behind?
+- How is SH17-W doing?
+- What is the overall progress of each project this month versus last month?
+- Which activities are late on Whitefield Residences?
+- Which locations are behind?
+- Show open snags
+- Which tasks are overdue?
+- What are my tasks?
+- What is waiting for my approval?
+- What data is missing?
+- When will the project finish? Which projects are behind baseline, and by how many days?
+- Show open snags in all projects
+- Which variations are pending, and what is their value?
+- Which BOQ items are not allocated to any location?
+- Show the latest photos
+- How many open snags are there?
+- What was done on site yesterday?
+- How much have we received so far?
+- What work is measured but not billed yet?
+- Where is cost running over budget?
+- Show unpaid vendor invoices
+- What access do I have? Can I delete snags?
+- Who is working on SH17-W?
+- Who approves variations?
+- For whoever manages users: What can a site engineer do? Who can delete snags? Show all roles
+- What is retention? What does critical path mean? What is a variation?
+
+With the language model:
+
+- Why is SH17-W delayed, and what should we do first?
+- Which work is measured but not billed yet, and what is it worth?
+- What has the customer not certified on the last bill?
+- Where does the site report more than the camera AI sees?
+- What was done on site yesterday, and what is blocking work?
+- Which items missed their target last month because of a hindrance?
+- How much have we received and paid so far, and what is expected in the next three months?
+- How much would the contract value change if every pending variation is approved?
+- Which milestones will slip, and what is pushing them?
+- Which drawings hold back the design freeze?
+- Which activities should have started by now but have not, and which of them hold up others?
+- What work is planned this week?
+- Which locations have had no progress entry in the last 7 days?
+- Where do measured and reported quantities differ most?
+- Which AI observations were rejected this week, by whom and why?
+- What needs my attention today?
+- How do I import a schedule from MS Project? Why can I not see a project?
+
+It says so when something is not recorded: manpower, equipment, material stock, weather and safety are not.
+The BOQ keeps how many items each revision changed and what variations changed per item, but not the values from before an import.
+
+## Changing what it knows
+
+Everything about this product is in `apps/api/src/assistant/packs/pmis`:
+
+- `operations.ts` - what it can read. Add one for a new screen: name the GET endpoint, shape its rows and list their columns, which is what a question can filter and total by. `apps/api/test/assistant.test.ts` fails until the new one is tried there, and checks that it only reads.
+- `dictionary.ts` - subjects answered without the model: the words for each, its filters and how a row reads. Add a synonym or a subject here first; `dictionary.test.ts` holds example questions, and some that must go to the model.
+- `intents.ts` - whole sentences the dictionary cannot express.
+- `handbook.ts` - definitions, how to look into a question, and the steps for common jobs in the system (sections marked `guide`; update them when a screen or a button changes). Change `domain-model.md` first.
+- `pack.ts` - the rules the model follows.

@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AssistantModule } from "./assistant/assistant.module";
 import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { BoqModule } from "./boq/boq.module";
@@ -36,6 +37,6 @@ import { SettingsModule } from "./settings/settings.module";
 import { StorageModule } from "./storage/storage.service";
 
 @Module({
-  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, DailyReportModule, DesignModule, HelpModule, HealthModule],
+  imports: [DbModule, JobsModule, EmailModule, CommonModule, AuthModule, ProjectsModule, SettingsModule, LocationsModule, BoqModule, StorageModule, MediaModule, SpatialModule, SpaceModule, ScheduleModule, ProgressModule, ObservationsModule, CashFlowModule, ItemPositionModule, PeriodsModule, TasksModule, CommentsModule, NotificationsModule, HomeModule, BillingModule, ProcurementModule, RolesModule, ExportsModule, ImportsModule, ProjectImportsModule, GapsModule, SnagsModule, DailyReportModule, DesignModule, HelpModule, HealthModule, AssistantModule],
 })
 export class AppModule {}

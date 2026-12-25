@@ -440,6 +440,8 @@ The list was checked against every variable `apps/api/src` reads (through `proce
 | `GST_LOOKUP_API_KEY` | For GSTIN lookups | RapidAPI key | Fills a party's details from its GSTIN in the party import (ADR 0035); without it the import works and says the details were not filled. | Dashboard, sealed |
 | `GST_LOOKUP_API_HOST` | No | `gst-insights-api.p.rapidapi.com` | The lookup provider's host. | Not set |
 | `GST_LOOKUP_TIMEOUT_MS` | No | `20000` | One lookup's timeout. | Not set |
+| `GEMINI_API_KEY` | For Cortex Analyst | Gemini key of a paid plan | Answers free questions (ADR 0044); without it only the known questions are answered. | Dashboard, sealed |
+| `GEMINI_MODEL_FAST`, `GEMINI_MODEL_STRONG`, `ASSISTANT_DAILY_TOKEN_BUDGET` | No | See `docs/assistant.md` | The models, and the tokens a person may use in 24 hours. | Not set |
 | `GUIDES_DIR` | Set in the image | `/app/docs/guides` | Tester guides and, in their `files/` folder, the help samples (ADR 0029). | Image |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | Railway | `20` | SIGTERM to SIGKILL gap. | File |
 | `VITE_MAPTILER_KEY` | Build, optional | MapTiler key restricted to the app's domain | Web basemaps; public by nature, baked into the JavaScript. | Dashboard |
