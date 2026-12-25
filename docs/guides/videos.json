@@ -2366,7 +2366,7 @@
         "videoHash": "c66cde99c3132777",
         "playlistId": "PLFcjEASKu2Ik",
         "playlistItemId": "UExGY2pFQVNLdTJJay4yODlGNEE0NkRGMEEzMEQy",
-        "metadataHash": "33acebdd602c7797",
+        "metadataHash": "1f4849c6eb9d3d42",
         "replaced": []
       },
       "status": "in-playlist"
@@ -2418,8 +2418,8 @@
         "height": 700
       },
       "contentHash": "5f6672470c4be7ba",
-      "videoHash": "01b9542e62036ca0",
-      "durationSeconds": 126.2,
+      "videoHash": "54facb35d8cdb80a",
+      "durationSeconds": 124.487,
       "chapters": [
         {
           "title": "Introduction",
@@ -2427,27 +2427,34 @@
         },
         {
           "title": "Approve before it goes out",
-          "start": 14.299
+          "start": 13.749
         },
         {
           "title": "Record the certification",
-          "start": 43.269
+          "start": 41.638
         },
         {
           "title": "Certified less, with a reason",
-          "start": 55.329
+          "start": 53.477
         },
         {
           "title": "Record the receipt",
-          "start": 83.389
+          "start": 81.478
         },
         {
           "title": "The bills list",
-          "start": 94.551
+          "start": 93.091
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "AZhCniFqJJI",
+        "videoHash": "54facb35d8cdb80a",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "6dfc941a62670361",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.4",
@@ -2494,9 +2501,9 @@
         "width": 760,
         "height": 700
       },
-      "contentHash": "458a696f363c5326",
-      "videoHash": "5b1a162a2b7c268c",
-      "durationSeconds": 138.323,
+      "contentHash": "1c5a41c07e9580e0",
+      "videoHash": "8567215dcda9cfd5",
+      "durationSeconds": 141.364,
       "chapters": [
         {
           "title": "Introduction",
@@ -2504,27 +2511,34 @@
         },
         {
           "title": "Why the BOQ is locked",
-          "start": 12.836
+          "start": 13.309
         },
         {
           "title": "Raise variation",
-          "start": 37.95
+          "start": 38.332
         },
         {
           "title": "Add lines",
-          "start": 64.536
+          "start": 68.107
         },
         {
           "title": "Submit",
-          "start": 84.362
+          "start": 86.882
         },
         {
           "title": "Pending on the BOQ",
-          "start": 100.046
+          "start": 103.347
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "HtyKYwbpB4c",
+        "videoHash": "8567215dcda9cfd5",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "47680950deba944a",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.5",
@@ -2570,8 +2584,8 @@
         "height": 700
       },
       "contentHash": "48edb44caac22d95",
-      "videoHash": "f9b1940542dfd287",
-      "durationSeconds": 113.904,
+      "videoHash": "d02959b19ff9c261",
+      "durationSeconds": 113.926,
       "chapters": [
         {
           "title": "Introduction",
@@ -2579,23 +2593,30 @@
         },
         {
           "title": "The task",
-          "start": 12.149
+          "start": 12.578
         },
         {
           "title": "Approve all or part",
-          "start": 32.998
+          "start": 33.933
         },
         {
           "title": "Original and current",
-          "start": 61.251
+          "start": 61.361
         },
         {
           "title": "Revised contract value",
-          "start": 76.494
+          "start": 76.996
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "tSSwlWKoQAw",
+        "videoHash": "d02959b19ff9c261",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4wOTA3OTZBNzVEMTUzOTMy",
+        "metadataHash": "080f2be01cbde386",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.6",
@@ -2640,8 +2661,8 @@
         "height": 700
       },
       "contentHash": "8bd31300f20ea98d",
-      "videoHash": "c8aa7041ba1af764",
-      "durationSeconds": 123.058,
+      "videoHash": "a917bc5043d7ab6c",
+      "durationSeconds": 123.128,
       "chapters": [
         {
           "title": "Introduction",
@@ -2653,19 +2674,26 @@
         },
         {
           "title": "Still expected",
-          "start": 34.065
+          "start": 34.194
         },
         {
           "title": "The forecast lines",
-          "start": 49.542
+          "start": 49.711
         },
         {
           "title": "Payment terms move dates",
-          "start": 78.763
+          "start": 78.728
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Jtm_8iLBprk",
+        "videoHash": "a917bc5043d7ab6c",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4xMkVGQjNCMUM1N0RFNEUx",
+        "metadataHash": "06950152541b3289",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "7.1",
