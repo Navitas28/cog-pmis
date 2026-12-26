@@ -113,8 +113,8 @@
         "height": 712
       },
       "contentHash": "1b92dc1c8e65d652",
-      "videoHash": "d9349dc7250cc8ff",
-      "durationSeconds": 137.941,
+      "videoHash": "ac05f960d1ee38ed",
+      "durationSeconds": 139.595,
       "chapters": [
         {
           "title": "Introduction",
@@ -122,23 +122,30 @@
         },
         {
           "title": "Sign in with a code",
-          "start": 11.894
+          "start": 11.689
         },
         {
           "title": "The sidebar",
-          "start": 44.49
+          "start": 45.185
         },
         {
           "title": "The project menu",
-          "start": 70.976
+          "start": 71.629
         },
         {
           "title": "Sign out",
-          "start": 102.789
+          "start": 104.887
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "m5pcXTrephs",
+        "videoHash": "ac05f960d1ee38ed",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "10df00028b006af5",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "1.2",
@@ -184,8 +191,8 @@
         "height": 900
       },
       "contentHash": "bf2d4bd332bde0e9",
-      "videoHash": "5b72c615787e3453",
-      "durationSeconds": 180.371,
+      "videoHash": "be784648529ddca6",
+      "durationSeconds": 172.472,
       "chapters": [
         {
           "title": "Introduction",
@@ -193,31 +200,38 @@
         },
         {
           "title": "What the Portfolio shows",
-          "start": 13.761
+          "start": 12.875
         },
         {
           "title": "Project status and the plan marker",
-          "start": 50.52
+          "start": 45.372
         },
         {
           "title": "Needs attention",
-          "start": 84.492
+          "start": 78.891
         },
         {
           "title": "Approvals waiting",
-          "start": 104.6
+          "start": 98.706
         },
         {
           "title": "Money position",
-          "start": 124.759
+          "start": 116.891
         },
         {
           "title": "Cash flow vs budget",
-          "start": 140.777
+          "start": 132.877
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "e4m9cOVCqgs",
+        "videoHash": "be784648529ddca6",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "098996907e1b2e64",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "1.3",
@@ -261,8 +275,8 @@
         "height": 730
       },
       "contentHash": "4697cd5bb7675b65",
-      "videoHash": "d6d38dd02ba6f916",
-      "durationSeconds": 151.223,
+      "videoHash": "b9d50ab512ed9e87",
+      "durationSeconds": 152.817,
       "chapters": [
         {
           "title": "Introduction",
@@ -270,27 +284,34 @@
         },
         {
           "title": "Status and projected finish",
-          "start": 13.372
+          "start": 12.826
         },
         {
           "title": "Milestones and hindrances",
-          "start": 47.436
+          "start": 46.019
         },
         {
           "title": "Floors by tower",
-          "start": 60.834
+          "start": 59.996
         },
         {
           "title": "The S-curve",
-          "start": 84.099
+          "start": 86.024
         },
         {
           "title": "Cash flow",
-          "start": 102.888
+          "start": 104.946
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "NmwWoKX-Ysc",
+        "videoHash": "b9d50ab512ed9e87",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "ebb3d0d98d490b98",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "1.4",
@@ -336,8 +357,8 @@
         "height": 700
       },
       "contentHash": "0d760d6189bee4f2",
-      "videoHash": "41f9fb8b32338706",
-      "durationSeconds": 161.051,
+      "videoHash": "af3470a1ae8dffe6",
+      "durationSeconds": 161.651,
       "chapters": [
         {
           "title": "Introduction",
@@ -349,27 +370,34 @@
         },
         {
           "title": "Mention a person",
-          "start": 38.97
+          "start": 38.958
         },
         {
           "title": "Make a task",
-          "start": 56.278
+          "start": 57.394
         },
         {
           "title": "The bell",
-          "start": 78.578
+          "start": 80.348
         },
         {
           "title": "Your tasks",
-          "start": 95.703
+          "start": 97.662
         },
         {
           "title": "Email settings",
-          "start": 118.924
+          "start": 119.682
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SF_lL1EjXGI",
+        "videoHash": "af3470a1ae8dffe6",
+        "playlistId": "PLJz2SfgtFDgA",
+        "playlistItemId": "UExKejJTZmd0RkRnQS41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "fbf90c587cb4d3ee",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.1",
@@ -414,8 +442,8 @@
         "height": 700
       },
       "contentHash": "2f6d0bdb3a00bfce",
-      "videoHash": "3182de9c0f66e128",
-      "durationSeconds": 145.992,
+      "videoHash": "eec88f0ca84a5739",
+      "durationSeconds": 143.955,
       "chapters": [
         {
           "title": "Introduction",
@@ -423,23 +451,30 @@
         },
         {
           "title": "The Users page",
-          "start": 10.694
+          "start": 10.695
         },
         {
           "title": "Add a person",
-          "start": 45.403
+          "start": 45.092
         },
         {
           "title": "Choose their projects",
-          "start": 64.127
+          "start": 63.03
         },
         {
           "title": "What each person sees",
-          "start": 101.653
+          "start": 99.578
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Q1k4ApsfqnE",
+        "videoHash": "eec88f0ca84a5739",
+        "playlistId": "PLOOEIk7d9Ig0",
+        "playlistItemId": "UExPT0VJazdkOUlnMC41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "313d88e4d2880958",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.2",
@@ -485,8 +520,8 @@
         "height": 1000
       },
       "contentHash": "650a30791fb906bc",
-      "videoHash": "28d0dce625ca391d",
-      "durationSeconds": 160.703,
+      "videoHash": "dbd595cf2797d2c7",
+      "durationSeconds": 162.725,
       "chapters": [
         {
           "title": "Introduction",
@@ -494,27 +529,34 @@
         },
         {
           "title": "The three built-in roles",
-          "start": 11.107
+          "start": 11.734
         },
         {
           "title": "What a role may do",
-          "start": 44.546
+          "start": 46.617
         },
         {
           "title": "Amounts a role sees",
-          "start": 69.704
+          "start": 71.767
         },
         {
           "title": "Make a new role",
-          "start": 88.083
+          "start": 90.791
         },
         {
           "title": "Seeing it as that person",
-          "start": 118.685
+          "start": 121.202
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "nozCKr08aZw",
+        "videoHash": "dbd595cf2797d2c7",
+        "playlistId": "PLOOEIk7d9Ig0",
+        "playlistItemId": "UExPT0VJazdkOUlnMC4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "83c205a058b6bd2c",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.3",
@@ -559,8 +601,8 @@
         "height": 969
       },
       "contentHash": "b9b15e67552b41ee",
-      "videoHash": "71366fe499209414",
-      "durationSeconds": 153.642,
+      "videoHash": "1c0dc25a78b1fbff",
+      "durationSeconds": 153.753,
       "chapters": [
         {
           "title": "Introduction",
@@ -568,19 +610,26 @@
         },
         {
           "title": "The default: one step",
-          "start": 12.884
+          "start": 13.443
         },
         {
           "title": "Add a step from an amount",
-          "start": 55.754
+          "start": 54.643
         },
         {
           "title": "The submitter never approves",
-          "start": 95.925
+          "start": 95.56
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "KODK-3wLFPY",
+        "videoHash": "1c0dc25a78b1fbff",
+        "playlistId": "PLOOEIk7d9Ig0",
+        "playlistItemId": "UExPT0VJazdkOUlnMC4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "c27f5057f0358c31",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "2.4",
@@ -846,8 +895,8 @@
         "height": 632
       },
       "contentHash": "23e1ed9a570b8bb6",
-      "videoHash": "35917a5349a50578",
-      "durationSeconds": 165.242,
+      "videoHash": "d4dbc1c11f5aeca6",
+      "durationSeconds": 162.311,
       "chapters": [
         {
           "title": "Introduction",
@@ -855,34 +904,36 @@
         },
         {
           "title": "Open the BOQ",
-          "start": 11.881
+          "start": 11.882
         },
         {
           "title": "Choose your file",
-          "start": 26.187
+          "start": 25.121
         },
         {
           "title": "Match the columns",
-          "start": 38.641
+          "start": 36.913
         },
         {
           "title": "Check the rows",
-          "start": 61.995
+          "start": 60.131
         },
         {
           "title": "Import and review",
-          "start": 103.41
+          "start": 99.907
         }
       ],
       "youtube": {
-        "id": "tHGEIeYbQ28",
-        "videoHash": "2c281eb668b9a074",
+        "id": "bBEk2K9_8ms",
+        "videoHash": "d4dbc1c11f5aeca6",
         "playlistId": "PLEodbCw78E8k",
-        "playlistItemId": "UExFb2RiQ3c3OEU4ay41NkI0NEY2RDEwNTU3Q0M2",
-        "metadataHash": "93fe8360330b7341",
-        "replaced": []
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "c85f948c765cefc3",
+        "replaced": [
+          "tHGEIeYbQ28"
+        ]
       },
-      "status": "rendered"
+      "status": "in-playlist"
     },
     {
       "id": "3.4",
@@ -930,8 +981,8 @@
         "height": 702
       },
       "contentHash": "17aeb94f936e237a",
-      "videoHash": "7c4d60d173211131",
-      "durationSeconds": 145.598,
+      "videoHash": "f3352f0263ebb23d",
+      "durationSeconds": 146.768,
       "chapters": [
         {
           "title": "Introduction",
@@ -939,23 +990,30 @@
         },
         {
           "title": "Why categories matter",
-          "start": 14.603
+          "start": 14.089
         },
         {
           "title": "Set a category",
-          "start": 37.67
+          "start": 38.357
         },
         {
           "title": "The stages you will see",
-          "start": 75.978
+          "start": 76.674
         },
         {
           "title": "Where the lists live",
-          "start": 107.015
+          "start": 108.902
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "M8oiMVtv57U",
+        "videoHash": "f3352f0263ebb23d",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "528a3035a816fce6",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.5",
@@ -1001,8 +1059,8 @@
         "height": 675
       },
       "contentHash": "9f643d1c269a1f68",
-      "videoHash": "49045f13651d3494",
-      "durationSeconds": 130.656,
+      "videoHash": "b46ca1ba5d80f27a",
+      "durationSeconds": 128.535,
       "chapters": [
         {
           "title": "Introduction",
@@ -1010,23 +1068,30 @@
         },
         {
           "title": "Why assign",
-          "start": 12.539
+          "start": 11.294
         },
         {
           "title": "Spread over many",
-          "start": 28.878
+          "start": 27.283
         },
         {
           "title": "One location",
-          "start": 70.314
+          "start": 68.449
         },
         {
           "title": "Check what is left",
-          "start": 89.122
+          "start": 86.798
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "l-WaArX_wG0",
+        "videoHash": "b46ca1ba5d80f27a",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "8d2ed48ea2872898",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.6",
@@ -1074,8 +1139,8 @@
         "height": 702
       },
       "contentHash": "9679feb70d28f71a",
-      "videoHash": "b0c8428d0aacd05c",
-      "durationSeconds": 143.006,
+      "videoHash": "fa33883c9094d486",
+      "durationSeconds": 139.835,
       "chapters": [
         {
           "title": "Introduction",
@@ -1083,23 +1148,30 @@
         },
         {
           "title": "Import the schedule",
-          "start": 13.932
+          "start": 13.316
         },
         {
           "title": "Check and import",
-          "start": 37.359
+          "start": 35.783
         },
         {
           "title": "Read an activity",
-          "start": 62.121
+          "start": 60.276
         },
         {
           "title": "Link work",
-          "start": 91
+          "start": 88.234
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "vik_Wu1iYTw",
+        "videoHash": "fa33883c9094d486",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4wOTA3OTZBNzVEMTUzOTMy",
+        "metadataHash": "664ad436ea494d42",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.7",
@@ -1146,8 +1218,8 @@
         "height": 702
       },
       "contentHash": "791aa9af4556d858",
-      "videoHash": "c1d8354830d87ffe",
-      "durationSeconds": 131.435,
+      "videoHash": "250cc68e6f22e355",
+      "durationSeconds": 132.197,
       "chapters": [
         {
           "title": "Introduction",
@@ -1155,27 +1227,34 @@
         },
         {
           "title": "What a baseline is",
-          "start": 12.388
+          "start": 13.616
         },
         {
           "title": "Freeze it",
-          "start": 27.88
+          "start": 29.325
         },
         {
           "title": "The planned S-curve",
-          "start": 48.397
+          "start": 50.239
         },
         {
           "title": "Delay and pushed by",
-          "start": 64.998
+          "start": 65.967
         },
         {
           "title": "Slack and critical",
-          "start": 90.623
+          "start": 91.92
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "0-5mfwuBXbI",
+        "videoHash": "250cc68e6f22e355",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay4xMkVGQjNCMUM1N0RFNEUx",
+        "metadataHash": "4eca8c1ccdda04f4",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.8",
@@ -1224,8 +1303,8 @@
         "height": 675
       },
       "contentHash": "42d96da0d8f1c371",
-      "videoHash": "21f2bb7e6915e973",
-      "durationSeconds": 136.43,
+      "videoHash": "21156d553d261097",
+      "durationSeconds": 134.994,
       "chapters": [
         {
           "title": "Introduction",
@@ -1233,23 +1312,30 @@
         },
         {
           "title": "Submit for approval",
-          "start": 14.029
+          "start": 13.66
         },
         {
           "title": "Who decides",
-          "start": 40.129
+          "start": 39.147
         },
         {
           "title": "Approve",
-          "start": 70.703
+          "start": 70.123
         },
         {
           "title": "Confirmed items",
-          "start": 99.118
+          "start": 98.145
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SHhMUfuawjY",
+        "videoHash": "21156d553d261097",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay41MzJCQjBCNDIyRkJDN0VD",
+        "metadataHash": "7af0dc076c6ecfef",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "3.9",
@@ -1292,8 +1378,8 @@
         "height": 702
       },
       "contentHash": "783cbd520e3d82a5",
-      "videoHash": "067fc522e144b4cb",
-      "durationSeconds": 125.871,
+      "videoHash": "988b015dcad42396",
+      "durationSeconds": 126.702,
       "chapters": [
         {
           "title": "Introduction",
@@ -1301,23 +1387,30 @@
         },
         {
           "title": "Company default or project's own",
-          "start": 12.227
+          "start": 12.097
         },
         {
           "title": "Review period and close day",
-          "start": 32.195
+          "start": 31.306
         },
         {
           "title": "Thresholds",
-          "start": 62.964
+          "start": 62.073
         },
         {
           "title": "Customer",
-          "start": 91.46
+          "start": 91.964
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "xJ_blTM3u-o",
+        "videoHash": "988b015dcad42396",
+        "playlistId": "PLEodbCw78E8k",
+        "playlistItemId": "UExFb2RiQ3c3OEU4ay5DQUNERDQ2NkIzRUQxNTY1",
+        "metadataHash": "3ae14d264bb0f747",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.1",
@@ -1366,8 +1459,8 @@
         "height": 822
       },
       "contentHash": "fea6dde3c2ea5779",
-      "videoHash": "69c88dd22a4c8cce",
-      "durationSeconds": 185.688,
+      "videoHash": "7838dcdff325d96b",
+      "durationSeconds": 184.216,
       "chapters": [
         {
           "title": "Introduction",
@@ -1375,27 +1468,34 @@
         },
         {
           "title": "Upload the file",
-          "start": 13.802
+          "start": 13.584
         },
         {
           "title": "What each outline level is",
-          "start": 49.536
+          "start": 49.06
         },
         {
           "title": "Issues to check",
-          "start": 99.601
+          "start": 97.627
         },
         {
           "title": "Preview",
-          "start": 122.477
+          "start": 120.317
         },
         {
           "title": "Create",
-          "start": 146.087
+          "start": 143.605
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "-KtzIo6a0co",
+        "videoHash": "7838dcdff325d96b",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "d9e941b8b8f5cb03",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.2",
@@ -1441,8 +1541,8 @@
         "height": 716
       },
       "contentHash": "9fa1d453e569b348",
-      "videoHash": "d2b362c196667495",
-      "durationSeconds": 133.135,
+      "videoHash": "8329936b48f83ab1",
+      "durationSeconds": 133.198,
       "chapters": [
         {
           "title": "Introduction",
@@ -1450,23 +1550,30 @@
         },
         {
           "title": "To fix and warnings",
-          "start": 12.908
+          "start": 12.269
         },
         {
           "title": "What each gap blocks",
-          "start": 34.771
+          "start": 33.245
         },
         {
           "title": "Fix links",
-          "start": 62.215
+          "start": 61.736
         },
         {
           "title": "Set the customer",
-          "start": 83.789
+          "start": 83.375
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "dY3YmmaHnxE",
+        "videoHash": "8329936b48f83ab1",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "a4417e7144384c42",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.3",
@@ -1513,8 +1620,8 @@
         "height": 744
       },
       "contentHash": "8dd1371c09056c9c",
-      "videoHash": "fce626ccecb02577",
-      "durationSeconds": 156.999,
+      "videoHash": "57f0d2103cbe6fba",
+      "durationSeconds": 156.906,
       "chapters": [
         {
           "title": "Introduction",
@@ -1526,19 +1633,26 @@
         },
         {
           "title": "Proposed pairs",
-          "start": 43.037
+          "start": 43.782
         },
         {
           "title": "Ties you choose",
-          "start": 73.172
+          "start": 74.263
         },
         {
           "title": "Confirm and import",
-          "start": 94.339
+          "start": 95.19
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "5_XNqtx6DGY",
+        "videoHash": "57f0d2103cbe6fba",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "31659cace28272e8",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.4",
@@ -1585,8 +1699,8 @@
         "height": 700
       },
       "contentHash": "92ba2b13eee6d17a",
-      "videoHash": "ef1b5ff4bd6d5cfb",
-      "durationSeconds": 115.965,
+      "videoHash": "56b163ccb4be450e",
+      "durationSeconds": 116.17,
       "chapters": [
         {
           "title": "Introduction",
@@ -1594,23 +1708,30 @@
         },
         {
           "title": "Activities waiting for work",
-          "start": 11.809
+          "start": 12.447
         },
         {
           "title": "Spread over the floors",
-          "start": 37.761
+          "start": 38.53
         },
         {
           "title": "Spread over the towers",
-          "start": 61.272
+          "start": 61.01
         },
         {
           "title": "Back on the schedule",
-          "start": 74.736
+          "start": 74.633
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "zv6JNM4Cd6U",
+        "videoHash": "56b163ccb4be450e",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "10fdd4b2c146202f",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.5",
@@ -1658,8 +1779,8 @@
         "height": 735
       },
       "contentHash": "41344f704b686c50",
-      "videoHash": "a462ff783b5aa66b",
-      "durationSeconds": 168.806,
+      "videoHash": "00e33c151841408d",
+      "durationSeconds": 169.241,
       "chapters": [
         {
           "title": "Introduction",
@@ -1667,27 +1788,34 @@
         },
         {
           "title": "Supported files",
-          "start": 15.043
+          "start": 14.805
         },
         {
           "title": "The file's calendar",
-          "start": 52.844
+          "start": 53.168
         },
         {
           "title": "Activity IDs and codes",
-          "start": 81.083
+          "start": 81.225
         },
         {
           "title": "Lags",
-          "start": 99.932
+          "start": 100.287
         },
         {
           "title": "Importing again",
-          "start": 116.97
+          "start": 116.921
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "u2SojaBrhYQ",
+        "videoHash": "00e33c151841408d",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby4wOTA3OTZBNzVEMTUzOTMy",
+        "metadataHash": "ecc9328840e3210d",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "4.6",
@@ -1734,8 +1862,8 @@
         "height": 690
       },
       "contentHash": "9e564a1a9374bf44",
-      "videoHash": "d702333510783421",
-      "durationSeconds": 127.852,
+      "videoHash": "2380c121098d900f",
+      "durationSeconds": 129.302,
       "chapters": [
         {
           "title": "Introduction",
@@ -1743,23 +1871,30 @@
         },
         {
           "title": "The Import log",
-          "start": 10.896
+          "start": 12.432
         },
         {
           "title": "Undo a BOQ import",
-          "start": 30.397
+          "start": 31.213
         },
         {
           "title": "When undo is refused",
-          "start": 51.64
+          "start": 53.177
         },
         {
           "title": "Undo a whole project import",
-          "start": 85.775
+          "start": 86.6
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "gUK0Gm_DeOA",
+        "videoHash": "2380c121098d900f",
+        "playlistId": "PLfJnCdw1QSRo",
+        "playlistItemId": "UExmSm5DZHcxUVNSby4xMkVGQjNCMUM1N0RFNEUx",
+        "metadataHash": "31f6e96399d24723",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "5.1",
@@ -1805,8 +1940,8 @@
         "height": 985
       },
       "contentHash": "308400422f052e3a",
-      "videoHash": "4a6cbd80a514e5f3",
-      "durationSeconds": 153.616,
+      "videoHash": "f9f1e22ee854b40b",
+      "durationSeconds": 149.055,
       "chapters": [
         {
           "title": "Introduction",
@@ -1814,31 +1949,38 @@
         },
         {
           "title": "Open Progress",
-          "start": 13.491
+          "start": 13.864
         },
         {
           "title": "Choose the location",
-          "start": 34.692
+          "start": 34.45
         },
         {
           "title": "By stage",
-          "start": 49.276
+          "start": 48.122
         },
         {
           "title": "By quantity",
-          "start": 69.116
+          "start": 67.621
         },
         {
           "title": "Add photos",
-          "start": 88.576
+          "start": 87.394
         },
         {
           "title": "What moved",
-          "start": 100.853
+          "start": 99.704
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "4Oa_0_tse5Q",
+        "videoHash": "f9f1e22ee854b40b",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "5be9196bed154b62",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "5.2",
@@ -1881,8 +2023,8 @@
         "height": 985
       },
       "contentHash": "cf9237f793b1bc39",
-      "videoHash": "0156b0f27dd477bb",
-      "durationSeconds": 103.892,
+      "videoHash": "366ece54a17df378",
+      "durationSeconds": 100.24,
       "chapters": [
         {
           "title": "Introduction",
@@ -1890,23 +2032,30 @@
         },
         {
           "title": "Record from the floor",
-          "start": 11.943
+          "start": 11.691
         },
         {
           "title": "A correction with a reason",
-          "start": 29.257
+          "start": 28.974
         },
         {
           "title": "The history",
-          "start": 50.209
+          "start": 47.519
         },
         {
           "title": "Photos",
-          "start": 70.79
+          "start": 68.101
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SOAY4dmCfVQ",
+        "videoHash": "366ece54a17df378",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "8a39d9d29e8af68f",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "5.3",
@@ -1952,8 +2101,8 @@
         "height": 985
       },
       "contentHash": "2813b1f1a74b145d",
-      "videoHash": "d86160231d62b578",
-      "durationSeconds": 130.411,
+      "videoHash": "7f25af87f8976c36",
+      "durationSeconds": 129.354,
       "chapters": [
         {
           "title": "Introduction",
@@ -1961,27 +2110,34 @@
         },
         {
           "title": "What Photon sends",
-          "start": 13.395
+          "start": 13.393
         },
         {
           "title": "The review queue",
-          "start": 43.952
+          "start": 42.764
         },
         {
           "title": "Reported against AI",
-          "start": 58.165
+          "start": 57.259
         },
         {
           "title": "Accept",
-          "start": 71.997
+          "start": 71.139
         },
         {
           "title": "Reject with a reason",
-          "start": 88.686
+          "start": 88.603
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "hQLDUNd-9BI",
+        "videoHash": "7f25af87f8976c36",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "03716d851c5ba9c0",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "5.4",
@@ -2028,8 +2184,8 @@
         "height": 985
       },
       "contentHash": "a942b850a5eb34ec",
-      "videoHash": "1fc01d5041719dbb",
-      "durationSeconds": 145.277,
+      "videoHash": "8f3a9d3d011a1b92",
+      "durationSeconds": 143.835,
       "chapters": [
         {
           "title": "Introduction",
@@ -2037,23 +2193,30 @@
         },
         {
           "title": "Why measure",
-          "start": 12
+          "start": 11.715
         },
         {
           "title": "Dimension rows",
-          "start": 34.617
+          "start": 33.421
         },
         {
           "title": "A deduction",
-          "start": 73.366
+          "start": 70.603
         },
         {
           "title": "Save and submit for checking",
-          "start": 97.259
+          "start": 95.167
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "4-L9x4OitLs",
+        "videoHash": "8f3a9d3d011a1b92",
+        "playlistId": "PLULEGSCZZFc8",
+        "playlistItemId": "UExVTEVHU0NaWkZjOC41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "778c840f907f434d",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.1",
@@ -2098,8 +2261,8 @@
         "height": 700
       },
       "contentHash": "2d673cf0ac2b7a87",
-      "videoHash": "8ebd6e5eb0501bfe",
-      "durationSeconds": 130.329,
+      "videoHash": "38df930add558b7d",
+      "durationSeconds": 129.159,
       "chapters": [
         {
           "title": "Introduction",
@@ -2107,19 +2270,26 @@
         },
         {
           "title": "Your tasks",
-          "start": 13.077
+          "start": 12.74
         },
         {
           "title": "Approve the measurement",
-          "start": 36.313
+          "start": 36.193
         },
         {
           "title": "Item position columns",
-          "start": 67.886
+          "start": 67.946
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "X7NrD-4noYk",
+        "videoHash": "38df930add558b7d",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "2df9cf19a768effa",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.2",
@@ -2167,8 +2337,8 @@
         "height": 700
       },
       "contentHash": "7e81c64b290d9f65",
-      "videoHash": "395a75a26b28ec92",
-      "durationSeconds": 126.555,
+      "videoHash": "c66cde99c3132777",
+      "durationSeconds": 129.206,
       "chapters": [
         {
           "title": "Introduction",
@@ -2176,23 +2346,30 @@
         },
         {
           "title": "Payment terms and retention",
-          "start": 12.895
+          "start": 12.825
         },
         {
           "title": "Up to previous, this bill, up to date",
-          "start": 54.146
+          "start": 56.16
         },
         {
           "title": "Adjust a claim",
-          "start": 74.865
+          "start": 77.41
         },
         {
           "title": "Submit",
-          "start": 90.889
+          "start": 93.735
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Ix9Bv2a7w8g",
+        "videoHash": "c66cde99c3132777",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "1f4849c6eb9d3d42",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.3",
@@ -2241,8 +2418,8 @@
         "height": 700
       },
       "contentHash": "5f6672470c4be7ba",
-      "videoHash": "01b9542e62036ca0",
-      "durationSeconds": 126.2,
+      "videoHash": "54facb35d8cdb80a",
+      "durationSeconds": 124.487,
       "chapters": [
         {
           "title": "Introduction",
@@ -2250,27 +2427,34 @@
         },
         {
           "title": "Approve before it goes out",
-          "start": 14.299
+          "start": 13.749
         },
         {
           "title": "Record the certification",
-          "start": 43.269
+          "start": 41.638
         },
         {
           "title": "Certified less, with a reason",
-          "start": 55.329
+          "start": 53.477
         },
         {
           "title": "Record the receipt",
-          "start": 83.389
+          "start": 81.478
         },
         {
           "title": "The bills list",
-          "start": 94.551
+          "start": 93.091
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "AZhCniFqJJI",
+        "videoHash": "54facb35d8cdb80a",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "6dfc941a62670361",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.4",
@@ -2317,9 +2501,9 @@
         "width": 760,
         "height": 700
       },
-      "contentHash": "458a696f363c5326",
-      "videoHash": "5b1a162a2b7c268c",
-      "durationSeconds": 138.323,
+      "contentHash": "1c5a41c07e9580e0",
+      "videoHash": "8567215dcda9cfd5",
+      "durationSeconds": 141.364,
       "chapters": [
         {
           "title": "Introduction",
@@ -2327,27 +2511,34 @@
         },
         {
           "title": "Why the BOQ is locked",
-          "start": 12.836
+          "start": 13.309
         },
         {
           "title": "Raise variation",
-          "start": 37.95
+          "start": 38.332
         },
         {
           "title": "Add lines",
-          "start": 64.536
+          "start": 68.107
         },
         {
           "title": "Submit",
-          "start": 84.362
+          "start": 86.882
         },
         {
           "title": "Pending on the BOQ",
-          "start": 100.046
+          "start": 103.347
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "HtyKYwbpB4c",
+        "videoHash": "8567215dcda9cfd5",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay41MjE1MkI0OTQ2QzJGNzNG",
+        "metadataHash": "47680950deba944a",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.5",
@@ -2393,8 +2584,8 @@
         "height": 700
       },
       "contentHash": "48edb44caac22d95",
-      "videoHash": "f9b1940542dfd287",
-      "durationSeconds": 113.904,
+      "videoHash": "d02959b19ff9c261",
+      "durationSeconds": 113.926,
       "chapters": [
         {
           "title": "Introduction",
@@ -2402,23 +2593,30 @@
         },
         {
           "title": "The task",
-          "start": 12.149
+          "start": 12.578
         },
         {
           "title": "Approve all or part",
-          "start": 32.998
+          "start": 33.933
         },
         {
           "title": "Original and current",
-          "start": 61.251
+          "start": 61.361
         },
         {
           "title": "Revised contract value",
-          "start": 76.494
+          "start": 76.996
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "tSSwlWKoQAw",
+        "videoHash": "d02959b19ff9c261",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4wOTA3OTZBNzVEMTUzOTMy",
+        "metadataHash": "080f2be01cbde386",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "6.6",
@@ -2463,8 +2661,8 @@
         "height": 700
       },
       "contentHash": "8bd31300f20ea98d",
-      "videoHash": "c8aa7041ba1af764",
-      "durationSeconds": 123.058,
+      "videoHash": "a917bc5043d7ab6c",
+      "durationSeconds": 123.128,
       "chapters": [
         {
           "title": "Introduction",
@@ -2476,19 +2674,26 @@
         },
         {
           "title": "Still expected",
-          "start": 34.065
+          "start": 34.194
         },
         {
           "title": "The forecast lines",
-          "start": 49.542
+          "start": 49.711
         },
         {
           "title": "Payment terms move dates",
-          "start": 78.763
+          "start": 78.728
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Jtm_8iLBprk",
+        "videoHash": "a917bc5043d7ab6c",
+        "playlistId": "PLFcjEASKu2Ik",
+        "playlistItemId": "UExGY2pFQVNLdTJJay4xMkVGQjNCMUM1N0RFNEUx",
+        "metadataHash": "fc7e76357aea5a60",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "7.1",
@@ -2531,8 +2736,8 @@
         "height": 700
       },
       "contentHash": "65d424666abb4d05",
-      "videoHash": "048f8d0c103f0fd2",
-      "durationSeconds": 107.244,
+      "videoHash": "6294f912f89b4d3e",
+      "durationSeconds": 104.789,
       "chapters": [
         {
           "title": "Introduction",
@@ -2540,19 +2745,26 @@
         },
         {
           "title": "Plan, target and achieved",
-          "start": 11.695
+          "start": 10.581
         },
         {
           "title": "Carried-over work",
-          "start": 45.395
+          "start": 43.19
         },
         {
           "title": "Set a target",
-          "start": 60.575
+          "start": 58.686
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "EPXYx9fakfA",
+        "videoHash": "6294f912f89b4d3e",
+        "playlistId": "PLNnNCBFGheiY",
+        "playlistItemId": "UExObk5DQkZHaGVpWS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "002cce6ece2cd207",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "7.2",
@@ -2596,8 +2808,8 @@
         "height": 700
       },
       "contentHash": "88a7ae1630a3e8b6",
-      "videoHash": "b6c22668d150adb9",
-      "durationSeconds": 109.333,
+      "videoHash": "ef74e6a475bc7963",
+      "durationSeconds": 109.849,
       "chapters": [
         {
           "title": "Introduction",
@@ -2605,23 +2817,30 @@
         },
         {
           "title": "The Behind filter",
-          "start": 11.646
+          "start": 13.426
         },
         {
           "title": "Record a reason",
-          "start": 39.716
+          "start": 40.811
         },
         {
           "title": "A recovery action is a task",
-          "start": 54.127
+          "start": 53.962
         },
         {
           "title": "Next month's review",
-          "start": 74.777
+          "start": 75.927
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "FGqqQq3ypkQ",
+        "videoHash": "ef74e6a475bc7963",
+        "playlistId": "PLNnNCBFGheiY",
+        "playlistItemId": "UExObk5DQkZHaGVpWS4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "dccb13733969cba2",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "7.3",
@@ -2665,8 +2884,8 @@
         "height": 700
       },
       "contentHash": "48b15226915e9ece",
-      "videoHash": "1ff1e25e6581aa95",
-      "durationSeconds": 115.538,
+      "videoHash": "9fc71007dcc99a85",
+      "durationSeconds": 112.924,
       "chapters": [
         {
           "title": "Introduction",
@@ -2674,23 +2893,30 @@
         },
         {
           "title": "Close and freeze",
-          "start": 12.315
+          "start": 12.275
         },
         {
           "title": "The customer report",
-          "start": 47.855
+          "start": 46.951
         },
         {
           "title": "The internal report",
-          "start": 62.794
+          "start": 61.952
         },
         {
           "title": "Late updates",
-          "start": 74.611
+          "start": 73.342
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SE7GZl9dgQ0",
+        "videoHash": "9fc71007dcc99a85",
+        "playlistId": "PLNnNCBFGheiY",
+        "playlistItemId": "UExObk5DQkZHaGVpWS4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "9b8dfcfdc897ba8a",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "8.1",
@@ -2736,8 +2962,8 @@
         "height": 702
       },
       "contentHash": "a6b35284c01f2099",
-      "videoHash": "9c5c51220c47cdcf",
-      "durationSeconds": 137.609,
+      "videoHash": "c3a502fadb9233f9",
+      "durationSeconds": 137.78,
       "chapters": [
         {
           "title": "Introduction",
@@ -2745,23 +2971,30 @@
         },
         {
           "title": "Chainage in one minute",
-          "start": 12.38
+          "start": 11.332
         },
         {
           "title": "Create the road",
-          "start": 28.757
+          "start": 28.24
         },
         {
           "title": "Split by length",
-          "start": 64.312
+          "start": 65.136
         },
         {
           "title": "Add a culvert",
-          "start": 84.875
+          "start": 85.969
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Kgv2F0nZF8I",
+        "videoHash": "c3a502fadb9233f9",
+        "playlistId": "PLD6s2K3kq1TY",
+        "playlistItemId": "UExENnMySzNrcTFUWS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "e8c3ccb5a62a5a6f",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "8.2",
