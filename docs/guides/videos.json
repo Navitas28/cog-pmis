@@ -2690,7 +2690,7 @@
         "videoHash": "a917bc5043d7ab6c",
         "playlistId": "PLFcjEASKu2Ik",
         "playlistItemId": "UExGY2pFQVNLdTJJay4xMkVGQjNCMUM1N0RFNEUx",
-        "metadataHash": "06950152541b3289",
+        "metadataHash": "fc7e76357aea5a60",
         "replaced": []
       },
       "status": "in-playlist"
@@ -2736,8 +2736,8 @@
         "height": 700
       },
       "contentHash": "65d424666abb4d05",
-      "videoHash": "048f8d0c103f0fd2",
-      "durationSeconds": 107.244,
+      "videoHash": "6294f912f89b4d3e",
+      "durationSeconds": 104.789,
       "chapters": [
         {
           "title": "Introduction",
@@ -2745,19 +2745,26 @@
         },
         {
           "title": "Plan, target and achieved",
-          "start": 11.695
+          "start": 10.581
         },
         {
           "title": "Carried-over work",
-          "start": 45.395
+          "start": 43.19
         },
         {
           "title": "Set a target",
-          "start": 60.575
+          "start": 58.686
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "EPXYx9fakfA",
+        "videoHash": "6294f912f89b4d3e",
+        "playlistId": "PLNnNCBFGheiY",
+        "playlistItemId": "UExObk5DQkZHaGVpWS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "002cce6ece2cd207",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "7.2",
@@ -2801,8 +2808,8 @@
         "height": 700
       },
       "contentHash": "88a7ae1630a3e8b6",
-      "videoHash": "b6c22668d150adb9",
-      "durationSeconds": 109.333,
+      "videoHash": "ef74e6a475bc7963",
+      "durationSeconds": 109.849,
       "chapters": [
         {
           "title": "Introduction",
@@ -2810,23 +2817,30 @@
         },
         {
           "title": "The Behind filter",
-          "start": 11.646
+          "start": 13.426
         },
         {
           "title": "Record a reason",
-          "start": 39.716
+          "start": 40.811
         },
         {
           "title": "A recovery action is a task",
-          "start": 54.127
+          "start": 53.962
         },
         {
           "title": "Next month's review",
-          "start": 74.777
+          "start": 75.927
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "FGqqQq3ypkQ",
+        "videoHash": "ef74e6a475bc7963",
+        "playlistId": "PLNnNCBFGheiY",
+        "playlistItemId": "UExObk5DQkZHaGVpWS4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "dccb13733969cba2",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "7.3",
@@ -2870,8 +2884,8 @@
         "height": 700
       },
       "contentHash": "48b15226915e9ece",
-      "videoHash": "1ff1e25e6581aa95",
-      "durationSeconds": 115.538,
+      "videoHash": "9fc71007dcc99a85",
+      "durationSeconds": 112.924,
       "chapters": [
         {
           "title": "Introduction",
@@ -2879,23 +2893,30 @@
         },
         {
           "title": "Close and freeze",
-          "start": 12.315
+          "start": 12.275
         },
         {
           "title": "The customer report",
-          "start": 47.855
+          "start": 46.951
         },
         {
           "title": "The internal report",
-          "start": 62.794
+          "start": 61.952
         },
         {
           "title": "Late updates",
-          "start": 74.611
+          "start": 73.342
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "SE7GZl9dgQ0",
+        "videoHash": "9fc71007dcc99a85",
+        "playlistId": "PLNnNCBFGheiY",
+        "playlistItemId": "UExObk5DQkZHaGVpWS4wMTcyMDhGQUE4NTIzM0Y5",
+        "metadataHash": "9b8dfcfdc897ba8a",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "8.1",
@@ -2941,8 +2962,8 @@
         "height": 702
       },
       "contentHash": "a6b35284c01f2099",
-      "videoHash": "9c5c51220c47cdcf",
-      "durationSeconds": 137.609,
+      "videoHash": "c3a502fadb9233f9",
+      "durationSeconds": 137.78,
       "chapters": [
         {
           "title": "Introduction",
@@ -2950,23 +2971,30 @@
         },
         {
           "title": "Chainage in one minute",
-          "start": 12.38
+          "start": 11.332
         },
         {
           "title": "Create the road",
-          "start": 28.757
+          "start": 28.24
         },
         {
           "title": "Split by length",
-          "start": 64.312
+          "start": 65.136
         },
         {
           "title": "Add a culvert",
-          "start": 84.875
+          "start": 85.969
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "Kgv2F0nZF8I",
+        "videoHash": "c3a502fadb9233f9",
+        "playlistId": "PLD6s2K3kq1TY",
+        "playlistItemId": "UExENnMySzNrcTFUWS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "e8c3ccb5a62a5a6f",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "8.2",
