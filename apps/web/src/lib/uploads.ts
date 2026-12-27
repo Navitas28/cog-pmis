@@ -65,7 +65,7 @@ export async function upload(base: string, target: Record<string, unknown>, file
 }
 
 /** XMLHttpRequest rather than fetch, because fetch cannot report upload progress. */
-function put(slot: UploadSlot, file: File, onBytes: (n: number) => void) {
+export function put(slot: Pick<UploadSlot, "method" | "url" | "headers">, file: File, onBytes: (n: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(slot.method, slot.url);

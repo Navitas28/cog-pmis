@@ -45,6 +45,8 @@ const OPENS: Record<EntityType, (projectId: string, id: string) => Target> = {
   client_invoice: (projectId, id) => clientTarget(projectId, "invoices", id),
   // The snag screen shows its own comments.
   snag: (projectId, id) => ({ to: "/projects/$projectId/snags/$snagId", params: { projectId, snagId: id } }),
+  // The design file screen shows its own comments.
+  design_file: (projectId, id) => ({ to: "/projects/$projectId/design/$fileId", params: { projectId, fileId: id } }),
   // A task's comments are in its drawer on the task screen.
   task: (_projectId, id) => taskTarget(id),
 };

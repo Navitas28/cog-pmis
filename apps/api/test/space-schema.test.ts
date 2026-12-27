@@ -1,3 +1,4 @@
+import { fakePlacement } from "./placement-fixture";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -57,7 +58,9 @@ describe("space schema", () => {
     expect(rows).toEqual([expect.objectContaining({ source: "generated", kind: "ST_Polygon", base: "0.000", height: "3.600" })]);
     expect(rows[0].created_at).toBeInstanceOf(Date);
     expect(rows[0].updated_at).toBeInstanceOf(Date);
-    await expect(db.query(`insert into node_shapes (tenant_id, project_id, node_id, source) values ($1, $2, $3, 'dxf')`, [tenant, project, tower])).rejects.toThrow(/node_shapes_node/);
+    await expect(db.query(`insert into node_shapes (tenant_id, project_id, node_id, source) values ($1, $2, $3, 'dxf')`, [tenant, project, tower])).rejects.toThrow(/node_shapes_provenance/);
+    // A shape from a plan points at its placement; without one it is refused, whatever the node already has.
+
   });
 
   it("refuses a shape source that is not generated, dxf or ifc", async () => {
@@ -68,7 +71,9 @@ describe("space schema", () => {
       project,
       node.replace(/-/g, ""),
     ]);
-    await expect(db.query(`insert into node_shapes (tenant_id, project_id, node_id, source) values ($1, $2, $3, 'sketch')`, [tenant, project, node])).rejects.toThrow(/node_shapes_source/);
+    // With a placement, so the source check is the one that refuses it.
+    const plan = await fakePlacement(db, project, tower);
+    await expect(db.query(`insert into node_shapes (tenant_id, project_id, node_id, source, placement_id) values ($1, $2, $3, 'sketch', $4)`, [tenant, project, node, plan])).rejects.toThrow(/node_shapes_source/);
   });
 
   it("stores one cross-section per alignment with its layers", async () => {

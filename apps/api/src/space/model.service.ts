@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type BuildingInput, type CrossSectionInput, getPack, INVALID_FOOTPRINT, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
+import { type PlanTransform, toLonLat, toLocal, type BuildingInput, type CrossSectionInput, getPack, INVALID_FOOTPRINT, type SpaceModel, type SpaceNode, type SpaceShapeSource, type SpacePolygon } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -48,6 +48,48 @@ export class SpaceModelService {
     };
   }
 
+  /** The origin as `get` would give it from inside a transaction that is changing shapes. */
+  async originIn(tx: Tx, tenantId: string, projectId: string) {
+    const [nodes, place] = await Promise.all([this.nodes(tenantId, projectId, tx), this.place(tenantId, projectId, tx)]);
+    const first = nodes.find((n) => n.shape?.footprint)?.shape?.footprint ?? null;
+    return place.origin ?? (first ? await this.centroid(first, tx) : null);
+  }
+
+  /**
+   * Runs a change that may move the origin (the site, the first footprint, its removal) and carries everything placed
+   * along with it (ADR 0039: every plan lines up on the same origin). Every writer that can move the origin uses this.
+   */
+  async keepingPlans<T>(ctx: RequestContext, tx: Tx, projectId: string, change: () => Promise<T>): Promise<T> {
+    const before = await this.originIn(tx, ctx.tenantId, projectId);
+    const result = await change();
+    const after = await this.originIn(tx, ctx.tenantId, projectId);
+    if (before && after && (before.lon !== after.lon || before.lat !== after.lat)) await this.reframe(ctx, tx, projectId, before, after, []);
+    return result;
+  }
+
+  /** The origin of the project's local frame (the same as `get` gives), or null when nothing is placed yet. */
+  async origin(ctx: RequestContext, projectId: string) {
+    return (await this.get(ctx, projectId)).origin;
+  }
+
+  /**
+   * A new origin moves the local metres of everything already placed: brings reference points and placements, apart from
+   * the columns in `skip`, into the new origin's metres, so they stay where they are on the ground.
+   */
+  async reframe(ctx: RequestContext, tx: Tx, projectId: string, before: { lon: number; lat: number }, after: { lon: number; lat: number }, skip: string[]) {
+    const move = (e: number, n: number) => toLocal(after, toLonLat(before, [e, n])) as [number, number];
+    const points = (await tx.execute(sql`select id, column_node_id, east_m, north_m from reference_points where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; column_node_id: string; east_m: string; north_m: string }[];
+    for (const p of points.filter((x) => !skip.includes(x.column_node_id))) {
+      const [e, n] = move(Number(p.east_m), Number(p.north_m));
+      await tx.execute(sql`update reference_points set east_m = ${e}, north_m = ${n} where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
+    }
+    const placed = (await tx.execute(sql`select id, column_node_id, transform from model_placements where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; column_node_id: string; transform: PlanTransform }[];
+    for (const p of placed.filter((x) => !skip.includes(x.column_node_id))) {
+      const [east, north] = move(p.transform.east, p.transform.north);
+      await tx.execute(sql`update model_placements set transform = ${JSON.stringify({ ...p.transform, east, north })}::jsonb, updated_at = now() where id = ${p.id} and tenant_id = ${ctx.tenantId}`);
+    }
+  }
+
   /**
    * PUT /projects/:id/space/buildings/:nodeId. Stores the footprint on the column node and regenerates the `generated`
    * shapes of its level children in sort order (stackLevels): levels before the ground level go below ground. Shapes
@@ -90,6 +132,11 @@ export class SpaceModelService {
         throw new BadRequestException(`The ground level must be a ${label(space.level).toLowerCase()} of ${String(column.name)}`);
       }
       await this.assertValid(tx, footprint);
+      // With no site point or alignment the origin comes from the first footprint, so this answer can move it.
+      const before = await this.originIn(tx, ctx.tenantId, projectId);
+      // A level's own outline, taken from a drawing, stays while the column's outline does; a new one replaces both.
+      const drawn = (await tx.execute(sql`select ST_AsGeoJSON(ST_SetSRID(ST_GeomFromGeoJSON(${footprint}), 4326), 7) as g`)).rows[0] as { g: string };
+      const sameOutline = drawn.g === column.footprint;
       const stack = stackLevels(
         levels.map((l) => ({
           id: String(l.id),
@@ -111,10 +158,12 @@ export class SpaceModelService {
           insert into node_shapes (tenant_id, project_id, node_id, source, footprint, base_elevation_m, height_m)
           values ${sql.join(rows, sql`, `)}
           on conflict (node_id) do update
-            set footprint = null, base_elevation_m = excluded.base_elevation_m, height_m = excluded.height_m, updated_at = now()
+            set footprint = case when ${sameOutline}::boolean then node_shapes.footprint end, base_elevation_m = excluded.base_elevation_m, height_m = excluded.height_m, updated_at = now()
           where node_shapes.source = 'generated'
         `);
       }
+      const after = await this.originIn(tx, ctx.tenantId, projectId);
+      if (before && after && (before.lon !== after.lon || before.lat !== after.lat)) await this.reframe(ctx, tx, projectId, before, after, []);
       await this.audit.record(
         ctx,
         {
@@ -193,8 +242,8 @@ export class SpaceModelService {
   }
 
   /** Every location node of the project in tree order (siblings by sort), with its shape and resolved footprint. */
-  private async nodes(tenantId: string, projectId: string): Promise<SpaceNode[]> {
-    const res = await this.db.execute(sql`
+  private async nodes(tenantId: string, projectId: string, db: Db | Tx = this.db): Promise<SpaceNode[]> {
+    const res = await db.execute(sql`
       select n.id, n.parent_id, n.node_type, n.code, n.name, n.sort, nlevel(n.path) - 1 as depth,
              n.from_chainage::float8 as from_chainage, n.to_chainage::float8 as to_chainage, n.side,
              s.source, ST_AsGeoJSON(s.footprint, 7) as footprint, s.base_elevation_m::float8 as base, s.height_m::float8 as height
@@ -232,8 +281,8 @@ export class SpaceModelService {
    * The site polygon, the alignment (first by name, as SpatialService and ProgressService.linear take it) with its
    * cross-section, the origin from the site or the alignment, and the bounds of everything placed.
    */
-  private async place(tenantId: string, projectId: string) {
-    const res = await this.db.execute(sql`
+  private async place(tenantId: string, projectId: string, db: Db | Tx = this.db) {
+    const res = await db.execute(sql`
       select GeometryType(p.geom) as site_type, ST_AsGeoJSON(p.geom, 7) as site, ST_AsGeoJSON(ST_Centroid(p.geom), 7) as site_centre,
              a.id as alignment_id, a.name, a.start_chainage::float8 as s, a.end_chainage::float8 as e,
              GeometryType(a.geom) as line_type, ST_AsGeoJSON(a.geom, 7) as line, ST_Length(a.geom::geography) as length_m,
@@ -288,14 +337,14 @@ export class SpaceModelService {
     };
   }
 
-  private async assertValid(tx: Tx, geojson: string) {
+  async assertValid(tx: Tx, geojson: string) {
     const r = await tx.execute(sql`select ST_IsValid(g) as ok, ST_IsValidReason(g) as why from (select ST_SetSRID(ST_GeomFromGeoJSON(${geojson}), 4326) as g) x`);
     const row = r.rows[0] as { ok: boolean; why: string };
     if (!row.ok) throw new BadRequestException({ message: `The footprint is not valid: ${row.why}`, code: INVALID_FOOTPRINT });
   }
 
-  private async centroid(polygon: SpacePolygon) {
-    const res = await this.db.execute(sql`select ST_AsGeoJSON(ST_Centroid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(polygon)}), 4326)), 7) as c`);
+  private async centroid(polygon: SpacePolygon, db: Db | Tx = this.db) {
+    const res = await db.execute(sql`select ST_AsGeoJSON(ST_Centroid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(polygon)}), 4326)), 7) as c`);
     const g = jsonOrNull((res.rows[0] as Record<string, unknown>).c) as { coordinates: [number, number] };
     return { lon: g.coordinates[0], lat: g.coordinates[1] };
   }

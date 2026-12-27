@@ -47,7 +47,7 @@ export async function tenantSummary(db: Db, code: string): Promise<TenantSummary
   if (!tenant) throw new Error(`--code: there is no company with code "${code}"`);
   const count = async (table: string, column = "tenant_id") =>
     Number((await db.execute(sql`select count(*)::int as n from ${sql.identifier(table)} where ${sql.identifier(column)} = ${tenant.id}`)).rows[0]!.n);
-  return { ...tenant, projects: await count("projects"), people: await count("identities", "home_tenant_id"), files: await count("media") };
+  return { ...tenant, projects: await count("projects"), people: await count("identities", "home_tenant_id"), files: (await count("media")) + (await count("design_versions")) };
 }
 
 /** A table that holds a company's rows, and the column that names the company. */

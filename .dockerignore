@@ -37,8 +37,10 @@ product-walkthrough/
 demo.mp4
 CLAUDE.md
 
-# The converter is its own image with its own context (services/schedule-converter).
+# The converters are their own images (services/*/Dockerfile). Only the CAD converter's manifest is let in:
+# `npm ci` needs every workspace of the root package.json to have one.
 services/
+!services/cad-converter/package.json
 
 # Tests: neither built nor shipped. nest build would compile any *.test.ts under src into dist.
 e2e/

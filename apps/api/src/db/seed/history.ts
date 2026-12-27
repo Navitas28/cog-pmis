@@ -150,7 +150,8 @@ export async function seedProgress(tx: Tx, ctx: SeedCtx, projectId: string, acts
   for (const [month, value] of [...valueByMonth.entries()].sort()) {
     const monthEnd = addDays(new Date(`${month}-01T00:00:00Z`), 31);
     monthEnd.setUTCDate(0);
-    const billDate = monthEnd;
+    // The month still running is billed up to today, so its work is never counted without its cost.
+    const billDate = monthEnd > today ? today : monthEnd;
     const add = (direction: string, basis: string, amount: number, date: Date, reference: string) => {
       if (date <= today) cash.push({ tenantId: ctx.tenantId, projectId, direction, basis, amount: amount.toFixed(2), txnDate: iso(date), reference });
     };

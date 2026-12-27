@@ -74,6 +74,8 @@ describe("deleting a company from the command line", () => {
     expect(summary).toMatchObject({ id: navkar, name: "Navkar Infra Builders", projects: 2 });
     expect(summary.people).toBeGreaterThan(3);
     const before = await holdings(navkar);
+    // The seed stores the sample design files too; they are the company's files like the two put below.
+    const [{ n: seededFiles }] = await rows<{ n: string }>(`select count(*) as n from design_versions where tenant_id = $1 and ready`, [navkar]);
     // The demo company fills most tables, so the deletion is tried on real data rather than an empty company.
     expect(Object.keys(before).length).toBeGreaterThan(30);
     const othercoBefore = await holdings(otherco);
@@ -108,7 +110,7 @@ describe("deleting a company from the command line", () => {
     expect(done.rows.otp_challenges).toBe(1);
     expect(done.rows.login_failures).toBe(1);
     expect(done.jobs).toBe(2);
-    expect(done.files).toBe(2);
+    expect(done.files).toBe(2 + Number(seededFiles));
 
     expect(await holdings(navkar)).toEqual({});
     expect(await rows(`select id from tenants where id = $1`, [navkar])).toEqual([]);

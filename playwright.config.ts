@@ -1,7 +1,7 @@
 import { defineConfig, type Project } from "@playwright/test";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { converterUrl } from "./e2e/converter";
+import { cadConverterUrl, converterUrl } from "./e2e/converter";
 
 /**
  * End-to-end tests start their own stack (docs/backlog-shortcuts.md A2): a fresh `pmis_e2e` database on the local
@@ -44,6 +44,8 @@ const apiEnv = {
   // The GST lookup is answered by a stand-in (e2e/fake-gst-provider.mjs), never by the real provider.
   GST_LOOKUP_API_KEY: "e2e-fake-key",
   NODE_OPTIONS: `--import ${pathToFileURL(path.resolve(__dirname, "e2e/fake-gst-provider.mjs")).href}`,
+  // The CAD converter from docker compose (ADR 0037); without it drawings are not prepared and the viewer specs skip.
+  CAD_CONVERTER_URL: cadConverterUrl(),
   JOBS_WORKERS: "true",
   JOBS_POLL_SECONDS: "1",
   // A fixed test key for secrets sealed in job payloads (ADR 0020).
@@ -52,8 +54,8 @@ const apiEnv = {
 
 const external = process.env.E2E_BASE_URL;
 
-/** The 3D space specs (ADR 0027): their flows and their screenshot tests. */
-const SPACE_SPECS = /space\.spec\.ts$/;
+/** The WebGL specs: the 3D space (ADR 0027) and the drawing viewer of the design module (ADR 0036), flows and screenshot tests. */
+const SPACE_SPECS = /(space|design-viewer)\.spec\.ts$/;
 
 /**
  * Chrome for the 3D space: WebGL drawn in software by SwiftShader through ANGLE, so a frame is the same pixels on any

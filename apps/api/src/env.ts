@@ -23,6 +23,8 @@ const LOCAL_DEV_DEFAULTS: Record<string, string> = {
   JOBS_POOL_MAX: "2",
   // The schedule converter from docker compose (ADR 0025); when it is not running, MS Project XML still imports.
   SCHEDULE_CONVERTER_URL: "http://localhost:9095",
+  // The CAD converter from docker compose (ADR 0037); when it is not running, drawings still upload and download.
+  CAD_CONVERTER_URL: "http://localhost:9096",
 };
 
 /** The repo root: the directory whose package.json declares the npm workspaces. */
@@ -97,6 +99,20 @@ function timeoutFrom(env: NodeJS.ProcessEnv, name: string, fallback: number, max
   return t ? Number(t) : fallback;
 }
 
+/** A converter service's address, without its trailing slash; null when unset. Throws on a value that is not a URL. */
+function serviceUrlFrom(env: NodeJS.ProcessEnv, name: string): string | null {
+  const raw = env[name]?.trim();
+  if (!raw) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`${name} must be an http or https URL, not "${raw}"`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`${name} must be an http or https URL, not "${raw}"`);
+  return raw.replace(/\/+$/, "");
+}
+
 /** How long the API waits for the schedule converter by default: a little longer than the converter's own limit. */
 export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
 
@@ -107,19 +123,7 @@ export const SCHEDULE_CONVERTER_TIMEOUT_MS = 90_000;
  * URL or a number, so the API refuses to start.
  */
 export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
-  const raw = env.SCHEDULE_CONVERTER_URL?.trim();
-  let url: string | null = null;
-  if (raw) {
-    let parsed: URL;
-    try {
-      parsed = new URL(raw);
-    } catch {
-      throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(`SCHEDULE_CONVERTER_URL must be an http or https URL, not "${raw}"`);
-    url = raw.replace(/\/+$/, "");
-  }
-  return { url, timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
+  return { url: serviceUrlFrom(env, "SCHEDULE_CONVERTER_URL"), timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
 }
 
 /** How long one GST lookup may take by default: the provider's own answers are slow, about six seconds. */
@@ -139,4 +143,16 @@ export function gstLookupConfig(env: NodeJS.ProcessEnv = process.env): { apiKey:
   const host = env.GST_LOOKUP_API_HOST?.trim() || GST_LOOKUP_DEFAULT_HOST;
   if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error(`GST_LOOKUP_API_HOST must be a host name such as ${GST_LOOKUP_DEFAULT_HOST}, not "${host}"`);
   return { apiKey: env.GST_LOOKUP_API_KEY?.trim() || null, host, timeoutMs: timeoutFrom(env, "GST_LOOKUP_TIMEOUT_MS", GST_LOOKUP_TIMEOUT_MS, 6) };
+}
+
+/** How long the API waits for the CAD converter by default: a little longer than the converter's own limit of 120 s. */
+export const CAD_CONVERTER_TIMEOUT_MS = 150_000;
+
+/**
+ * CAD_CONVERTER_URL: the cad-converter service (ADR 0037), for example http://localhost:9096. Optional: without it,
+ * drawings upload and download, and the version says the preview is not available.
+ * CAD_CONVERTER_TIMEOUT_MS: how long one derivation may take. Throws on a value that is not a URL or a number.
+ */
+export function cadConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
+  return { url: serviceUrlFrom(env, "CAD_CONVERTER_URL"), timeoutMs: timeoutFrom(env, "CAD_CONVERTER_TIMEOUT_MS", CAD_CONVERTER_TIMEOUT_MS, 7) };
 }

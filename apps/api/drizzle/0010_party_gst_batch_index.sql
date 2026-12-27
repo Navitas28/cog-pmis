@@ -1,1 +1,0 @@
-CREATE INDEX "parties_gst_batch" ON "parties" USING btree ("tenant_id","gst_lookup_batch_id") WHERE "parties"."gst_lookup_batch_id" is not null;

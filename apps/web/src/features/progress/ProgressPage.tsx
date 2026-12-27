@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { formatChainage, formatChainageRange } from "@pmis/shared";
-import { ChevronDown, ChevronRight, ClipboardCheck, MapPin, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardCheck, MapPin, NotebookPen, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PhotoViewer } from "@/components/media/PhotoViewer";
 import { Page } from "@/components/Page";
@@ -16,6 +16,8 @@ import { formatDate, formatMoneyShort, formatPercent, formatQty } from "@/lib/fo
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationProgress, LocationProgressResponse, ProgressCurve, ProgressEntryRow } from "@/lib/types";
 import { mediaUrl } from "@/lib/uploads";
+import { DailyNoteModal } from "@/features/daily-report/DailyNoteModal";
+import { DailyProgressChart } from "@/features/daily-report/DailyProgressChart";
 import { RecordProgressDrawer } from "./RecordProgressDrawer";
 
 export function ProgressPage() {
@@ -32,6 +34,8 @@ export function ProgressPage() {
     queryFn: () => api.get<ProgressEntryRow[]>(`/projects/${projectId}/progress-entries?limit=30${selected ? `&locationNodeId=${selected.id}` : ""}`),
   });
   const [record, setRecord] = useState<{ locationId: string | null } | null>(null);
+  const [noting, setNoting] = useState(false);
+  const navigate = useNavigate();
 
   if (project.isLoading || locations.isLoading) return <PageLoading />;
   if (project.error || locations.error) return <ErrorNote error={project.error ?? locations.error} />;
@@ -50,11 +54,21 @@ export function ProgressPage() {
       title={L("progress")}
       subtitle={`Weighted by value, as of ${formatDate(data.asOf)}`}
       actions={
-        can("progress", "create") && (
-          <Button variant="primary" onClick={() => setRecord({ locationId: selected?.id ?? null })}>
-            <Plus className="size-4" /> Record {inSentence(L("progress_entry"))}
-          </Button>
-        )
+        <>
+          <Link to="/projects/$projectId/daily-report" params={{ projectId }} className="inline-flex">
+            <Button variant="ghost">{L("daily_report")}</Button>
+          </Link>
+          {can("progress", "create") && (
+            <>
+              <Button onClick={() => setNoting(true)}>
+                <NotebookPen className="size-4" /> {L("daily_note")}
+              </Button>
+              <Button variant="primary" onClick={() => setRecord({ locationId: selected?.id ?? null })}>
+                <Plus className="size-4" /> Record {inSentence(L("progress_entry"))}
+              </Button>
+            </>
+          )}
+        </>
       }
     >
       <DataGapBanner area="progress" />
@@ -73,6 +87,8 @@ export function ProgressPage() {
           </CardBody>
         </Card>
       )}
+
+      <DailyProgressChart projectId={projectId} onPick={(date) => void navigate({ to: "/projects/$projectId/daily-report", params: { projectId }, search: { date } })} />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
@@ -115,6 +131,7 @@ export function ProgressPage() {
         </Card>
       </div>
 
+      {noting && <DailyNoteModal projectId={projectId} date={data.asOf} onClose={() => setNoting(false)} />}
       {record && <RecordProgressDrawer projectId={projectId} vertical={project.data!.vertical} initialLocationId={record.locationId} onClose={() => setRecord(null)} />}
     </Page>
   );

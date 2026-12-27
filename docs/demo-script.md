@@ -230,6 +230,13 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
 - As `pm@navkar.demo`: close it, or send it back with what is still wrong. The history keeps every step.
 - "PDF report": counts, then each snag with the photos of the defect beside the photos of the fix, to send to the customer. "Excel" gives the list.
 
+## 5d. Design files and the freeze (3 minutes) - `pm@navkar.demo`, then `qs@navkar.demo`, Whitefield Residences
+
+1. As the project manager open Design. The tabs (Drawings, Specifications, Models) are there, empty; "Working drawings" is a sub-folder of Drawings. Upload any PDF into Drawings and give it a type.
+2. The file opens in the viewer as V1, draft. Upload a second PDF as a new version; the version list shows V2 and V1. The project manager cannot approve it: someone else has to.
+3. Sign in as Meera Iyer (`qs@navkar.demo`). Her task list has "Review DSG-001 V2". Reject it with a reason (the uploader gets a rework task), then approve the version that follows, or approve it straight away to move on.
+4. On the Design list the file shows V2 and Approved; the V2 badge opens the previous versions. Freeze the design: the status chip turns to Design frozen and uploads and folder changes disappear. Reopen it with a reason and open History to see both entries.
+
 ## 6. Road (4 minutes) - SH-17 Widening
 
 - Locations: package split into stretches by chainage; layers (subgrade, GSB, WMM, DBM, BC).

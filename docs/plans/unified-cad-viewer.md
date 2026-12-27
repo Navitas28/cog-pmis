@@ -1,8 +1,9 @@
 # Unified CAD viewer and import: build plan
 
 Date: 2026-12-17. Status: proposed, for the product owner's review.
+Slice 0 done on `daily-report` (2026-12-18): freeze locks, storage deletes after commit, daily sweep, labels, DWG removed from the browser, e2e moved to `e2e/design-viewer.spec.ts`. Shortcut numbers in this plan run one lower than `docs/shortcuts.md`, where the daily report took 145 (design is 146 to 152 there, and the interim rows are 153 and 154).
 Written against `origin/main` at 56d3ce2 (the local `main` checkout was behind it) and `origin/feature/design-module` at 12878f8 (PR #13).
-Serves two screens with one capability: the 3D space (ADR 0027, `docs/plans/3d-project-space.md`, `docs/plans/3d-space-phase-a*.md`) and the design module (PR #13: ADR 0035 and 0036, `docs/plans/design-module.md`).
+Serves two screens with one capability: the 3D space (ADR 0027, `docs/plans/3d-project-space.md`, `docs/plans/3d-space-phase-a*.md`) and the design module (PR #13: ADR 0043 and 0036, `docs/plans/design-module.md`).
 Un-pauses backlog H1 (2D CAD plans, DWG and DXF) and covers H2 (IFC, optional), with H5 (documents in the node panel) along the way.
 
 ## 0. Fixed decisions (product owner, 2026-12-17)
@@ -64,7 +65,7 @@ Un-pauses backlog H1 (2D CAD plans, DWG and DXF) and covers H2 (IFC, optional), 
 |---|---|
 | `@mlightcad/libredwg-web`, `apps/web/src/features/design/dwg-to-dxf.ts`, the `libredwgWasm()` plugin in `apps/web/vite.config.ts` | GPL in browsers (decision 1); the WASM is also emitted twice (plugin plus Vite's own asset). |
 | `dxf-viewer`, `DxfViewerPane.tsx`, `dxf-worker.ts` | Second three copy in two chunks (decision 3); replaced in slice 3. |
-| The sidebar spacing change in `apps/web/src/components/AppShell.tsx` (`space-y-px`, `py-[0.125rem]`) | Global change unrelated to the design module. |
+| The sidebar spacing change in `apps/web/src/components/AppShell.tsx` (`space-y-px`, `py-[0.125rem]`) | Global change unrelated to the design module. Later: the Design and Daily report entries made the navigation too tall for a laptop screen, so it is tighter on screens up to 1000px high only. |
 | `chokidar` in `apps/api/package.json` devDependencies | Nothing in the branch imports it. |
 | Literal "Client rejected", "Design", "Design frozen", "Rejected by the customer" in UI code | Must resolve through labels (`customer`, `design`). |
 
@@ -265,7 +266,7 @@ Scope (on `feature/design-module`, retargeted to `main` since its base `order-an
 - A daily pg-boss sweep job for unfinished uploads older than a day and orphan prefixes (pays the second half of 151).
 - Labels: "Client rejected", "Rejected by the customer", "Design", "Design frozen", "Design review", "Design pending" through `L("customer")` and `L("design")` in `packages/shared/src/design.ts` and the design pages.
 - Remove `@mlightcad/libredwg-web`, `dwg-to-dxf.ts` and the vite plugin; DWG downloads (shortcut 153); rewrite ADR 0036 as DXF-only interim; keep `dxf-viewer` (shortcut 152).
-- Revert the AppShell spacing change; drop `chokidar`.
+- Revert the AppShell spacing change (replaced by a tighter spacing on short screens only, needed by the longer navigation); drop `chokidar`.
 - Move the DXF e2e into `e2e/design-viewer.spec.ts` under the SwiftShader projects with a screenshot.
 Acceptance:
 - API test: a freeze racing a decision and an upload completion (two connections, deliberate interleaving) never leaves a frozen design with an unapproved latest version.
@@ -298,11 +299,37 @@ How results change the plan:
 | Unitless drawings common | The placement screen guesses from extents and asks; no silent default. |
 
 Acceptance: `report.md` exists for every sample with every measure above, and this plan is revised with the findings before slice 3 starts.
+
+#### Findings (22 December 2026)
+
+Profiled after slices 2 and 3 were built, with `node services/cad-converter/profile.mjs <folder>` through the running converter.
+The reports name the client's files, so they stay in the gitignored `out/cad-profile/`.
+Five sheets, each as DWG and as the DXF made from it.
+
+| Sheet | DWG release | DWG MB | Convert, s | Drawing MB (gzip) | Paths | Regions | Regions with a label |
+|---|---|---|---|---|---|---|---|
+| Basement | AC1015 | 1.2 | 2.8 | 4.7 (0.9) | 10,189 | 4,423 | 1% |
+| Ground floor | AC1018 | 2.1 | 3.3 | 10.9 (2.8) | 50,145 | 6,614 | 3% |
+| First floor | AC1018 | 1.7 | 3.1 | 8.4 (2.3) | 46,455 | 5,118 | 4% |
+| Typical floor | AC1018 | 5.0 | 7.6 | 19.9 (4.8) | 170,142 | 7,403 | 3% |
+| Terrace | AC1018 | 0.7 | 2.1 | 0.9 (0.2) | 7,056 | 942 | 23% |
+
+- Every DWG converts in LibreDWG, so the ODA trigger is not met.
+  The DXF files were refused at first because they start with a comment; that is fixed.
+- Only the terrace sheet says its unit (millimetres), so the placement screen must keep asking.
+- No paper space layouts and no xrefs.
+- Most sheets hold several groups of geometry (1 to 12), so the clip box stays.
+- Layer names are ad hoc (`WALL`, `DOOR`, `TEXT-1`), following neither AIA nor ISO 13567.
+- Room names are in TEXT and MTEXT, with no block attributes.
+- Closed outlines carry labels in 1 to 23% of cases, so picking inside and names from the drawing matter more than closed polylines.
+- REGION entities (up to 570 a sheet) are not drawn (shortcut 157).
+
+Not done: the parser bake-off (the converter's own parser was built in slice 2) and the comparison with the client's PDFs (no PDFs were provided).
 Risk: low to do, high in what it may reveal.
 
 ### Slice 2 - Server conversion and derived files
 
-Scope: `services/cad-converter/` (server, normaliser chosen in slice 1, region extraction v1, thumbnail), `packages/shared/src/cad-drawing.ts`, `packages/shared/src/cad/tessellate.ts`, `apps/api/src/design/cad/*`, `design_derivations` and `design_artifacts` (migration `0006_design_derivations.sql`), storage keys, derived route, `env.ts` (`CAD_CONVERTER_URL`), `docker-compose.yml`, `.railway/railway.ts`, `docs/plans/docker-deployment.md` sections 5, 7, 8 and 13, ADR 0037.
+Scope: `services/cad-converter/` (server, normaliser chosen in slice 1, region extraction v1, thumbnail), `packages/shared/src/cad-drawing.ts`, `packages/shared/src/cad/tessellate.ts`, `apps/api/src/design/cad/*`, `design_derivations` and `design_artifacts` (migration `0009_design_derivations.sql`), storage keys, derived route, `env.ts` (`CAD_CONVERTER_URL`), `docker-compose.yml`, `.railway/railway.ts`, `docs/plans/docker-deployment.md` sections 5, 7, 8 and 13, ADR 0037.
 The design file page shows the derivation status ("Preparing the drawing", failed with the reason and "Try again"), and the list shows thumbnails.
 DWG then opens in the interim viewer through `converted.dxf` (shortcut 153 paid).
 Acceptance:
@@ -311,6 +338,8 @@ Acceptance:
 - One integration test against the real converter when `CAD_CONVERTER_URL` answers.
 - Playwright: upload a DWG fixture, see "Preparing the drawing", then the drawing.
 Risk: medium (LibreDWG build, Railway memory).
+
+> **Slices 2 and 3 done (2026-12-18).** Built as written, with these differences: the drawing document has no `blocks` or `inserts` (the converter expands them) and gains `areas`; DWG is read by LibreDWG as WebAssembly in a worker thread, not `dwg2dxf` under `prlimit` (ADR 0037); the migration is `0010_design_derivations.sql`; existing versions are queued at API start; the 3D space shows a notice without WebGL and keeps its table; picking (`RegionIndex`) is built and tested but no screen uses it yet. Not done: the list thumbnails, the speed measurements of the acceptance list (the viewer's were taken on 2026-12-24, recorded in ADR 0038), a DWG fixture committed for tests (client files stay out of the repo; the real-DWG test runs where `docs/samples/cad` exists). Plan shortcut numbers 152 to 158 are 153 to 160 in `docs/shortcuts.md`; 153 and 154 are paid.
 
 ### Slice 3 - Shared R3F renderer replacing `dxf-viewer`
 
@@ -324,6 +353,8 @@ Acceptance:
 - The largest sample opens in under 3 s after the derivation is ready and pans smoothly on the development laptop (measured and recorded in ADR 0038).
 Risk: medium (text quality and performance on big sheets).
 
+> **Slice 4 done (2026-12-18).** Migration `0011_design_file_nodes.sql`; the files of a location come from `GET .../design/files?node=` (the location and everything below it through `ltree`); the panel counts them from that list rather than from the node summary (shortcut 161, which replaces 106); the link picker is on the file page (`Link` / `Change links`). Tested in `apps/api/test/design-nodes.test.ts` and in `e2e/design-viewer.spec.ts`.
+
 ### Slice 4 - Node links, Drawings tab, Open in 3D
 
 Scope: `design_file_nodes` (migration), routes `PUT /projects/:projectId/design/files/:id/nodes` and `GET /projects/:projectId/design/files?node=:nodeId` (node and subtree via `ltree`), link picker on the design file page, Drawings tab in `NodePanel.tsx` (thumbnail, name, latest status, link to the file), drawing count in the node summary, `OpenIn3dLink` taking `search` (`node`, later `plan`), label `drawing`.
@@ -334,6 +365,8 @@ Acceptance:
 Pays back 106 (H5).
 Risk: low.
 
+> **Slice 5 done in part (2026-12-18).** Done: migration `0012_model_placements.sql`, `space-frame.ts` and `cad-placement.ts` in shared, `GET/PUT/DELETE /projects/:id/space/plans`, the placement card and modal on the file page, `CadPlanLayer`, the Plans toggle and the `plans` URL param, ADR 0039, tests (math, API, e2e screenshot). Not done: holes in footprints in `massing.ts` (shortcut 110 stays), a seeded typical plan for the plan's screenshot (the e2e places the seeded staircase drawing instead), the unit-test of the frame round trip in shared (it stays in the web tests through the re-export). Shortcuts 162 and 163 are new.
+
 ### Slice 5 - Plan on a level, with reference points
 
 Scope: `reference_points`, `model_placements`, `model_placement_levels` (migration), `packages/shared/src/space-frame.ts` (moved from `apps/web/src/features/space/geometry/frame.ts`, which re-exports it), `packages/shared/src/cad-placement.ts`, `apps/api/src/space/plans/` (placement service and controller), `GET /projects/:projectId/space/plans`, "Place on levels" from the design file page (units, clip box, two reference points, level range), `CadPlanLayer` in `Scene.tsx`, a `plan` param in `url-state.ts`, a plans toggle in the space chrome, holes drawn in `massing.ts` (110); ADR 0039.
@@ -342,6 +375,8 @@ Acceptance:
 - API test: a placement on levels 1 to 9 lists nine levels; reference points are shared by a second placement on the same column; a placement on a corridor project is refused (pack kind).
 - Playwright screenshot: the seeded typical plan on an isolated level lines up with the footprint at the top camera preset.
 Risk: medium (the placement screen's usability).
+
+> **Slice 6 done in part (2026-12-18).** Migrations `0013_model_mappings.sql` and `0014_placement_pattern.sql`; shared `cad-regions.ts` (names, pattern, matching); `GET/PUT /space/plans/:id/mapping` and `POST /space/plans/:id/update`; the mapping screen (layer roles, pattern, per level region to node) and "Update to V3" on the placement card; region prisms in `Regions.tsx`. Not done: 6b (`plan_regions` and the pick-inside tool), holes (shortcut 110), the pack-wide check of a typical plan on levels 1 to 9 with a real DWG (the tests use a fixture and the seeded staircase drawing). Shortcuts 107 and 108 are reworded, 164 is new.
 
 ### Slice 6 - Regions and model mapping
 
@@ -355,6 +390,8 @@ Acceptance (backlog H1):
 - Playwright screenshot of an isolated level coloured by progress per region.
 Pays back 107, 108 (DXF and DWG), 110.
 Risk: medium to high (real drawings are messy; slice 1 sets the expectation).
+
+> **Slice 6b done (2026-12-18).** Pick-inside (`faces.ts`, `PickInsidePanel.tsx`), `plan_regions` (migration `0015_plan_regions.sql`), `POST/DELETE /space/plans/:id/regions`, the label rule in the converter (version 2). Tested on the real first floor sheet: 30 rooms picked in 8 s, 30 valid shapes written whose areas equal the picked areas; see ADR 0039 for what the layers and openings do to the result. Not done: a flat-level region for repeated room names (shortcut 166) and holes (110).
 
 ### Slice 7 - PDF pages and pins
 

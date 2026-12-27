@@ -374,7 +374,7 @@ function ProjectNav({ projectId }: { projectId: string }) {
             key={key ?? `loose-${index}`}
             role={key ? "group" : undefined}
             aria-label={key ? L(key) : undefined}
-            className={cn(index > 0 && "mt-3")}
+            className={cn(index > 0 && "mt-3 [@media(max-height:1000px)]:mt-1")}
           >
             {key &&
               (collapsed ? (
@@ -399,7 +399,7 @@ function ProjectNav({ projectId }: { projectId: string }) {
                 </button>
               ))}
             {open && (
-              <div id={listId} className="space-y-0.5">
+              <div id={listId} className="space-y-0.5 [@media(max-height:1000px)]:space-y-0">
                 {section.items.map((item) => (
                   <NavItem
                     key={item.to}
@@ -567,7 +567,8 @@ function NavItem({
       title={collapsed && typeof children === "string" ? children : undefined}
       className={cn(
         // Selected shows as the pastel fill; the outline is for keyboard focus only.
-        "flex items-center gap-3 rounded-xl py-1.5 text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+        // Tighter on a laptop-height screen, so the whole navigation still fits above the footer.
+        "flex items-center gap-3 rounded-xl py-1.5 text-[0.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-brand-500 [@media(max-height:1000px)]:py-[3px]",
         collapsed ? "justify-center" : "px-3",
         active
           ? "bg-brand-50 font-medium text-brand-600"

@@ -48,6 +48,8 @@ export const MODULES = [
   { key: "client_payments", labelKey: "client_payment", labelForm: "many", actions: ["view", "create"], help: "{client_payment:many} received against {client_invoice:many}" },
   { key: "cash", labelKey: "cash_flow", labelForm: "one", actions: ["view"], help: "{cash_flow} and {cash_forecast}" },
   { key: "snags", labelKey: "snag", labelForm: "many", actions: ["view", "create", "edit", "delete", "approve", "reject", "export"], help: "{snag:many}: create raises your own, edit covers other people's, approve closes, reject sends back" },
+  { key: "design", labelKey: "design", labelForm: "one", actions: ["view", "create", "edit", "delete", "approve", "reject"], help: "{design} files and versions: create uploads, edit renames and moves, approve marks reviewed, approves and records a {customer} rejection, reject sends back" },
+  { key: "design_freeze", labelKey: "design_freeze", labelForm: "one", actions: ["view", "edit"], help: "Freeze the {design} when every file is approved, and reopen it" },
   { key: "periods", labelKey: "period_review", labelForm: "many", actions: ["view", "create", "edit", "export"], help: "{period:many}, {target:many}, {period_review:many} and their reports" },
   { key: "tasks", labelKey: "task", labelForm: "many", actions: ["view", "edit"], help: "Everyone changes their own {task:many}; edit covers other people's" },
   { key: "settings", labelKey: "company_settings", labelForm: "one", actions: ["view", "edit"], help: "{company_settings} and {approval} workflows" },
@@ -146,6 +148,8 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
       client_payments: every("client_payments"),
       cash: ["view"],
       snags: every("snags"),
+      design: every("design"),
+      design_freeze: every("design_freeze"),
       periods: every("periods"),
       tasks: ["view", "edit"],
       settings: ["view"],
@@ -170,6 +174,8 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
       cash: ["view"],
       // Raises snags and records the fix for vendors, who do not sign in; closing them is left to the project manager.
       snags: ["view", "create", "edit", "export"],
+      // Sees the drawings; reviewing and freezing them belong to the project manager and the design team.
+      design: ["view"],
       periods: ["view", "export"],
       tasks: ["view"],
       settings: ["view"],

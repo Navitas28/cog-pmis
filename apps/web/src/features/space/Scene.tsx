@@ -1,4 +1,5 @@
-import { type CrossSection, formatChainage, type SpaceMode, type SpaceModel, type SpaceNode, type TimelineAi, type TimelineFrame } from "@pmis/shared";
+import { WebGLGate } from "@/components/webgl/WebGLGate";
+import { type CrossSection, formatChainage, type PlacementView, type SpaceMode, type SpaceModel, type SpaceNode, type TimelineAi, type TimelineFrame } from "@pmis/shared";
 import { Bvh, ContactShadows, Environment, Grid, Lightformer, Line } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, N8AO, Outline, SMAA } from "@react-three/postprocessing";
@@ -9,6 +10,8 @@ import type { Labeler } from "@/features/project/progress-colors";
 import { cn } from "@/lib/cn";
 import { useLabels } from "@/lib/labels";
 import { Building, subtreeLevels } from "./Building";
+import { PlanLayers } from "./PlanLayers";
+import { Regions } from "./Regions";
 import { CameraRig } from "./CameraRig";
 import { FLOATING_SHADOW } from "./scene-utils";
 import { type LocalPoint, toLocal, type Vec3 } from "./geometry/frame";
@@ -62,6 +65,9 @@ export interface SceneProps {
   labelRoom?: number;
   /** Pixels covered by controls at the top and the bottom of the canvas (CameraRig); none by default. */
   insetY?: readonly [number, number];
+  /** Plans placed on levels, and whether to show them on every level (else only on the isolated one). Buildings only. */
+  plans?: PlacementView[];
+  showPlans?: boolean;
 
   // ---------- Roads only (model.space.kind "corridor") ----------
   /** Vertical exaggeration of the layer thicknesses (1 = true scale); default ROAD_EXAGGERATION. */
@@ -110,7 +116,7 @@ const CONTACT_Y = -0.015;
  * environment maps), a soft key light with shadows, contact shadows, ambient occlusion and an outline on hover and
  * selection over a neutral ground with a soft grid. Draws the building stack from the model with labels that ride along.
  */
-function BuildingScene({ model, frame, ai, mode, view, reframe, explode, settings, selectedId, onSelect, isolatedId, onIsolate, onReady, children, rightInset, labelRoom, insetY }: SceneProps): ReactNode {
+function BuildingScene({ model, frame, ai, mode, view, reframe, explode, settings, selectedId, onSelect, isolatedId, onIsolate, onReady, children, rightInset, labelRoom, insetY, plans, showPlans }: SceneProps): ReactNode {
   const L = useLabels();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -140,6 +146,37 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
   );
 
   const prisms = useMemo(() => (model.origin ? buildMassing(model.nodes, model.space, model.origin) : []), [model]);
+  // Regions of placed plans (nodes shaped from a DXF region): drawn on isolated levels, and on the level of a selected region.
+  const regionNodes = useMemo(() => model.nodes.filter((n) => n.shape?.source === "dxf" && n.shape.footprint), [model.nodes]);
+  const regionLevels = useMemo(() => {
+    const nodeById = new Map(model.nodes.map((n) => [n.id, n]));
+    const out = new Set<string>(isolatedId ? subtreeLevels(isolatedId, prisms, nodeById) : []);
+    const levels = new Set(prisms.map((p) => p.nodeId));
+    for (const id of [selectedId, isolatedId]) {
+      if (!id || !regionNodes.some((r) => r.id === id)) continue;
+      for (let n = nodeById.get(nodeById.get(id)?.parentId ?? ""); n; n = n.parentId ? nodeById.get(n.parentId) : undefined) {
+        if (levels.has(n.id)) {
+          out.add(n.id);
+          break;
+        }
+      }
+    }
+    return out;
+  }, [isolatedId, selectedId, prisms, model.nodes, regionNodes]);
+  // Plans show on the isolated node's levels, else on every level with the toggle, else on the top level of each column.
+  const planLevels = useMemo(() => {
+    // Something shown on its own keeps only its own plans: the others would be drawn over it.
+    if (isolatedId) return subtreeLevels(isolatedId, prisms, new Map(model.nodes.map((n) => [n.id, n])));
+    if (showPlans) return new Set(prisms.map((p) => p.nodeId));
+    // Prisms come bottom up within a column, so the last of each column is its top.
+    return new Set(new Map(prisms.map((p) => [p.columnId, p.nodeId])).values());
+  }, [showPlans, isolatedId, prisms, model.nodes]);
+  // Walls stand up only when one level is on its own: on a stack they would be buried in the level above.
+  const wallLevel = useMemo(() => {
+    if (!isolatedId) return null;
+    const ids = [...subtreeLevels(isolatedId, prisms, new Map(model.nodes.map((n) => [n.id, n])))];
+    return ids.length === 1 ? ids[0]! : null;
+  }, [isolatedId, prisms, model.nodes]);
   const nodeById = useMemo(() => new Map(model.nodes.map((n) => [n.id, n])), [model.nodes]);
   const site = useMemo<Vec3[] | null>(() => (model.origin && model.site ? model.site.coordinates[0]!.map((p) => toLocal(model.origin!, p as [number, number])).map(([x, y]) => [x, 0.02, -y]) : null), [model]);
 
@@ -171,6 +208,7 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
       data-ready={ready ? "true" : "false"}
       onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
     >
+      <WebGLGate fallback={<NoWebGL />}>
       <Canvas
         frameloop="demand"
         shadows={{ type: PCFShadowMap }}
@@ -214,6 +252,26 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
             onMesh={onMesh}
           />
         </Bvh>
+        {model.origin && regionNodes.length > 0 && (
+          <Regions
+            regions={regionNodes}
+            prisms={prisms}
+            nodes={model.nodes}
+            origin={model.origin}
+            visibleLevels={regionLevels}
+            frame={frame}
+            ai={ai}
+            mode={mode}
+            settings={settings}
+            selectedId={selectedId}
+            hoveredId={hoveredId}
+            onSelect={onSelect}
+            onHover={setHoveredId}
+            liftRef={liftRef}
+            onMesh={onMesh}
+          />
+        )}
+        {plans && plans.length > 0 && <PlanLayers projectId={model.projectId} placements={plans} prisms={prisms} visible={planLevels} walls={wallLevel} liftRef={liftRef} />}
         <ContactShadows position={[0, CONTACT_Y, 0]} scale={radius * 3} resolution={1024} blur={2.6} far={Math.max(4, radius * 0.6)} opacity={0.5} color="#2b2750" />
         <CameraRig bounds={bounds} view={view} focus={focus} reframe={reframe} insetRight={rightInset} labelRoom={labelRoom} insetY={insetY} />
         <LabelTracker items={labels} layer={labelLayer} liftRef={liftRef} fade={[radius * 5, radius * 9]} />
@@ -226,6 +284,7 @@ function BuildingScene({ model, frame, ai, mode, view, reframe, explode, setting
           }}
         />
       </Canvas>
+      </WebGLGate>
       <Labels items={labels} layer={labelLayer} onSelect={onSelect} />
       {children}
     </div>
@@ -652,6 +711,7 @@ function RoadScene(props: SceneProps): ReactNode {
       onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
       onPointerLeave={() => setHover(null)}
     >
+      <WebGLGate fallback={<NoWebGL />}>
       <Canvas
         frameloop="demand"
         dpr={[1, 2]}
@@ -725,6 +785,7 @@ function RoadScene(props: SceneProps): ReactNode {
           }}
         />
       </Canvas>
+      </WebGLGate>
       {/* Labels stack among themselves; the tooltip and fly readout float above all of them. */}
       <div className="absolute inset-0 isolate pointer-events-none">
         <Labels items={labels} layer={labelLayer} onSelect={(id) => nodeById.has(id) && onSelect(id)} />
@@ -843,4 +904,13 @@ function hoverText(hover: RoadHover, frame: TimelineFrame | null, crossSection: 
     swatch: `#${layerTint(index, crossSection.layers.length).getHexString()}`,
     detail: node ? `${status} · ${node.name}` : status,
   };
+}
+
+/** Where the canvas would be when the browser cannot draw WebGL: the table and the panels still work (ADR 0038). */
+function NoWebGL() {
+  return (
+    <div role="status" data-testid="space-no-webgl" className="grid h-full w-full place-items-center px-6 text-center text-sm text-muted">
+      This browser cannot draw the 3D view. Use the table to see the same locations.
+    </div>
+  );
 }

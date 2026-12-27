@@ -221,6 +221,8 @@ test.describe("building", () => {
     await page.getByTitle("Open Tower 2 in 3D").click();
     await waitForSpace(page);
     await expect(panelHeading(page)).toHaveText("Tower 2");
+    // Every tower has its outline, so nothing is offered as missing.
+    await expect(page.getByTestId("space-add-columns")).toHaveCount(0);
     await page.getByTestId("space-edit-model").click();
     const setup = page.getByTestId("building-setup");
     await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Closed outline");
@@ -295,6 +297,26 @@ test.describe("building", () => {
     // The floor's label in the scene shows the new figure, in the new colour.
     await expect(label).toContainText(reported.replace(/\.0%$/, "%"));
     await expect.poll(() => swatch.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(colourBefore);
+
+    // Towers added later have no outline: the view counts them and offers to add them.
+    const space = (await (await page.request.get(`/api/v1/projects/${id}/space`)).json()) as { nodes: { name: string; parentId: string | null }[] };
+    const parentId = space.nodes.find((n) => n.name === "Tower 1")!.parentId;
+    const addTower = async (name: string, code: string) => {
+      const res = await page.request.post(`/api/v1/projects/${id}/locations`, { data: { parentId, nodeType: "tower", name, code } });
+      expect(res.ok(), await res.text()).toBe(true);
+    };
+    const add = page.getByTestId("space-add-columns");
+    await addTower("Tower 2", "T-ADD-2");
+    await page.reload();
+    await expect(add).toHaveText("1 tower not placed - add");
+    await add.click();
+    await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Outline of Tower 2");
+    await setup.getByRole("button", { name: "Close setup" }).click();
+    await addTower("Tower 3", "T-ADD-3");
+    await page.reload();
+    await expect(add).toHaveText("2 towers not placed - add");
+    await add.click();
+    await expect(setup.getByRole("heading", { name: "Which tower?" })).toBeVisible();
     noErrors();
   });
 });
@@ -448,6 +470,8 @@ test.describe("screenshots @tablet", () => {
     await page.route(/\/api\/v1\/projects\/[^/]+\/space(\?.*)?$/, (route) => route.fulfill(json(road ? roadModel : buildingModel)));
     await page.route(/\/api\/v1\/projects\/[^/]+\/space\/timeline(\?.*)?$/, (route) => route.fulfill(json(road ? roadTimeline : buildingTimeline)));
     await page.route(/\/api\/v1\/projects\/[^/]+\/space\/nodes\/[^/?]+(\?.*)?$/, (route) => route.fulfill(json(road ? roadNodeSummary : buildingNodeSummary)));
+    // The fixtures' project id is not a real one, so the plans request of a building has to be answered here too.
+    await page.route(/\/api\/v1\/projects\/[^/]+\/space\/plans(\?.*)?$/, (route) => route.fulfill(json({ placements: [], referencePoints: [] })));
     const id = await projectId(page, code);
     const q = new URLSearchParams(params).toString();
     await page.goto(`/projects/${id}/space${q ? `?${q}` : ""}`);

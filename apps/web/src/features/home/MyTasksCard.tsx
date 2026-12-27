@@ -85,6 +85,15 @@ export function MyTasksCard({ projectId, withoutApprovals = false }: { projectId
                     >
                       <ChevronRight className="size-4" />
                     </Link>
+                  ) : t.managedBy === "design" && t.projectId && t.entityId ? (
+                    <Link
+                      to="/projects/$projectId/design/$fileId"
+                      params={{ projectId: t.projectId, fileId: t.entityId }}
+                      aria-label={`Open: ${t.title}`}
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-brand-600 hover:bg-brand-50"
+                    >
+                      <ChevronRight className="size-4" />
+                    </Link>
                   ) : (
                     <Button size="sm" variant="ghost" title="Mark done" aria-label={`Mark done: ${t.title}`} onClick={() => done.mutate(t.id)}>
                       <Check className="size-4" />

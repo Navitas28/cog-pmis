@@ -119,6 +119,19 @@ export class StorageService {
     }
   }
 
+  /** The immediate sub-folders under a prefix, as full prefixes ending with "/". The prefix must end with "/". */
+  async listFolders(prefix: string): Promise<string[]> {
+    if (!prefix.endsWith("/") || prefix.length < 3) throw new Error(`Refusing to list prefix "${prefix}"`);
+    const out: string[] = [];
+    let token: string | undefined;
+    do {
+      const page = await this.s3.send(new ListObjectsV2Command({ Bucket: this.config.bucket, Prefix: prefix, Delimiter: "/", ContinuationToken: token }));
+      for (const p of page.CommonPrefixes ?? []) if (p.Prefix) out.push(p.Prefix);
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  }
+
   /** Deletes every object under a prefix. The prefix must end with "/" so a sibling folder is never matched. */
   async deletePrefix(prefix: string) {
     if (!prefix.endsWith("/") || prefix.length < 3) throw new Error(`Refusing to delete prefix "${prefix}"`);
