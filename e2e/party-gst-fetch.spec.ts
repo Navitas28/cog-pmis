@@ -74,7 +74,7 @@ test("a file of 250 GSTINs imports in one go, the rest are fetched in the backgr
   const pending = page.getByRole("row").filter({ hasText: "Pending" });
   await expect(pending.first()).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: "test-results/party-gst-pending.png" });
-  await expect(page.getByRole("row").filter({ hasText: "Done" })).toHaveCount(50, { timeout: 90_000 });
+  await expect(page.getByRole("row").filter({ hasText: "Done" })).toHaveCount(250, { timeout: 90_000 });
   await expect(pending).toHaveCount(0);
   await expect(page.getByRole("row", { name: new RegExp(`${tag} Big 249`) })).toContainText(`E2E LEGAL ${rows[249]![2]}`);
   await page.screenshot({ path: "test-results/party-gst-done.png" });

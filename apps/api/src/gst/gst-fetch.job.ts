@@ -13,8 +13,6 @@ import { GstLookupClient, GstLookupError } from "./gst-lookup.client";
 export const PARTY_GST_FETCH_QUEUE = "parties.gst_fetch";
 export interface PartyGstFetchJob {
   tenantId?: string;
-  /** Set on the delayed job a cooldown queues to wake the fetch again; it is a sweep like the others. */
-  afterCooldown?: true;
 }
 /** Every six hours: finds companies with parties still pending (also after a restart or a used-up plan) and companies whose import is finished but not yet told. */
 export const PARTY_GST_FETCH_CRON = "0 */6 * * *";
@@ -78,14 +76,6 @@ export class PartyGstFetch implements OnApplicationBootstrap {
     await this.jobs.send<PartyGstFetchJob>(PARTY_GST_FETCH_QUEUE, {}).catch((e: Error) => this.log.warn(`Could not queue the start-up sweep: ${e.message}`));
   }
 
-  /**
-   * Ends a cooldown now, for an operator who has raised the plan: the next run asks the provider again. A delayed job the
-   * cooldown queued stays and only finds the work done.
-   */
-  async resume(): Promise<void> {
-    await this.db.execute(sql`update gst_fetch_cooldown set paused_until = null where id = 1`);
-  }
-
   /** Whether the provider is being left alone: a cooldown set by any instance, any process, is still running. */
   async isPaused(): Promise<boolean> {
     const res = await this.db.execute(sql`select 1 from gst_fetch_cooldown where id = 1 and paused_until > now()`);
@@ -106,7 +96,7 @@ export class PartyGstFetch implements OnApplicationBootstrap {
         returning paused_until`);
       const row = res.rows[0] as { paused_until: Date | string } | undefined;
       if (!row) return false;
-      await this.jobs.send<PartyGstFetchJob>(PARTY_GST_FETCH_QUEUE, { afterCooldown: true }, { ...inTransaction(tx), startAfter: new Date(row.paused_until) });
+      await this.jobs.send<PartyGstFetchJob>(PARTY_GST_FETCH_QUEUE, {}, { ...inTransaction(tx), startAfter: new Date(row.paused_until) });
       return true;
     });
     if (claimed) this.log.warn(`GST fetch paused for ${COOLDOWN_HOURS} hours: ${reason}`);
@@ -122,15 +112,21 @@ export class PartyGstFetch implements OnApplicationBootstrap {
     }
     // While a cooldown runs nothing can be fetched, so only the companies whose finished imports are still to be told are sent.
     const paused = await this.isPaused();
-    const tenants = (
-      await this.db.execute(sql`
-        select p.tenant_id as id from parties p where p.gst_lookup_state = 'pending' and not ${paused}
-        union
-        select p.tenant_id from parties p join import_batches b on b.id = p.gst_lookup_batch_id and b.tenant_id = p.tenant_id
-        where p.gst_lookup_batch_id is not null and p.gst_lookup_state in ('done', 'failed') and b.gst_notified_at is null
-      `)
-    ).rows as { id: string }[];
-    for (const t of tenants) await this.jobs.send<PartyGstFetchJob>(PARTY_GST_FETCH_QUEUE, { tenantId: t.id });
+    const tenants = (await this.db.execute(sql`select id from tenants order by id`)).rows as { id: string }[];
+    for (const t of tenants) {
+      if (await this.hasSweepWork(t.id, paused)) await this.jobs.send<PartyGstFetchJob>(PARTY_GST_FETCH_QUEUE, { tenantId: t.id });
+    }
+  }
+
+  /** Whether a company has parties to fetch (not while the cooldown lasts) or a finished import whose person is still to be told. */
+  private async hasSweepWork(tenantId: string, paused: boolean): Promise<boolean> {
+    const res = await this.db.execute(sql`
+      select 1 where
+        (${!paused} and exists (select 1 from parties where tenant_id = ${tenantId} and gst_lookup_state = 'pending'))
+        or exists (
+          select 1 from parties p join import_batches b on b.id = p.gst_lookup_batch_id and b.tenant_id = p.tenant_id
+          where p.tenant_id = ${tenantId} and p.gst_lookup_state in ('done', 'failed') and b.gst_notified_at is null)`);
+    return res.rows.length > 0;
   }
 
   /**
@@ -221,11 +217,11 @@ export class PartyGstFetch implements OnApplicationBootstrap {
         if (!(await this.saveProblem(tenantId, c, gstin, error.message))) await this.release(tenantId, c.id);
         return false;
       }
-      if (error.quota || /refused the key/i.test(error.message)) {
+      if (error.halts) {
         // Nothing more can be asked now: this party and the rest of the step go back to waiting, and the sweep tries later.
         await this.pause(error.message);
         await this.db.execute(sql`update parties set gst_lookup_lease_until = null where id = ${c.id} and tenant_id = ${tenantId} and gst_lookup_state = 'pending'`);
-        if (!error.quota) await this.failedTry(tenantId, c);
+        if (error.reason === "refused_key") await this.failedTry(tenantId, c);
         return true;
       }
       await this.failedTry(tenantId, c);
@@ -310,11 +306,13 @@ export class PartyGstFetch implements OnApplicationBootstrap {
         const failed = parties.filter((p) => p.gst_lookup_state === "failed");
         const flagged = parties.filter((p) => p.gst_lookup_state === "done" && p.gst_problem);
         const lines: string[] = [];
-        if (failed.length) lines.push(`${failed.length} ${noun(failed.length)} could not be fetched and stay without details: ${failed.slice(0, NOTE_LIMIT).map((p) => `${p.tax_id} (${p.name})`).join(", ")}${failed.length > NOTE_LIMIT ? ` and ${failed.length - NOTE_LIMIT} more` : ""}.`);
+        // The first NOTE_LIMIT of each group are named; for the rest the person is sent to the Parties list, which shows every state and problem.
+        const rest = (n: number) => (n > NOTE_LIMIT ? ` and ${n - NOTE_LIMIT} more, see the ${label("party", "many").toLowerCase()} list` : "");
+        if (failed.length) lines.push(`${failed.length} ${noun(failed.length)} could not be fetched and stay without details: ${failed.slice(0, NOTE_LIMIT).map((p) => `${p.tax_id} (${p.name})`).join(", ")}${rest(failed.length)}.`);
         if (flagged.length) {
           lines.push(`To check:`);
           for (const p of flagged.slice(0, NOTE_LIMIT)) lines.push(`${p.tax_id} (${p.name}): ${p.gst_problem}`);
-          if (flagged.length > NOTE_LIMIT) lines.push(`and ${flagged.length - NOTE_LIMIT} more`);
+          if (flagged.length > NOTE_LIMIT) lines.push(`and ${flagged.length - NOTE_LIMIT} more, see the ${label("party", "many").toLowerCase()} list`);
         }
         const done = parties.length - failed.length;
         const created = await this.notifications.notify(tx, {

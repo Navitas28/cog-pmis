@@ -21,13 +21,13 @@ describe("GstLookupClient", () => {
   it("asks once for a GSTIN the provider does not know, and again for failures that say nothing about it", async () => {
     const spy = reply(200, { success: false, message: "Invalid GST number! or No GST Details found " });
     const client = new GstLookupClient(config);
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ aboutGstin: true });
-    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ aboutGstin: true });
+    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ reason: "about_gstin" });
+    await expect(client.lookup("27AAPFU0939F1ZV")).rejects.toMatchObject({ reason: "about_gstin" });
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockClear();
     reply(429, {});
-    await expect(client.lookup("29AAACA0001A1Z5")).rejects.toMatchObject({ aboutGstin: false });
-    await expect(client.lookup("29AAACA0001A1Z5")).rejects.toMatchObject({ aboutGstin: false });
+    await expect(client.lookup("29AAACA0001A1Z5")).rejects.toMatchObject({ reason: "quota" });
+    await expect(client.lookup("29AAACA0001A1Z5")).rejects.toMatchObject({ reason: expect.not.stringMatching(/about_gstin/) });
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
@@ -43,31 +43,31 @@ describe("GstLookupClient", () => {
     // One GSTIN for each case: the provider's "no such registration" is kept for an hour.
     const client = new GstLookupClient(config);
     reply(403, { message: "You are not subscribed to this API." });
-    await expect(client.lookup("27AAPFU0939F1Z1")).rejects.toMatchObject({ message: "The GST lookup refused the key. You are not subscribed to this API." });
+    await expect(client.lookup("27AAPFU0939F1Z1")).rejects.toMatchObject({ reason: "refused_key", message: "The GST lookup refused the key. You are not subscribed to this API." });
     reply(429, {});
-    await expect(client.lookup("27AAPFU0939F1Z2")).rejects.toMatchObject({ aboutGstin: false });
+    await expect(client.lookup("27AAPFU0939F1Z2")).rejects.toMatchObject({ reason: "quota" });
     // A wrong path or host is not a fact about the GSTIN.
     reply(404, {});
-    await expect(client.lookup("27AAPFU0939F1Z3")).rejects.toMatchObject({ aboutGstin: false });
+    await expect(client.lookup("27AAPFU0939F1Z3")).rejects.toMatchObject({ reason: "other" });
     reply(200, { success: false, message: "Invalid GST number! or No GST Details found " });
-    await expect(client.lookup("27AAPFU0939F1Z4")).rejects.toMatchObject({ aboutGstin: true, message: "Invalid GST number! or No GST Details found" });
+    await expect(client.lookup("27AAPFU0939F1Z4")).rejects.toMatchObject({ reason: "about_gstin", message: "Invalid GST number! or No GST Details found" });
     // A fault that happens to say "not found" is still the provider's trouble.
     reply(200, { success: false, message: "API key not found" });
-    await expect(client.lookup("27AAPFU0939F1Z8")).rejects.toMatchObject({ aboutGstin: false });
+    await expect(client.lookup("27AAPFU0939F1Z8")).rejects.toMatchObject({ reason: "other" });
     // Any other "success: false" is the provider's own trouble, not a fact about the GSTIN, and is asked again.
     const odd = reply(200, { success: false, message: "Gateway busy" });
     odd.mockClear();
-    await expect(client.lookup("27AAPFU0939F1Z6")).rejects.toMatchObject({ aboutGstin: false, quota: false, message: "The GST lookup failed: Gateway busy" });
+    await expect(client.lookup("27AAPFU0939F1Z6")).rejects.toMatchObject({ reason: "other", message: "The GST lookup failed: Gateway busy" });
     // A used-up plan is told apart, so callers stop asking and try again later; it is no fact about the GSTIN either.
     const trouble = reply(200, { success: false, message: "Monthly quota exceeded" });
     trouble.mockClear();
-    await expect(client.lookup("27AAPFU0939F1Z7")).rejects.toMatchObject({ aboutGstin: false, quota: true });
+    await expect(client.lookup("27AAPFU0939F1Z7")).rejects.toMatchObject({ reason: "quota" });
     await expect(client.lookup("27AAPFU0939F1Z7")).rejects.toBeInstanceOf(GstLookupError);
     expect(trouble).toHaveBeenCalledTimes(2);
     reply(200, { success: true, data: { unknown: 1 } });
     await expect(client.lookup("27AAPFU0939F1Z5")).rejects.toBeInstanceOf(GstLookupError);
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("boom"));
-    await expect(client.lookup("27AAPFU0939F1Z6")).rejects.toMatchObject({ aboutGstin: false });
+    await expect(client.lookup("27AAPFU0939F1Z6")).rejects.toMatchObject({ reason: "other" });
   });
 
 });

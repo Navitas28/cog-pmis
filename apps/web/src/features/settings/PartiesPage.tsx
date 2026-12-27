@@ -73,8 +73,9 @@ export function PartiesPage() {
   const parties = useQuery({
     queryKey: ["parties", "all"],
     queryFn: () => api.get<PartyRow[]>("/parties"),
-    // While the background fetch has parties pending, look again every few seconds, so Pending turns into Done on its own.
-    refetchInterval: (q) => (q.state.data?.some((p) => p.gstLookupState === "pending") ? 5_000 : false),
+    // While the background fetch has parties pending, look again so Pending turns into Done on its own: every 5 seconds at first,
+    // then less often, up to 2 minutes, because on a used-up plan the fetch can wait for weeks and an open page should not ask all that time.
+    refetchInterval: (q) => (q.state.data?.some((p) => p.gstLookupState === "pending") ? Math.min(120_000, 5_000 * 2 ** Math.min(q.state.dataUpdateCount, 5)) : false),
   });
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();

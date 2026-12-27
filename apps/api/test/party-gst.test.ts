@@ -65,7 +65,7 @@ const gstLookup = {
     calls.push(g);
     if (down) throw new GstLookupError("The GST lookup did not answer in time.");
     const d = DETAILS[g] ?? (bulk.has(g) ? { legalName: `BULK ${g}`, tradeName: null, address: null, state: "Bihar", status: "Active" } : undefined);
-    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", true);
+    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", "about_gstin");
     return d;
   },
 };

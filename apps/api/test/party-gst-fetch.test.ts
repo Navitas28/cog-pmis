@@ -42,9 +42,9 @@ const gstLookup = {
   async lookup(g: string): Promise<GstDetails> {
     calls.push(g);
     await during.get(g)?.();
-    if (calls.length > allowed) throw new GstLookupError("The GST lookup limit for this plan is used up.", false, true);
+    if (calls.length > allowed) throw new GstLookupError("The GST lookup limit for this plan is used up.", "quota");
     if (timeouts) throw new GstLookupError("The GST lookup did not answer in time.");
-    if (!known.has(g)) throw new GstLookupError("No registration was found for this GSTIN.", true);
+    if (!known.has(g)) throw new GstLookupError("No registration was found for this GSTIN.", "about_gstin");
     return { legalName: `LEGAL ${g}`, tradeName: null, address: "1 Main Road", state: "Bihar", status: inactive.has(g) ? "Cancelled" : "Active" };
   },
 };
@@ -80,7 +80,7 @@ describe("background GST fetch for party imports", () => {
     timeouts = false;
     during.clear();
     // No cooldown and no delayed retry left by an earlier test.
-    await fetcher.resume();
+    await db.query("update gst_fetch_cooldown set paused_until = null where id = 1");
     await db.query(`delete from pgboss.job where name = 'parties.gst_fetch'`);
   });
 
@@ -125,7 +125,7 @@ describe("background GST fetch for party imports", () => {
     await drainJobs(app);
     expect(await count("Big", "legal_name is not null")).toBe(250);
     expect(await count("Big", "gst_lookup_state = 'pending'")).toBe(0);
-    expect(await count("Big", "gst_lookup_state = 'done'")).toBe(50);
+    expect(await count("Big", "gst_lookup_state = 'done'")).toBe(250);
     // Only the 50 are fetched by the job: the first 200 are not asked again.
     expect(calls.length).toBe(50);
     const notes = await told(id);
@@ -169,7 +169,7 @@ describe("background GST fetch for party imports", () => {
 
     // A later run, once the plan allows: everything is fetched and the importer is told.
     allowed = Infinity;
-    await fetcher.resume();
+    await db.query("update gst_fetch_cooldown set paused_until = null where id = 1");
     await fetcher.handle({});
     await drainJobs(app);
     expect(await count("Quota", "gst_lookup_state = 'pending'")).toBe(0);
@@ -420,7 +420,7 @@ describe("background GST fetch for party imports", () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0].state).toBe("created");
     expect(Math.abs(new Date(jobs[0].start_after).getTime() - row!.paused_until!.getTime())).toBeLessThan(1000);
-    expect(jobs[0].data).toEqual({ afterCooldown: true });
+    expect(jobs[0].data).toEqual({});
     expect(await count("Cool", "gst_lookup_state = 'pending'")).toBe(25);
   });
 
@@ -543,5 +543,124 @@ describe("background GST fetch for party imports", () => {
       await second.close();
       await third.close();
     }
+  });
+
+  describe("review of the first version", () => {
+    it("reverting a later import does not undo the details an earlier import's job filled", async () => {
+      const [g] = gstins(1);
+      allowed = 0;
+      const first = await dryRun([[name("Two"), "Vendor", g]]);
+      allowed = Infinity;
+      await commit(first.id);
+      await drainJobs(app);
+      expect((await states("Two"))[name("Two")]).toMatchObject({ legal_name: `LEGAL ${g}`, state: "done" });
+      // A later import changes the roles only; reverting it must leave the earlier import's details and state alone.
+      const second = await importRows([[name("Two"), "Vendor, Subcontractor", g]]);
+      const res = await admin.post(`/api/v1/imports/batches/${second.id}/revert`);
+      expect([200, 201]).toContain(res.status);
+      expect((await states("Two"))[name("Two")]).toMatchObject({ legal_name: `LEGAL ${g}`, state: "done" });
+    });
+
+    it("keeps an earlier import's fetch waiting when a later import's revert comes", async () => {
+      const [g] = gstins(1);
+      allowed = 0;
+      const first = await dryRun([[name("Waits"), "Vendor", g]]);
+      await commit(first.id);
+      expect((await states("Waits"))[name("Waits")]).toMatchObject({ state: "pending" });
+      const second = await dryRun([[name("Waits"), "Vendor, Subcontractor", g]]);
+      await commit(second.id);
+      // The party still waits for the first import's job, which is the one that tells that importer.
+      expect((await db.query(`select gst_lookup_batch_id from parties where tenant_id = $1 and name = $2`, [tenantId, name("Waits")])).rows[0].gst_lookup_batch_id).toBe(first.id);
+      expect([200, 201]).toContain((await admin.post(`/api/v1/imports/batches/${second.id}/revert`)).status);
+      expect((await states("Waits"))[name("Waits")]).toMatchObject({ state: "pending" });
+      allowed = Infinity;
+      await drainJobs(app);
+      expect((await states("Waits"))[name("Waits")]).toMatchObject({ state: "done", legal_name: `LEGAL ${g}` });
+      expect(await told(first.id)).toHaveLength(1);
+      expect(await told(second.id)).toHaveLength(0);
+    });
+
+    it("queues a row whose sheet gives a legal name when its GSTIN was not checked, and fills only what is blank", async () => {
+      const [g] = gstins(1);
+      allowed = 0;
+      const file = await xlsx([["Company name", "Roles", "GSTIN", "Legal name"], [name("Named"), "Vendor", g, "Sheet Legal Ltd"]]);
+      const up = await admin.post("/api/v1/imports/party").attach("file", file, "v.xlsx").expect(201);
+      const dry = await admin.post(`/api/v1/imports/batches/${up.body.batch.id}/dry-run`).send({ sheet: up.body.sheet, headerRow: up.body.headerRow, mapping: up.body.mapping }).expect(200);
+      expect(dry.body.warnings.join(" ")).toContain("1 GSTIN will be fetched after the import");
+      allowed = Infinity;
+      await commit(up.body.batch.id);
+      expect((await states("Named"))[name("Named")]).toMatchObject({ state: "pending", legal_name: "Sheet Legal Ltd" });
+      await drainJobs(app);
+      const row = (await db.query(`select legal_name, address, gst_lookup_state from parties where tenant_id = $1 and name = $2`, [tenantId, name("Named")])).rows[0];
+      expect(row).toMatchObject({ legal_name: "Sheet Legal Ltd", address: "1 Main Road", gst_lookup_state: "done" });
+    });
+
+    it("marks a cancelled registration of a row that had a legal name", async () => {
+      const [g] = gstins(1);
+      inactive.add(g);
+      allowed = 0;
+      const file = await xlsx([["Company name", "Roles", "GSTIN", "Legal name"], [name("Gone"), "Vendor", g, "Sheet Legal Ltd"]]);
+      const up = await admin.post("/api/v1/imports/party").attach("file", file, "v.xlsx").expect(201);
+      await admin.post(`/api/v1/imports/batches/${up.body.batch.id}/dry-run`).send({ sheet: up.body.sheet, headerRow: up.body.headerRow, mapping: up.body.mapping }).expect(200);
+      allowed = Infinity;
+      await commit(up.body.batch.id);
+      await drainJobs(app);
+      expect((await states("Gone"))[name("Gone")].gst_problem).toContain("cancelled");
+      inactive.delete(g);
+    });
+
+    it("shows a party the check settled as done, and a failed party that a new import settles as done", async () => {
+      const [a, b] = gstins(2);
+      await importRows([[name("Settled"), "Vendor", a]]);
+      expect((await states("Settled"))[name("Settled")]).toMatchObject({ state: "done", legal_name: `LEGAL ${a}` });
+      // A party whose fetch failed, imported again while the provider answers.
+      allowed = 0;
+      const first = await dryRun([[name("Retried"), "Vendor", b]]);
+      allowed = Infinity;
+      await commit(first.id);
+      await db.query(`update parties set gst_lookup_state = 'failed' where tenant_id = $1 and name = $2`, [tenantId, name("Retried")]);
+      await importRows([[name("Retried"), "Vendor, Subcontractor", b]]);
+      expect((await states("Retried"))[name("Retried")]).toMatchObject({ state: "done", legal_name: `LEGAL ${b}` });
+    });
+
+    it("gives the new GSTIN's details, not the old one's, after an import changes a GSTIN the job had filled", async () => {
+      const [oldG, newG] = gstins(2);
+      allowed = 0;
+      const first = await dryRun([[name("Swapped"), "Vendor", oldG]]);
+      allowed = Infinity;
+      await commit(first.id);
+      await drainJobs(app);
+      expect((await states("Swapped"))[name("Swapped")].legal_name).toBe(`LEGAL ${oldG}`);
+      allowed = 0;
+      const second = await dryRun([[name("Swapped"), "Vendor", newG]]);
+      allowed = Infinity;
+      await commit(second.id);
+      expect((await states("Swapped"))[name("Swapped")]).toMatchObject({ legal_name: null, state: "pending" });
+      await drainJobs(app);
+      expect((await states("Swapped"))[name("Swapped")]).toMatchObject({ legal_name: `LEGAL ${newG}`, state: "done" });
+    });
+
+    it("does not promise a fetch for a row that changes nothing and is skipped", async () => {
+      const [g] = gstins(1);
+      await importRows([[name("Same"), "Vendor", g]]);
+      await db.query(`update parties set gst_lookup_state = null, gst_lookup_gstin = null where tenant_id = $1 and name = $2`, [tenantId, name("Same")]);
+      allowed = 0;
+      const { batch } = await dryRun([[name("Same"), "Vendor", g]]);
+      expect(batch.warnings.join(" ")).not.toContain("will be fetched");
+    });
+
+    it("names ten of many problems in the notification and sends the person to the list for the rest", async () => {
+      const ids = gstins(13);
+      for (const g of ids) inactive.add(g);
+      allowed = 0;
+      const { id } = await dryRun(ids.map((g, i) => [name(`Many ${i}`), "Vendor", g]));
+      allowed = Infinity;
+      await commit(id);
+      await drainJobs(app);
+      const [note] = await told(id);
+      expect(note.body).toContain("and 3 more");
+      expect(note.body).toContain("list");
+      for (const g of ids) inactive.delete(g);
+    });
   });
 });

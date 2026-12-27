@@ -2,16 +2,17 @@ import { Injectable } from "@nestjs/common";
 import { GSTIN_CHECK_PROBLEM, isValidGstin, looksLikeGstin, normalizeGstin } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "../common/tree";
+import type { EntityDefinition } from "@pmis/shared";
 import type { GstDetails } from "../gst/gst-details";
 import { PARTY_GST_FETCH_QUEUE, type PartyGstFetchJob } from "../gst/gst-fetch.job";
-import { GstLookupClient, GstLookupError } from "../gst/gst-lookup.client";
+import { GstLookupClient, GstLookupError, type GstLookupReason } from "../gst/gst-lookup.client";
 import { inTransaction } from "../jobs/in-transaction";
 import { JobsService } from "../jobs/jobs.service";
 import { uuidArray } from "../imports/sql";
 import { partyUses } from "./party-uses";
 import { importBatches, parties } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
-import type { ValidatedRow } from "../imports/engine";
+import { sameValue, type ValidatedRow } from "../imports/engine";
 
 /** The text columns a GST lookup fills, by the field of the party that takes each. */
 const GST_FIELDS = [
@@ -37,19 +38,36 @@ function columns(values: Record<string, unknown>): Columns {
 
 /** What the batch keeps of a lookup's outcome. */
 const storedOf = (v: GstDetails | GstLookupError | undefined): Stored | undefined =>
-  v === undefined ? undefined : v instanceof GstLookupError ? { error: v.message, aboutGstin: v.aboutGstin, ...(v.quota ? { quota: true } : {}) } : { details: v };
+  v === undefined ? undefined : v instanceof GstLookupError ? { error: v.message, reason: v.reason } : { details: v };
+
+/** What a batch kept becomes the lookup's outcome again. A batch kept by the first version of the lookup has no `reason`, only `aboutGstin`. */
+const outcomeOf = (k: Stored): GstDetails | GstLookupError => ("details" in k ? k.details : new GstLookupError(k.error, k.reason ?? (k.aboutGstin ? "about_gstin" : "other")));
+
+/** Whether a row changes nothing in the party it matches, so the import skips it and never writes it. */
+const unchanged = (def: EntityDefinition, row: Record<string, unknown>, existing: Record<string, unknown> | null): boolean =>
+  !!existing && def.fields.filter((f) => f.source !== "computed" && f.key in row).every((f) => sameValue(f, row[f.key], existing[f.key]));
 
 /** The normalised GSTIN a value holds, or null when it is empty or is not shaped like one. */
 const gstinOf = (v: unknown): string | null => (typeof v === "string" && looksLikeGstin(v) ? normalizeGstin(v) : null);
 
-/** One lookup's outcome as the batch keeps it between the check and the commit. `quota`: the plan's limit was used up. */
-type Stored = { details: GstDetails } | { error: string; aboutGstin: boolean; quota?: boolean };
+/** One lookup's outcome as the batch keeps it between the check and the commit. */
+type Stored = { details: GstDetails } | { error: string; reason?: GstLookupReason; aboutGstin?: boolean };
 
 /**
  * Whether the provider has given its final word on a GSTIN: details, or "no such registration". Anything else (no
  * answer yet, a used-up plan, a timeout) is not final, and the background job asks again after the import.
  */
-const settled = (k: Stored | undefined): boolean => !!k && ("details" in k || k.aboutGstin);
+const settled = (k: Stored | undefined): boolean => !!k && ("details" in k || k.reason === "about_gstin" || (k.reason === undefined && !!k.aboutGstin));
+
+/** The fetch columns of a party that waits for nothing: after a revert, or when its GSTIN changed to one that is not looked up. */
+const NO_FETCH = { gstLookupState: null, gstLookupGstin: null, gstLookupBatchId: null, gstLookupAttempts: 0, gstLookupLeaseUntil: null, gstFilled: null } as const;
+
+/** The detail fields a GST lookup fills, with the problem; what a changed GSTIN empties. */
+const DETAIL_FIELDS = [...GST_FIELDS.map(([f]) => f), "gstProblem"] as const;
+
+/** The fields of `current` that still hold what the background job wrote (`gst_filled`): the job's work, not a person's change. */
+const stillAsWritten = (gstFilled: Record<string, string> | null | undefined, current: Record<string, unknown>): string[] =>
+  Object.entries(gstFilled ?? {}).filter(([field, written]) => current[field] === written).map(([field]) => field);
 
 const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
 /** Most lookups the check makes while the person waits; the rest are fetched by a background job after the commit (ADR 0035). */
@@ -69,55 +87,71 @@ export class PartyImportAdapter implements ImportAdapter {
 
   async load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]> {
     const rows = await db
-      .select({ id: parties.id, name: parties.name, roles: parties.roles, taxId: parties.taxId, legalName: parties.legalName, tradeName: parties.tradeName, address: parties.address, state: parties.state, gstStatus: parties.gstStatus, gstProblem: parties.gstProblem, gstLookupState: parties.gstLookupState, gstFilled: parties.gstFilled })
+      .select({ id: parties.id, name: parties.name, roles: parties.roles, taxId: parties.taxId, legalName: parties.legalName, tradeName: parties.tradeName, address: parties.address, state: parties.state, gstStatus: parties.gstStatus, gstProblem: parties.gstProblem, gstLookupState: parties.gstLookupState, gstLookupBatchId: parties.gstLookupBatchId, gstFilled: parties.gstFilled })
       .from(parties).where(eq(parties.tenantId, scope.ctx.tenantId));
-    return rows.map(({ id, gstFilled, ...values }) => {
-      // A revert asks whether people changed a party since the import. What the background job wrote is not their change: a
-      // value still as the job left it reads as the blank the import left. A value someone changed since differs, and holds the revert.
-      if (scope.phase === "revert" && gstFilled) {
-        for (const [field, written] of Object.entries(gstFilled)) if ((values as Record<string, unknown>)[field] === written) (values as Record<string, unknown>)[field] = null;
+    return rows.map(({ id, gstFilled, gstLookupBatchId, ...values }) => {
+      // A revert asks whether people changed a party since the import. What this import's background job wrote is not their
+      // change: a value still as the job left it reads as the blank the import left. A value someone changed since differs,
+      // and holds the revert. Work of another import's job is not this import's to undo, so it is left as it is.
+      if (scope.phase === "revert" && gstLookupBatchId === scope.batchId) {
+        for (const field of stillAsWritten(gstFilled, values)) (values as Record<string, unknown>)[field] = null;
       }
-      return { id, values };
+      return { id, values: { ...values, gstLookupBatchId } };
     });
   }
 
   /**
-   * The state the background fetch gets in a row's party (ADR 0035). `pending` while the GSTIN is valid, the lookup is set
-   * up, the party has no details and the provider has not given its final word, in the check or after. `null` clears an old
-   * pending when the GSTIN changed. `undefined` leaves the party's state alone: the file says nothing of its GSTIN, or
-   * nothing about it changed.
+   * What happens to the background fetch of a row's party (ADR 0035). Decided on whether the GSTIN has been checked, not on
+   * whether details are there:
+   * - `pending`: the GSTIN is valid, the lookup is set up and the provider has not given its final word. A party checked
+   *   before (done, same GSTIN) is not asked again, and one already waiting for the same GSTIN keeps its place and its import.
+   * - `done`: the check settled it (details, or no such registration), so the Parties list says so and a failed one is cleared.
+   * - `"clear"`: the GSTIN changed to one that is not looked up, so what waited for the old number does not wait any more.
+   * - `undefined`: leave the party's fetch columns as they are.
    */
-  private fetchState(row: Record<string, unknown>, existing: Record<string, unknown> | null, kept: Record<string, Stored>): { state: "pending"; gstin: string } | null | undefined {
+  private fetchState(row: Record<string, unknown>, existing: Record<string, unknown> | null, kept: Record<string, Stored>): { state: "pending" | "done"; gstin: string; changed: boolean } | "clear" | undefined {
     if (!("taxId" in row)) return undefined;
     const gstin = gstinOf(row.taxId);
     const changed = !!existing && normalizeGstin(String(existing.taxId ?? "")) !== normalizeGstin(String(row.taxId ?? ""));
-    const blankDetails = blank("legalName" in row ? row.legalName : existing?.legalName);
-    if (gstin && isValidGstin(gstin) && this.gst.configured && blankDetails && !settled(kept[gstin])) return { state: "pending", gstin };
-    return changed || existing?.gstLookupState === "pending" ? null : undefined;
+    if (gstin && isValidGstin(gstin) && this.gst.configured) {
+      const same = !!existing && !changed;
+      const was = same ? existing!.gstLookupState : null;
+      if (settled(kept[gstin])) return was === "done" ? undefined : { state: "done", gstin, changed };
+      if (was === "done" || was === "pending") return undefined;
+      return { state: "pending", gstin, changed };
+    }
+    return changed || existing?.gstLookupState === "pending" ? "clear" : undefined;
+  }
+
+  /** The party columns a row's background fetch sets, and whether it waits (`pending`). */
+  private fetchColumns(scope: ImportScope, r: PlannedRow, kept: Record<string, Stored>): Record<string, unknown> {
+    const s = this.fetchState(r.row, r.existing, kept);
+    if (s === undefined) return {};
+    if (s === "clear") return NO_FETCH;
+    // Only a party that waits belongs to this import's fetch: the job and the notification find it by this import.
+    const own = s.state === "pending" ? { gstLookupBatchId: scope.batchId, gstFilled: null } : s.changed ? { gstFilled: null } : {};
+    return { gstLookupState: s.state, gstLookupGstin: s.gstin, gstLookupAttempts: 0, gstLookupLeaseUntil: null, ...own };
   }
 
   async apply(scope: ImportScope, tx: Tx, rows: PlannedRow[]): Promise<void> {
     // The check's lookups tell which GSTINs still wait for the background job; the commit makes no provider call (ADR 0035).
     const kept = this.gst.configured ? await this.keptLookups(scope, tx) : {};
-    const queue = (r: PlannedRow) => {
-      const s = this.fetchState(r.row, r.existing, kept);
-      if (s === undefined) return {};
-      if (s === null) return { gstLookupState: null, gstLookupGstin: null, gstLookupBatchId: null, gstLookupAttempts: 0, gstLookupLeaseUntil: null, gstFilled: null };
-      return { gstLookupState: s.state, gstLookupGstin: s.gstin, gstLookupBatchId: scope.batchId, gstLookupAttempts: 0, gstLookupLeaseUntil: null, gstFilled: null };
-    };
-    const states = new Map(rows.map((r) => [r, queue(r)]));
+    const fetching = new Map(rows.map((r) => [r, this.fetchColumns(scope, r, kept)]));
     const creates = rows.filter((r) => r.action === "create");
     for (const r of creates) r.recordId = newId();
     for (let i = 0; i < creates.length; i += 500) {
       await tx.insert(parties).values(
-        creates.slice(i, i + 500).map((r) => ({ ...columns(r.values), ...states.get(r), id: r.recordId!, tenantId: scope.ctx.tenantId, name: String(r.values.name) })),
+        creates.slice(i, i + 500).map((r) => ({ ...columns(r.values), ...fetching.get(r), id: r.recordId!, tenantId: scope.ctx.tenantId, name: String(r.values.name) })),
       );
     }
     for (const r of rows.filter((x) => x.action === "update")) {
-      await tx.update(parties).set({ ...columns(r.values), ...states.get(r) }).where(and(eq(parties.id, r.recordId!), eq(parties.tenantId, scope.ctx.tenantId)));
+      // A changed GSTIN empties the details of the old one explicitly, whatever the plan read: the background job may have
+      // saved them for the old number after the plan read the party blank, and a later fetch fills blanks only.
+      const emptied = "taxId" in r.values ? Object.fromEntries(DETAIL_FIELDS.map((f) => [f, blank(r.row[f]) ? null : String(r.row[f])])) : {};
+      await tx.update(parties).set({ ...emptied, ...columns(r.values), ...fetching.get(r) }).where(and(eq(parties.id, r.recordId!), eq(parties.tenantId, scope.ctx.tenantId)));
     }
     // The job is queued in this transaction, so it exists only if the commit does, and never holds the commit while it waits for the provider.
-    if ([...states.values()].some((s) => "gstLookupState" in s && s.gstLookupState === "pending")) {
+    if ([...fetching.values()].some((c) => c.gstLookupState === "pending")) {
       await this.jobs.send<PartyGstFetchJob>(PARTY_GST_FETCH_QUEUE, { tenantId: scope.ctx.tenantId }, inTransaction(tx));
     }
   }
@@ -166,37 +200,40 @@ export class PartyImportAdapter implements ImportAdapter {
     // The commit reads what the check kept; the check asks again, so a lookup that failed then can be retried.
     const kept = scope.phase === "commit" ? await this.keptLookups(scope, db) : {};
     const found = new Map<string, GstDetails | GstLookupError>();
-    for (const [g, k] of Object.entries(kept)) found.set(g, "details" in k ? k.details : new GstLookupError(k.error, k.aboutGstin, !!k.quota));
+    for (const [g, k] of Object.entries(kept)) found.set(g, outcomeOf(k));
     // The commit never calls the provider, inside its transaction: a GSTIN the check did not reach imports without details, as the check showed.
     const todo = scope.phase === "commit" ? [] : [...new Set(valid.map((r) => String(r.row.taxId)))].filter((g) => !found.has(g));
     const warnings: string[] = [];
     const queue = todo.slice(0, MAX_LOOKUPS);
-    // Once the plan's limit is used up nothing more is asked: the rest wait for the background job, which tries again when the plan allows.
-    let quotaUsedUp = false;
+    // Once the plan is used up or the key refused nothing more is asked: the rest wait for the background job, which tries again later.
+    let halted: GstLookupReason | null = null;
     await Promise.all(
       Array.from({ length: Math.min(PARALLEL_LOOKUPS, queue.length) }, async () => {
-        for (let g = queue.shift(); g !== undefined && !quotaUsedUp; g = queue.shift()) {
+        for (let g = queue.shift(); g !== undefined && !halted; g = queue.shift()) {
           try {
             found.set(g, await this.gst.lookup(g));
           } catch (e) {
             const error = e instanceof GstLookupError ? e : new GstLookupError("The GST lookup failed.");
-            if (error.quota) quotaUsedUp = true;
+            if (error.halts) halted = error.reason;
             found.set(g, error);
           }
         }
       }),
     );
     if (scope.phase !== "commit") await this.keepLookups(scope, db, found);
-    // What the background job will fetch after the commit: GSTINs the check did not settle that belong to a party without details.
+    // What the background job will fetch after the commit: the GSTINs of rows that are saved (not a row that changes nothing, which is
+    // never written) and that the check did not settle.
     const asKept = Object.fromEntries([...found].map(([g, v]) => [g, storedOf(v)!]));
-    const later = new Set(valid.filter((r) => this.fetchState(r.row, saved.get(String(r.row.name).trim().toLowerCase())?.values ?? null, asKept)?.state === "pending").map((r) => String(r.row.taxId)));
+    const later = new Set<string>();
+    for (const r of valid) {
+      const old = saved.get(String(r.row.name).trim().toLowerCase())?.values ?? null;
+      const s = this.fetchState(r.row, old, asKept);
+      if (s && s !== "clear" && s.state === "pending" && !unchanged(scope.definition, r.row, old)) later.add(String(r.row.taxId));
+    }
     if (scope.phase !== "commit" && later.size) {
       const n = later.size === 1 ? "1 GSTIN" : `${later.size} GSTINs`;
-      warnings.push(
-        quotaUsedUp
-          ? `The GST lookup limit for this plan is used up. ${n} will be fetched after the import, when the limit allows; you are told when they are done.`
-          : `${n} will be fetched after the import, in the background; you are told when they are done.`,
-      );
+      const why = halted === "quota" ? "The GST lookup limit for this plan is used up. " : halted === "refused_key" ? "The GST lookup refused the key. " : "";
+      warnings.push(`${why}${n} will be fetched after the import, in the background${why ? ", when the lookup allows" : ""}; you are told when they are done.`);
     }
     for (const r of valid) {
       const hit = found.get(String(r.row.taxId));
@@ -205,7 +242,7 @@ export class PartyImportAdapter implements ImportAdapter {
       else if (hit instanceof GstLookupError) {
         warn(r, `Details were not fetched: ${hit.message}`);
         // Only what the provider says about this GSTIN is kept; a refused key or a lookup that did not answer says nothing about it.
-        if (hit.aboutGstin) r.row.gstProblem = hit.message;
+        r.row.gstProblem = hit.message;
       } else {
         for (const [field, key] of GST_FIELDS) if (blank(r.row[field]) && hit[key]) r.row[field] = hit[key];
         if (hit.status && !/^active$/i.test(hit.status)) {
@@ -289,19 +326,22 @@ export class PartyImportAdapter implements ImportAdapter {
   async revert(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void> {
     if (records.created.length) await tx.delete(parties).where(and(eq(parties.tenantId, scope.ctx.tenantId), inArray(parties.id, records.created)));
     if (!records.updated.length) return;
-    // What the background job filled in goes first, so details of the new GSTIN do not stay beside the old one; only a value still as the job left it.
+    // What this import's background job filled in goes first, so details of the new GSTIN do not stay beside the old one; only a
+    // value still as the job left it. A party whose fetch belongs to another import (an earlier import's job filled it, or still
+    // waits for it) keeps its details and its state: this revert does not undo work it did not start.
     const filled = await tx
-      .select({ id: parties.id, gstFilled: parties.gstFilled, legalName: parties.legalName, tradeName: parties.tradeName, address: parties.address, state: parties.state, gstStatus: parties.gstStatus, gstProblem: parties.gstProblem })
+      .select({ id: parties.id, gstFilled: parties.gstFilled, gstLookupBatchId: parties.gstLookupBatchId, legalName: parties.legalName, tradeName: parties.tradeName, address: parties.address, state: parties.state, gstStatus: parties.gstStatus, gstProblem: parties.gstProblem })
       .from(parties)
       .where(and(eq(parties.tenantId, scope.ctx.tenantId), inArray(parties.id, records.updated.map((u) => u.id))));
     const jobs = new Map(filled.map((f) => [f.id, f]));
     for (const u of records.updated) {
       const f = jobs.get(u.id);
+      const own = f?.gstLookupBatchId === scope.batchId;
       const clear: Columns = {};
-      for (const [field, written] of Object.entries(f?.gstFilled ?? {})) if ((f as Record<string, unknown>)[field] === written) (clear as Record<string, unknown>)[field] = null;
+      if (f && own) for (const field of stillAsWritten(f.gstFilled, f)) (clear as Record<string, unknown>)[field] = null;
       await tx
         .update(parties)
-        .set({ ...clear, ...columns(u.before), gstLookupState: null, gstLookupGstin: null, gstLookupBatchId: null, gstLookupAttempts: 0, gstLookupLeaseUntil: null, gstFilled: null })
+        .set({ ...clear, ...columns(u.before), ...(own ? NO_FETCH : {}) })
         .where(and(eq(parties.id, u.id), eq(parties.tenantId, scope.ctx.tenantId)));
     }
   }
