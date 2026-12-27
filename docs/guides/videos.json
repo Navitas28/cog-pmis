@@ -3178,8 +3178,8 @@
         "height": 702
       },
       "contentHash": "265ab87fc3ec2ecc",
-      "videoHash": "69af0da9a5c16f88",
-      "durationSeconds": 121.628,
+      "videoHash": "7588660ab68dd40c",
+      "durationSeconds": 121.767,
       "chapters": [
         {
           "title": "Introduction",
@@ -3187,23 +3187,30 @@
         },
         {
           "title": "Import the alignment",
-          "start": 11.995
+          "start": 12.095
         },
         {
           "title": "Kilometre posts",
-          "start": 49.683
+          "start": 50.018
         },
         {
           "title": "Layers on the map",
-          "start": 62.589
+          "start": 62.776
         },
         {
           "title": "Click a stretch",
-          "start": 86.811
+          "start": 87.194
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "flPkka9U6A8",
+        "videoHash": "7588660ab68dd40c",
+        "playlistId": "PLD6s2K3kq1TY",
+        "playlistItemId": "UExENnMySzNrcTFUWS4yODlGNEE0NkRGMEEzMEQy",
+        "metadataHash": "f4bd6a8eb5645c9e",
+        "replaced": []
+      },
+      "status": "in-playlist"
     },
     {
       "id": "9.1",
@@ -3686,8 +3693,8 @@
         "height": 842
       },
       "contentHash": "7d9f384f048b44a1",
-      "videoHash": "b8aa28afbf2d735d",
-      "durationSeconds": 121.771,
+      "videoHash": "237d2ae6a4cc9899",
+      "durationSeconds": 122.341,
       "chapters": [
         {
           "title": "Introduction",
@@ -3695,23 +3702,30 @@
         },
         {
           "title": "What a key is for",
-          "start": 13.474
+          "start": 13.707
         },
         {
           "title": "Create a key",
-          "start": 40.41
+          "start": 42.343
         },
         {
           "title": "Copy it once",
-          "start": 55.236
+          "start": 57.072
         },
         {
           "title": "Revoke",
-          "start": 81.157
+          "start": 82.82
         }
       ],
-      "youtube": null,
-      "status": "rendered"
+      "youtube": {
+        "id": "cxZqmQpA9uM",
+        "videoHash": "237d2ae6a4cc9899",
+        "playlistId": "PLKbeRco7C4QY",
+        "playlistItemId": "UExLYmVSY283QzRRWS41NkI0NEY2RDEwNTU3Q0M2",
+        "metadataHash": "8a26d590285d5ac3",
+        "replaced": []
+      },
+      "status": "in-playlist"
     }
   ]
 }
