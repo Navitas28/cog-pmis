@@ -139,6 +139,11 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "AssistantController.ask": "any",
   "AssistantController.models": "any",
   "AssistantController.questions": "any",
+  // Its conversations (ADR 0045): each person only their own, checked in the service; usage for an admin only, likewise.
+  "AssistantController.conversations": "any",
+  "AssistantController.conversation": "any",
+  "AssistantController.deleteConversation": "any",
+  "AssistantController.usage": "any",
   // The daily report and daily notes (ADR 0041): everyone who sees progress reads, everyone who records it writes.
   "DailyReportController.report": "any",
   "DailyReportController.pdf": "any",

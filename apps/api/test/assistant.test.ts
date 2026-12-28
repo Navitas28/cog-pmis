@@ -172,8 +172,9 @@ describe("every operation", () => {
       pool.connect = connect;
     }
     expect(statements.length).toBeGreaterThan(50);
-    // It keeps the person's conversation (ADR 0045), and writes nothing else.
-    const own = /"assistant_(conversations|questions)"/;
+    // It keeps the person's conversation (ADR 0045), and writes nothing else. The app's job worker shares the pool and
+    // may send emails other test files queued meanwhile: that statement is the mailer's, never the assistant's.
+    const own = /"assistant_(conversations|questions)"|^update notifications set email_status = 'sent'/;
     expect(statements.filter((s) => !own.test(s) && (!/^\s*(--.*\n\s*)*(select|with)\b/i.test(s) || /\b(insert into|update \w+ set|delete from|truncate|alter|drop|create)\b/i.test(s) || /\bfor (update|share)\b/i.test(s)))).toEqual([]);
     expect(transactions).toBe(0);
   });
