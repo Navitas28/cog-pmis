@@ -2292,7 +2292,7 @@ export const designFreezes = pgTable(
 
 // ---------- Cortex Analyst conversations (ADR 0045) ----------
 
-/** One chat with Cortex Analyst. Only the person who had it opens it; it is removed ASSISTANT_RETENTION_DAYS after its last question. */
+/** One chat with Cortex Analyst. Only the person who had it opens it; it is removed 90 days after its last question. */
 export const assistantConversations = pgTable(
   "assistant_conversations",
   {

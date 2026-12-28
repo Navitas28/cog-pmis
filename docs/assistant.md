@@ -9,7 +9,6 @@ It is a page in the main navigation and a floating button on every other screen.
 |---|---|---|
 | `GEMINI_API_KEY` | For free questions | Secret. In the repo-root `.env` or the host's dashboard. Without it only the known questions are answered. |
 | `ASSISTANT_DAILY_TOKEN_BUDGET` | No | Model tokens per person in 24 hours. Default 500000. |
-| `ASSISTANT_RETENTION_DAYS` | No | Days a conversation is kept after its last question. Default 90. |
 
 Under the question box a person chooses the model: Auto, or one of the list in `packages/shared/src/assistant.ts` (`ASSISTANT_MODELS`): Gemini 3.5 Flash Lite, 3.8 Flash, 3.6 Flash, 3.5 Flash, Helium and 4 Hydrogen.
 Auto asks Flash Lite to decide what to read and the Flash models, newest first, to explain; a model chosen by hand is asked first for the whole question.

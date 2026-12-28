@@ -21,7 +21,7 @@ People want to reopen a conversation days later and carry on asking.
 - **Only the person who had a conversation can list, open, carry on or delete it.**
   An admin sees the company's usage (questions, failures, tokens, models), not other people's questions or answers.
 - **An answer follows the rights of today** (ADR 0044): shown again only while the person still has every permission, money field and project they had when asking; otherwise the question stays and the answer is hidden.
-- **Kept for 90 days** after a conversation's last question (`ASSISTANT_RETENTION_DAYS`).
+- **Kept for 90 days** after a conversation's last question.
   A daily job removes older ones with their questions.
   Deleting a person or a company deletes their conversations.
 - **The daily share of tokens** is summed from a ledger of its own, `assistant_token_use`, over the last 24 hours.
