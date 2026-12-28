@@ -134,7 +134,7 @@ describe("isolation", () => {
 
 describe("memory outside the heap", () => {
   it("stops a worker when the process grows past its limit", async () => {
-    const maxRssMb = Math.ceil(process.memoryUsage.rss() / 1024 / 1024) + 200;
+    const maxRssMb = Math.ceil(process.memoryUsage().rss / 1024 / 1024) + 200;
     await expect(runIsolated(here("./fixtures/outside.mjs"), {}, { timeoutMs: 20_000, maxHeapMb: 64, maxRssMb })).rejects.toThrow(/too large/);
   });
 });

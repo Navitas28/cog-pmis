@@ -3,7 +3,7 @@
  * Every tenant-owned table carries tenant_id (ADR 0002).
  * Quantities and money use numeric, never floating point.
  */
-import { COST_CURVES, DEFAULT_PAYMENT_TERMS, GSTIN_SHAPE, SPACE_SHAPE_SOURCES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
+import { type AssistantCall, type AssistantReply, type AssistantStep, COST_CURVES, DEFAULT_PAYMENT_TERMS, GSTIN_SHAPE, SPACE_SHAPE_SOURCES, type CrossSectionInput, type ApprovalStepDef, type Permissions, type SensitivityTag, type CostCurve, type MeasurementRowInput, type NotificationPreferences, type PaymentTerms, type SettingsOverrides } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { DEFAULT_TIMEZONE } from "../common/dates";
 import {
@@ -2289,3 +2289,76 @@ export const designFreezes = pgTable(
   },
   (t) => [index("design_freezes_project").on(t.tenantId, t.projectId, t.frozenAt)],
 );
+
+// ---------- Cortex Analyst conversations (ADR 0045) ----------
+
+/** One chat with Cortex Analyst. Only the person who had it opens it; it is removed 90 days after its last question. */
+export const assistantConversations = pgTable(
+  "assistant_conversations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    /** The project on screen when it started, if any. */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /** Its first question, shortened. */
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+    lastQuestionAt: timestamp("last_question_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("assistant_conversations_owner").on(t.tenantId, t.identityId, t.lastQuestionAt), index("assistant_conversations_age").on(t.lastQuestionAt)],
+);
+
+/** One question of a conversation and its reply, with what answering took and what the person could see when asking. */
+export const assistantQuestions = pgTable(
+  "assistant_questions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => assistantConversations.id, { onDelete: "cascade" }),
+    /** The person asking, kept with the question for the daily share of tokens and the usage. */
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    askedAt: timestamp("asked_at", { withTimezone: true }).notNull().defaultNow(),
+    question: text("question").notNull(),
+    /** The answers chosen to questions asked back, shown instead of the question's text. */
+    answers: jsonb("answers").$type<{ question: string; answer: string }[]>(),
+    /** answer, clarify, refuse or error. */
+    action: text("action").notNull(),
+    /** The reply as plain text, or the error that was shown. */
+    answer: text("answer").notNull(),
+    /** The reply as shown, each table cut to its first rows; null for an error. */
+    reply: jsonb("reply").$type<AssistantReply>(),
+    /** Permissions, money fields and project ids when asking: the answer is shown again only while the person keeps them. */
+    seen: jsonb("seen").$type<{ permissions: Permissions; fields: SensitivityTag[]; projects: string[] }>().notNull(),
+    /** The reads, handbook sections and model calls of the answer. */
+    trace: jsonb("trace").$type<{ intent: string | null; steps: AssistantStep[]; knowledge: string[]; calls: AssistantCall[] }>().notNull(),
+    tokens: integer("tokens").notNull().default(0),
+    ms: integer("ms").notNull().default(0),
+  },
+  (t) => [index("assistant_questions_conversation").on(t.conversationId, t.askedAt), index("assistant_questions_asker").on(t.tenantId, t.identityId, t.askedAt)],
+);
+
+/**
+ * The model tokens each question used, apart from the conversations, so deleting a chat never gives the daily share back
+ * (ADR 0045). Only the last day is needed; the daily clean-up removes older rows.
+ */
+export const assistantTokenUse = pgTable(
+  "assistant_token_use",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    usedAt: timestamp("used_at", { withTimezone: true }).notNull().defaultNow(),
+    tokens: integer("tokens").notNull(),
+  },
+  (t) => [index("assistant_token_use_person").on(t.tenantId, t.identityId, t.usedAt)],
+);
+
