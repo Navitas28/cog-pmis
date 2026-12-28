@@ -15,6 +15,7 @@ import {
   ListTodo,
   LogOut,
   Settings,
+  Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
   Route as RoadIcon,
@@ -32,6 +33,7 @@ import {
 } from "react";
 import logoUrl from "@/assets/cognecto-logo.svg";
 import markUrl from "@/assets/cognecto-mark.svg";
+import { ChatWidget } from "@/features/assistant/ChatWidget";
 import { useAccess, useLogout, useMe } from "@/features/auth/session";
 import { RecordThreadDrawer } from "@/features/collaboration/RecordThreadDrawer";
 import { GapConflictDialog } from "@/features/gaps";
@@ -174,6 +176,15 @@ export function AppShell() {
                     icon={ListTodo}
                   >
                     {L("task", "many")}
+                  </NavItem>
+                )}
+                {can("assistant", "view") && (
+                  <NavItem
+                    to="/analyst"
+                    active={!!matchRoute({ to: "/analyst" })}
+                    icon={Sparkles}
+                  >
+                    {L("assistant")}
                   </NavItem>
                 )}
                 {/* Test companies only (ADR 0028). */}
@@ -333,6 +344,10 @@ export function AppShell() {
               </>
             )}
           </main>
+          {/* On every screen but its own page, and not over a screen that fills the window. */}
+          {can("assistant", "view") && !immersive && pathname !== "/analyst" && (
+            <ChatWidget projectId={current?.id} />
+          )}
         </MobileNavContext.Provider>
       </div>
     </LabelScope>

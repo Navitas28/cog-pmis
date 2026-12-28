@@ -69,10 +69,9 @@ describe("database TLS verification", () => {
   it("refuses a server certificate not signed by the configured CA, with a clear error", async () => {
     const error = await check("other-ca.crt");
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe(
-      `Database server certificate for localhost:${port} could not be verified against ` +
-        `DATABASE_CA_CERT (${path.join(fixtures, "other-ca.crt")}) (unable to verify the first certificate). ` +
-        "Set DATABASE_CA_CERT to the PEM file of the CA that signed it.",
-    );
+    const message = (error as Error).message;
+    expect(message).toContain(`Database server certificate for localhost:${port} could not be verified against DATABASE_CA_CERT (${path.join(fixtures, "other-ca.crt")}) (unable to verify the first certificate`);
+    // Node 25 adds a hint of its own after the reason, so only the start and the advice are fixed.
+    expect(message).toMatch(/\)\. Set DATABASE_CA_CERT to the PEM file of the CA that signed it\.$/);
   });
 });

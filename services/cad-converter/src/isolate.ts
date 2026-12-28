@@ -35,7 +35,7 @@ export function runIsolated(file: string | URL, data: unknown, opts: { timeoutMs
     };
     const timer = setTimeout(() => end(() => reject(new IsolationError("This drawing took too long to read."))), opts.timeoutMs);
     const watch = setInterval(() => {
-      if (opts.maxRssMb && process.memoryUsage.rss() > opts.maxRssMb * 1024 * 1024) end(() => reject(new IsolationError("This drawing is too large to read.")));
+      if (opts.maxRssMb && process.memoryUsage().rss > opts.maxRssMb * 1024 * 1024) end(() => reject(new IsolationError("This drawing is too large to read.")));
     }, WATCH_MS);
     w.once("message", (m: WorkerResult) => end(() => resolve(m)));
     w.once("error", (e: Error & { code?: string }) =>

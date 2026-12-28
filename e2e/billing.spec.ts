@@ -29,7 +29,10 @@ test("records a measurement with dimensions; it counts once someone else approve
   await expect(site.page.getByRole("heading", { name: "Measurement book", exact: true })).toBeVisible();
   await site.page.getByRole("button", { name: "Record measurement" }).click();
   const dialog = site.page.getByRole("dialog");
-  await dialog.getByLabel("Where").selectOption({ index: 1 });
+  // Any place but the slab of the last test, which needs it certified above measured as the seed leaves it; the list
+  // has no fixed order, so the first place is not always the same.
+  const where = dialog.getByLabel("Where");
+  await where.selectOption({ index: (await where.locator("option").allTextContents()).findIndex((t, i) => i > 0 && !t.includes("slabs and beams")) });
   await dialog.getByLabel("Row 1 description").fill("Two panels");
   await dialog.getByLabel("Row 1 nos").fill("2");
   await dialog.getByLabel("Row 1 length").fill("5");
