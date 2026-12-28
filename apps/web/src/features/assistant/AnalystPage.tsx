@@ -1,4 +1,4 @@
-import { ADMIN_ROLE, type AssistantRecord } from "@pmis/shared";
+import { ADMIN_ROLE, type AssistantRecord, type AssistantUsage } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import type { ColDef } from "ag-grid-community";
@@ -18,7 +18,7 @@ import { ChatPanel } from "./ChatPanel";
 import { useChat } from "./chat-store";
 import type { AnalystSearch } from "./search";
 import { downloadCsv, formatCell } from "./table";
-import { usageOf } from "./usage";
+import { RecentChats } from "./RecentChats";
 
 const route = getRouteApi("/app/analyst");
 const ALL = "all";
@@ -56,12 +56,16 @@ export function AnalystPage() {
     >
       <Segmented value={tab} onChange={(t) => go({ tab: t })} options={[{ value: "chat", label: "Assistant" }, { value: "table", label: "Table" }, { value: "conversations", label: "Conversations" }, ...(admin ? [{ value: "usage" as const, label: "Usage" }] : [])]} />
       {tab === "chat" && (
-        <div className="h-[calc(100dvh-14rem)] min-h-96 overflow-hidden rounded-2xl border border-line bg-canvas">
-          <ChatPanel projectId={project} onOpenTable={() => go({ tab: "table" })} />
+        <div className="flex h-[calc(100dvh-14rem)] min-h-96 gap-4">
+          <RecentChats className="w-64 shrink-0 py-2 max-lg:hidden" />
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-line bg-canvas">
+            <ChatPanel projectId={project} onOpenTable={() => go({ tab: "table" })} />
+          </div>
         </div>
       )}
       {tab === "table" && <FullTable />}
-      {(tab === "conversations" || tab === "usage") && <History tab={tab} admin={admin} />}
+      {tab === "conversations" && <Conversations />}
+      {tab === "usage" && <Usage />}
     </Page>
   );
 }
@@ -88,23 +92,16 @@ function FullTable() {
   );
 }
 
-function History({ tab, admin }: { tab: "conversations" | "usage"; admin: boolean }) {
+/** The person's own questions and what each took (ADR 0045): only they see them, for 90 days. */
+function Conversations() {
   const q = useQuery({ queryKey: ["assistant", "questions"], queryFn: () => api.get<AssistantRecord[]>("/assistant/questions"), staleTime: 0 });
   if (q.error) return <ErrorNote error={q.error} />;
   if (!q.data) return <PageLoading />;
-  const since = (
-    <p className="text-sm text-muted">
-      Kept in memory only: this starts again when the server restarts. {admin ? "You see the questions of everyone in the company." : "Your company's admins can see your questions and the answers."}
-    </p>
-  );
-  if (!q.data.length) return <EmptyState icon={Sparkles} title="Nothing asked yet" body="Questions show up here once they are asked, until the server restarts." />;
-  return tab === "usage" ? <Usage records={q.data} note={since} /> : <Conversations records={q.data} note={since} />;
-}
-
-function Conversations({ records, note }: { records: AssistantRecord[]; note: React.ReactNode }) {
+  const records = q.data;
+  if (!records.length) return <EmptyState icon={Sparkles} title="Nothing asked yet" body="Your questions show up here once they are asked, and are kept for 90 days." />;
   return (
     <div className="space-y-3">
-      {note}
+      <p className="text-sm text-muted">Your own questions, kept for 90 days after the last question of their chat. Only you see them; your company's admins see how much the assistant is used, not what you asked.</p>
       {records.map((r) => (
         <details key={r.id} className="rounded-xl border border-line bg-white px-4 py-3">
           <summary>
@@ -129,8 +126,13 @@ function Conversations({ records, note }: { records: AssistantRecord[]; note: Re
   );
 }
 
-function Usage({ records, note }: { records: AssistantRecord[]; note: React.ReactNode }) {
-  const u = usageOf(records);
+/** What the company's questions of the last 30 days took, for its admin (ADR 0045): never what was asked. */
+function Usage() {
+  const q = useQuery({ queryKey: ["assistant", "usage"], queryFn: () => api.get<AssistantUsage>("/assistant/usage"), staleTime: 0 });
+  if (q.error) return <ErrorNote error={q.error} />;
+  if (!q.data) return <PageLoading />;
+  const u = q.data;
+  const note = <p className="text-sm text-muted">Everyone in the company, over the last 30 days.</p>;
   return (
     <div className="space-y-4">
       {note}

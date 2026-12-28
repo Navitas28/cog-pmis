@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { ASSISTANT_MODELS, type AssistantRecord, type AssistantReply } from "@pmis/shared";
 import { Client, type Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { AssistantRetention } from "../src/assistant/assistant-retention";
 import { EndpointReader } from "../src/assistant/endpoint-reader";
 import { Llm, type LlmRequest } from "../src/assistant/llm/llm";
 import { DICTIONARY } from "../src/assistant/packs/pmis/dictionary";
@@ -171,7 +172,9 @@ describe("every operation", () => {
       pool.connect = connect;
     }
     expect(statements.length).toBeGreaterThan(50);
-    expect(statements.filter((s) => !/^\s*(--.*\n\s*)*(select|with)\b/i.test(s) || /\b(insert into|update \w+ set|delete from|truncate|alter|drop|create)\b/i.test(s) || /\bfor (update|share)\b/i.test(s))).toEqual([]);
+    // It keeps the person's conversation (ADR 0045), and writes nothing else.
+    const own = /"assistant_(conversations|questions)"/;
+    expect(statements.filter((s) => !own.test(s) && (!/^\s*(--.*\n\s*)*(select|with)\b/i.test(s) || /\b(insert into|update \w+ set|delete from|truncate|alter|drop|create)\b/i.test(s) || /\bfor (update|share)\b/i.test(s)))).toEqual([]);
     expect(transactions).toBe(0);
   });
 
@@ -384,8 +387,12 @@ describe("the history", () => {
     await ask(planner, "What is a snag?");
     const of = async (a: Agent) => (await a.get("/api/v1/assistant/questions").expect(200)).body as AssistantRecord[];
     expect(new Set((await of(planner)).map((r) => r.askedBy))).toEqual(new Set(["Kavya Nair"]));
-    expect(new Set((await of(admin)).map((r) => r.askedBy))).toEqual(new Set(["Kavya Nair", "Anita Rao", "Vikram Shetty", "Ravi Kumar"]));
+    // An admin sees their own questions too, and the company's usage, never what others asked (ADR 0045).
+    expect(new Set((await of(admin)).map((r) => r.askedBy))).toEqual(new Set(["Anita Rao"]));
     expect(new Set((await of(other)).map((r) => r.askedBy))).toEqual(new Set(["Other Owner"]));
+    const usage = (await admin.get("/api/v1/assistant/usage").expect(200)).body as { questions: number };
+    expect(usage.questions).toBeGreaterThan((await of(admin)).length);
+    await planner.get("/api/v1/assistant/usage").expect(403);
   });
   it("leaves out an answer once the person has lost a right they had when asking, and shows it again when it is back", async () => {
     await ask(planner, "What is a snag?");
@@ -409,3 +416,71 @@ describe("the history", () => {
     expect((await ask(planner, "Something else")).error).toBeNull();
   });
 });
+
+describe("conversations", () => {
+  // The daily share is read from the stored questions now, and the test before used it up.
+  beforeAll(async () => {
+    llm.tokens = 100;
+    await db.query("update assistant_questions set tokens = 0");
+  });
+
+  const conversationOf = (r: Awaited<ReturnType<typeof ask>>) => {
+    expect(r.events[0]!.name).toBe("conversation");
+    return (r.events[0]!.data as { id: string }).id;
+  };
+
+  it("are kept, carried on with their earlier turns read from the database, and opened again", async () => {
+    const first = await ask(planner, "What is a snag?");
+    const id = conversationOf(first);
+    llm.asked = [];
+    llm.replies = [{ action: "answer", message: "Because it holds back the handover.", questions: [] }];
+    const second = await ask(planner, "and why does that matter for us?", { conversationId: id });
+    expect(conversationOf(second)).toBe(id);
+    expect(llm.asked[0]!.turns.slice(0, 2)).toEqual([{ role: "user", text: "What is a snag?" }, { role: "model", text: first.reply!.message }]);
+
+    const list = (await planner.get("/api/v1/assistant/conversations").expect(200)).body as { id: string; title: string }[];
+    expect(list[0]).toMatchObject({ id, title: "What is a snag?" });
+    const open = (await planner.get(`/api/v1/assistant/conversations/${id}`).expect(200)).body as { messages: { from: string; text?: string; reply?: { message: string } }[] };
+    expect(open.messages.map((m) => m.from)).toEqual(["user", "bot", "user", "bot"]);
+    expect(open.messages[3]!.reply!.message).toBe("Because it holds back the handover.");
+  });
+
+  it("are the person's own: no one else opens, carries on or deletes one", async () => {
+    const id = conversationOf(await ask(planner, "What is a snag?"));
+    await admin.get(`/api/v1/assistant/conversations/${id}`).expect(404);
+    await other.get(`/api/v1/assistant/conversations/${id}`).expect(404);
+    await admin.delete(`/api/v1/assistant/conversations/${id}`).expect(404);
+    expect((await ask(admin, "and then?", { conversationId: id })).error).toContain("no longer kept");
+    await planner.get("/api/v1/assistant/conversations/not-a-uuid").expect(400);
+    await planner.delete(`/api/v1/assistant/conversations/${id}`).expect(204);
+    await planner.get(`/api/v1/assistant/conversations/${id}`).expect(404);
+  });
+
+  it("hide an answer, and leave its turn out of the model's, once the person has lost a right they had", async () => {
+    const id = conversationOf(await ask(planner, "What is a snag?"));
+    const [{ permissions }] = (await db.query(`select permissions from roles where key = 'planning_engineer' limit 1`)).rows as [{ permissions: Record<string, string[]> }];
+    const module = Object.keys(permissions).find((k) => k !== "assistant")!;
+    await db.query(`update roles set permissions = permissions - $1::text where key = 'planning_engineer'`, [module]);
+    try {
+      const open = (await planner.get(`/api/v1/assistant/conversations/${id}`).expect(200)).body as { messages: { from: string; hidden?: boolean; reply?: { message: string } }[] };
+      expect(open.messages[1]).toMatchObject({ from: "bot", hidden: true, reply: { message: "" } });
+      llm.asked = [];
+      await ask(planner, "and why does that matter for us?", { conversationId: id });
+      expect(llm.asked[0]!.turns.map((t) => t.text)).not.toContain("A snag");
+      expect(llm.asked[0]!.turns).toHaveLength(1);
+    } finally {
+      await db.query(`update roles set permissions = permissions || $1::jsonb where key = 'planning_engineer'`, [JSON.stringify({ [module]: permissions[module] })]);
+    }
+  });
+
+  it("are removed 90 days after their last question, with their questions", async () => {
+    const old = conversationOf(await ask(planner, "What is a snag?"));
+    const recent = conversationOf(await ask(planner, "What is a snag?"));
+    await db.query(`update assistant_conversations set last_question_at = now() - interval '91 days' where id = $1`, [old]);
+    expect(await app.get(AssistantRetention).run()).toBe(1);
+    await planner.get(`/api/v1/assistant/conversations/${old}`).expect(404);
+    await planner.get(`/api/v1/assistant/conversations/${recent}`).expect(200);
+    expect((await db.query(`select count(*)::int as n from assistant_questions where conversation_id = $1`, [old])).rows[0]).toEqual({ n: 0 });
+  });
+});
+

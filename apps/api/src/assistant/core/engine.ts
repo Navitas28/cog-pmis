@@ -1,4 +1,4 @@
-import type { AssistantCall, AssistantInput, AssistantPhoto, AssistantReply, AssistantStage, AssistantStep, AssistantTable } from "@pmis/shared";
+import type { AssistantCall, AssistantInput, AssistantPhoto, AssistantTurn, AssistantReply, AssistantStage, AssistantStep, AssistantTable } from "@pmis/shared";
 import { z } from "zod";
 import type { Llm, LlmTurn } from "../llm/llm";
 import { AssistantError, type Outcome, type Pack } from "./pack";
@@ -78,7 +78,7 @@ export function parseReply(raw: string): ModelReply {
  *     and the results are explained by the fast model, or by the strong one when they need reasoning, at most MAX_ROUNDS times.
  */
 export async function answerQuestion<C>(
-  { pack, llm, ctx: asked, input, progress, trace, onError, plans }: { pack: Pack<C>; llm: Llm; ctx: C; input: AssistantInput; progress: Progress; trace: Trace; onError: (op: string, e: unknown) => void; plans?: PlanCache },
+  { pack, llm, ctx: asked, input, progress, trace, onError, plans }: { pack: Pack<C>; llm: Llm; ctx: C; input: AssistantInput & { history: AssistantTurn[] }; progress: Progress; trace: Trace; onError: (op: string, e: unknown) => void; plans?: PlanCache },
 ): Promise<AssistantReply> {
   let ctx = asked;
   const tables: AssistantTable[] = [];

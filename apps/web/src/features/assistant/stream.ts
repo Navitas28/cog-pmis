@@ -2,6 +2,8 @@ import type { AssistantInput, AssistantReply, AssistantStage } from "@pmis/share
 import { apiError } from "@/lib/api";
 
 export interface AskEvents {
+  /** The conversation the question is kept in (ADR 0045); told first. */
+  conversation?: (id: string) => void;
   stage: (name: AssistantStage, detail: string) => void;
   chunk: (text: string) => void;
 }
@@ -37,7 +39,8 @@ export async function askAssistant(input: AssistantInput, on: AskEvents, signal:
     buffer = rest;
     for (const e of events) {
       const data = JSON.parse(e.data);
-      if (e.name === "stage") on.stage(data.name, data.detail ?? "");
+      if (e.name === "conversation") on.conversation?.(data.id);
+      else if (e.name === "stage") on.stage(data.name, data.detail ?? "");
       else if (e.name === "chunk") on.chunk(data.text);
       else if (e.name === "done") return data as AssistantReply;
       else if (e.name === "error") throw new Error(data.message);

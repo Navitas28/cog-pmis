@@ -1,4 +1,4 @@
-import type { AssistantInput } from "@pmis/shared";
+import type { AssistantTurn } from "@pmis/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { type Llm, type LlmRequest } from "../llm/llm";
@@ -40,7 +40,7 @@ function scripted(...replies: object[]) {
 const plan = (...steps: object[]) => ({ action: "query", message: "", questions: [], plan_json: JSON.stringify({ steps }) });
 const answer = (message: string) => ({ action: "answer", message, questions: [] });
 
-async function ask(llm: Llm, message = "a question", ctx: Ctx = { role: "viewer" }, history: AssistantInput["history"] = []) {
+async function ask(llm: Llm, message = "a question", ctx: Ctx = { role: "viewer" }, history: AssistantTurn[] = []) {
   const said: string[] = [];
   const logged: unknown[] = [];
   const trace = emptyTrace();

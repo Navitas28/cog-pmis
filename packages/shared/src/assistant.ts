@@ -24,20 +24,27 @@ export const ASSISTANT_MODEL_IDS = ASSISTANT_MODELS.map((m) => m.id) as [Assista
 /** The models to choose from; null while no language model is set up. */
 export type AssistantModels = readonly AssistantModel[] | null;
 
+/** One turn of a conversation as the model reads it. */
+export interface AssistantTurn {
+  role: "user" | "model";
+  text: string;
+}
+
 export const assistantInput = z.object({
   message: z.string().trim().min(1).max(ASSISTANT_QUESTION_MAX),
-  /** The turns before this one, oldest first. Only wording for the model: it grants nothing. */
-  history: z
-    .array(z.object({ role: z.enum(["user", "model"]), text: z.string().max(4000) }))
-    .max(ASSISTANT_HISTORY_MAX)
-    .default([]),
+  /** The conversation this question carries on (ADR 0045); a new one is started without it. Its turns are read from it, never sent. */
+  conversationId: z.uuid().optional(),
+  /** The options chosen for questions asked back, which the message answers: shown instead of it when the chat is opened again. */
+  answers: z
+    .array(z.object({ question: z.string().max(500), answer: z.string().max(500) }))
+    .max(3)
+    .optional(),
   /** The project on screen, which "this project" means. Access to it is checked like any other. */
   projectId: z.uuid().optional(),
   /** Ask this model first for the whole question; without it each step picks by its tier. Either way a model over its limit hands over. */
   model: z.enum(ASSISTANT_MODEL_IDS).optional(),
 });
 export type AssistantInput = z.infer<typeof assistantInput>;
-export type AssistantTurn = AssistantInput["history"][number];
 
 /** What came back: an answer, questions back, a refusal (out of scope), or a failure. */
 export type AssistantAction = "answer" | "clarify" | "refuse" | "error";
@@ -112,3 +119,37 @@ export interface AssistantRecord {
   /** The answer was given with rights the person has lost since (a project, a field, an action): it is left out. */
   hidden?: boolean;
 }
+
+/** A conversation in the list of a person's own (ADR 0045). */
+export interface AssistantConversation {
+  id: string;
+  title: string;
+  projectId: string | null;
+  createdAt: string;
+  lastQuestionAt: string;
+}
+
+/** One message of a conversation opened again. A reply given with rights the person has lost since is hidden. */
+export type AssistantMessage =
+  | { id: string; from: "user"; text: string; answers: { question: string; answer: string }[] | null }
+  | { id: string; from: "bot"; reply: AssistantReply; hidden: boolean }
+  | { id: string; from: "error"; text: string };
+
+/** What the questions took, in total and per model. */
+export function assistantUsage(records: Pick<AssistantRecord, "action" | "calls" | "tokens" | "ms">[]) {
+  const models = new Map<string, { model: string; requests: number; failed: number; read: number; written: number }>();
+  for (const c of records.flatMap((r) => r.calls)) {
+    const m = models.get(c.model) ?? { model: c.model, requests: 0, failed: 0, read: 0, written: 0 };
+    models.set(c.model, { ...m, requests: m.requests + 1, failed: m.failed + (c.status === 200 ? 0 : 1), read: m.read + c.promptTokens, written: m.written + c.outputTokens + c.thinkingTokens });
+  }
+  return {
+    questions: records.length,
+    failed: records.filter((r) => r.action === "error").length,
+    free: records.filter((r) => r.action !== "error" && !r.calls.length).length,
+    tokens: records.reduce((n, r) => n + r.tokens, 0),
+    averageSeconds: records.length ? records.reduce((n, r) => n + r.ms, 0) / records.length / 1000 : 0,
+    models: [...models.values()],
+  };
+}
+export type AssistantUsage = ReturnType<typeof assistantUsage>;
+

@@ -247,7 +247,7 @@ export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: str
             <div className="py-4 text-center">
               <AssistantIcon className="size-12" />
               <h2 className="mt-4 text-lg font-semibold text-ink">What would you like to know?</h2>
-              <p className="mx-auto mt-1 max-w-md text-sm text-muted">Ask about {topics.slice(0, -1).join(", ")} or {topics.at(-1)}. I read the records you can see and never change them. Your company's admins can see the questions asked here.</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted">Ask about {topics.slice(0, -1).join(", ")} or {topics.at(-1)}. I read the records you can see and never change them. Only you can open your chats; they are kept for 90 days.</p>
               <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
                 {starters.map((q) => (
                   <button key={q} type="button" onClick={() => void ask(q, scope)} className="rounded-xl border border-line bg-white px-4 py-3 text-left text-sm text-ink hover:border-brand-200 hover:bg-brand-50">
@@ -268,7 +268,7 @@ export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: str
               <div key={m.id} className="flex gap-3">
                 <Avatar />
                 <div className={cn("min-w-0 flex-1 break-words rounded-2xl rounded-tl-md border px-4 py-3", m.from === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-line bg-white")}>
-                  {m.from === "error" ? m.text : <Answer reply={m.reply} onOpenTable={show} />}
+                  {m.from === "error" ? m.text : m.hidden ? <p className="italic text-muted">Answer hidden: your access has changed since this was asked.</p> : <Answer reply={m.reply} onOpenTable={show} />}
                   {m.from === "bot" && <Asked questions={m.reply.questions} picks={picks} onPick={pending === m.reply.questions ? (q, o) => pick(q, o, scope) : undefined} />}
                 </div>
               </div>

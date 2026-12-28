@@ -17,7 +17,8 @@ Here an answer also has to respect companies, project membership, role rights an
 - **A module of the API, not a service of its own** as in Cortex Water: sign-in, tenancy, roles and redaction live here, and a second service would have to copy them.
 - **Data only through GET endpoints.** An operation calls an existing controller handler through `EndpointReader`, which applies that handler's own `@Permission` and `@Redact` for the person asking and refuses anything but GET.
   There is no SQL written by the model and no second set of queries, so an answer matches the screen and cannot show what the screen hides.
-- **It never writes to the database.** The history of questions and the token count are kept in the API's memory (shortcut 172).
+- **It never writes a project record.**
+  It keeps only its own conversations, in two tables of its own (ADR 0045, which replaced the history in the API's memory).
 - **Cheapest route first.** A dictionary of subjects, filters and a project answers a question without a model, but only when it understands every word of it.
   Any other goes to a fast model that writes a plan of at most 4 operations; the server checks and runs it, and the same model reads out the result, or a stronger one when it needs reasoning, at most twice per question.
   Plans are kept for the day per role, rights and visible projects; figures never are, so an answer is always current.
@@ -39,7 +40,7 @@ Here an answer also has to respect companies, project membership, role rights an
 - **Roles and access can be asked about** by the rule of the screens: everyone about their own role and the people of their projects, other roles and the company's people only for someone who may view users.
   Phone numbers and emails are never read, so they never reach the model.
 - **The history follows the rights of today.**
-  A person sees their own questions, an admin those of the whole company, and the app says so.
+  A person sees only their own questions; an admin sees the company's usage, not what others asked (ADR 0045).
   An answer is shown again only while the person still has every permission, money field and project they had when asking; otherwise its question stays and the answer is hidden.
 
 ## Consequences

@@ -9,6 +9,7 @@ It is a page in the main navigation and a floating button on every other screen.
 |---|---|---|
 | `GEMINI_API_KEY` | For free questions | Secret. In the repo-root `.env` or the host's dashboard. Without it only the known questions are answered. |
 | `ASSISTANT_DAILY_TOKEN_BUDGET` | No | Model tokens per person in 24 hours. Default 500000. |
+| `ASSISTANT_RETENTION_DAYS` | No | Days a conversation is kept after its last question. Default 90. |
 
 Under the question box a person chooses the model: Auto, or one of the list in `packages/shared/src/assistant.ts` (`ASSISTANT_MODELS`): Gemini 3.5 Flash Lite, 3.8 Flash, 3.6 Flash, 3.5 Flash, Helium and 4 Hydrogen.
 Auto asks Flash Lite to decide what to read and the Flash models, newest first, to explain; a model chosen by hand is asked first for the whole question.
@@ -51,12 +52,17 @@ The question stays in the chat with its choices, the reply shows both the questi
 
 ## The history
 
-Conversations and Usage list the questions asked since the API started, kept in its memory (shortcut 172).
-A person sees their own questions; an admin sees those of everyone in the company, and the app says so to both.
+Conversations are kept in the database (ADR 0045): `assistant_conversations` and `assistant_questions`, one row per question with its reply.
+Recent chats, beside the chat on the page and in a menu of the floating window, opens one again to read it or carry on; the earlier turns are read from it on the server, never sent by the browser.
+A table kept with an answer holds at most its first 500 rows.
+Only the person who had a conversation can list, open, carry on or delete it, and the app says so.
+The Conversations tab lists their own questions; Usage, for an admin only, adds up the company's questions of the last 30 days without showing what was asked.
 An answer is kept with what the person could see when they asked: their permissions, the money fields their role shows and the projects they could open.
-When they have lost any of those since, the question stays but its answer is hidden, as the screens would hide the figures.
+When they have lost any of those since, the question stays but its answer is hidden, as the screens would hide the figures, and the turn is not sent to the model again.
 More rights since hide nothing.
-The model tokens a person used are counted apart from the history, so questions from other people cannot push them out and reset the daily share early.
+A conversation is removed with its questions 90 days after its last question, by a daily job at 02:45 UTC (`assistant.retention`), and with its person or company.
+The daily share of tokens is summed from the person's questions of the last 24 hours, so a restart does not reset it.
+The plans of repeated questions stay in the API's memory: they hold no figure.
 
 ## Sample questions
 
