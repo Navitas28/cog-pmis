@@ -1,9 +1,10 @@
 import { ASSISTANT_MODEL_IDS, type AssistantModelId, type AssistantModels, type AssistantPhoto, type AssistantReply, type AssistantTable } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUp, Download, Expand, MessageSquarePlus, Mic, Sparkles, Square } from "lucide-react";
+import { AlertTriangle, ArrowUp, Download, Expand, MessageSquarePlus, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import iconUrl from "@/assets/cognecto-app-icon.png";
 import { Dropdown } from "@/components/dropdown";
 import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -76,7 +77,15 @@ function TablePreview({ table, onOpen }: { table: AssistantTable; onOpen: (t: As
   );
 }
 
-const Avatar = () => <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-600"><Sparkles className="size-4" /></span>;
+/** The Cognecto mark with a small "AI" tag at its lower right: the assistant's face wherever it appears. */
+export const AssistantIcon = ({ className }: { className?: string }) => (
+  <span className={cn("relative inline-block shrink-0", className)}>
+    <img src={iconUrl} alt="" className="size-full rounded-[24%]" />
+    <span className="absolute -bottom-1 -right-1.5 rounded-[0.3rem] bg-white px-1 text-[0.5625rem] font-bold leading-[1.15rem] text-[#1F60C0] shadow-sm ring-1 ring-[#1F60C0]/20">AI</span>
+  </span>
+);
+
+const Avatar = () => <AssistantIcon className="mt-0.5 size-8" />;
 
 /** Photos of the project's own media, each opening in a new tab. The browser fetches them with the person's rights. */
 const Photos = ({ photos }: { photos: AssistantPhoto[] }) => (
@@ -205,12 +214,12 @@ function useDictation(draft: string) {
   return { supported: !!SpeechRecognition, listening, toggle, stop };
 }
 
-/** The conversation and the box to type in, for the floating window and the page. */
-export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOpenTable: () => void }) {
+/** The conversation and the box to type in, for the floating window (compact: fewer suggestions) and the page. */
+export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: string; onOpenTable: () => void; compact?: boolean }) {
   const { messages, busy, stage, streamed, draft, picks, ...rest } = useChat();
   const [model, chooseModel] = useModelChoice();
   const dictation = useDictation(draft);
-  const starters = useStarters(!!projectId);
+  const starters = useStarters(!!projectId).slice(0, compact ? 4 : undefined);
   const scroller = useRef<HTMLDivElement>(null);
   const pending = pendingQuestions({ messages, busy, ...rest });
   const show = (t: AssistantTable) => {
@@ -233,7 +242,7 @@ export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOp
         <div className="mx-auto max-w-3xl space-y-5">
           {messages.length === 0 && (
             <div className="py-4 text-center">
-              <span className="mx-auto grid size-12 place-items-center rounded-full bg-brand-100 text-brand-600"><Sparkles className="size-6" /></span>
+              <AssistantIcon className="size-12" />
               <h2 className="mt-4 text-lg font-semibold text-ink">What would you like to know?</h2>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted">Ask about progress, delays, bills, cash or approvals. I read the records you can see and never change them.</p>
               <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
@@ -308,11 +317,11 @@ export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOp
               <Button type="submit" variant="primary" size="sm" className="size-9 px-0" aria-label="Send" disabled={!draft.trim()}><ArrowUp className="size-4" /></Button>
             )}
           </div>
-          <div className="mt-2 flex items-center gap-3">
+          <div className="mt-2 flex items-center gap-2">
             <ModelPicker model={model} onChoose={chooseModel} />
-            <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={newChat} disabled={!messages.length && !busy}><MessageSquarePlus className="size-4" /> New chat</Button>
-            <p className="min-w-0 flex-1 text-center text-xs text-muted">Answers can be wrong. Check a figure on its screen before you act on it.</p>
+            <Button type="button" size="sm" variant="ghost" className="ml-auto shrink-0" onClick={newChat} disabled={!messages.length && !busy}><MessageSquarePlus className="size-4" /> New chat</Button>
           </div>
+          <p className="mt-2 text-center text-[0.6875rem] text-muted">Answers can be wrong. Check a figure on its screen before you act on it.</p>
         </div>
       </form>
     </div>
