@@ -156,7 +156,9 @@ function operation<S extends z.ZodRawShape>(def: {
     allowed: (ctx) => def.reads.some(([c, m]) => ctx.reader.allowed(ctx.caller, c, m as never)),
     run(ctx, args) {
       const a = args as z.output<z.ZodObject<S>> & { project?: string };
-      if (!def.perProject || a.project?.toLowerCase() !== EVERY) return def.run(ctx, a);
+      // Without a project the others already cover every one, so "all" is read as none rather than as a name.
+      if (!def.perProject) return def.run(ctx, a.project?.toLowerCase() === EVERY ? { ...a, project: undefined } : a);
+      if (a.project?.toLowerCase() !== EVERY) return def.run(ctx, a);
       return everyProject(ctx, (one) => def.run(one, { ...a, project: one.project!.id }));
     },
   };
@@ -914,6 +916,8 @@ export const operations: Record<string, Operation<PmisContext>> = {
     async run(ctx, a) {
       // Phone numbers and emails are left out: they would go to the language model for no answer.
       const everyone = !a.project && ctx.reader.allowed(ctx.caller, RolesController, "members");
+      // Someone who may not list the company's people still sees those of each of their projects.
+      if (!a.project && !everyone && !ctx.project && ctx.projects.length > 1) return everyProject(ctx, (one) => operations.people!.run(one, a as never));
       const p = everyone ? null : findProject(ctx, a.project);
       const names = new Map(ctx.projects.map((x) => [x.id, x.name]));
       const [members, roles] = p

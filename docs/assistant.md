@@ -8,13 +8,13 @@ It is a page in the main navigation and a floating button on every other screen.
 | Variable | Needed | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | For free questions | Secret. In the repo-root `.env` or the host's dashboard. Without it only the known questions are answered. |
-| `GEMINI_MODEL_FAST` | No | Decides what to read and reads out simple results, so it must be a quick model. Default `gemini-flash-lite-latest`. |
-| `GEMINI_MODEL_STRONG` | No | Explains results that need reasoning. Default `gemini-flash-latest`. |
 | `ASSISTANT_DAILY_TOKEN_BUDGET` | No | Model tokens per person in 24 hours. Default 500000. |
 
-Under the question box a person chooses the model: Auto (the fast one, and the strong one for a cause, a comparison or advice), Fast or Strong for the whole question.
-The choice is kept in their browser. If a model is busy, writes nothing for 15 seconds on a quick step, or has not finished in 120 seconds, the other one answers and the first is left alone for 5 minutes; Conversations shows which one did.
-Which two models these are is set only by the variables above, and a change needs a restart of the API.
+Under the question box a person chooses the model: Auto, or one of the list in `packages/shared/src/assistant.ts` (`ASSISTANT_MODELS`): Gemini 3.5 Flash Lite, 3.8 Flash, 3.6 Flash, 3.5 Flash, Helium and 4 Hydrogen.
+Auto asks Flash Lite to decide what to read and the Flash models, newest first, to explain; a model chosen by hand is asked first for the whole question.
+The choice is kept in their browser. If a model is over its limit or busy, writes nothing for 15 seconds on a quick step, or has not finished in 120 seconds, the next one on the list answers. The first is passed over for an hour when its daily or monthly quota is used up, for the wait Google asks for on a shorter limit, else for 5 minutes. Conversations shows which model answered.
+The list is in code, not in the environment: adding a model is a change to `ASSISTANT_MODELS`, with its id as `GET /v1beta/models` names it.
+New chat sits beside the model choice. The microphone in the question box types what is said, with the browser's own speech recognition (Chrome, Edge and Safari; not offered in Firefox), in the browser's language.
 
 Admins, project managers and site engineers have it; migration `0016_assistant_roles` gives it to the last two in existing companies.
 For a custom role, tick "Cortex Analyst: view" in Company settings, Roles, where it can also be taken away.

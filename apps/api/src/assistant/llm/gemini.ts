@@ -1,21 +1,17 @@
 import { Logger } from "@nestjs/common";
-import type { AssistantCall } from "@pmis/shared";
+import { ASSISTANT_MODELS, type AssistantCall, type AssistantModelTier } from "@pmis/shared";
 import { AssistantError } from "../core/pack";
 import { Llm, type LlmRequest } from "./llm";
 
 export interface GeminiConfig {
   apiKey: string | null;
-  fast: string;
-  strong: string;
+  /** In the order Auto tries them. */
+  models: readonly { id: string; tier: AssistantModelTier }[];
 }
 
-/** GEMINI_API_KEY (secret; without it only known questions are answered), GEMINI_MODEL_FAST and GEMINI_MODEL_STRONG. */
+/** GEMINI_API_KEY (secret; without it only known questions are answered). The models are the fixed list a person chooses from. */
 export function geminiConfig(env: NodeJS.ProcessEnv = process.env): GeminiConfig {
-  return {
-    apiKey: env.GEMINI_API_KEY?.trim() || null,
-    fast: env.GEMINI_MODEL_FAST?.trim() || "gemini-flash-lite-latest",
-    strong: env.GEMINI_MODEL_STRONG?.trim() || "gemini-flash-latest",
-  };
+  return { apiKey: env.GEMINI_API_KEY?.trim() || null, models: ASSISTANT_MODELS };
 }
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -28,14 +24,26 @@ const QUICK_MS = 15_000;
 const MAX_OUTPUT_TOKENS = 16_384;
 /** A model that was busy or ran out of time is skipped this long, so the next question does not wait for it again. */
 const BUSY_MS = 5 * 60_000;
+/**
+ * A model out of its daily or monthly quota is skipped this long.
+ * shortcut: it is tried once an hour rather than at the quota's reset (midnight Pacific for daily ones), read the reset time if Google starts sending it.
+ */
+const QUOTA_MS = 60 * 60_000;
 const BUSY = [429, 503];
+
+/** How long to pass over a model that refused as busy: an hour for a day's or month's quota, else the wait it asks for, else 5 minutes. */
+export function restMs(why: string): number {
+  if (/per ?(day|month)|daily|monthly/i.test(why)) return QUOTA_MS;
+  const seconds = Number(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(why)?.[1]);
+  return seconds > 0 ? seconds * 1000 : BUSY_MS;
+}
 
 interface GeminiPart {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
-/** Gemini over REST, streaming. A busy or failing model hands over to the other one. */
+/** Gemini over REST, streaming. A busy, limited or failing model hands over to the next one. */
 export class GeminiLlm extends Llm {
   private readonly log = new Logger(GeminiLlm.name);
   private readonly busyUntil = new Map<string, number>();
@@ -53,13 +61,10 @@ export class GeminiLlm extends Llm {
     return this.config.apiKey !== null;
   }
 
-  get models() {
-    return { fast: this.config.fast, strong: this.config.strong };
-  }
-
   async generate(request: LlmRequest): Promise<string> {
-    const { fast, strong } = this.config;
-    const order = [...new Set(request.tier === "fast" ? [fast, strong] : [strong, fast])];
+    const { models: all } = this.config;
+    const byTier = [...all.filter((m) => m.tier === request.tier), ...all.filter((m) => m.tier !== request.tier)].map((m) => m.id);
+    const order = [...new Set(request.model ? [request.model, ...byTier] : byTier)];
     const free = order.filter((m) => (this.busyUntil.get(m) ?? 0) <= Date.now());
     const deadline = Date.now() + DEADLINE_MS;
     let failure: Error = new Error("No model configured");
@@ -107,13 +112,15 @@ export class GeminiLlm extends Llm {
       });
       call.status = res.status;
       if (!res.ok) {
-        const why = (await res.text()).slice(0, 300);
+        const body = await res.text();
+        const why = body.slice(0, 300);
         if (res.status === 400 && level && /thinking/i.test(why)) {
           this.noThinkingLevel.add(model);
           return await this.request(model, request, deadline);
         }
         if (BUSY.includes(res.status)) {
-          this.busyUntil.set(model, Date.now() + BUSY_MS);
+          // The quota's name can sit past the first 300 characters, so the whole body is read.
+          this.busyUntil.set(model, Date.now() + restMs(body));
           throw new AssistantError(`The language model ${model} is busy or over its limit. Please try again in a few minutes.`, { cause: `${res.status} ${why}` });
         }
         throw new Error(`Gemini ${res.status} for ${model}: ${why}`);
@@ -124,7 +131,7 @@ export class GeminiLlm extends Llm {
       call.status = 408;
       this.busyUntil.set(model, Date.now() + BUSY_MS);
       const seconds = Math.round((Date.now() - started) / 1000);
-      throw new AssistantError(`The language model ${model} did not finish within ${seconds} seconds. Choose the other model under the question box, or ask something narrower.`, { cause: `timed out after ${seconds} s` });
+      throw new AssistantError(`The language model ${model} did not finish within ${seconds} seconds. Choose another model under the question box, or ask something narrower.`, { cause: `timed out after ${seconds} s` });
     } finally {
       clearTimeout(first);
       call.ms = Date.now() - started;

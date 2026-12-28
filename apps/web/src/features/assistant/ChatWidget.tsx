@@ -1,10 +1,8 @@
 import { CatchBoundary, useNavigate } from "@tanstack/react-router";
-import { Maximize2, MessageSquarePlus, Sparkles, X } from "lucide-react";
+import { Maximize2, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui";
 import { useLabels } from "@/lib/labels";
 import { ChatPanel } from "./ChatPanel";
-import { newChat } from "./chat-store";
 
 const iconButton = "grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-ink";
 
@@ -31,7 +29,6 @@ function Widget({ projectId }: { projectId?: string }) {
         <section role="dialog" aria-label={L("assistant")} className="fixed bottom-24 right-6 z-20 flex h-[min(40rem,calc(100dvh-8rem))] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-xl max-md:right-4">
           <header className="flex items-center gap-1 border-b border-line bg-white px-4 py-2.5">
             <p className="flex-1 font-semibold text-ink">{L("assistant")}</p>
-            <Button size="sm" variant="ghost" onClick={newChat}><MessageSquarePlus className="size-4" /> New chat</Button>
             <button type="button" className={iconButton} aria-label="Open as a page" title="Open as a page" onClick={() => toPage()}><Maximize2 className="size-4" /></button>
             <button type="button" className={iconButton} aria-label="Close" title="Close" onClick={close}><X className="size-4" /></button>
           </header>

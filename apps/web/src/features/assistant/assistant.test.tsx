@@ -51,11 +51,11 @@ describe("the conversation", () => {
   });
   it("lets the person choose the model once there is one, and sends the choice", async () => {
     const picker = 'aria-label="Language model"';
-    expect(await page([[["assistant", "models"], { models: { fast: "small", strong: "large" } }]])).toContain(picker);
+    expect(await page([[["assistant", "models"], { models: [{ id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", tier: "strong" }] }]])).toContain(picker);
     expect(await page([[["assistant", "models"], { models: null }]])).not.toContain(picker);
     const sent = serve(sse("done", reply()));
-    await ask("q", undefined, "strong");
-    expect(sent[0]).toMatchObject({ model: "strong" });
+    await ask("q", undefined, "gemini-3.6-flash");
+    expect(sent[0]).toMatchObject({ model: "gemini-3.6-flash" });
   });
   it("sends the answers to questions asked back once all are picked, with the turns before", async () => {
     const sent = serve(sse("done", reply({ action: "clarify", message: "Which?", questions: [{ question: "Project?", options: ["A", "B"] }, { question: "Basis?", options: ["Billed"] }] })), sse("done", reply()));

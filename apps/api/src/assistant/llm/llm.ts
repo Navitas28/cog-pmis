@@ -1,4 +1,4 @@
-import type { AssistantCall, AssistantModelTier } from "@pmis/shared";
+import type { AssistantCall, AssistantModelId, AssistantModelTier } from "@pmis/shared";
 
 export interface LlmTurn {
   role: "user" | "model";
@@ -8,6 +8,8 @@ export interface LlmTurn {
 export interface LlmRequest {
   /** fast decides what to do; strong explains results. */
   tier: AssistantModelTier;
+  /** The person's choice: asked first, the others only when it is over its limit or fails. */
+  model?: AssistantModelId;
   /** The person is waiting on a small step: when no text comes soon, ask the other model instead. */
   quick?: boolean;
   system: string;
@@ -25,8 +27,6 @@ export interface LlmRequest {
 export abstract class Llm {
   /** False without a key: known questions still answer, others say the assistant is not set up. */
   abstract readonly configured: boolean;
-  /** The model name behind each tier. */
-  abstract readonly models: Record<AssistantModelTier, string>;
   /** The whole reply text. Throws when no model answers. */
   abstract generate(request: LlmRequest): Promise<string>;
 }

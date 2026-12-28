@@ -1,6 +1,6 @@
 import type { AssistantCall } from "@pmis/shared";
 import { expect, it, vi } from "vitest";
-import { GeminiLlm } from "./gemini";
+import { GeminiLlm, restMs } from "./gemini";
 
 const event = (text: string, usage?: object) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: usage })}\r\n\r\n`;
 
@@ -10,10 +10,10 @@ function gemini(...replies: ((body: { generationConfig: object }, signal: AbortS
     urls.push(url);
     return replies.shift()!(JSON.parse(String(init.body)), init.signal!);
   }) as unknown as typeof fetch;
-  const llm = new GeminiLlm({ apiKey: "KEY", fast: "small", strong: "large" }, fetcher);
+  const llm = new GeminiLlm({ apiKey: "KEY", models: [{ id: "small", tier: "fast" }, { id: "large", tier: "strong" }] }, fetcher);
   const calls: AssistantCall[] = [];
   const said: string[] = [];
-  return { urls, calls, said, ask: (tier: "fast" | "strong", quick?: boolean) => llm.generate({ tier, quick, system: "s", turns: [], schema: {}, onChunk: (t) => said.push(t), calls }) };
+  return { urls, calls, said, ask: (tier: "fast" | "strong", quick?: boolean, model?: string) => llm.generate({ tier, quick, model: model as never, system: "s", turns: [], schema: {}, onChunk: (t) => said.push(t), calls }) };
 }
 
 it("reads a streamed reply split anywhere, and counts its tokens", async () => {
@@ -65,4 +65,17 @@ it("does not wait long for the first words of a quick step", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("asks the chosen model first, and the next one when it is over its limit", async () => {
+  const g = gemini(() => new Response("quota GenerateRequestsPerDayPerProjectPerModel exceeded", { status: 429 }), () => new Response(event("a")));
+  expect(await g.ask("fast", false, "large")).toBe("a");
+  expect(g.calls.map((c) => [c.model, c.status])).toEqual([["large", 429], ["small", 200]]);
+});
+
+it("passes over a model for an hour on a day's or month's quota, else for the wait it asks", () => {
+  expect(restMs("GenerateRequestsPerDayPerProjectPerModel-FreeTier")).toBe(3_600_000);
+  expect(restMs("monthly spending cap")).toBe(3_600_000);
+  expect(restMs('{"retryDelay": "37s"}')).toBe(37_000);
+  expect(restMs("overloaded")).toBe(300_000);
 });

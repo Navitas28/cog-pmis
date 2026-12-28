@@ -131,7 +131,7 @@ export async function answerQuestion<C>(
 
   const ask = async (tier: "fast" | "strong") => {
     progress.stage(tier === "fast" ? "thinking" : "explaining");
-    const r = await llm.generate({ tier: input.model ?? tier, quick: !input.model && tier === "fast", system: prompt.text, turns, schema: RESPONSE_SCHEMA, onChunk: messageStreamer(progress.chunk), signal: progress.signal, calls: trace.calls });
+    const r = await llm.generate({ tier, model: input.model, quick: !input.model && tier === "fast", system: prompt.text, turns, schema: RESPONSE_SCHEMA, onChunk: messageStreamer(progress.chunk), signal: progress.signal, calls: trace.calls });
     return { raw: r, reply: parseReply(r) };
   };
 

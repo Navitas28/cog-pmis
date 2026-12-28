@@ -1,6 +1,6 @@
-import { ASSISTANT_MODEL_TIERS, type AssistantModels, type AssistantModelTier, type AssistantPhoto, type AssistantReply, type AssistantTable } from "@pmis/shared";
+import { ASSISTANT_MODEL_IDS, type AssistantModelId, type AssistantModels, type AssistantPhoto, type AssistantReply, type AssistantTable } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUp, Download, Expand, Sparkles, Square } from "lucide-react";
+import { AlertTriangle, ArrowUp, Download, Expand, MessageSquarePlus, Mic, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { formatCount } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import { mediaUrl } from "@/lib/uploads";
-import { ask, openTable, pendingQuestions, pick, setDraft, stopAsking, useChat } from "./chat-store";
+import { ask, newChat, openTable, pendingQuestions, pick, setDraft, stopAsking, useChat } from "./chat-store";
 import { downloadCsv, formatCell } from "./table";
 
 const PREVIEW_ROWS = 6;
@@ -136,36 +136,80 @@ const MODEL_KEY = "pmis.assistant.model";
 
 /** The model this browser chose for its questions; undefined lets each step use its own. */
 function useModelChoice() {
-  const [model, setModel] = useState(() => ASSISTANT_MODEL_TIERS.find((t) => t === localStorage.getItem(MODEL_KEY)));
-  const choose = (v: AssistantModelTier | typeof AUTO) => {
+  // A model since taken off the list falls back to Auto.
+  const [model, setModel] = useState(() => ASSISTANT_MODEL_IDS.find((t) => t === localStorage.getItem(MODEL_KEY)));
+  const choose = (v: AssistantModelId | typeof AUTO) => {
     localStorage.setItem(MODEL_KEY, v);
     setModel(v === AUTO ? undefined : v);
   };
   return [model, choose] as const;
 }
 
-function ModelPicker({ model, onChoose }: { model?: AssistantModelTier; onChoose: (v: AssistantModelTier | typeof AUTO) => void }) {
+function ModelPicker({ model, onChoose }: { model?: AssistantModelId; onChoose: (v: AssistantModelId | typeof AUTO) => void }) {
   const { data } = useQuery({ queryKey: ["assistant", "models"], queryFn: () => api.get<{ models: AssistantModels }>("/assistant/models") });
-  if (!data?.models) return null;
+  // An API older than the web app sends another shape: no picker then, rather than a broken screen.
+  if (!Array.isArray(data?.models)) return null;
   return (
     <Dropdown
       ariaLabel="Language model"
-      className="h-8 w-28 shrink-0 text-[0.8125rem]"
+      className="h-8 w-44 shrink-0 text-[0.8125rem]"
       value={model ?? AUTO}
       onChange={onChoose}
       options={[
-        { value: AUTO, label: "Auto", hint: "Strong only for hard questions" },
-        { value: "fast", label: "Fast", hint: data.models.fast },
-        { value: "strong", label: "Strong", hint: data.models.strong },
+        { value: AUTO, label: "Auto", hint: "Picks per step, switches when one is over its limit" },
+        ...data.models.map((m) => ({ value: m.id, label: m.label, hint: m.tier === "fast" ? "Quick" : undefined })),
       ]}
     />
   );
+}
+
+/** The browser's own speech recognition (Chrome, Edge, Safari); absent elsewhere, so the microphone is not offered. */
+interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: { results: SpeechRecognitionResultList }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+const SpeechRecognition = (globalThis as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }).SpeechRecognition ?? (globalThis as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
+
+/** Speaking into the question box: the words heard so far are added after what was typed, and corrected as the browser hears more. */
+function useDictation(draft: string) {
+  const [listening, setListening] = useState(false);
+  const running = useRef<Recognition | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
+  const stop = () => running.current?.stop();
+  const toggle = () => {
+    if (running.current) return stop();
+    const r = new SpeechRecognition!();
+    r.lang = navigator.language;
+    r.interimResults = true;
+    r.continuous = true;
+    const typed = draft.trimEnd();
+    r.onresult = (e) => {
+      const heard = Array.from(e.results, (x) => x[0]?.transcript ?? "").join("").trim();
+      setDraft([typed, heard].filter(Boolean).join(" "));
+    };
+    // Also called after an error, such as a refused microphone.
+    r.onend = () => {
+      running.current = null;
+      setListening(false);
+    };
+    running.current = r;
+    r.start();
+    setListening(true);
+  };
+  return { supported: !!SpeechRecognition, listening, toggle, stop };
 }
 
 /** The conversation and the box to type in, for the floating window and the page. */
 export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOpenTable: () => void }) {
   const { messages, busy, stage, streamed, draft, picks, ...rest } = useChat();
   const [model, chooseModel] = useModelChoice();
+  const dictation = useDictation(draft);
   const starters = useStarters(!!projectId);
   const scroller = useRef<HTMLDivElement>(null);
   const pending = pendingQuestions({ messages, busy, ...rest });
@@ -179,7 +223,10 @@ export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOp
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy, streamed]);
 
-  const send = () => void ask(draft, projectId, model);
+  const send = () => {
+    dictation.stop();
+    void ask(draft, projectId, model);
+  };
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
@@ -250,6 +297,11 @@ export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOp
               }}
               className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2.5 py-1.5 leading-normal focus:outline-none"
             />
+            {dictation.supported && (
+              <Button type="button" size="sm" variant="ghost" className={cn("size-9 px-0", dictation.listening && "animate-pulse bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700")} aria-label={dictation.listening ? "Stop listening" : "Speak your question"} title={dictation.listening ? "Stop listening" : "Speak your question"} aria-pressed={dictation.listening} onClick={dictation.toggle}>
+                <Mic className="size-4" />
+              </Button>
+            )}
             {busy ? (
               <Button type="button" size="sm" className="size-9 px-0" aria-label="Stop" onClick={stopAsking}><Square className="size-3.5 fill-current" /></Button>
             ) : (
@@ -258,6 +310,7 @@ export function ChatPanel({ projectId, onOpenTable }: { projectId?: string; onOp
           </div>
           <div className="mt-2 flex items-center gap-3">
             <ModelPicker model={model} onChoose={chooseModel} />
+            <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={newChat} disabled={!messages.length && !busy}><MessageSquarePlus className="size-4" /> New chat</Button>
             <p className="min-w-0 flex-1 text-center text-xs text-muted">Answers can be wrong. Check a figure on its screen before you act on it.</p>
           </div>
         </div>

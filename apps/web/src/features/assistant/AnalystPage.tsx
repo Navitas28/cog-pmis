@@ -1,9 +1,9 @@
-import type { AssistantRecord } from "@pmis/shared";
+import { ADMIN_ROLE, type AssistantRecord } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import type { ColDef } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { Download, Lock, MessageSquarePlus, Sparkles, Table2 } from "lucide-react";
+import { Download, Lock, Sparkles, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { gridTheme } from "@/components/grid";
@@ -15,7 +15,7 @@ import { formatCount, formatDateTime } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import type { ProjectSummary } from "@/lib/types";
 import { ChatPanel } from "./ChatPanel";
-import { newChat, useChat } from "./chat-store";
+import { useChat } from "./chat-store";
 import type { AnalystSearch } from "./search";
 import { downloadCsv, formatCell } from "./table";
 import { usageOf } from "./usage";
@@ -26,8 +26,11 @@ const ALL = "all";
 /** Cortex Analyst as a page: the conversation, its last table, and what was asked before and what that took. */
 export function AnalystPage() {
   const L = useLabels();
-  const { can } = useAccess();
-  const { tab = "chat", project } = route.useSearch();
+  const { can, access } = useAccess();
+  const admin = access?.role.key === ADMIN_ROLE;
+  const { tab: asked = "chat", project } = route.useSearch();
+  // Usage is for admins only; a link to it opens the conversation for anyone else.
+  const tab = asked === "usage" && !admin ? "chat" : asked;
   const navigate = route.useNavigate();
   const go = (change: AnalystSearch) => void navigate({ search: (s: AnalystSearch) => ({ ...s, ...change }) });
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<ProjectSummary[]>("/projects") });
@@ -43,18 +46,15 @@ export function AnalystPage() {
       subtitle={`Answers from the records of your ${L("project", "many").toLowerCase()}. It reads and never changes anything.`}
       wide
       actions={
-        <>
-          <Dropdown
-            ariaLabel={`${L("project")} the questions are about`}
-            value={project ?? ALL}
-            onChange={(v) => go({ project: v === ALL ? undefined : v })}
-            options={[{ value: ALL, label: `All ${L("project", "many").toLowerCase()}` }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.code }))]}
-          />
-          <Button onClick={() => { newChat(); go({ tab: "chat" }); }}><MessageSquarePlus className="size-4" /> New chat</Button>
-        </>
+        <Dropdown
+          ariaLabel={`${L("project")} the questions are about`}
+          value={project ?? ALL}
+          onChange={(v) => go({ project: v === ALL ? undefined : v })}
+          options={[{ value: ALL, label: `All ${L("project", "many").toLowerCase()}` }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.code }))]}
+        />
       }
     >
-      <Segmented value={tab} onChange={(t) => go({ tab: t })} options={[{ value: "chat", label: "Assistant" }, { value: "table", label: "Table" }, { value: "conversations", label: "Conversations" }, { value: "usage", label: "Usage" }]} />
+      <Segmented value={tab} onChange={(t) => go({ tab: t })} options={[{ value: "chat", label: "Assistant" }, { value: "table", label: "Table" }, { value: "conversations", label: "Conversations" }, ...(admin ? [{ value: "usage" as const, label: "Usage" }] : [])]} />
       {tab === "chat" && (
         <div className="h-[calc(100dvh-14rem)] min-h-96 overflow-hidden rounded-2xl border border-line bg-canvas">
           <ChatPanel projectId={project} onOpenTable={() => go({ tab: "table" })} />

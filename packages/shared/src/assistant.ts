@@ -6,8 +6,23 @@ export const ASSISTANT_HISTORY_MAX = 12;
 
 export const ASSISTANT_MODEL_TIERS = ["fast", "strong"] as const;
 export type AssistantModelTier = (typeof ASSISTANT_MODEL_TIERS)[number];
-/** The model names behind the two tiers, for the person choosing; null while no language model is set up. */
-export type AssistantModels = Record<AssistantModelTier, string> | null;
+/**
+ * The language models a person can choose, by their Gemini API names. Fast ones decide what to read, strong ones explain.
+ * Auto tries the models of a step's tier first, in this order, then the rest; one over its limit is passed over.
+ */
+export const ASSISTANT_MODELS = [
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", tier: "fast" },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", tier: "strong" },
+  { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", tier: "strong" },
+  { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash", tier: "strong" },
+  { id: "gemini-helium", label: "Gemini Helium", tier: "strong" },
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", tier: "strong" },
+] as const satisfies readonly { id: string; label: string; tier: AssistantModelTier }[];
+export type AssistantModel = (typeof ASSISTANT_MODELS)[number];
+export type AssistantModelId = AssistantModel["id"];
+export const ASSISTANT_MODEL_IDS = ASSISTANT_MODELS.map((m) => m.id) as [AssistantModelId, ...AssistantModelId[]];
+/** The models to choose from; null while no language model is set up. */
+export type AssistantModels = readonly AssistantModel[] | null;
 
 export const assistantInput = z.object({
   message: z.string().trim().min(1).max(ASSISTANT_QUESTION_MAX),
@@ -18,8 +33,8 @@ export const assistantInput = z.object({
     .default([]),
   /** The project on screen, which "this project" means. Access to it is checked like any other. */
   projectId: z.uuid().optional(),
-  /** Use this model for the whole question; without it the fast one decides what to read and the strong one explains. */
-  model: z.enum(ASSISTANT_MODEL_TIERS).optional(),
+  /** Ask this model first for the whole question; without it each step picks by its tier. Either way a model over its limit hands over. */
+  model: z.enum(ASSISTANT_MODEL_IDS).optional(),
 });
 export type AssistantInput = z.infer<typeof assistantInput>;
 export type AssistantTurn = AssistantInput["history"][number];

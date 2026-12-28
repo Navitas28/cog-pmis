@@ -39,7 +39,7 @@ export class AssistantController {
     }
   }
 
-  /** `{ models }`: the names behind the two tiers, or null without a language model. */
+  /** `{ models }`: the models to choose from, or null without a language model. */
   @Get("models")
   @Permission("assistant", "view")
   models() {

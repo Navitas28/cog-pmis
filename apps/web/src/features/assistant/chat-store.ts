@@ -1,4 +1,4 @@
-import { ASSISTANT_HISTORY_MAX, ASSISTANT_QUESTION_MAX, type AssistantModelTier, type AssistantReply, type AssistantStage, type AssistantTable, type AssistantTurn, assistantReplyText } from "@pmis/shared";
+import { ASSISTANT_HISTORY_MAX, ASSISTANT_QUESTION_MAX, type AssistantModelId, type AssistantReply, type AssistantStage, type AssistantTable, type AssistantTurn, assistantReplyText } from "@pmis/shared";
 import { useSyncExternalStore } from "react";
 import { askAssistant } from "./stream";
 
@@ -76,7 +76,7 @@ export function stopAsking() {
   running?.abort();
 }
 
-export async function ask(text: string, projectId?: string, model?: AssistantModelTier, answers?: QuestionAnswer[]) {
+export async function ask(text: string, projectId?: string, model?: AssistantModelId, answers?: QuestionAnswer[]) {
   const message = text.trim();
   if (!message || chat.busy) return;
   // An answer typed out counts as chosen.
@@ -107,7 +107,7 @@ export async function ask(text: string, projectId?: string, model?: AssistantMod
 }
 
 /** Chooses an answer to a question asked back; the last one missing sends them all. */
-export function pick(question: string, option: string, projectId?: string, model?: AssistantModelTier) {
+export function pick(question: string, option: string, projectId?: string, model?: AssistantModelId) {
   const picks = { ...chat.picks, [question]: option };
   const pending = pendingQuestions(chat);
   if (!pending.every((q) => picks[q.question])) return set({ picks });

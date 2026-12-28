@@ -1,5 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
-import type { AssistantRecord, AssistantReply } from "@pmis/shared";
+import { ASSISTANT_MODELS, type AssistantRecord, type AssistantReply } from "@pmis/shared";
 import { Client, type Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EndpointReader } from "../src/assistant/endpoint-reader";
@@ -24,7 +24,6 @@ interface Outcome {
 /** A model that gives the replies queued for it and keeps what it was sent. */
 class FakeLlm extends Llm {
   configured = true;
-  models = { fast: "small", strong: "large" };
   replies: object[] = [];
   asked: LlmRequest[] = [];
   tokens = 100;
@@ -129,9 +128,9 @@ describe("who may ask", () => {
     await planner.get("/api/v1/assistant/questions").expect(403);
     await plannerMay(["view"]);
   });
-  it("sees the two models to choose from, and none before a model is set up", async () => {
+  it("sees the models to choose from, and none before a model is set up", async () => {
     const models = async () => (await admin.get("/api/v1/assistant/models").expect(200)).body.models;
-    expect(await models()).toEqual({ fast: "small", strong: "large" });
+    expect(await models()).toEqual(ASSISTANT_MODELS);
     llm.configured = false;
     expect(await models()).toBeNull();
     await admin.post("/api/v1/assistant/ask").send({ message: "hello", model: "some-other-model" }).expect(400);
@@ -288,6 +287,13 @@ describe("roles and access", () => {
     expect(await told(site, "Who is working on WFR-01?")).toContain("**");
     const { shown } = await readAs(site, [{ op: "people", args: {} }]);
     expect(shown).not.toMatch(/@navkar|\+91/);
+  });
+  it("of every project, asked for as project all, by someone who lists the company's people and someone who does not", async () => {
+    for (const agent of [admin, site]) {
+      const { outcomes } = await readAs(agent, [{ op: "people", args: { project: "all" } }, { op: "tasks", args: { project: "all" } }]);
+      expect(outcomes.map((o) => [o.op, o.ok, o.error])).toEqual([["people", true, undefined], ["tasks", true, undefined]]);
+      expect(outcomes[0]!.total_rows).toBeGreaterThan(0);
+    }
   });
   it("refuse a site engineer at once what the role does not show", async () => {
     expect(await told(site, "Show vendor invoices on WFR-01")).toContain("does not allow");

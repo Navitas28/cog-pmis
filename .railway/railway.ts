@@ -118,8 +118,6 @@ export default defineRailway(() => {
       GST_LOOKUP_TIMEOUT_MS: preserve(),
       // Cortex Analyst (ADR 0044): the Gemini key is a secret set in the dashboard; without it only the known questions are answered. The rest is optional.
       GEMINI_API_KEY: preserve(),
-      GEMINI_MODEL_FAST: preserve(),
-      GEMINI_MODEL_STRONG: preserve(),
       ASSISTANT_DAILY_TOKEN_BUDGET: preserve(),
       // No SMTP account yet: every email job fails and shows as failed, never silently dropped (ADR 0020). With an
       // account, set "smtp" and add SMTP_URL and EMAIL_FROM as preserve(); the API refuses to start with "smtp" alone.

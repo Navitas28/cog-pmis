@@ -28,7 +28,6 @@ function scripted(...replies: object[]) {
   const asked: LlmRequest[] = [];
   const llm: Llm = {
     configured: true,
-    models: { fast: "f", strong: "s" },
     generate: async (r) => {
       asked.push({ ...r, turns: [...r.turns] });
       const text = JSON.stringify(replies.shift());
@@ -139,11 +138,9 @@ describe("answering", () => {
   });
 
   it("uses one model for the whole question when the person chose it", async () => {
-    for (const model of ["fast", "strong"] as const) {
-      const { llm, asked } = scripted(plan({ op: "things" }), answer("Done."));
-      await answerQuestion({ pack, llm, ctx: { role: "viewer" }, input: { message: "q", history: [], model }, progress: { stage: () => {}, chunk: () => {} }, trace: emptyTrace(), onError: () => {} });
-      expect(asked.map((a) => a.tier)).toEqual([model, model]);
-    }
+    const { llm, asked } = scripted(plan({ op: "things" }), answer("Done."));
+    await answerQuestion({ pack, llm, ctx: { role: "viewer" }, input: { message: "q", history: [], model: "gemini-helium" }, progress: { stage: () => {}, chunk: () => {} }, trace: emptyTrace(), onError: () => {} });
+    expect(asked.map((a) => [a.model, a.quick])).toEqual([["gemini-helium", false], ["gemini-helium", false]]);
   });
 
   it("tells the model why a read failed only in words fit for the person", async () => {
@@ -164,7 +161,7 @@ describe("answering", () => {
   });
 
   it("says it is not set up without a model, but still answers known questions", async () => {
-    const off: Llm = { configured: false, models: { fast: "f", strong: "s" }, generate: async () => { throw new Error("never"); } };
+    const off: Llm = { configured: false, generate: async () => { throw new Error("never"); } };
     await expect(ask(off)).rejects.toThrow(AssistantError);
     expect((await ask(off, "known")).reply.message).toBe("1 thing");
   });

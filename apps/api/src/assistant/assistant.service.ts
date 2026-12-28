@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { HttpException, Injectable, Logger } from "@nestjs/common";
-import { type AssistantAction, type AssistantInput, type AssistantModels, type AssistantRecord, type AssistantReply, assistantReplyText } from "@pmis/shared";
+import { ASSISTANT_MODELS, type AssistantAction, type AssistantInput, type AssistantModels, type AssistantRecord, type AssistantReply, assistantReplyText } from "@pmis/shared";
 import { and, eq } from "drizzle-orm";
 import { DEFAULT_TIMEZONE, todayIn } from "../common/dates";
 import { type Db, InjectDb } from "../common/db.module";
@@ -46,7 +46,6 @@ export class AssistantService {
     const trace = emptyTrace();
     const llm: Llm = {
       configured: this.llm.configured,
-      models: this.llm.models,
       // Checked at the model, so known questions stay free of it.
       generate: async (r) => {
         this.checkBudget(caller, trace);
@@ -79,7 +78,7 @@ export class AssistantService {
 
   /** The models a person can choose between. */
   models(): AssistantModels {
-    return this.llm.configured ? this.llm.models : null;
+    return this.llm.configured ? ASSISTANT_MODELS : null;
   }
 
   /** Questions asked since the API started, newest first: a person's own, and for an admin the whole company's (they see every record already). */
