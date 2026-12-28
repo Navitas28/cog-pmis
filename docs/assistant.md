@@ -12,9 +12,14 @@ It is a page in the main navigation and a floating button on every other screen.
 
 Under the question box a person chooses the model: Auto, or one of the list in `packages/shared/src/assistant.ts` (`ASSISTANT_MODELS`): Gemini 3.5 Flash Lite, 3.8 Flash, 3.6 Flash, 3.5 Flash, Helium and 4 Hydrogen.
 Auto asks Flash Lite to decide what to read and the Flash models, newest first, to explain; a model chosen by hand is asked first for the whole question.
-The choice is kept in their browser. If a model is over its limit or busy, writes nothing for 15 seconds on a quick step, or has not finished in 120 seconds, the next one on the list answers. The first is passed over for an hour when its daily or monthly quota is used up, for the wait Google asks for on a shorter limit, else for 5 minutes. Conversations shows which model answered.
+The choice is kept in their browser.
+If a model is over its limit or busy, writes nothing for 15 seconds on a quick step, or has not finished in 120 seconds, the next one on the list answers.
+That hand-over stops only once part of the answer is on the person's screen, because a second model would start the answer over; text they never saw, such as a plan of reads, does not count.
+A model that refused is passed over for an hour when its daily or monthly quota is used up, for the wait Google asks for on a shorter limit, else for 5 minutes.
+Conversations shows which model answered.
 The list is in code, not in the environment: adding a model is a change to `ASSISTANT_MODELS`, with its id as `GET /v1beta/models` names it.
-New chat sits beside the model choice. The microphone in the question box types what is said, with the browser's own speech recognition (Chrome, Edge and Safari; not offered in Firefox), in the browser's language.
+New chat sits beside the model choice.
+The microphone in the question box types what is said, with the browser's own speech recognition (Chrome, Edge and Safari; not offered in Firefox), in the browser's language.
 
 Admins, project managers and site engineers have it; migration `0016_assistant_roles` gives it to the last two in existing companies.
 For a custom role, tick "Cortex Analyst: view" in Company settings, Roles, where it can also be taken away.
@@ -23,8 +28,12 @@ For a custom role, tick "Cortex Analyst: view" in Company settings, Roles, where
 
 The cheapest route that fully understands the question wins:
 
-1. **Dictionary, no model.** Lists, counts, single figures, dates, people, roles and definitions. Every word has to be understood, so nothing is half answered. A missing project is asked for at once.
-2. **Fast model.** It picks the operations, the server runs them, and it reads out the result. The same question asked again the same day skips the picking; the figures are always read fresh.
+1. **Dictionary, no model.** Lists, counts, single figures, dates, people, roles and definitions.
+   Every word has to be understood, so nothing is half answered.
+   A missing project is asked for at once.
+   The company's own words for project and approval are understood as well as those.
+2. **Fast model.** It picks the operations, the server runs them, and it reads out the result.
+   The same question asked again the same day skips the picking; the figures are always read fresh.
 3. **Strong model.** Only to explain results that need reasoning.
 
 What a role may not see is refused at once, without a model.
@@ -33,8 +42,21 @@ No question is matched to a prepared answer.
 A read can cover one project or all of them, and the model may have its rows filtered, grouped, totalled, sorted or cut to the first few; the server does that, so the model never counts or adds up itself.
 The questions below are examples of what these reads can answer, not a list of what is allowed.
 
+A figure of 100 or more in an answer that is not in what the person said or in the records read is pointed out under the answer.
+Figures from the assistant's own earlier answers do not count as read, so one it got wrong is pointed out again.
+Percentages, points and durations are not checked: the model works those out, and a warning on every answer would be read by nobody.
+
 When something is unclear the assistant asks back.
 The question stays in the chat with its choices, the reply shows both the question and the chosen answer, and Conversations keeps both, so a chat can be reviewed later.
+
+## The history
+
+Conversations and Usage list the questions asked since the API started, kept in its memory (shortcut 172).
+A person sees their own questions; an admin sees those of everyone in the company, and the app says so to both.
+An answer is kept with what the person could see when they asked: their permissions, the money fields their role shows and the projects they could open.
+When they have lost any of those since, the question stays but its answer is hidden, as the screens would hide the figures.
+More rights since hide nothing.
+The model tokens a person used are counted apart from the history, so questions from other people cannot push them out and reset the daily share early.
 
 ## Sample questions
 
@@ -95,8 +117,12 @@ The BOQ keeps how many items each revision changed and what variations changed p
 
 Everything about this product is in `apps/api/src/assistant/packs/pmis`:
 
-- `operations.ts` - what it can read. Add one for a new screen: name the GET endpoint, shape its rows and list their columns, which is what a question can filter and total by. `apps/api/test/assistant.test.ts` fails until the new one is tried there, and checks that it only reads.
-- `dictionary.ts` - subjects answered without the model: the words for each, its filters and how a row reads. Add a synonym or a subject here first; `dictionary.test.ts` holds example questions, and some that must go to the model.
+- `operations.ts` - what it can read.
+  Add one for a new screen: name the GET endpoint, shape its rows and list their columns, which is what a question can filter and total by.
+  `apps/api/test/assistant.test.ts` fails until the new one is tried there, and checks that it only reads.
+- `dictionary.ts` - subjects answered without the model: the words for each, its filters and how a row reads.
+  Add a synonym or a subject here first; `dictionary.test.ts` holds example questions, and some that must go to the model.
 - `intents.ts` - whole sentences the dictionary cannot express.
-- `handbook.ts` - definitions, how to look into a question, and the steps for common jobs in the system (sections marked `guide`; update them when a screen or a button changes). Change `domain-model.md` first.
+- `handbook.ts` - definitions, how to look into a question, and the steps for common jobs in the system (sections marked `guide`; update them when a screen or a button changes).
+  Change `domain-model.md` first.
 - `pack.ts` - the rules the model follows.

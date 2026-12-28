@@ -34,7 +34,7 @@ const INTENTS: Intent[] = [
     id: "help",
     match: /^(?:hi|hello|hey|help|good (?:morning|afternoon|evening)|what can (?:you do|i ask|i ask you)|who are you|how can you help(?: me)?)$/,
     steps: () => [],
-    say: (ctx) => `I answer questions about your ${lower(ctx, "project")} from the records you can see, and never change them. For example:\n\n- How are my projects doing?\n- Which ${lower(ctx, "activity")} are late?\n- How many open ${lower(ctx, "snag")} are there?\n- What is waiting for my approval?\n- When will the project finish?\n- What access do I have?`,
+    say: (ctx) => `I answer questions about your ${lower(ctx, "project")} from the records you can see, and never change them. For example:\n\n- How are my ${lower(ctx, "project")} doing?\n- Which ${lower(ctx, "activity")} are late?\n- How many open ${lower(ctx, "snag")} are there?\n- What is waiting for my ${lower(ctx, "approval", 1)}?\n- When will the ${lower(ctx, "project", 1)} finish?\n- What access do I have?`,
   },
   { id: "thanks", match: /^(?:thanks|thank you|ok|okay|great|ok thanks)$/, steps: () => [], say: () => "You are welcome. Ask me anything else about your records." },
   {
@@ -127,7 +127,7 @@ const INTENTS: Intent[] = [
   {
     // The reads are always the same, the explanation needs the model.
     id: "why_behind",
-    match: /^why (?:is|are) (?:@p|this project|the project|we) (?:delayed|behind|behind plan|behind schedule|late|slipping)$/,
+    match: /^why (?:is|are) (?:@p|this project|the project|we) (?:delayed|behind|behind plan|behind (?:the )?baseline|behind schedule|late|slipping)$/,
     steps(ctx) {
       const project = ctx.project ? { project: ctx.project.id } : {};
       return [
@@ -141,6 +141,19 @@ const INTENTS: Intent[] = [
 ];
 
 const words = (s: string) => s.toLowerCase().replace(/['’]s\b/g, " is").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Words the sentences below are written in, which a company may call otherwise: its own words are read as these. */
+const RENAMED = ["project", "approval", "baseline"] as const;
+function inKeyWords(ctx: PmisContext, text: string): string {
+  let out = ` ${text} `;
+  for (const key of RENAMED) {
+    for (const [form, word] of [["many", `${key}s`], ["one", key]] as const) {
+      const own = words(ctx.label(key, form));
+      if (own && own !== word) out = out.replaceAll(` ${own} `, ` ${word} `);
+    }
+  }
+  return out.trim();
+}
 
 /** Takes the one project a question names out of it. Null when it names several. */
 function takeProject(question: string, projects: ProjectRef[]): { text: string; project: ProjectRef | null } | null {
@@ -179,7 +192,7 @@ export function knownQuestion(asked: PmisContext, question: string): Known<PmisC
   // The answer to "Which project?" stands on a line of its own under the question.
   const taken = takeProject(question.replace(/\n[^\n?]+\? ([^\n?]+)$/, " on $1"), asked.projects);
   if (!taken) return null;
-  const text = taken.text.replace(/^(?:please|can you|could you|hi|hello|hey) (?=.)/, "").replace(/ please$/, "");
+  const text = inKeyWords(asked, taken.text.replace(/^(?:please|can you|could you|hi|hello|hey) (?=.)/, "").replace(/ please$/, ""));
   const ctx = { ...asked, project: taken.project ?? asked.project ?? (asked.projects.length === 1 ? asked.projects[0]! : null) };
   for (const intent of INTENTS) {
     const m = intent.match.exec(text);

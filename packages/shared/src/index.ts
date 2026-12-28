@@ -34,3 +34,4 @@ export * from "./space-from-drawing.js";
 export * from "./cad-placement.js";
 export * from "./cad-regions.js";
 export * from "./assistant.js";
+export * from "./money.js";

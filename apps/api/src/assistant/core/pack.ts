@@ -1,3 +1,4 @@
+import { HttpException } from "@nestjs/common";
 /**
  * The seam between the assistant's core and what it knows (ADR 0044). The core plans, runs, checks and words answers
  * for any product; a pack brings the product: its read operations, its known questions and its handbook. The core
@@ -72,3 +73,6 @@ export interface Pack<C> {
 
 /** A failure whose message may be shown to the person and to the model. */
 export class AssistantError extends Error {}
+
+/** What the API would tell the person on the screen itself is fit to say here too; anything else is only logged. */
+export const isTold = (e: unknown): e is Error => e instanceof AssistantError || (e instanceof HttpException && e.getStatus() < 500);

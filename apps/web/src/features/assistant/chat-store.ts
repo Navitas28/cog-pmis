@@ -76,13 +76,19 @@ export function stopAsking() {
   running?.abort();
 }
 
-export async function ask(text: string, projectId?: string, model?: AssistantModelId, answers?: QuestionAnswer[]) {
+/** What a question is asked about and with: the project on screen and the model chosen; neither when not given. */
+export interface AskScope {
+  projectId?: string;
+  model?: AssistantModelId;
+}
+
+export async function ask(text: string, scope: AskScope = {}, answers?: QuestionAnswer[]) {
   const message = text.trim();
   if (!message || chat.busy) return;
   // An answer typed out counts as chosen.
   const [waiting, ...more] = answers ? [] : pendingQuestions(chat);
   const option = waiting && !more.length && waiting.options.find((o) => o.toLowerCase() === message.toLowerCase());
-  if (option) return pick(waiting.question, option, projectId, model);
+  if (option) return pick(waiting.question, option, scope);
   const stop = new AbortController();
   running = stop;
   const history = historyOf(chat.messages);
@@ -92,7 +98,7 @@ export async function ask(text: string, projectId?: string, model?: AssistantMod
   let last: Message;
   try {
     const reply = await askAssistant(
-      { message, history, projectId, model },
+      { message, history, ...scope },
       { stage: (name, detail) => current() && set({ stage: { name, detail }, streamed: "" }), chunk: (t) => current() && set({ streamed: chat.streamed + t }) },
       stop.signal,
     );
@@ -107,7 +113,7 @@ export async function ask(text: string, projectId?: string, model?: AssistantMod
 }
 
 /** Chooses an answer to a question asked back; the last one missing sends them all. */
-export function pick(question: string, option: string, projectId?: string, model?: AssistantModelId) {
+export function pick(question: string, option: string, scope: AskScope = {}) {
   const picks = { ...chat.picks, [question]: option };
   const pending = pendingQuestions(chat);
   if (!pending.every((q) => picks[q.question])) return set({ picks });
@@ -115,5 +121,5 @@ export function pick(question: string, option: string, projectId?: string, model
   const lines = answers.map((a) => `${a.question} ${a.answer}`).join("\n");
   // The question they belong to goes along, so it is understood, and can be read later, on its own.
   const asked = chat.messages.filter((m) => m.from === "user").at(-1)?.text ?? "";
-  void ask(`${asked.slice(0, Math.max(0, ASSISTANT_QUESTION_MAX - lines.length - 1))}\n${lines}`, projectId, model, answers);
+  void ask(`${asked.slice(0, Math.max(0, ASSISTANT_QUESTION_MAX - lines.length - 1))}\n${lines}`, scope, answers);
 }

@@ -1,7 +1,6 @@
-import { HttpException } from "@nestjs/common";
 import type { AssistantTable } from "@pmis/shared";
 import { z } from "zod";
-import { AssistantError, type Operation, type Outcome, type Pack, type Step } from "./pack";
+import { isTold, type Operation, type Outcome, type Pack, type Step } from "./pack";
 import { applyShape, shapeFields, unknownColumns } from "./shape";
 
 export const MAX_STEPS = 4;
@@ -52,10 +51,9 @@ export function runPlan<C>(pack: Pack<C>, ctx: C, steps: Step[], onError: (op: s
         const result = shape ? applyShape(read, shape) : read;
         return { ...s, ok: true, result, rows: result.rows.length, ms: Date.now() - started };
       } catch (e) {
-        // What the API would tell the person on the screen itself is fit to say here; anything else is only logged.
-        const told = e instanceof AssistantError || (e instanceof HttpException && e.getStatus() < 500);
+        const told = isTold(e);
         if (!told) onError(s.op, e);
-        return { ...s, ok: false, error: told ? (e as Error).message : "this could not be read just now", rows: 0, ms: Date.now() - started };
+        return { ...s, ok: false, error: told ? e.message : "this could not be read just now", rows: 0, ms: Date.now() - started };
       }
     }),
   );

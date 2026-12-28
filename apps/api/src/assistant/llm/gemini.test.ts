@@ -13,7 +13,7 @@ function gemini(...replies: ((body: { generationConfig: object }, signal: AbortS
   const llm = new GeminiLlm({ apiKey: "KEY", models: [{ id: "small", tier: "fast" }, { id: "large", tier: "strong" }] }, fetcher);
   const calls: AssistantCall[] = [];
   const said: string[] = [];
-  return { urls, calls, said, ask: (tier: "fast" | "strong", quick?: boolean, model?: string) => llm.generate({ tier, quick, model: model as never, system: "s", turns: [], schema: {}, onChunk: (t) => said.push(t), calls }) };
+  return { urls, calls, said, ask: (tier: "fast" | "strong", quick?: boolean, model?: string, shown = true) => llm.generate({ tier, quick, model: model as never, system: "s", turns: [], schema: {}, onChunk: (t) => (said.push(t), shown), calls }) };
 }
 
 it("reads a streamed reply split anywhere, and counts its tokens", async () => {
@@ -78,4 +78,17 @@ it("passes over a model for an hour on a day's or month's quota, else for the wa
   expect(restMs("monthly spending cap")).toBe(3_600_000);
   expect(restMs('{"retryDelay": "37s"}')).toBe(37_000);
   expect(restMs("overloaded")).toBe(300_000);
+});
+
+it("hands over after text the person never saw, but not once an answer is on screen", async () => {
+  // The text arrives, then the connection drops on the next read.
+  const dropped = () => {
+    let sent = false;
+    return new Response(new ReadableStream({ pull(c) { if (sent) return c.error(new Error("connection dropped")); sent = true; c.enqueue(new TextEncoder().encode(event("{\"action\":\"query\""))); } }));
+  };
+  const hidden = gemini(dropped, () => new Response(event("a")));
+  expect(await hidden.ask("fast", false, undefined, false)).toBe("a");
+  const seen = gemini(dropped, () => new Response(event("a")));
+  await expect(seen.ask("fast")).rejects.toThrow("connection dropped");
+  expect(seen.calls).toHaveLength(1);
 });

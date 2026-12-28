@@ -84,7 +84,8 @@ export async function answerQuestion<C>(
   const tables: AssistantTable[] = [];
   const photos: AssistantPhoto[] = [];
   const turns: LlmTurn[] = [...input.history, { role: "user", text: input.message }];
-  let evidence = turns.map((t) => t.text).join(" ");
+  // What the person said, and later the results read: never an earlier answer, or a figure made up once would count as known after.
+  let evidence = turns.filter((t) => t.role === "user").map((t) => t.text).join(" ");
 
   const read = async (steps: Parameters<typeof runPlan>[2]) => {
     progress.stage("querying", steps.map((s) => s.op).join(", "));
@@ -165,22 +166,23 @@ export async function answerQuestion<C>(
 export function messageStreamer(emit: (text: string) => void) {
   let seen = "";
   let sent = 0;
-  return (piece: string) => {
+  /** True when this piece put text on the person's screen. */
+  return (piece: string): boolean => {
     seen += piece;
-    if (/^\s*\{\s*"action"\s*:\s*"query"/.test(seen)) return;
+    if (/^\s*\{\s*"action"\s*:\s*"query"/.test(seen)) return false;
     const start = /"message"\s*:\s*"/.exec(seen);
-    if (!start) return;
+    if (!start) return false;
     // The string's text up to its closing quote, or up to the last complete character or escape.
     const body = /^(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*/.exec(seen.slice(start.index + start[0].length))![0];
     let text: string;
     try {
       text = JSON.parse(`"${body.replace(/\n/g, "\\n")}"`) as string;
     } catch {
-      return; // unreadable so far: the finished reply is shown anyway
+      return false; // unreadable so far: the finished reply is shown anyway
     }
-    if (text.length > sent) {
-      emit(text.slice(sent));
-      sent = text.length;
-    }
+    if (text.length <= sent) return false;
+    emit(text.slice(sent));
+    sent = text.length;
+    return true;
   };
 }

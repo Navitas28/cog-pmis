@@ -1,4 +1,5 @@
 import type { AssistantTable } from "@pmis/shared";
+import { saveBlob } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
 type Cell = AssistantTable["rows"][number][number];
@@ -23,10 +24,5 @@ export function toCsv(t: AssistantTable): string {
 
 export function downloadCsv(t: AssistantTable) {
   // The mark at the start makes Excel read it as UTF-8.
-  const url = URL.createObjectURL(new Blob(["\uFEFF", toCsv(t)], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${t.title.replace(/[^\w -]+/g, "").trim() || "table"}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob(["\uFEFF", toCsv(t)], { type: "text/csv;charset=utf-8" }), `${t.title.replace(/[^\w -]+/g, "").trim() || "table"}.csv`);
 }

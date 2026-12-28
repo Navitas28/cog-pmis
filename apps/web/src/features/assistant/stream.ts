@@ -1,5 +1,5 @@
 import type { AssistantInput, AssistantReply, AssistantStage } from "@pmis/shared";
-import { ApiError } from "@/lib/api";
+import { apiError } from "@/lib/api";
 
 export interface AskEvents {
   stage: (name: AssistantStage, detail: string) => void;
@@ -26,10 +26,7 @@ export async function askAssistant(input: AssistantInput, on: AskEvents, signal:
     body: JSON.stringify(input),
     signal,
   });
-  if (!res.ok || !res.body) {
-    const data = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new ApiError(res.status, data?.message ?? res.statusText, data);
-  }
+  if (!res.ok || !res.body) throw apiError(res, await res.json().catch(() => null));
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

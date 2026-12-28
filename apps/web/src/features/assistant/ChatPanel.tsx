@@ -10,7 +10,7 @@ import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatCount } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { inSentence, useLabels } from "@/lib/labels";
 import { mediaUrl } from "@/lib/uploads";
 import { ask, newChat, openTable, pendingQuestions, pick, setDraft, stopAsking, useChat } from "./chat-store";
 import { downloadCsv, formatCell } from "./table";
@@ -22,8 +22,8 @@ function useStarters(onProject: boolean): string[] {
   const L = useLabels();
   const many = (key: string) => L(key, "many").toLowerCase();
   return onProject
-    ? [`How is this ${L("project").toLowerCase()} doing?`, "Why are we behind plan?", `Which ${many("activity")} are late?`, "What work is measured but not billed yet?", `Which ${many("location")} are behind?`, `Show open ${many("snag")}`]
-    : [`How are my ${many("project")} doing?`, `Which ${many("project")} are behind?`, `Which ${many("task")} are overdue?`, "What is waiting for my approval?", "Where is cost running over budget?", "What does critical path mean?"];
+    ? [`How is this ${L("project").toLowerCase()} doing?`, `Why are we behind the ${inSentence(L("baseline"))}?`, `Which ${many("activity")} are late?`, "What work is measured but not billed yet?", `Which ${many("location")} are behind?`, `Show open ${many("snag")}`]
+    : [`How are my ${many("project")} doing?`, `Which ${many("project")} are behind?`, `Which ${many("task")} are overdue?`, `What is waiting for my ${inSentence(L("approval"))}?`, "Where is cost running over budget?", "What does critical path mean?"];
 }
 
 const components: Components = {
@@ -219,7 +219,10 @@ export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: str
   const { messages, busy, stage, streamed, draft, picks, ...rest } = useChat();
   const [model, chooseModel] = useModelChoice();
   const dictation = useDictation(draft);
+  const scope = { projectId, model };
   const starters = useStarters(!!projectId).slice(0, compact ? 4 : undefined);
+  const L = useLabels();
+  const topics = [inSentence(L("progress")), "delays", inSentence(L("running_bill", "many")), inSentence(L("cash_flow")), inSentence(L("approval", "many"))];
   const scroller = useRef<HTMLDivElement>(null);
   const pending = pendingQuestions({ messages, busy, ...rest });
   const show = (t: AssistantTable) => {
@@ -234,7 +237,7 @@ export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: str
 
   const send = () => {
     dictation.stop();
-    void ask(draft, projectId, model);
+    void ask(draft, scope);
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -244,10 +247,10 @@ export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: str
             <div className="py-4 text-center">
               <AssistantIcon className="size-12" />
               <h2 className="mt-4 text-lg font-semibold text-ink">What would you like to know?</h2>
-              <p className="mx-auto mt-1 max-w-md text-sm text-muted">Ask about progress, delays, bills, cash or approvals. I read the records you can see and never change them.</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted">Ask about {topics.slice(0, -1).join(", ")} or {topics.at(-1)}. I read the records you can see and never change them. Your company's admins can see the questions asked here.</p>
               <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
                 {starters.map((q) => (
-                  <button key={q} type="button" onClick={() => void ask(q, projectId, model)} className="rounded-xl border border-line bg-white px-4 py-3 text-left text-sm text-ink hover:border-brand-200 hover:bg-brand-50">
+                  <button key={q} type="button" onClick={() => void ask(q, scope)} className="rounded-xl border border-line bg-white px-4 py-3 text-left text-sm text-ink hover:border-brand-200 hover:bg-brand-50">
                     {q}
                   </button>
                 ))}
@@ -266,7 +269,7 @@ export function ChatPanel({ projectId, onOpenTable, compact }: { projectId?: str
                 <Avatar />
                 <div className={cn("min-w-0 flex-1 break-words rounded-2xl rounded-tl-md border px-4 py-3", m.from === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-line bg-white")}>
                   {m.from === "error" ? m.text : <Answer reply={m.reply} onOpenTable={show} />}
-                  {m.from === "bot" && <Asked questions={m.reply.questions} picks={picks} onPick={pending === m.reply.questions ? (q, o) => pick(q, o, projectId, model) : undefined} />}
+                  {m.from === "bot" && <Asked questions={m.reply.questions} picks={picks} onPick={pending === m.reply.questions ? (q, o) => pick(q, o, scope) : undefined} />}
                 </div>
               </div>
             ),

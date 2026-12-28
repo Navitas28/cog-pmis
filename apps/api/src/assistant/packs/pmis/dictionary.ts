@@ -1,6 +1,6 @@
-import { can, CLIENT_INVOICE_STATUSES, CLIENT_ORDER_STATUSES, decimal, inSentence, PAYMENT_STATUSES, PURCHASE_REQUEST_STATUSES, sees, type SensitivityTag, SYSTEM_ROLE_KEYS, VENDOR_INVOICE_STATUSES, VENDOR_ORDER_STATUSES } from "@pmis/shared";
+import { can, CLIENT_INVOICE_STATUSES, CLIENT_ORDER_STATUSES, decimal, formatMoneyShort, inSentence, PAYMENT_STATUSES, PURCHASE_REQUEST_STATUSES, sees, type SensitivityTag, SYSTEM_ROLE_KEYS, VENDOR_INVOICE_STATUSES, VENDOR_ORDER_STATUSES } from "@pmis/shared";
 import type { Known, OpResult, Row, Step } from "../../core/pack";
-import type { PmisContext } from "./operations";
+import { COST_WIDGET_HIDDEN, type PmisContext } from "./operations";
 
 /**
  * The dictionary: what the site already lists or works out, by the words people use for it. A question is answered
@@ -25,8 +25,8 @@ interface Entry {
   filler?: string[];
   /** One row in a list. */
   line?: (row: Row) => string;
-  /** Column with the amount of each row, totalled under a list. */
-  worth?: string;
+  /** The amount of each row, a column or worked out from it, totalled under a list. */
+  worth?: string | ((row: Row) => Row[string]);
   /** The answer, where a list with its count is not it. */
   say?: (ctx: PmisContext, result: OpResult) => string;
 }
@@ -42,13 +42,8 @@ const by = (r: Row, key = "due") => (r[key] ? `, due ${r[key]}` : "");
 const owner = (r: Row) => (r.owner ? `, ${r.owner}` : ", no owner");
 const late = (r: Row) => (r.overdue === "yes" ? " (**overdue**)" : "");
 
-/** An amount as it is spoken of. Null is never zero: it is hidden from this role or not recorded. */
-function rupees(v: unknown): string {
-  if (v === null || v === undefined) return "an amount not recorded or not shown to you";
-  const n = Number(v);
-  const [size, unit] = Math.abs(n) >= 1e7 ? [1e7, " Cr"] : Math.abs(n) >= 1e5 ? [1e5, " lakh"] : [1, ""];
-  return `${n < 0 ? "-" : ""}₹${(Math.abs(n) / size).toLocaleString("en-IN", unit ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 2 })}${unit}`;
-}
+/** An amount as the screens show it. Null is never zero: it is hidden from this role or not recorded. */
+const rupees = (v: unknown) => (v === null || v === undefined ? "an amount not recorded or not shown to you" : formatMoneyShort(Number(v)));
 
 /** Parts of a line that have a value, so a list does not repeat what is missing on every row. */
 const parts = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(", ");
@@ -65,7 +60,7 @@ const commercial = (record: string, words: string[], statuses: readonly string[]
   id: record, words, label: record.replace(/s$/, ""), op: "commercial_records", args: { record }, scope: "project", worth: "amount", filler: VALUE,
   // Only the statuses these records really have: "no paid invoices" would be untrue where paid is not a status.
   filters: [...statuses.map((s): NonNullable<Entry["filters"]>[number] => [s, [s], { status: s }]), ...(owed ? [["unpaid", ["unpaid", "outstanding", "still to be paid", "not paid"], { unpaid: true }] as NonNullable<Entry["filters"]>[number]] : [])],
-  line: (r) => `${[r.code, r.party ?? r.about].filter(Boolean).join(" ") || r.date}: ${parts(amount(r.amount), String(r.status).toLowerCase())}${by(r)}${late(r)}`,
+  line: (r) => `${[r.code, r.party ?? r.about].filter(Boolean).join(" ") || r.date}: ${parts(r.kind === "credit note" && "credit note", amount(r.amount), String(r.status).toLowerCase())}${by(r)}${late(r)}`,
 });
 
 /** Work that got stuck between two of the five progress values. */
@@ -86,6 +81,9 @@ const daily = (id: string, words: string[], date: (ctx: PmisContext) => string, 
     return `${head}${r.rows.length ? `\n\n${bullets(r.rows, (i) => `${i.item}, ${i.location}: ${i.on_the_day} ${i.unit}`)}` : ""}`;
   },
 });
+
+/** What a variation adds to the contract: its approved value once an approver has decided on it, else the value proposed. */
+const variationWorth = (v: Row) => v.approved_value ?? v.value ?? null;
 
 const status: Entry["say"] = (_, r) => (r.rows.length === 1 ? `${statusLine(r.rows[0]!)}.` : bullets(r.rows, statusLine));
 
@@ -165,10 +163,14 @@ export const DICTIONARY: Entry[] = [
   },
   {
     id: "my_approvals", words: ["waiting for my approval", "need to approve", "have to approve", "pending with me", "waiting for me"], op: "approvals", args: { waiting_for_me: true }, scope: "every",
-    say: (ctx, r) => (r.rows.length ? `**${r.rows.length} ${lower(ctx, "approval", r.rows.length)}** waiting for you.\n\n${bullets(r.rows, (a) => `${a.request}, from ${a.submitted_by} on ${a.submitted}`)}` : "Nothing is waiting for your approval."),
+    say: (ctx, r) => (r.rows.length ? `**${r.rows.length} ${lower(ctx, "approval", r.rows.length)}** waiting for you.\n\n${bullets(r.rows, (a) => `${a.request}, from ${a.submitted_by} on ${a.submitted}`)}` : `Nothing is waiting for your ${lower(ctx, "approval", 1)}.`),
   },
   { id: "observations", words: ["observations", "ai observations", "camera observations"], label: "observation", op: "ai_observations", scope: "project", filters: [["open", ["open", "pending", "to review", "waiting for review", "wait for review"], { status: "open" }], ["accepted", ["accepted"], { status: "accepted" }], ["rejected", ["rejected"], { status: "rejected" }], ["reviewed", ["reviewed"], { status: "reviewed" }]], line: (o) => `${o.item}, ${o.location}: AI ${o.ai_percent}%, reported ${o.reported_percent ?? "nothing"}${o.reported_percent === null ? "" : "%"}` },
-  { id: "variations", words: ["variations", "change orders"], label: "variation", op: "variations", scope: "project", worth: "value", filler: VALUE, filters: [["pending", ["pending", "submitted"], { status: "submitted" }], ["approved", ["approved"], { status: "approved" }], ["rejected", ["rejected"], { status: "rejected" }], ["draft", ["draft"], { status: "draft" }]], line: (v) => `${v.code} ${v.title}: ${parts(amount(v.value), String(v.status).toLowerCase())}` },
+  {
+    id: "variations", words: ["variations", "change orders"], label: "variation", op: "variations", scope: "project", worth: variationWorth, filler: VALUE,
+    filters: [["pending", ["pending", "submitted"], { status: "submitted" }], ["approved", ["approved"], { status: "approved" }], ["rejected", ["rejected"], { status: "rejected" }], ["draft", ["draft"], { status: "draft" }]],
+    line: (v) => `${v.code} ${v.title}: ${parts(v.approved_value === null || v.approved_value === undefined ? amount(v.value) : `${rupees(v.approved_value)} approved${v.approved_value === v.value ? "" : ` of ${rupees(v.value)} proposed`}`, String(v.status).toLowerCase())}`,
+  },
   { id: "bills", words: ["bills", "running bills", "ra bills"], label: "running_bill", op: "bills", scope: "project", filters: [["unpaid", ["unpaid", "outstanding", "not paid"], { unpaid: true }]], line: (b) => `No. ${b.bill}: ${parts(amount(b.this_bill_claimed, " claimed"), amount(b.this_bill_certified, " certified"), `status ${String(b.status).toLowerCase()}`)}${b.overdue === "yes" ? " (**overdue**)" : ""}` },
   {
     id: "outstanding", words: ["outstanding", "outstanding amount", "owed to us", "customer owes", "client owes"], needs: ["contract_money"], op: "bills", args: { unpaid: true }, scope: "project", filler: ["much", "how", "money", "total", "still"],
@@ -185,6 +187,7 @@ export const DICTIONARY: Entry[] = [
     id: "overrun", words: ["over budget", "cost overrun", "budget overrun", "cost against budget", "cost running over budget", "running over budget", "overrun"], needs: ["cost"], op: "portfolio_overview", args: { table: false }, scope: "every", filler: ["where", "cost", "projects"],
     say(ctx, r) {
       const f = facts<{ cost_against_budget: string | { project: string; cost_to_date: number | null; budget_of_work_done: number | null; overrun: number | null; overrun_percent: number | null }[] }>(r).cost_against_budget;
+      if (f === COST_WIDGET_HIDDEN) return "Cost against budget is read from the Cost overrun risk widget of the home screen, which your company has hidden. An admin can show it again in Company settings, Home screens.";
       if (typeof f === "string") return "Your role does not show cost and budget.";
       const over = f.filter((x) => Number(x.overrun) > 0);
       if (!over.length) return `No ${lower(ctx, "project", 1)} has a cost above the budget of the work done, as far as costs are recorded.`;
@@ -306,7 +309,8 @@ export function lookUp(ctx: PmisContext, text: string): Known<PmisContext> | nul
       const n = r!.rows.length;
       const kind = shown.map((s) => `${s} `).join("");
       const where = project ? ` on ${project.name}` : all ? ` across all ${lower(ctx, "project")}` : "";
-      const amounts = entry.worth ? r!.rows.map((x) => x[entry.worth!]) : [];
+      const { worth: of } = entry;
+      const amounts = of ? r!.rows.map((x) => (typeof of === "function" ? of(x) : x[of])) : [];
       const worth = n > 1 && entry.worth && amounts.every((v) => typeof v === "number") ? `, worth **${rupees(decimal.sum(amounts.map((v) => (v as number).toFixed(2))))}** in total` : "";
       if (!n) return `No ${kind}${lower(ctx, entry.label!, 1)}${where}.`;
       return `**${n} ${kind}${lower(ctx, entry.label!, n)}**${where}${worth}.${counted ? "" : `\n\n${bullets(r!.rows, (x) => `${all ? `${x.project}, ` : ""}${entry.line!(x)}`)}`}`;

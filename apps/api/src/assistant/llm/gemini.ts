@@ -26,7 +26,7 @@ const MAX_OUTPUT_TOKENS = 16_384;
 const BUSY_MS = 5 * 60_000;
 /**
  * A model out of its daily or monthly quota is skipped this long.
- * shortcut: it is tried once an hour rather than at the quota's reset (midnight Pacific for daily ones), read the reset time if Google starts sending it.
+ * shortcut: it is tried once an hour rather than at the quota's reset (midnight Pacific for daily ones), read the reset time if Google starts sending it (shortcut 175).
  */
 const QUOTA_MS = 60 * 60_000;
 const BUSY = [429, 503];
@@ -73,11 +73,17 @@ export class GeminiLlm extends Llm {
       if (Date.now() >= deadline) break;
       let streamed = false;
       try {
-        return await this.request(model, { ...request, quick: request.quick && model !== models.at(-1), onChunk: (t) => ((streamed = true), request.onChunk(t)) }, deadline);
+        const onChunk = (t: string) => {
+          const shown = request.onChunk(t);
+          if (shown) streamed = true;
+          return shown;
+        };
+        return await this.request(model, { ...request, quick: request.quick && model !== models.at(-1), onChunk }, deadline);
       } catch (e) {
         failure = e as Error;
         if (!request.signal?.aborted) this.log.warn(`${model} gave no answer: ${String(failure.cause ?? failure.message)}`);
-        // Stopped by the person, or part of an answer is already on screen: a second model would start over.
+        // Stopped by the person, or part of an answer is already on screen: a second model would start over. Text the
+        // person never saw, such as a plan, does not count: the next model takes over.
         if (request.signal?.aborted || streamed) break;
       }
     }

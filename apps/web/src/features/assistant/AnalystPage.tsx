@@ -61,7 +61,7 @@ export function AnalystPage() {
         </div>
       )}
       {tab === "table" && <FullTable />}
-      {(tab === "conversations" || tab === "usage") && <History tab={tab} />}
+      {(tab === "conversations" || tab === "usage") && <History tab={tab} admin={admin} />}
     </Page>
   );
 }
@@ -88,11 +88,15 @@ function FullTable() {
   );
 }
 
-function History({ tab }: { tab: "conversations" | "usage" }) {
+function History({ tab, admin }: { tab: "conversations" | "usage"; admin: boolean }) {
   const q = useQuery({ queryKey: ["assistant", "questions"], queryFn: () => api.get<AssistantRecord[]>("/assistant/questions"), staleTime: 0 });
   if (q.error) return <ErrorNote error={q.error} />;
   if (!q.data) return <PageLoading />;
-  const since = <p className="text-sm text-muted">Kept in memory only: this starts again when the server restarts.</p>;
+  const since = (
+    <p className="text-sm text-muted">
+      Kept in memory only: this starts again when the server restarts. {admin ? "You see the questions of everyone in the company." : "Your company's admins can see your questions and the answers."}
+    </p>
+  );
   if (!q.data.length) return <EmptyState icon={Sparkles} title="Nothing asked yet" body="Questions show up here once they are asked, until the server restarts." />;
   return tab === "usage" ? <Usage records={q.data} note={since} /> : <Conversations records={q.data} note={since} />;
 }
@@ -107,7 +111,7 @@ function Conversations({ records, note }: { records: AssistantRecord[]; note: Re
             <span className="whitespace-pre-wrap font-medium text-ink">{r.question}</span>
             <span className="ml-2 text-[0.8125rem] text-muted">{[r.askedBy, formatDateTime(r.askedAt), r.action === "error" ? "failed" : r.action === "clarify" ? "asked back" : r.action].filter(Boolean).join(" · ")}</span>
           </summary>
-          <p className="mt-3 whitespace-pre-wrap text-sm text-ink">{r.answer}</p>
+          {r.hidden ? <p className="mt-3 text-sm italic text-muted">Answer hidden: your access has changed since this was asked.</p> : <p className="mt-3 whitespace-pre-wrap text-sm text-ink">{r.answer}</p>}
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.8125rem] [&_dt]:text-muted">
             <dt>Records read</dt>
             <dd>{r.steps.map((s) => `${s.op.replace(/_/g, " ")} (${s.ok ? formatCount(s.rows) : "failed"})`).join(", ") || "None"}</dd>

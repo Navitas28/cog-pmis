@@ -54,15 +54,15 @@ describe("the conversation", () => {
     expect(await page([[["assistant", "models"], { models: [{ id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", tier: "strong" }] }]])).toContain(picker);
     expect(await page([[["assistant", "models"], { models: null }]])).not.toContain(picker);
     const sent = serve(sse("done", reply()));
-    await ask("q", undefined, "gemini-3.6-flash");
+    await ask("q", { model: "gemini-3.6-flash" });
     expect(sent[0]).toMatchObject({ model: "gemini-3.6-flash" });
   });
   it("sends the answers to questions asked back once all are picked, with the turns before", async () => {
     const sent = serve(sse("done", reply({ action: "clarify", message: "Which?", questions: [{ question: "Project?", options: ["A", "B"] }, { question: "Basis?", options: ["Billed"] }] })), sse("done", reply()));
-    await ask("Compare", "p1");
-    pick("Project?", "A", "p1");
+    await ask("Compare", { projectId: "p1" });
+    pick("Project?", "A", { projectId: "p1" });
     expect(sent).toHaveLength(1);
-    pick("Basis?", "Billed", "p1");
+    pick("Basis?", "Billed", { projectId: "p1" });
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ message: "Compare\nProject? A\nBasis? Billed", projectId: "p1", history: [{ role: "user", text: "Compare" }, { role: "model", text: "Which?\nProject? (A, B)\nBasis? (Billed)" }] });
   });

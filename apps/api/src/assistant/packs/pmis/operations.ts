@@ -1,4 +1,4 @@
-import { can, decimal, formatChainageRange, MODULE_KEYS, MODULES, type ModuleKey, SENSITIVITY_TAGS, VARIATION_STATUSES } from "@pmis/shared";
+import { can, decimal, formatChainageRange, sees, MODULE_KEYS, MODULES, type ModuleKey, SENSITIVITY_TAGS, VARIATION_STATUSES } from "@pmis/shared";
 import { z } from "zod";
 import { ApprovalsController } from "../../../approvals/approvals.controller";
 import { BillsController } from "../../../billing/billing.controller";
@@ -30,8 +30,8 @@ import { ScheduleController } from "../../../schedule/schedule.controller";
 import { SnagsController } from "../../../snags/snags.controller";
 import { TasksController } from "../../../tasks/tasks.controller";
 import { VariationsController } from "../../../variations/variations.controller";
-import { HttpException, type Type } from "@nestjs/common";
-import { AssistantError, type Operation, type OpResult, type Row } from "../../core/pack";
+import type { Type } from "@nestjs/common";
+import { AssistantError, isTold, type Operation, type OpResult, type Row } from "../../core/pack";
 import { mentions, plain } from "../../core/shape";
 import type { EndpointReader } from "../../endpoint-reader";
 
@@ -119,7 +119,7 @@ async function everyProject(ctx: PmisContext, run: (ctx: PmisContext) => Promise
     try {
       read.push({ project, r: await run({ ...ctx, project }) });
     } catch (e) {
-      if (!(e instanceof AssistantError || (e instanceof HttpException && e.getStatus() < 500))) throw e;
+      if (!isTold(e)) throw e;
       first ??= e;
       failed.push({ project: project.name, why: e.message });
     }
@@ -134,6 +134,18 @@ async function everyProject(ctx: PmisContext, run: (ctx: PmisContext) => Promise
     facts: { each_project: read.map(({ project, r }) => ({ project: project.name, rows: r.rows.length, ...(r.facts as object) })), ...(failed.length ? { not_read: failed } : {}) },
     photos: read.every(({ r }) => r.photos) ? read.flatMap(({ r }) => r.photos!) : undefined,
   };
+}
+
+/** The one project named, or every one this person can open. */
+const projectsAsked = (ctx: PmisContext, wanted?: string) => (wanted ? [findProject(ctx, wanted)] : ctx.projects);
+/**
+ * One read after another, so a question never takes the whole connection pool from the screens.
+ * shortcut: a read per project, add endpoints for all projects when a company runs more than about 50 (shortcut 174).
+ */
+async function inTurn<T, R>(list: T[], read: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (const x of list) out.push(await read(x));
+  return out;
 }
 
 type Endpoint = [controller: Type, method: string];
@@ -166,38 +178,69 @@ function operation<S extends z.ZodRawShape>(def: {
 
 const COMMERCIAL = ["purchase_requests", "vendor_orders", "vendor_invoices", "vendor_payments", "expenses", "client_orders", "client_invoices", "client_payments"] as const;
 
-/** Rows of one kind of commercial record, in one shape: who, when, what state and how much. */
-async function commercialRows({ reader, caller }: PmisContext, projectId: string, record: (typeof COMMERCIAL)[number]) {
-  const none = { party: null, reference: null, due: null, paid: null, outstanding: null };
-  switch (record) {
-    case "purchase_requests":
-      return (await reader.read(caller, PurchaseRequestsController, "list", projectId)).map((r) => ({ ...none, code: r.code, about: r.name, date: day(r.requestDate), due: r.dueDate, status: r.status, amount: r.estimate }));
-    case "vendor_orders":
-      return (await reader.read(caller, VendorOrdersController, "list", projectId)).map((r) => ({ ...none, code: r.code, about: r.note, party: r.vendorName, date: r.issueDate, due: r.dueDate, status: r.status, amount: r.total, paid: r.paid, outstanding: r.outstanding }));
-    case "vendor_invoices":
-      return (await reader.read(caller, VendorInvoicesController, "list", projectId, {})).map((r) => ({ code: r.code, about: r.note, party: r.vendorName, reference: r.vendorInvoiceNumber, date: r.invoiceDate, due: r.dueDate, status: r.status, amount: r.total, paid: r.paid, outstanding: r.outstanding }));
-    case "vendor_payments":
-      return (await reader.read(caller, VendorPaymentsController, "list", projectId, {})).map((r) => ({ ...none, code: r.code, about: r.note, party: r.vendorName, reference: r.reference, date: r.paidOn, status: r.status, amount: r.amount }));
-    case "expenses":
-      return (await reader.read(caller, ExpensesController, "list", projectId)).map((r) => ({ ...none, code: r.code, about: r.description, party: r.partyName, reference: r.reference, date: r.expenseDate, status: r.status, amount: r.amount }));
-    case "client_orders":
-      return (await reader.read(caller, ClientOrdersController, "list", projectId)).map((r) => ({ ...none, code: r.code, about: r.note, reference: r.reference, date: r.orderDate, status: r.status, amount: r.amount }));
-    case "client_invoices":
-      return (await reader.read(caller, ClientInvoicesController, "list", projectId)).map((r) => ({ ...none, code: r.code, about: r.note, date: r.invoiceDate, due: r.dueDate, status: r.status, amount: r.total, paid: r.received, outstanding: r.outstanding }));
-    case "client_payments":
-      return (await reader.read(caller, ClientPaymentsController, "list", projectId)).map((r) => ({ ...none, code: r.invoiceCode, about: r.note, reference: r.reference, date: r.receivedOn, status: r.reversed ? "reversed" : "received", amount: r.amount }));
-  }
+/** A commercial record in one shape: who, when, what state and how much. */
+interface CommercialRow {
+  code: string | null;
+  kind: string | null;
+  about: string | null;
+  party: string | null;
+  reference: string | null;
+  date: string | null;
+  due: string | null;
+  status: string;
+  amount: string | null;
+  paid: string | null;
+  outstanding: string | null;
 }
-const COMMERCIAL_ENDPOINT: Record<(typeof COMMERCIAL)[number], Type> = {
-  purchase_requests: PurchaseRequestsController,
-  vendor_orders: VendorOrdersController,
-  vendor_invoices: VendorInvoicesController,
-  vendor_payments: VendorPaymentsController,
-  expenses: ExpensesController,
-  client_orders: ClientOrdersController,
-  client_invoices: ClientInvoicesController,
-  client_payments: ClientPaymentsController,
+const none = { kind: null, party: null, reference: null, due: null, paid: null, outstanding: null };
+
+/** Each kind of commercial record: the endpoint of its screen, and its rows in one shape. */
+const COMMERCIAL_READS: Record<(typeof COMMERCIAL)[number], { controller: Type; rows: (ctx: PmisContext, projectId: string) => Promise<CommercialRow[]> }> = {
+  purchase_requests: {
+    controller: PurchaseRequestsController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, PurchaseRequestsController, "list", id)).map((r) => ({ ...none, code: r.code, about: r.name, date: day(r.requestDate), due: r.dueDate, status: r.status, amount: r.estimate })),
+  },
+  vendor_orders: {
+    controller: VendorOrdersController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, VendorOrdersController, "list", id)).map((r) => ({ ...none, code: r.code, about: r.note, party: r.vendorName, date: r.issueDate, due: r.dueDate, status: r.status, amount: r.total, paid: r.paid, outstanding: r.outstanding })),
+  },
+  vendor_invoices: {
+    controller: VendorInvoicesController,
+    rows: async ({ reader, caller }, id) =>
+      (await reader.read(caller, VendorInvoicesController, "list", id, {})).map((r) => {
+        const credit = r.kind === "credit_note";
+        // A credit note takes off what the vendor is owed, as procurement counts it: its amount is negative, so every total subtracts it.
+        // A total hidden from the role stays empty, never zero.
+        const amount = credit && r.total != null ? decimal.neg(r.total) : r.total;
+        return { code: r.code, kind: credit ? "credit note" : "invoice", about: r.note, party: r.vendorName, reference: r.vendorInvoiceNumber, date: r.invoiceDate, due: r.dueDate, status: r.status, amount, paid: r.paid, outstanding: r.outstanding };
+      }),
+  },
+  vendor_payments: {
+    controller: VendorPaymentsController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, VendorPaymentsController, "list", id, {})).map((r) => ({ ...none, code: r.code, about: r.note, party: r.vendorName, reference: r.reference, date: r.paidOn, status: r.status, amount: r.amount })),
+  },
+  expenses: {
+    controller: ExpensesController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, ExpensesController, "list", id)).map((r) => ({ ...none, code: r.code, about: r.description, party: r.partyName, reference: r.reference, date: r.expenseDate, status: r.status, amount: r.amount })),
+  },
+  client_orders: {
+    controller: ClientOrdersController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, ClientOrdersController, "list", id)).map((r) => ({ ...none, code: r.code, about: r.note, reference: r.reference, date: r.orderDate, status: r.status, amount: r.amount })),
+  },
+  client_invoices: {
+    controller: ClientInvoicesController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, ClientInvoicesController, "list", id)).map((r) => ({ ...none, code: r.code, about: r.note, date: r.invoiceDate, due: r.dueDate, status: r.status, amount: r.total, paid: r.received, outstanding: r.outstanding })),
+  },
+  client_payments: {
+    controller: ClientPaymentsController,
+    rows: async ({ reader, caller }, id) => (await reader.read(caller, ClientPaymentsController, "list", id)).map((r) => ({ ...none, code: r.invoiceCode, about: r.note, reference: r.reference, date: r.receivedOn, status: r.reversed ? "reversed" : "received", amount: r.amount })),
+  },
 };
+
+/** Said when the company hid the home widget the cost against budget is read from, though the role may see it. */
+export const COST_WIDGET_HIDDEN = "not read: the company has hidden the Cost overrun risk widget of the portfolio home, which this comes from";
+/** Why the cost against budget is missing: the role does not see cost or cash, or the company hid its widget. */
+const costRiskMissing = ({ caller }: PmisContext) => (sees(caller.access, "cost") && can(caller.access, "cash", "view") ? COST_WIDGET_HIDDEN : "not available to this person");
 
 const monthsFrom = (today: string, by: number) => {
   const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
@@ -254,7 +297,7 @@ export const operations: Record<string, Operation<PmisContext>> = {
           // The company's money is not one project's, so it is left out when one was asked for.
           ...(only ? {} : { company_money: body.money }),
           needs_attention: mine(body.attention, (x) => x.projectId)!.map((x) => ({ kind: x.kind, project: x.projectName, count: x.count })),
-          cost_against_budget: mine(body.costRisk, (x) => x.projectId)?.map((x) => ({ project: x.projectName, budget: money(x.budgetTotal), budget_of_work_done: money(x.budgetOfWorkDone), cost_to_date: money(x.costToDate), overrun: money(x.costOverrun), overrun_percent: x.costOverrunPercent })) ?? "not available to this person",
+          cost_against_budget: mine(body.costRisk, (x) => x.projectId)?.map((x) => ({ project: x.projectName, budget: money(x.budgetTotal), budget_of_work_done: money(x.budgetOfWorkDone), cost_to_date: money(x.costToDate), overrun: money(x.costOverrun), overrun_percent: x.costOverrunPercent })) ?? costRiskMissing(ctx),
         },
       );
     },
@@ -271,25 +314,22 @@ export const operations: Record<string, Operation<PmisContext>> = {
       const monthEnd = new Date(Date.parse(`${monthsFrom(`${month}-01`, 1)}-01`) - 86_400_000).toISOString().slice(0, 10);
       const asOf = monthEnd < ctx.today ? monthEnd : ctx.today;
       const [before, beforeThat] = [monthsFrom(asOf, -1), monthsFrom(asOf, -2)];
-      const rows: Row[] = [];
-      // One project at a time, so a question never takes the whole connection pool from the screens.
-      // shortcut: a few reads per project, add an endpoint for all projects when a company runs more than about 50.
-      for (const p of a.project ? [findProject(ctx, a.project)] : ctx.projects) {
+      const rows: Row[] = await inTurn(projectsAsked(ctx, a.project), async (p) => {
         const c = await ctx.reader.read(ctx.caller, ProgressController, "curve", p.id, asOf);
         /** Percent at the end of a month; zero before the first one, null when there is nothing to measure against. */
         const end = (m: string, key: "achievedPercent" | "plannedPercent", now: number | null) => (now === null ? null : (c.months.filter((x) => x.month <= m).at(-1)?.[key] ?? 0));
         const made = (from: number | null, to: number | null) => (from === null || to === null ? null : round1(to - from));
         const [done, plan] = [c.achievedPercentToDate, c.plannedPercentToDate];
         const [doneBefore, planBefore] = [end(before, "achievedPercent", done), end(before, "plannedPercent", plan)];
-        rows.push({
+        return {
           project: p.name, code: p.code,
           achieved_points: made(doneBefore, done), previous_achieved_points: made(end(beforeThat, "achievedPercent", done), doneBefore),
           planned_points: made(planBefore, plan), previous_planned_points: made(end(beforeThat, "plannedPercent", plan), planBefore),
           achieved_percent: round1(done), planned_percent: round1(plan),
-        });
-      }
+        };
+      });
       return result(
-        "Progress by month",
+        `${ctx.label("progress")} by month`,
         rows,
         {
           project: ctx.label("project"), code: "Code", achieved_points: `Achieved in ${month}, points`, previous_achieved_points: `Achieved in ${before}, points`, planned_points: `Planned in ${month}, points`,
@@ -346,12 +386,10 @@ export const operations: Record<string, Operation<PmisContext>> = {
     reads: [[ScheduleController, "forecast"]],
     args: { project: common.project, table: common.table },
     async run(ctx, a) {
-      const rows: Row[] = [];
-      // One project after another, like monthly_progress.
-      for (const p of a.project && a.project.toLowerCase() !== EVERY ? [findProject(ctx, a.project)] : ctx.projects) {
+      const rows: Row[] = await inTurn(projectsAsked(ctx, a.project), async (p) => {
         const f = await ctx.reader.read(ctx.caller, ScheduleController, "forecast", p.id);
-        rows.push({ project: p.name, code: p.code, baseline_finish: f.baselineFinish, projected_finish: f.projectedFinish, delay_days: f.delayDays, critical_activities: f.criticalCount });
-      }
+        return { project: p.name, code: p.code, baseline_finish: f.baselineFinish, projected_finish: f.projectedFinish, delay_days: f.delayDays, critical_activities: f.criticalCount };
+      });
       rows.sort((x, y) => Number(y.delay_days ?? 0) - Number(x.delay_days ?? 0));
       return result(
         "Finish dates",
@@ -707,7 +745,7 @@ export const operations: Record<string, Operation<PmisContext>> = {
     args: { project: common.project, table: common.table, waiting_for_me: z.boolean().optional(), status: z.enum(["pending", "approved", "rejected", "changes_requested"]).default("pending") },
     async run(ctx, a) {
       const p = a.project ? findProject(ctx, a.project) : null;
-      const lists = await Promise.all((p ? [p] : ctx.projects).map((x) => ctx.reader.read(ctx.caller, ApprovalsController, "list", x.id, { status: a.waiting_for_me ? "pending" : a.status })));
+      const lists = await inTurn(projectsAsked(ctx, a.project), (x) => ctx.reader.read(ctx.caller, ApprovalsController, "list", x.id, { status: a.waiting_for_me ? "pending" : a.status }));
       const kept = lists.flat().filter((r) => !a.waiting_for_me || r.canDecide);
       const rows = kept.map((r) => ({ request: r.title, kind: ctx.label(r.labelKey), project: r.projectName, submitted_by: r.submittedBy.name, submitted: day(r.submittedAt), status: ctx.label(r.status), at_step: r.steps.find((s) => s.status === "pending")?.name ?? null, amount: money(r.amount) }));
       return result(
@@ -828,22 +866,22 @@ export const operations: Record<string, Operation<PmisContext>> = {
   }),
 
   commercial_records: operation({
-    describe: `{record: ${COMMERCIAL.join("|")}, project?, status?, unpaid?, search?, table?}: purchase, vendor and client documents with party, dates, status, amount, paid and outstanding. status is one of the record's own (draft, submitted, approved ...); unpaid keeps orders and invoices with an amount outstanding.`,
-    columns: "code about party reference date due status amount paid outstanding overdue",
+    describe: `{record: ${COMMERCIAL.join("|")}, project?, status?, unpaid?, search?, table?}: purchase, vendor and client documents with party, dates, status, amount, paid and outstanding. A vendor credit note has kind "credit note" and a negative amount, so totals subtract it. status is one of the record's own (draft, submitted, approved ...); unpaid keeps orders and invoices with an amount outstanding.`,
+    columns: "code kind about party reference date due status amount paid outstanding overdue",
     perProject: true,
-    reads: COMMERCIAL.map((r): Endpoint => [COMMERCIAL_ENDPOINT[r], "list"]),
+    reads: COMMERCIAL.map((r): Endpoint => [COMMERCIAL_READS[r].controller, "list"]),
     args: { ...common, record: z.enum(COMMERCIAL), status: z.string().max(40).optional(), unpaid: z.boolean().optional() },
     async run(ctx, a) {
       const p = findProject(ctx, a.project);
-      const list = (await commercialRows(ctx, p.id, a.record)).filter((r) => (!a.status || plain(r.status) === plain(a.status)) && (!a.unpaid || (r.status !== "cancelled" && Number(r.outstanding ?? 0) > 0)));
+      const list = (await COMMERCIAL_READS[a.record].rows(ctx, p.id)).filter((r) => (!a.status || plain(r.status) === plain(a.status)) && (!a.unpaid || (r.status !== "cancelled" && Number(r.outstanding ?? 0) > 0)));
       const rows = list.map((r) => ({ ...r, status: ctx.label(r.status), overdue: r.due && r.due < ctx.today && Number(r.outstanding ?? 0) > 0 ? "yes" : null, amount: money(r.amount), paid: money(r.paid), outstanding: money(r.outstanding) }));
       const kept = searched(rows, a.search);
       const received = a.record === "client_invoices";
       return result(
         `${ctx.label(a.record.replace(/s$/, ""), "many")} - ${p.name}`,
         kept,
-        { code: "Code", about: "About", party: ctx.label("party"), reference: "Reference", date: "Date", due: "Due", status: "Status", amount: "Amount", paid: received ? "Received" : "Paid", outstanding: "Outstanding", overdue: "Overdue" },
-        ctx.reader.canExport(ctx.caller, COMMERCIAL_ENDPOINT[a.record], "list" as never),
+        { code: "Code", kind: "Kind", about: "About", party: ctx.label("party"), reference: "Reference", date: "Date", due: "Due", status: "Status", amount: "Amount", paid: received ? "Received" : "Paid", outstanding: "Outstanding", overdue: "Overdue" },
+        ctx.reader.canExport(ctx.caller, COMMERCIAL_READS[a.record].controller, "list" as never),
         { project: p.name, by_status: countBy(kept.map((r) => r.status as string)), amount_total: total(kept.map((r) => r.amount as number | null)) },
       );
     },

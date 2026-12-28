@@ -48,7 +48,7 @@ export class AssistantController {
 
   @Get("questions")
   @Permission("assistant", "view")
-  questions(@Ctx() ctx: RequestContext) {
+  async questions(@Ctx() ctx: RequestContext) {
     return this.assistant.questions(ctx);
   }
 }

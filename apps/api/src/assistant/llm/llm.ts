@@ -16,8 +16,8 @@ export interface LlmRequest {
   turns: LlmTurn[];
   /** The JSON shape the reply must have. */
   schema: object;
-  /** Given each new piece of the reply as it arrives. */
-  onChunk: (text: string) => void;
+  /** Given each new piece of the reply as it arrives; true when part of it reached the person's screen. */
+  onChunk: (text: string) => boolean | void;
   signal?: AbortSignal;
   /** Every request made is added here, refused ones too, as it happens. */
   calls: AssistantCall[];

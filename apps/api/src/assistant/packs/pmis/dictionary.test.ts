@@ -89,6 +89,19 @@ describe("the dictionary", () => {
     expect([plan("who are the site engineers", as("admin")), plan("who are the site engineers", as("site_engineer"))]).toEqual([["people", { role: "site_engineer" }], "asks"]);
   });
 
+  it("understands the suggested questions in the company's own words for project and approval", () => {
+    const ctx = as("admin", "w", { project: { one: "Site", many: "Sites" }, approval: { one: "Sign-off", many: "Sign-offs" } });
+    expect(plan("How are my sites doing?", ctx)).toEqual(["portfolio_overview", {}]);
+    expect(plan("What is waiting for my sign-off?", ctx)).toEqual(["approvals", { waiting_for_me: true }]);
+    expect(plan("When will the site finish?", ctx)).toEqual(["finish_dates", { project: "w" }]);
+  });
+  it("understands why the project is behind its baseline, in the company's word for it", () => {
+    // Its reads are left to what the role may do, so the reader is asked.
+    const may = (ctx: PmisContext): PmisContext => ({ ...ctx, reader: { allowed: () => true } as never });
+    expect(plan("Why are we behind the baseline?", may(as("admin", "w")))).toEqual(["portfolio_overview", { project: "w" }]);
+    expect(plan("Why are we behind the master plan?", may(as("admin", "w", { baseline: { one: "Master plan", many: "Master plans" } })))).toEqual(["portfolio_overview", { project: "w" }]);
+  });
+
   it("knows the company's own words", () => {
     const ctx = as("admin", "w", { snag: { one: "Punch item", many: "Punch items" } });
     expect(plan("Show open punch items", ctx)).toEqual(["snags", { status: "open", project: "w" }]);

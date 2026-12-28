@@ -109,4 +109,6 @@ export interface AssistantRecord {
   unverified: string[];
   tokens: number;
   ms: number;
+  /** The answer was given with rights the person has lost since (a project, a field, an action): it is left out. */
+  hidden?: boolean;
 }

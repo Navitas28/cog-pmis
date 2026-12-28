@@ -387,6 +387,20 @@ describe("the history", () => {
     expect(new Set((await of(admin)).map((r) => r.askedBy))).toEqual(new Set(["Kavya Nair", "Anita Rao", "Vikram Shetty", "Ravi Kumar"]));
     expect(new Set((await of(other)).map((r) => r.askedBy))).toEqual(new Set(["Other Owner"]));
   });
+  it("leaves out an answer once the person has lost a right they had when asking, and shows it again when it is back", async () => {
+    await ask(planner, "What is a snag?");
+    const latest = async () => ((await planner.get("/api/v1/assistant/questions").expect(200)).body as AssistantRecord[])[0]!;
+    expect([(await latest()).question, (await latest()).hidden]).toEqual(["What is a snag?", undefined]);
+    const [{ permissions }] = (await db.query(`select permissions from roles where key = 'planning_engineer' limit 1`)).rows as [{ permissions: Record<string, string[]> }];
+    const module = Object.keys(permissions).find((k) => k !== "assistant")!;
+    await db.query(`update roles set permissions = permissions - $1::text where key = 'planning_engineer'`, [module]);
+    try {
+      expect(await latest()).toMatchObject({ question: "What is a snag?", answer: "", hidden: true });
+    } finally {
+      await db.query(`update roles set permissions = permissions || $1::jsonb where key = 'planning_engineer'`, [JSON.stringify({ [module]: permissions[module] })]);
+    }
+    expect((await latest()).answer).not.toBe("");
+  });
   it("limits the model tokens of a person per day, not the known questions", async () => {
     llm.tokens = 600_000;
     expect((await ask(other, "Something long")).error).toBeNull();

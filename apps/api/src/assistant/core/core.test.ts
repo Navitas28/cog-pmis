@@ -121,6 +121,12 @@ describe("answering", () => {
     expect(trace.steps).toMatchObject([{ op: "things", ok: true, rows: 1 }]);
   });
 
+  it("points out a figure that only an earlier answer gave, not one the person said", async () => {
+    const { llm } = scripted(answer("Still 8,400 tonnes, and the 2,500 you mentioned."));
+    const { reply } = await ask(llm, "and now?", undefined, [{ role: "user", text: "we ordered 2,500 tonnes" }, { role: "model", text: "8,400 tonnes are on site." }]);
+    expect(reply.unverified).toEqual(["8,400"]);
+  });
+
   it("reads out a plain look-up on the fast model, and plans the same question once", async () => {
     const { llm, asked } = scripted({ ...plan({ op: "things" }), deep: false }, answer("One."), answer("One."));
     const kept = new Map<string, string>();
