@@ -7,6 +7,10 @@ import type { GstDetails } from "../src/gst/gst-details";
 import { GstLookupError } from "../src/gst/gst-lookup.client";
 import { createTestApp, loginAs } from "./helpers";
 
+// These tests are about the import, and count what it asks the provider. No background worker runs, or its fetch of a party an
+// earlier test left pending would be counted too (party-gst-fetch.test.ts covers the job).
+process.env.JOBS_WORKERS = "false";
+
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
 async function xlsx(rows: (string | null)[][]): Promise<Buffer> {

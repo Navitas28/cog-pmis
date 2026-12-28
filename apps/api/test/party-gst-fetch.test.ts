@@ -11,6 +11,9 @@ import { newId } from "../src/common/tree";
 import { PartyImportAdapter } from "../src/projects/party-import.adapter";
 import { createTestApp, drainJobs, loginAs } from "./helpers";
 
+// Jobs run only when a test drains them: a worker that polls by itself could take a job between a commit and the check that it waits.
+process.env.JOBS_POLL_SECONDS = "3600";
+
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
 async function xlsx(rows: (string | null)[][]): Promise<Buffer> {
