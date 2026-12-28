@@ -48,6 +48,40 @@ export function coverageOf(entries: RangeEntry[]): ChainageRange[] {
   return (Object.keys(lanes) as Lane[]).flatMap((lane) => lanes[lane].map(([from, to]) => ({ from, to, side: lane })));
 }
 
+/** A stretch of the location tree, or of the work placed on it. */
+export interface Stretch {
+  from: number | null;
+  to: number | null;
+  side: string | null;
+}
+
+/** Work over a chainage range, with the locations it lies in from the top of the tree down to its own. */
+export interface PlacedWork extends Stretch {
+  branch: (Stretch & { id: string; name: string })[];
+}
+
+const sameGround = (a: Stretch, b: Stretch) =>
+  a.from !== null && a.to !== null && b.from !== null && b.to !== null && a.from < b.to && b.from < a.to && lanesOf(a.side as Side | null).some((l) => lanesOf(b.side as Side | null).includes(l));
+
+/**
+ * The locations that use the same chainage for different ground, among those some work lies in: branches of the tree
+ * that part from each other and overlap, themselves or in the work, on a shared side. A range without a location
+ * cannot tell them apart. In name order; empty when every chainage means one place.
+ */
+export function chainageClashes(work: readonly PlacedWork[]): string[] {
+  const names = new Map<string, string>();
+  work.forEach((a, i) => {
+    for (const b of work.slice(i + 1)) {
+      const at = a.branch.findIndex((n, k) => n.id !== b.branch[k]?.id);
+      const [x, y] = [a.branch[at], b.branch[at]];
+      // The same location, or one inside the other: one place.
+      if (!x || !y || !(sameGround(x, y) || sameGround(a, b))) continue;
+      names.set(x.id, x.name).set(y.id, y.name);
+    }
+  });
+  return [...names.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
 const unionLength = (intervals: [number, number][]) => union(intervals).reduce((s, [a, b]) => s + b - a, 0);
 const onLane = (ranges: ChainageRange[], lane: Lane) => ranges.filter((r) => lanesOf(r.side).includes(lane)).map((r): [number, number] => [r.from, r.to]);
 

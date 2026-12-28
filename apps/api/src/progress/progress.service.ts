@@ -1,6 +1,6 @@
 import { percentOf } from "../common/percent";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type CostCurve, getPack, type ProgressInput, type ProgressSource, type RangeAction, type Side, stagesFor } from "@pmis/shared";
+import { type CostCurve, getPack, inSentence, type ProgressInput, type ProgressSource, type RangeAction, type Side, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
@@ -11,9 +11,10 @@ import { GapsService } from "../gaps/gaps.service";
 import { MediaService } from "../media/media.service";
 import { latestAiEstimates } from "../observations/ai-estimate";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { projectLabels } from "../common/labels";
 import { projectAlignment } from "../spatial/project-alignment";
 import { plannedFractionAt, plannedValueByMonth } from "../schedule/cost-loading";
-import { allocationCoverage, type ChainageRange, coverageOf, coveredLength, type RangeEntry } from "./chainage";
+import { allocationCoverage, chainageClashes, type ChainageRange, coverageOf, coveredLength, type PlacedWork, type RangeEntry } from "./chainage";
 import { toRangeEntry, workDoneBy } from "./as-of";
 import { loadActiveBaselinePlan, plannedValueByAllocation, rollUpProgress } from "./node-progress";
 
@@ -43,6 +44,8 @@ export interface RangeChange {
   note: string | null;
   /** The accepted AI observation behind the change, for source ai_accepted. */
   observationId?: string | null;
+  /** Limits the change to the work at this location and below it. */
+  locationNodeId?: string;
   /** Limits the change to this allocation of the item, for an observation of one allocation. */
   allocationId?: string;
 }
@@ -146,6 +149,8 @@ export class ProgressService {
    * additions minus the removals recorded so far, so a stretch already covered is not counted again and a stretch
    * not covered cannot be removed. Each entry's quantity is the share of the allocation that the change in covered
    * length represents, kept between zero and the allocated quantity.
+   * Chainage may start again in another part of the project, so a change that reaches two places with the same
+   * chainage is refused until its location says which one is meant.
    * Returns the new entries; empty when coverage does not change. Runs in the caller's transaction, so manual
    * updates and accepted AI observations (source ai_accepted with observationId) share one path.
    */
@@ -153,15 +158,18 @@ export class ProgressService {
     if (!(change.toChainage > change.fromChainage)) throw new BadRequestException("End chainage must be greater than start chainage");
     if (change.action === "remove" && !change.note) throw new BadRequestException("A range correction needs a note with the reason");
     await this.refuseFutureWorkDate(tx, ctx, projectId, change.workDate);
+    const within = change.locationNodeId ? await this.locationPath(tx, ctx, projectId, change.locationNodeId) : null;
     const allocs = await this.lockAllocations(
       tx,
       ctx,
       projectId,
       sql`a.boq_item_id = ${change.boqItemId} and a.layer is not distinct from ${change.layer}
           and a.to_chainage > a.from_chainage and a.from_chainage < ${change.toChainage} and a.to_chainage > ${change.fromChainage}
+          ${within ? sql`and n.path <@ ${within}::ltree` : sql``}
           ${change.allocationId ? sql`and a.id = ${change.allocationId}` : sql``}`,
     );
     if (!allocs.length) throw new BadRequestException("Nothing of this item is assigned over that chainage range");
+    if (allocs.length > 1) await this.refuseSharedChainage(tx, ctx, projectId, allocs);
     const recorded = await rangeEntriesByAllocation(tx, ctx.tenantId, sql`allocation_id in (${idList(allocs.map((a) => a.id))})`);
     const removes = change.action === "remove";
     const out: EntryPart[] = [];
@@ -223,6 +231,37 @@ export class ProgressService {
     const project = res.rows[0] as { timezone: string } | undefined;
     if (!project) throw new NotFoundException("Project not found");
     if (workDate > todayIn(project.timezone)) throw new BadRequestException(FUTURE_WORK_DATE);
+  }
+
+  /** The tree path of a location of the project. */
+  private async locationPath(tx: Tx, ctx: RequestContext, projectId: string, id: string): Promise<string> {
+    const res = await tx.execute(sql`select path::text as path from location_nodes where id = ${id} and project_id = ${projectId} and tenant_id = ${ctx.tenantId}`);
+    const node = res.rows[0] as { path: string } | undefined;
+    if (!node) throw new NotFoundException("Location not found");
+    return node.path;
+  }
+
+  /** Refuses a range that lies at two places with the same chainage: recording it would count the work at both. */
+  private async refuseSharedChainage(tx: Tx, ctx: RequestContext, projectId: string, allocs: { id: string; fromChainage: number | null; toChainage: number | null; side: string | null }[]) {
+    const res = await tx.execute(sql`
+      select a.id as allocation_id, p.id, p.name, p.from_chainage, p.to_chainage, p.side
+      from allocations a
+      join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
+      join location_nodes p on p.project_id = n.project_id and p.tenant_id = n.tenant_id and p.path @> n.path
+      where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and a.id in (${idList(allocs.map((a) => a.id))})
+      order by a.id, nlevel(p.path)
+    `);
+    const num = (v: unknown) => (v === null ? null : Number(v));
+    const branches = new Map<string, PlacedWork["branch"]>();
+    for (const r of res.rows as Record<string, unknown>[]) {
+      const key = String(r.allocation_id);
+      const node = { id: String(r.id), name: String(r.name), from: num(r.from_chainage), to: num(r.to_chainage), side: (r.side as string) ?? null };
+      branches.set(key, [...(branches.get(key) ?? []), node]);
+    }
+    const places = chainageClashes(allocs.map((a) => ({ from: a.fromChainage, to: a.toChainage, side: a.side, branch: branches.get(a.id) ?? [] })));
+    if (!places.length) return;
+    const { label } = await projectLabels(tx, ctx.tenantId, projectId);
+    throw new ConflictException(`This ${inSentence(label("chainage", "one"))} range is at more than one ${inSentence(label("location", "one"))}: ${places.join(", ")}. Choose the ${inSentence(label("location", "one"))} it was done at.`);
   }
 
   /** Coverage per allocation (domain model 8.2): its range entries applied in the order they were recorded. */

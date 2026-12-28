@@ -361,6 +361,9 @@ The system computes coverage per layer by merging ranges.
 A **range correction** removes a stretch again, for example "WMM, both sides, 2+500 to 3+000, failed density test".
 Coverage is the additions minus the removals, applied in the order they were recorded, so a removed stretch can be reported again later (ADR 0018).
 Ranges may cross segment boundaries; the system splits them for roll-up.
+Chainage may start again within a project, for example two bypasses in one contract that both start at 0+000.
+A range is therefore recorded at a location and reaches only the work there and below it.
+A range given without a location is refused when it reaches locations that use the same chainage on the same side (ADR 0018).
 This avoids forcing users to create a node for every 100 m.
 
 ### 8.3 Geometry

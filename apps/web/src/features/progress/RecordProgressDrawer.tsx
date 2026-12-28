@@ -38,11 +38,27 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   const pack = getPack(vertical);
   const locations = useQuery({ queryKey: ["locations", projectId], queryFn: () => api.get<LocationRow[]>(`/projects/${projectId}/locations`) });
   const allocations = useQuery({ queryKey: ["allocations", projectId], queryFn: () => api.get<AllocationRow[]>(`/projects/${projectId}/allocations`) });
+  const [rangePlace, setRangePlace] = useState<string | null>(null);
+  /** Locations with linear work at or below them: chainage may start again in each, so a range names one. */
+  const linearPlaces = useMemo(() => {
+    const byId = new Map((locations.data ?? []).map((l) => [l.id, l]));
+    const keep = new Set<string>();
+    for (const a of allocations.data ?? []) if (isLinear(a)) for (let n = byId.get(a.locationNodeId); n && !keep.has(n.id); n = n.parentId ? byId.get(n.parentId) : undefined) keep.add(n.id);
+    return (locations.data ?? []).filter((l) => keep.has(l.id));
+  }, [allocations.data, locations.data]);
+  const tops = linearPlaces.filter((l) => !l.parentId);
+  const startPlace = linearPlaces.find((l) => l.id === initialLocationId) ?? (tops.length === 1 ? tops[0] : undefined);
+  const rangeLocationId = rangePlace ?? startPlace?.id ?? "";
   const linearWork = useMemo(() => {
+    const parentOf = new Map((locations.data ?? []).map((l) => [l.id, l.parentId]));
+    const inPlace = (id: string) => {
+      for (let n: string | null | undefined = id; n; n = parentOf.get(n)) if (n === rangeLocationId) return true;
+      return !rangeLocationId;
+    };
     const m = new Map<string, { boqItemId: string; layer: string | null; itemCode: string; itemName: string; unit: string | null }>();
-    for (const a of allocations.data ?? []) if (isLinear(a)) m.set(`${a.boqItemId}|${a.layer ?? ""}`, { boqItemId: a.boqItemId, layer: a.layer, itemCode: a.itemCode, itemName: a.itemName, unit: a.unit });
+    for (const a of allocations.data ?? []) if (isLinear(a) && inPlace(a.locationNodeId)) m.set(`${a.boqItemId}|${a.layer ?? ""}`, { boqItemId: a.boqItemId, layer: a.layer, itemCode: a.itemCode, itemName: a.itemName, unit: a.unit });
     return [...m.entries()];
-  }, [allocations.data]);
+  }, [allocations.data, locations.data, rangeLocationId]);
   const [mode, setMode] = useState<"location" | "range">(pack.nodeTypes.some((t) => t.linear) && !initialLocationId ? "range" : "location");
   const [workDate, setWorkDate] = useState(todayIso());
   const [note, setNote] = useState("");
@@ -89,7 +105,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
           throw new Error(`Write ${inSentence(L("chainage"))} like 2+350 or in metres`);
         }
         if (t <= f) throw new Error(`End ${inSentence(L("chainage"))} must be after the start`);
-        created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, fromChainage: f, toChainage: t, side, action });
+        created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, locationNodeId: rangeLocationId || undefined, fromChainage: f, toChainage: t, side, action });
       } else {
         type EntryInput = { allocationId: string; stage: string } | { allocationId: string; quantity: number };
         const entries = here.flatMap((a): EntryInput[] => {
@@ -161,7 +177,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
         <EmptyState title="No work to report on yet" body={`Assign ${L("boq_item", "many")} to ${inSentence(L("location", "many"))} first.`} />
       ) : (
         <form id="record-progress" onSubmit={submit} className="space-y-5">
-          {linearWork.length > 0 && (
+          {linearPlaces.length > 0 && (
             <Segmented
               value={mode}
               onChange={setMode}
@@ -177,6 +193,19 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
 
           {mode === "range" ? (
             <>
+              <Field label={L("location")} hint="The range is recorded only here and below">
+                <TreeSelect
+                  value={rangeLocationId}
+                  onChange={(id) => {
+                    setRangePlace(id);
+                    setWork("");
+                  }}
+                  required
+                  options={linearPlaces.map((l) => ({ value: l.id, label: `${l.name}${parentNameIfAmbiguous(l)}`, depth: l.depth }))}
+                >
+                  <option value="">Choose</option>
+                </TreeSelect>
+              </Field>
               <Field label="Work" hint={`${L("layer")} and ${L("boq_item")} laid along the ${inSentence(L("chainage"))}`}>
                 <Select value={work} onChange={(e) => setWork(e.target.value)} required>
                   <option value="">Choose</option>

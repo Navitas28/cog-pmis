@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageOf, coveredLength, coveredRanges, coveredShareWithin } from "./chainage";
+import { chainageClashes, coverageOf, coveredLength, coveredRanges, coveredShareWithin } from "./chainage";
 
 describe("chainage coverage", () => {
   it("merges overlapping and touching ranges on both sides", () => {
@@ -114,5 +114,30 @@ describe("share of a range that is covered", () => {
   });
   it("is zero for an empty range", () => {
     expect(coveredShareWithin(covered, "both", 700, 700)).toBe(0);
+  });
+});
+
+describe("chainage used at more than one place", () => {
+  const at = (id: string, from: number | null, to: number | null, side: string | null = null) => ({ id, name: id, from, to, side });
+  const work = (from: number, to: number, branch: ReturnType<typeof at>[], side: string | null = null) => ({ from, to, side, branch });
+  const root = at("Contract", null, null);
+  const north = at("North", 0, 3500);
+  const south = at("South", 0, 8000);
+
+  it("names the branches that start their chainage again, even where the work itself does not overlap", () => {
+    expect(chainageClashes([work(0, 500, [north, at("N1", 0, 500)]), work(0, 500, [south, at("S1", 0, 500)])])).toEqual(["North", "South"]);
+    expect(chainageClashes([work(1500, 2000, [root, north]), work(4000, 4500, [root, south])])).toEqual(["North", "South"]);
+  });
+
+  it("accepts neighbours, opposite sides, and work at a location and inside it", () => {
+    expect(chainageClashes([work(0, 500, [north, at("N1", 0, 500)]), work(500, 1000, [north, at("N2", 500, 1000)])])).toEqual([]);
+    expect(chainageClashes([work(0, 500, [north, at("L", 0, 500, "lhs")], "lhs"), work(0, 500, [north, at("R", 0, 500, "rhs")], "rhs")])).toEqual([]);
+    expect(chainageClashes([work(0, 3500, [north]), work(0, 500, [north, at("N1", 0, 500)])])).toEqual([]);
+  });
+
+  it("compares the work itself where the locations carry no chainage", () => {
+    const [a, b] = [at("A", null, null), at("B", null, null)];
+    expect(chainageClashes([work(0, 500, [a]), work(400, 900, [b])])).toEqual(["A", "B"]);
+    expect(chainageClashes([work(0, 500, [a]), work(500, 900, [b])])).toEqual([]);
   });
 });
