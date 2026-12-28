@@ -194,7 +194,8 @@ describe("questions nobody prepared", () => {
     ] as never);
     const [boq, late, finish] = outcomes as [Outcome, Outcome, Outcome];
     const portfolio = (await admin.get("/api/v1/portfolio").expect(200)).body.projects as { name: string; code: string; boqValue: string }[];
-    for (const p of portfolio) expect(boq.rows.find((r) => r.project === p.name)!.amount, p.code).toBeCloseTo(Number(p.boqValue), 1);
+    // Projects other test files made before this one can have no BOQ items, so no rows and no total: the portfolio says 0.
+    for (const p of portfolio) expect(Number(boq.rows.find((r) => r.project === p.name)?.amount ?? 0), p.code).toBeCloseTo(Number(p.boqValue), 1);
     const days = late.rows.map((r) => Number(r.delay_days));
     expect([days.length, [...days].sort((a, b) => b - a)]).toEqual([3, days]);
     const forecast = (await admin.get(`/api/v1/projects/${projects["SH17-W"]}/schedule/forecast`).expect(200)).body as { delayDays: number };
