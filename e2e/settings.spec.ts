@@ -16,6 +16,8 @@ async function openProject(page: Page, name: string, section: string) {
 }
 
 async function save(page: Page, toast: string) {
+  // A message of an earlier save stays a few seconds; gone first, the one seen after the click is this save's.
+  await expect(page.getByText(toast)).toHaveCount(0);
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText(toast)).toBeVisible();
 }
