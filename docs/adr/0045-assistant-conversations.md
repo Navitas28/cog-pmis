@@ -12,7 +12,7 @@ People want to reopen a conversation days later and carry on asking.
 ## Decision
 
 - **The assistant writes its own conversations, and nothing else.**
-  It still never writes a project record; ADR 0044's "never writes to the database" becomes "writes only `assistant_conversations` and `assistant_questions`".
+  It still never writes a project record; ADR 0044's "never writes to the database" becomes "writes only `assistant_conversations`, `assistant_questions` and `assistant_token_use`".
 - **A conversation** has an owner (the person), an optional project and a title (its first question).
   **A question** is one row with what was asked, the answers chosen to questions asked back, and the reply: its text, the questions asked back, the figures to check, the photo ids and each table with at most 500 rows.
   It also keeps what answering took (reads, handbook sections, model calls, tokens, time) and what the person could see when asking: permissions, money fields and projects.
@@ -24,7 +24,8 @@ People want to reopen a conversation days later and carry on asking.
 - **Kept for 90 days** after a conversation's last question (`ASSISTANT_RETENTION_DAYS`).
   A daily job removes older ones with their questions.
   Deleting a person or a company deletes their conversations.
-- **The daily share of tokens** is summed from the stored questions of the last 24 hours, so it survives restarts.
+- **The daily share of tokens** is summed from a ledger of its own, `assistant_token_use`, over the last 24 hours.
+  It is kept apart from the conversations, so neither a restart nor deleting a chat gives the share back; the daily job removes rows older than two days.
   The plans of repeated questions stay in memory: they hold no figure and only save a model call.
 - **Saving never costs the answer**: when a question cannot be stored, the person still gets the answer and the failure is logged.
 

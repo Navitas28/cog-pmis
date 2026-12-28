@@ -89,6 +89,19 @@ describe("the dictionary", () => {
     expect([plan("who are the site engineers", as("admin")), plan("who are the site engineers", as("site_engineer"))]).toEqual([["people", { role: "site_engineer" }], "asks"]);
   });
 
+  it("lists and totals approved variations at the value the approver set, not the one proposed", () => {
+    const known = knownQuestion(as("admin", "w"), "show approved variations")!;
+    const rows = [
+      // The approver lowered the quantity: 5 lakh proposed, 4 lakh approved.
+      { code: "V-1", title: "Extra slab", value: 500_000, approved_value: 400_000, status: "Approved" },
+      { code: "V-2", title: "Railing", value: 100_000, approved_value: 100_000, status: "Approved" },
+    ];
+    const text = known.say!([{ title: "Variations", rows, columns: {}, canExport: true }]);
+    expect(text).toContain("V-1 Extra slab: ₹4.00 L approved of ₹5.00 L proposed");
+    expect(text).toContain("V-2 Railing: ₹1.00 L approved,");
+    expect(text).toContain("worth **₹5.00 L** in total");
+  });
+
   it("understands the suggested questions in the company's own words for project and approval", () => {
     const ctx = as("admin", "w", { project: { one: "Site", many: "Sites" }, approval: { one: "Sign-off", many: "Sign-offs" } });
     expect(plan("How are my sites doing?", ctx)).toEqual(["portfolio_overview", {}]);

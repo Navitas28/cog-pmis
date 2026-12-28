@@ -2343,3 +2343,22 @@ export const assistantQuestions = pgTable(
   },
   (t) => [index("assistant_questions_conversation").on(t.conversationId, t.askedAt), index("assistant_questions_asker").on(t.tenantId, t.identityId, t.askedAt)],
 );
+
+/**
+ * The model tokens each question used, apart from the conversations, so deleting a chat never gives the daily share back
+ * (ADR 0045). Only the last day is needed; the daily clean-up removes older rows.
+ */
+export const assistantTokenUse = pgTable(
+  "assistant_token_use",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    identityId: uuid("identity_id")
+      .notNull()
+      .references(() => identities.id, { onDelete: "cascade" }),
+    usedAt: timestamp("used_at", { withTimezone: true }).notNull().defaultNow(),
+    tokens: integer("tokens").notNull(),
+  },
+  (t) => [index("assistant_token_use_person").on(t.tenantId, t.identityId, t.usedAt)],
+);
+

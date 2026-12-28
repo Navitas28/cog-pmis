@@ -61,7 +61,7 @@ An answer is kept with what the person could see when they asked: their permissi
 When they have lost any of those since, the question stays but its answer is hidden, as the screens would hide the figures, and the turn is not sent to the model again.
 More rights since hide nothing.
 A conversation is removed with its questions 90 days after its last question, by a daily job at 02:45 UTC (`assistant.retention`), and with its person or company.
-The daily share of tokens is summed from the person's questions of the last 24 hours, so a restart does not reset it.
+The daily share of tokens is summed from a token ledger of the last 24 hours (`assistant_token_use`), kept apart from the conversations, so neither a restart nor deleting a chat resets it.
 The plans of repeated questions stay in the API's memory: they hold no figure.
 
 ## Sample questions

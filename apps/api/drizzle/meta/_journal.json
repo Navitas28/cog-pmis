@@ -127,6 +127,13 @@
       "when": 1798446117863,
       "tag": "0017_assistant_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798451843830,
+      "tag": "0018_assistant_token_use",
+      "breakpoints": true
     }
   ]
 }

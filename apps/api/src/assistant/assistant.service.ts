@@ -21,7 +21,7 @@ import { DEFAULT_TIMEZONE, todayIn } from "../common/dates";
 import { type Db, InjectDb } from "../common/db.module";
 import { projectLabels, tenantLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
-import { assistantConversations, assistantQuestions, identities, projects } from "../db/schema";
+import { assistantConversations, assistantQuestions, assistantTokenUse, identities, projects } from "../db/schema";
 import { ProjectsController } from "../projects/projects.controller";
 import { answerQuestion, emptyTrace, type PlanCache, type Progress, type Trace } from "./core/engine";
 import { AssistantError, isTold } from "./core/pack";
@@ -113,6 +113,7 @@ export class AssistantService {
         trace,
         onError: (op, e) => this.log.error(`Assistant read ${op} failed`, e instanceof Error ? e.stack : String(e)),
       });
+      await this.spend(caller, trace, started);
       await this.keep(caller, kept, input, reply.action, assistantReplyText(reply), reply, trace, started);
       return { reply };
     } catch (e) {
@@ -120,6 +121,7 @@ export class AssistantService {
       const told = isTold(e);
       if (!stopped && !told) this.log.error("Assistant question failed", e instanceof Error ? e.stack : String(e));
       const error = stopped ? "Stopped." : told ? (e as Error).message : "The assistant could not answer just now. Please try again in a few minutes.";
+      await this.spend(caller, trace, started);
       await this.keep(caller, kept, input, "error", error, null, trace, started);
       return { error };
     }
@@ -278,16 +280,30 @@ export class AssistantService {
     };
   }
 
-  /** The tokens the person used in the last 24 hours, from their stored questions, so a restart does not reset the share. */
+  /**
+   * The tokens the person used in the last 24 hours, from the token ledger: apart from the conversations, so neither a
+   * restart nor deleting a chat gives the share back.
+   */
   private async checkBudget(caller: RequestContext, trace: Trace) {
     const budget = Number(process.env.ASSISTANT_DAILY_TOKEN_BUDGET) || DEFAULT_DAILY_TOKENS;
     const [row] = caller.identityId
       ? await this.db
-          .select({ used: sql<string>`coalesce(sum(${assistantQuestions.tokens}), 0)` })
-          .from(assistantQuestions)
-          .where(and(eq(assistantQuestions.tenantId, caller.tenantId), eq(assistantQuestions.identityId, caller.identityId), gt(assistantQuestions.askedAt, new Date(Date.now() - DAY_MS))))
+          .select({ used: sql<string>`coalesce(sum(${assistantTokenUse.tokens}), 0)` })
+          .from(assistantTokenUse)
+          .where(and(eq(assistantTokenUse.tenantId, caller.tenantId), eq(assistantTokenUse.identityId, caller.identityId), gt(assistantTokenUse.usedAt, new Date(Date.now() - DAY_MS))))
       : [];
     if (Number(row?.used ?? 0) + tokensOf(trace) >= budget) throw new AssistantError("You have used today's share of the assistant. The suggested questions still work, and the rest opens again within 24 hours.");
+  }
+
+  /** Adds the question's model tokens to the person's ledger, whether or not its conversation is kept. */
+  private async spend(caller: RequestContext, trace: Trace, started: number) {
+    const tokens = tokensOf(trace);
+    if (!tokens || !caller.identityId) return;
+    try {
+      await this.db.insert(assistantTokenUse).values({ tenantId: caller.tenantId, identityId: caller.identityId, usedAt: new Date(started), tokens });
+    } catch (e) {
+      this.log.error("Assistant token use could not be recorded", e instanceof Error ? e.stack : String(e));
+    }
   }
 
   /** Stores the question in its conversation. A failure is logged: the person still gets the answer. */

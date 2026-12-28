@@ -174,7 +174,7 @@ describe("every operation", () => {
     expect(statements.length).toBeGreaterThan(50);
     // It keeps the person's conversation (ADR 0045), and writes nothing else. The app's job worker shares the pool and
     // may send emails other test files queued meanwhile: that statement is the mailer's, never the assistant's.
-    const own = /"assistant_(conversations|questions)"|^update notifications set email_status = 'sent'/;
+    const own = /"assistant_(conversations|questions|token_use)"|^update notifications set email_status = 'sent'/;
     expect(statements.filter((s) => !own.test(s) && (!/^\s*(--.*\n\s*)*(select|with)\b/i.test(s) || /\b(insert into|update \w+ set|delete from|truncate|alter|drop|create)\b/i.test(s) || /\bfor (update|share)\b/i.test(s)))).toEqual([]);
     expect(transactions).toBe(0);
   });
@@ -419,10 +419,10 @@ describe("the history", () => {
 });
 
 describe("conversations", () => {
-  // The daily share is read from the stored questions now, and the test before used it up.
+  // The daily share is read from the token ledger, and the test before used it up.
   beforeAll(async () => {
     llm.tokens = 100;
-    await db.query("update assistant_questions set tokens = 0");
+    await db.query("delete from assistant_token_use");
   });
 
   const conversationOf = (r: Awaited<ReturnType<typeof ask>>) => {
@@ -474,11 +474,27 @@ describe("conversations", () => {
     }
   });
 
+  it("do not give the daily share of tokens back when deleted", async () => {
+    llm.tokens = 600_000;
+    try {
+      const used = await ask(admin, "Something long for the share");
+      expect(used.error).toBeNull();
+      await admin.delete(`/api/v1/assistant/conversations/${conversationOf(used)}`).expect(204);
+      expect((await ask(admin, "Something more")).error).toContain("today's share");
+    } finally {
+      llm.tokens = 100;
+      await db.query("delete from assistant_token_use");
+    }
+  });
+
   it("are removed 90 days after their last question, with their questions", async () => {
     const old = conversationOf(await ask(planner, "What is a snag?"));
     const recent = conversationOf(await ask(planner, "What is a snag?"));
     await db.query(`update assistant_conversations set last_question_at = now() - interval '91 days' where id = $1`, [old]);
+    // Token use is needed for a day only.
+    await db.query(`insert into assistant_token_use (tenant_id, identity_id, used_at, tokens) select tenant_id, identity_id, now() - interval '3 days', 5 from assistant_questions limit 1`);
     expect(await app.get(AssistantRetention).run()).toBe(1);
+    expect((await db.query(`select count(*)::int as n from assistant_token_use where used_at < now() - interval '2 days'`)).rows[0]).toEqual({ n: 0 });
     await planner.get(`/api/v1/assistant/conversations/${old}`).expect(404);
     await planner.get(`/api/v1/assistant/conversations/${recent}`).expect(200);
     expect((await db.query(`select count(*)::int as n from assistant_questions where conversation_id = $1`, [old])).rows[0]).toEqual({ n: 0 });
