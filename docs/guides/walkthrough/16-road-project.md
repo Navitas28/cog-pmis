@@ -56,6 +56,7 @@ Files: `sample-road-boq.xlsx` (the BOQ) and `road-centreline.kml` (the alignment
 - The scissors on "Package 1" a second time open "Split Package 1" with the note "Package 1 already has stretches over its chainage. Delete them first to split it again." and "Split" disabled; the culvert at a point does not count.
 - "Add package" asks for "From chainage" and "To chainage" ("Optional"), not "At chainage"; a package added with 10+000 to 15+000 shows "10+000 to 15+000", gets its own bar on the "Packages" line of the chainage map and the scissors.
   The same start and end is refused with "End chainage must be greater than start chainage"; a structure added inside a package asks for "At chainage" instead.
+- A second package over chainage already in use, added with "Add package" as "Bypass" from 2+000 to 5+000, does not cover "Package 1" on the chainage map: every package is then drawn on its own lines, one below the other on the same scale, each headed by its name and range ("Bypass 2+000 to 5+000").
 - Packages, stretches and structures on the chainage have no "Duplicate" button: a copy would lie over the same chainage.
 - A removal without a reason is refused, and removing a range that is not done is refused with "Nothing is reported as done over this range".
 - A range over chainage with no WMM assigned is refused with "Nothing of this item is assigned over that chainage range".
