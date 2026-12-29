@@ -89,7 +89,7 @@ export function TentativeNote({ projectId }: { projectId: string }) {
 }
 
 /**
- * Builds the schedule from the BOQ (ADR 0046): the overall tentative dates, then a preview of the activities, whose
+ * Builds the schedule from the BOQ (ADR 0050): the overall tentative dates, then a preview of the activities, whose
  * dates can be changed per item or for a whole group. Nothing is saved before the last button.
  */
 function BuildFromBoqDialog({ projectId, onClose, onDone }: { projectId: string; onClose: () => void; onDone?: () => Promise<unknown> | void }) {

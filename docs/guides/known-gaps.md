@@ -42,8 +42,8 @@ This list is collected from those sections; when a step gains or loses a gap, up
 - [Shortcut 98](../shortcuts.md): a project import's batches show as ordinary batches in the import log, and a revert keeps the archived project's code and leaves behind the customer and company calendar it added (steps [18](walkthrough/18-new-project-from-a-schedule-file.md), [24](walkthrough/24-clear-the-gaps-then-revert.md)).
 - [Shortcut 99](../shortcuts.md): a reverted project keeps its calendar override, so the company settings check can name the hidden archived project (step [24](walkthrough/24-clear-the-gaps-then-revert.md)).
 - [Shortcut 100](../shortcuts.md): the "Floors by tower" card shows "Add floors under a tower" when the floors sit directly under the building (steps [19](walkthrough/19-project-setup-and-data-gaps.md), [21](walkthrough/21-allocation-links-pending-work.md)).
-- [Shortcut 180](../shortcuts.md): a schedule built from the BOQ does not take items added later (step [07](walkthrough/07-schedule-import.md)).
-- [Shortcut 181](../shortcuts.md): the import log counts the activities an import removed but does not list them (step [07](walkthrough/07-schedule-import.md)).
+- [Shortcut 185](../shortcuts.md): a schedule built from the BOQ does not take items added later (step [07](walkthrough/07-schedule-import.md)).
+- [Shortcut 186](../shortcuts.md): the import log counts the activities an import removed but does not list them (step [07](walkthrough/07-schedule-import.md)).
 
 Step [24](walkthrough/24-clear-the-gaps-then-revert.md) also names shortcuts 83, 86 and 90 to 100 together as the gaps of the project import track.
 

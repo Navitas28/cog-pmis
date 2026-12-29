@@ -1,5 +1,5 @@
 /**
- * Building a project's schedule from its BOQ (ADR 0046) and editing planned dates on the schedule page: what the
+ * Building a project's schedule from its BOQ (ADR 0050) and editing planned dates on the schedule page: what the
  * preview shows and what saving takes, shared by the API and the web.
  */
 import { z } from "zod";

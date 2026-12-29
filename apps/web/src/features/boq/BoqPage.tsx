@@ -100,7 +100,7 @@ export function BoqPage() {
   const [selected, setSelected] = useState<BoqRow[]>([]);
   /** The import wizard open, for BOQ items or their allocations. */
   const [importing, setImporting] = useState<"boq_item" | "allocation" | null>(null);
-  /** BOQ items were imported on this visit, so the schedule is offered while the project has none (ADR 0046). */
+  /** BOQ items were imported on this visit, so the schedule is offered while the project has none (ADR 0050). */
   const [offerSchedule, setOfferSchedule] = useState(false);
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);

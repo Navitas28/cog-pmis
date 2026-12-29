@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { DbOrTx } from "../imports/adapter";
 import type { BoqScheduleItem } from "./boq-schedule";
 
-/** The project's BOQ as a schedule is built from it (ADR 0046). `lock` holds the items as they are until the transaction ends. */
+/** The project's BOQ as a schedule is built from it (ADR 0050). `lock` holds the items as they are until the transaction ends. */
 export async function boqScheduleItems(db: DbOrTx, tenantId: string, projectId: string, lock = false): Promise<BoqScheduleItem[]> {
   const res = await db.execute(sql`
     select i.id, i.parent_id, i.code, i.name, i.is_leaf, i.status,

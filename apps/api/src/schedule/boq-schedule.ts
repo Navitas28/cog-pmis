@@ -1,5 +1,5 @@
 /**
- * The rules of building a schedule from the BOQ (ADR 0046), without a database: which items become activities, the
+ * The rules of building a schedule from the BOQ (ADR 0050), without a database: which items become activities, the
  * outline they get, and what stops it. The outline is worked out as the activity import does (outlineParents), so the
  * preview shows the tree that is saved.
  */

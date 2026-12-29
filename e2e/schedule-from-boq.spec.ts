@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { login, newProject, tileValue, uniqueCode, watchConsole } from "./helpers";
 import ExcelJS from "exceljs";
 
-/** Building the schedule from the BOQ (ADR 0046): offered after a BOQ import, dates, preview, save, and revert. */
+/** Building the schedule from the BOQ (ADR 0050): offered after a BOQ import, dates, preview, save, and revert. */
 test("project manager builds the schedule from an imported BOQ on tentative dates", async ({ page }) => {
   // Two imports, a save and two edits, one after the other.
   test.setTimeout(150_000);

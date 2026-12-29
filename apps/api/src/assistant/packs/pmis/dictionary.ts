@@ -157,6 +157,12 @@ export const DICTIONARY: Entry[] = [
   { id: "tasks", words: ["tasks", "to dos", "todos", "action items"], label: "task", op: "tasks", scope: "every", filters: [["overdue", ["overdue", "late", "pending overdue"], { overdue: true }], ["own", ["my", "assigned to me"], { mine: true }], ["open", ["open", "pending"], { status: "open" }], ["finished", ["done", "completed", "finished", "closed"], { status: "done" }]], line: (t) => `${t.task}${owner(t)}${by(t)}${late(t)}` },
   { id: "snags", words: ["snags", "defects", "punch list"], label: "snag", op: "snags", scope: "project", filters: [["open", ["open", "still open", "pending"], { status: "open" }], ["resolved", ["resolved", "fixed"], { status: "resolved" }], ["closed", ["closed"], { status: "closed" }], ["overdue", ["overdue", "late"], { overdue: true }]], line: (s) => `${s.code} ${s.snag}, ${s.location}${by(s)}${late(s)}` },
   {
+    id: "statutory", words: ["statutory approvals", "government approvals", "nocs", "no objection certificates", "permits", "clearances"], label: "statutory_approval", op: "statutory_approvals", scope: "project",
+    // "not submitted" before "submitted", which its words contain.
+    filters: [["not submitted", ["not submitted", "not applied"], { status: "not_submitted" }], ["in review", ["in review", "under review"], { status: "in_review" }], ["submitted", ["submitted"], { status: "submitted" }], ["waiting", ["waiting for approval", "waiting", "pending"], { waiting: true }], ["approved", ["approved", "granted", "received"], { status: "approved" }], ["rejected", ["rejected", "refused"], { status: "rejected" }], ["overdue", ["overdue", "late", "past due"], { overdue: true }]],
+    line: (s) => `${s.approval}, ${s.authority}: ${String(s.status).toLowerCase()}${by(s)}${late(s)}${Number(s.documents_waiting) > 0 ? `, ${s.documents_waiting} waiting for verification` : ""}`,
+  },
+  {
     id: "approvals", words: ["approvals", "approval requests"], label: "approval", op: "approvals", scope: "every",
     filters: [["", ["waiting for me", "my", "for me"], { waiting_for_me: true }], ["pending", ["pending", "open", "waiting"], { status: "pending" }], ["approved", ["approved"], { status: "approved" }], ["rejected", ["rejected"], { status: "rejected" }]],
     line: (a) => `${a.request}, from ${a.submitted_by} on ${a.submitted}${a.at_step ? `, waiting at ${a.at_step}` : ""}`,

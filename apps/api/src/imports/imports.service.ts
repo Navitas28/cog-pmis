@@ -287,7 +287,7 @@ export class ImportsService implements OnModuleInit {
    * `adoptCalendar` also makes the schedule file's calendar the project's schedule calendar, in the same transaction
    * (as a project import sets it, ADR 0026), for people who may edit the project.
    * `onlyIfEmpty` refuses when the scope has any record of the entity by the time it is saved, checked under the
-   * entity's lock, so of two saved at once only one goes through (a schedule built from the BOQ, ADR 0046).
+   * entity's lock, so of two saved at once only one goes through (a schedule built from the BOQ, ADR 0050).
    * `replace` overrides or rebases the records that are there already (ADR 0047), for entities whose adapter can
    * remove records and people who may change them; without it rows only update and add.
    */

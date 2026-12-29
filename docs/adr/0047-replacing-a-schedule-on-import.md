@@ -5,7 +5,7 @@ Status: accepted, 2026-12-29
 ## Context
 
 An import updated the activities whose WBS code it matched, added the others and never removed any.
-A schedule built from the BOQ (ADR 0046) has the BOQ's codes, so a planner's file with its own codes landed beside it and left two schedules in one.
+A schedule built from the BOQ (ADR 0050) has the BOQ's codes, so a planner's file with its own codes landed beside it and left two schedules in one.
 A revised file that drops activities had the same problem in small.
 The product owner's team decided that the import asks what to do.
 
@@ -23,8 +23,8 @@ The product owner's team decided that the import asks what to do.
 
 ## Consequences
 
-- Migration 0020 adds the count and allows the action; existing batches are untouched.
+- Migration 0021 adds the count and allows the action; existing batches are untouched.
 - An override gives every activity a new id, even one with the same code. That is why it is refused once anything hangs on them.
 - A revert is refused when the code of a removed activity was used again since.
-- The removed activities are not listed in the import log, only counted (shortcut 181).
+- The removed activities are not listed in the import log, only counted (shortcut 186).
 - BOQ items missing from a BOQ import can use the same way later (shortcut 85).

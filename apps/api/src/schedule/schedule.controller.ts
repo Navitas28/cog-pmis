@@ -29,7 +29,7 @@ export class ScheduleController {
     return this.forecasts.forProject(ctx, projectId);
   }
 
-  /** The activities a schedule built from the BOQ would get, with nothing saved (ADR 0046). */
+  /** The activities a schedule built from the BOQ would get, with nothing saved (ADR 0050). */
   @Get("schedule/from-boq")
   @Permission("schedule", "create")
   boqPreview(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {

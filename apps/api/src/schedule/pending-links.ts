@@ -22,7 +22,7 @@ export const pendingLinkedWork = (activity: string) => {
 };
 
 /**
- * An import batch that built a schedule from the BOQ (ADR 0046): the only activity tables the API makes itself outside
+ * An import batch that built a schedule from the BOQ (ADR 0050): the only activity tables the API makes itself outside
  * a project import. `batch` is the SQL alias of import_batches.
  */
 export const boqScheduleBatch = (batch: string) => {
@@ -36,7 +36,7 @@ export const boqScheduleBatch = (batch: string) => {
  * allocations, so both commit together. Each linked activity gets one audit entry ("auto_link"), with the import batch
  * when an import made the allocations, so reverting that batch can tell these links from links made since.
  * An activity built from the BOQ stands for its whole item, so it also takes work assigned after its first link, as
- * long as its links are still all of the item's: links someone chose by hand are never added to (ADR 0046).
+ * long as its links are still all of the item's: links someone chose by hand are never added to (ADR 0050).
  * Other activities that already have links, summaries, and names that resolve to none of the new allocations stay as
  * they are.
  */

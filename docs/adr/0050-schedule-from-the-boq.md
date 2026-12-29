@@ -1,4 +1,4 @@
-# ADR 0046 - Building the schedule from the BOQ
+# ADR 0050 - Building the schedule from the BOQ
 
 Date: 2026-12-28.
 Status: accepted.
@@ -27,7 +27,7 @@ A BOQ says what is to be done and how it is grouped; it says nothing about when,
 
 ## Consequences
 
-- Items added to the BOQ later do not reach the schedule by themselves (shortcut 180).
+- Items added to the BOQ later do not reach the schedule by themselves (shortcut 185).
 - An import whose activities had their dates edited since cannot be reverted until the dates are put back, as for any record changed after its import. A later import of a schedule file writes its own dates over edited ones.
 - A schedule file can still be imported on top. Rows match by WBS code, which here is the item code, so a file with other codes shares none; the import asks whether to override this schedule or rebase it (ADR 0047).
 - Codes that cannot make a schedule stop the save with the reason: two that differ only in case, longer than 60 characters, or placing items under an item that has work of its own. A code holding a comma or semicolon is not linked by itself, with a warning.

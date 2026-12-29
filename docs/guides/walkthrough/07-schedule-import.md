@@ -110,5 +110,5 @@ An import cannot be reverted while dates it wrote are changed.
 - Shortcut 83: milestones are inferred; the import keeps no milestone flag ([shortcuts](../../shortcuts.md)).
 - Shortcut 86: a "Duration" column is read in calendar days ([shortcuts](../../shortcuts.md)).
 - Shortcut 94: nothing is written back to MS Project or Primavera ([shortcuts](../../shortcuts.md)).
-- Shortcut 180: a schedule built from the BOQ does not take items added later ([shortcuts](../../shortcuts.md)).
-- Shortcut 181: the import log counts the activities an import removed but does not list them ([shortcuts](../../shortcuts.md)).
+- Shortcut 185: a schedule built from the BOQ does not take items added later ([shortcuts](../../shortcuts.md)).
+- Shortcut 186: the import log counts the activities an import removed but does not list them ([shortcuts](../../shortcuts.md)).

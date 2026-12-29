@@ -197,7 +197,7 @@ export class ActivityImportAdapter implements ImportAdapter {
    * What hangs on activities, so they cannot be removed: they are in a baseline or a closed period, work linked to them
    * has progress, or they have actual dates, observations, tasks or comments.
    */
-  /** The BOQ a schedule was built from (ADR 0046) is still the one previewed. */
+  /** The BOQ a schedule was built from (ADR 0050) is still the one previewed. */
   async checkSource(scope: ImportScope, tx: Tx, revision: string): Promise<void> {
     const items = await boqScheduleItems(tx, scope.ctx.tenantId, scope.project!.id, true);
     if (planBoqSchedule(items, scope.label).revision !== revision) {

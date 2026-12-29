@@ -17,7 +17,7 @@ async function xlsx(rows: (string | number | null)[][]): Promise<Buffer> {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-/** Building the schedule from the BOQ on tentative dates (ADR 0046). */
+/** Building the schedule from the BOQ on tentative dates (ADR 0050). */
 describe("schedule from the BOQ", () => {
   let app: INestApplication;
   let db: Client;

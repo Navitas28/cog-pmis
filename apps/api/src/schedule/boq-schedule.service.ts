@@ -13,7 +13,7 @@ import { boqScheduleItems } from "./boq-schedule-items";
 import { boqScheduleBatch } from "./pending-links";
 
 /**
- * Builds a project's schedule from its BOQ on tentative dates (ADR 0046): items become activities linked to
+ * Builds a project's schedule from its BOQ on tentative dates (ADR 0050): items become activities linked to
  * themselves, groups their summaries. Only while the project has no activities. Saved through the import engine as a
  * derived batch, so it is all or nothing, shows in the import log and can be reverted.
  */

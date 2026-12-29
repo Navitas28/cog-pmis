@@ -117,6 +117,12 @@ function notificationKindName(kind: NotificationKind, L: ReturnType<typeof useLa
       return `Overdue ${inSentence(L("task"))} reminders`;
     case "gst_lookup_done":
       return `GST details fetched for imported ${inSentence(L("party", "many"))}`;
+    case "statutory_document_submitted":
+      return `${L("statutory_document", "many")} to verify`;
+    case "statutory_document_reviewed":
+      return `${L("statutory_document", "many")} verified or rejected`;
+    case "statutory_approved":
+      return `${L("statutory_approval", "many")} granted`;
   }
 }
 
