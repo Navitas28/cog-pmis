@@ -7,6 +7,10 @@ import type { GstDetails } from "../src/gst/gst-details";
 import { GstLookupError } from "../src/gst/gst-lookup.client";
 import { createTestApp, loginAs } from "./helpers";
 
+// These tests are about the import, and count what it asks the provider. No background worker runs, or its fetch of a party an
+// earlier test left pending would be counted too (party-gst-fetch.test.ts covers the job).
+process.env.JOBS_WORKERS = "false";
+
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
 async function xlsx(rows: (string | null)[][]): Promise<Buffer> {
@@ -65,7 +69,7 @@ const gstLookup = {
     calls.push(g);
     if (down) throw new GstLookupError("The GST lookup did not answer in time.");
     const d = DETAILS[g] ?? (bulk.has(g) ? { legalName: `BULK ${g}`, tradeName: null, address: null, state: "Bihar", status: "Active" } : undefined);
-    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", true);
+    if (!d) throw new GstLookupError("No registration was found for this GSTIN.", "about_gstin");
     return d;
   },
 };
@@ -293,14 +297,14 @@ describe("party GST problems and removal", () => {
     expect(await partyRow("Pan holder")).toMatchObject({ tax_id: "ABCDE1234F", legal_name: "PAN HOLDER LTD", address: "9 Ninth Road" });
   });
 
-  it("never calls the provider in the commit: GSTINs past the limit import without details and say so", async () => {
+  it("never calls the provider in the commit: GSTINs past the limit import without details, wait for the background fetch and say so", async () => {
     const ids = Array.from({ length: 205 }, (_, i) => gstin("10", 5000 + i));
     for (const g of ids) bulk.add(g);
     const rows = ids.map((g, i) => [name(`Bulk ${i}`), "Vendor", g]);
     calls.length = 0;
     const { id, batch } = await dryRun(admin, await xlsx([["Name", "Roles", "GSTIN"], ...rows]));
     expect(calls.length).toBe(200);
-    expect(batch.warnings.join(" ")).toContain("first 200");
+    expect(batch.warnings.join(" ")).toContain("5 GSTINs will be fetched after the import");
     await admin.post(`/api/v1/imports/batches/${id}/commit`).expect(200);
     expect(calls.length).toBe(200);
     const left = (await db.query(`select count(*)::int as n from parties where name like $1 and legal_name is null`, [`${unique} Bulk %`])).rows[0].n;

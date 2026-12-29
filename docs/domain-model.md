@@ -114,6 +114,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Help video | A short narrated video for customers that shows one task from start to finish, numbered "playlist.video" (3.3). Generated from code: a script performs the steps on an invented sample company while a synthetic voice reads customer-worded narration, separate from the tester guides. Listed in `docs/guides/videos.json` and hosted on the Cognecto YouTube channel (ADR 0031). |
 | Test checklist | Each tester's state of every walkthrough step in a test company: not started, passed, failed or blocked, with a note saying what failed or blocked it. Keyed by the step's permanent id (ADR 0029); the company's admins see every tester's progress. |
 | Party | Any organisation a tenant deals with: its own company, its customers, vendors, subcontractors, consultants. |
+| GST details pending | The state of a party whose GSTIN the lookup has not answered when the import is saved. A background job fetches the details after the import (pending, then done or failed). A pending or failed vendor stays selectable for orders, labelled "GST not checked yet" (ADR 0035). |
 | GSTIN | The 15-character GST registration number. Held in a party's GSTIN field, once per tenant; two digits of state code, the holder's PAN, an entity number, "Z" and a check character (ADR 0035). |
 | Customer | The party that pays the tenant for a project (for example Brigade). Called "client" in RDash; we use "customer" to avoid a clash with "tenant client". |
 | Portfolio group | A node in an optional tree used only to group projects for reporting (for example Bangalore > Whitefield). |
@@ -313,6 +314,10 @@ Rules:
 - A party has billing entities (legal name, tax registration, address), because one company can bill from several registrations.
 - A party keeps what the GST records say about its GSTIN: legal name, trade name, address, state and status.
 - The party import fills them from a lookup when a row has a GSTIN; a GSTIN is never required (ADR 0035).
+- A party whose GSTIN the lookup has not answered yet is "GST details pending".
+  A background job fetches the details after the import, fills only what is blank, and the person who imported is told once when the file is done.
+  Each party with a GSTIN shows as pending, done or failed.
+  A pending or failed vendor can still be picked for an order, labelled "GST not checked yet" (ADR 0035).
 - A party is added to a project with a project role and a scope (for example "Orders", "Snags").
 - Vendor-level data: rate contracts, performance history (quality issues, delays), documents.
 
@@ -874,7 +879,7 @@ The design side of a project, as RDash shows it: folder tabs, files with version
   - v1 (ADR 0011): sequential steps; approve, reject and request changes. An admin may decide any step, never their own submission.
 - **Notifications:** in-app, email and WhatsApp, with reminders until a task closes.
   Channels and frequency are user and tenant settings.
-  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder) by the `notificationEmail` setting, which each person can override for themselves.
+  v1 (ADR 0022): in-app always, and email per kind (mention, task given, overdue reminder) by the `notificationEmail` setting, which each person can override for themselves; the kinds also include `gst_lookup_done`, the end of a party import's background GST fetch.
   Emails are sent by background jobs. Reminders go once a day per overdue task, in the project's timezone, until it closes.
   WhatsApp (shortcut 79) and configurable frequency or digests (shortcut 81) come later.
 - **Automations:** simple rules ("no progress on an activity for 5 days, escalate to project manager").
