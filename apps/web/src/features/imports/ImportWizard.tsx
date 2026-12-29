@@ -9,7 +9,7 @@ import { api, downloadFile, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels, withLabels } from "@/lib/labels";
 import { CalendarChoice } from "./CalendarChoice";
-import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, importPaths, isRunning } from "./imports";
+import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, followImport, importPaths, isRunning } from "./imports";
 import { choose, countChosen, missingOutcome, NO_CHOICES, type RebaseChoices, rebaseInput } from "./rebase";
 import { Choice, MissingRecords, ReplaceQuestion, type ReplaceMode } from "./ReplaceQuestion";
 import { sourceFieldsLine } from "./source-fields";
@@ -205,14 +205,9 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const commit = useMutation({
     mutationFn: async () => {
       const replace: ImportReplace | null = !asks || !mode ? null : mode === "override" ? { mode, revision: cmp.revision } : rebaseInput(choices, cmp);
-      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, { ...(adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {}), ...(replace ? { replace } : cmp ? { revision: cmp.revision } : {}) });
+      const v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, { ...(adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {}), ...(replace ? { replace } : cmp ? { revision: cmp.revision } : {}) });
       qc.setQueryData(["import-batch", batchId], v);
-      while (isRunning(v.status)) {
-        await new Promise((r) => setTimeout(r, 1500));
-        v = await api.get<ImportBatchView>(`/imports/batches/${batchId}`);
-        qc.setQueryData(["import-batch", batchId], v);
-      }
-      return v;
+      return followImport(v, (next) => qc.setQueryData(["import-batch", batchId], next));
     },
     onSettled: () => setConfirming(false),
     onSuccess: async (v) => {
@@ -647,44 +642,36 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
               ]}
             />
             {rebasing && filter === "missing" && cmp.missing.length > 0 ? (
-              <span className="flex items-center gap-2 text-sm text-muted">
-                All missing:
-                <Choice
-                  label="All missing in the file"
-                  value={choices.missingOf.size ? null : choices.missing}
-                  options={[
-                    { value: "keep", label: "Keep all" },
-                    { value: "remove", label: "Remove all" },
-                  ]}
-                  onChange={(c) => setChoices((x) => ({ ...x, missing: c, missingOf: new Map() }))}
-                />
-              </span>
+              <ForAll
+                what="All missing"
+                label="All missing in the file"
+                value={choices.missingOf.size ? null : choices.missing}
+                options={[
+                  { value: "keep", label: "Keep all" },
+                  { value: "remove", label: "Remove all" },
+                ]}
+                onChange={(c) => setChoices((x) => ({ ...x, missing: c, missingOf: new Map() }))}
+              />
             ) : rebasing && filter === "update" && b.counts.update > 0 ? (
-              <span className="flex items-center gap-2 text-sm text-muted">
-                All changed:
-                <Choice
-                  label="All changed"
-                  value={choices.changed.except.length ? null : choices.changed.default}
-                  options={[
-                    { value: "file", label: "Use file" },
-                    { value: "saved", label: "Keep old" },
-                  ]}
-                  onChange={(c) => setChoices((x) => ({ ...x, changed: { default: c, except: [] } }))}
-                />
-              </span>
+              <ForAll
+                what="All changed"
+                value={choices.changed.except.length ? null : choices.changed.default}
+                options={[
+                  { value: "file", label: "Use file" },
+                  { value: "saved", label: "Keep old" },
+                ]}
+                onChange={(c) => setChoices((x) => ({ ...x, changed: { default: c, except: [] } }))}
+              />
             ) : rebasing && filter === "create" && b.counts.create > 0 ? (
-              <span className="flex items-center gap-2 text-sm text-muted">
-                All new:
-                <Choice
-                  label="All new"
-                  value={choices.added.except.length ? null : choices.added.default}
-                  options={[
-                    { value: "add", label: "Add all" },
-                    { value: "skip", label: "Leave out all" },
-                  ]}
-                  onChange={(c) => setChoices((x) => ({ ...x, added: { default: c, except: [] } }))}
-                />
-              </span>
+              <ForAll
+                what="All new"
+                value={choices.added.except.length ? null : choices.added.default}
+                options={[
+                  { value: "add", label: "Add all" },
+                  { value: "skip", label: "Leave out all" },
+                ]}
+                onChange={(c) => setChoices((x) => ({ ...x, added: { default: c, except: [] } }))}
+              />
             ) : b.counts.error === 0 ? (
               <span className="flex items-center gap-2 text-sm text-ok">
                 <CheckCircle2 className="size-4" /> No errors
@@ -819,5 +806,15 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
         </Modal>
       )}
     </Modal>
+  );
+}
+
+/** One choice for every row of the list shown, with what it is for beside it. */
+function ForAll<T extends string>({ what, label = what, ...choice }: { what: string; label?: string; value: T | null; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <span className="flex items-center gap-2 text-sm text-muted">
+      {what}:
+      <Choice label={label} {...choice} />
+    </span>
   );
 }

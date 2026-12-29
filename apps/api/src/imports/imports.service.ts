@@ -49,9 +49,10 @@ import { importFileKey, importReadKey } from "../storage/keys";
 import { SettingsService } from "../settings/settings.service";
 import { StorageService } from "../storage/storage.service";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
-import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, type ValidatedRow, validateRows } from "./engine";
+import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, validateRows } from "./engine";
 import { FileConversionError, type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
-import { chosen, missingRecords, recordsToRemove, revisionOf } from "./replace";
+import { chosen, revisionOf } from "./replace";
+import { changedSince, comparisonOf, removalsOf } from "./replacing";
 import { importLock } from "./sql";
 import { type DerivedTable, TableJsonReader, tableJsonBytes } from "./readers/table-json.reader";
 
@@ -82,9 +83,6 @@ export interface ImportJob extends CommitOptions {
 }
 
 type Batch = typeof importBatches.$inferSelect;
-
-const changedSince = (scope: ImportScope) =>
-  `The ${withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase()} changed since the file was compared with them, so nothing was saved. Check the rows again.`;
 
 /**
  * A batch whose file the API builds itself (createDerivedBatch): named tables of cells, read with a preset mapping.
@@ -328,40 +326,7 @@ export class ImportsService implements OnModuleInit {
     const batch = await this.owned(ctx, batchId);
     if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
-    const def = scope.definition;
-    const adapter = this.adapter(batch.entity);
-    const existing = adapter.remove ? await adapter.load(scope, this.db) : [];
-    const revision = revisionOf(def, existing);
-    if (!existing.length || !can(ctx.access, def.module, "edit")) return { asks: false, revision, existing: existing.length, inUse: { count: 0, reasons: [] }, missing: [] };
-    const rows = await this.db
-      .select({ action: importBatchRows.action, recordId: importBatchRows.recordId, values: importBatchRows.values })
-      .from(importBatchRows)
-      .where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId)));
-    const matched = new Set(rows.map((r) => r.recordId));
-    const errorKeys = new Set(rows.filter((r) => r.action === "error").map((r) => businessKeyOf(def, r.values)));
-    const missing = missingRecords(def, existing, errorKeys).filter((r) => !matched.has(r.id));
-    const inUse = (await adapter.inUse?.(scope, this.db, existing.map((r) => r.id))) ?? new Map<string, string>();
-    const idOf = new Map(missing.map((r) => [businessKeyOf(def, r.values), r.id]));
-    const shown = importFields(def, ctx.access.fields).filter((f) => !f.importHidden);
-    const parentOf = (r: ExistingRecord) => {
-      const parent = adapter.parentField ? r.values[adapter.parentField] : null;
-      return parent ? (idOf.get(businessKeyOf(def, { [def.businessKey[0]!]: parent })) ?? null) : null;
-    };
-    return {
-      asks: true,
-      revision,
-      existing: existing.length,
-      inUse: { count: inUse.size, reasons: [...inUse.values()].slice(0, 3) },
-      missing: missing
-        .map((r) => ({
-          id: r.id,
-          parentId: parentOf(r),
-          businessKey: def.businessKey.map((k) => String(r.values[k] ?? "")).join(" / "),
-          values: Object.fromEntries(shown.map((f) => [f.key, r.values[f.key] ?? null])),
-          inUse: inUse.get(r.id) ?? null,
-        }))
-        .sort((a, b) => a.businessKey.localeCompare(b.businessKey, "en", { numeric: true })),
-    };
+    return comparisonOf(this.db, scope, this.adapter(batch.entity), batch.id);
   }
 
   /**
@@ -513,7 +478,7 @@ export class ImportsService implements OnModuleInit {
     const validated = validateRows(input);
     let removed: ExistingRecord[] = [];
     if (replace) {
-      removed = await this.removals(scope, adapter, all, validated, replace, db);
+      removed = await removalsOf(scope, adapter, all, validated, replace, db);
       const gone = new Set(removed.map((r) => r.id));
       existing = all.filter((r) => !gone.has(r.id));
       input.existing = existing;
@@ -544,29 +509,6 @@ export class ImportsService implements OnModuleInit {
     // Adapters name the field of an issue; its column comes from the mapping.
     for (const r of rows) for (const i of r.issues) if (i.column === null && i.field && batch.mapping?.[i.field] !== undefined) i.column = batch.mapping[i.field]!;
     return { rows, warnings, removed };
-  }
-
-  /**
-   * The existing records a commit removes (ADR 0047), leaving out the new rows the person did not want. Refuses when
-   * the records are not the ones that were compared, or when an override would remove one that is in use.
-   */
-  private async removals(scope: ImportScope, adapter: ImportAdapter, all: ExistingRecord[], validated: ValidatedRow[], replace: ImportReplace, db: DbOrTx): Promise<ExistingRecord[]> {
-    const def = scope.definition;
-    const many = withLabels(`{${def.labelKey}:many}`, scope.label).toLowerCase();
-    if (revisionOf(def, all) !== replace.revision) throw new ConflictException(changedSince(scope));
-    const inUse = (await adapter.inUse?.(scope, db, all.map((r) => r.id))) ?? new Map<string, string>();
-    if (replace.mode === "override") {
-      const [reason] = inUse.values();
-      if (reason) throw new ConflictException(`The existing ${many} cannot be replaced: ${reason} Nothing was saved.`);
-      return all;
-    }
-    const keyOf = (v: ValidatedRow) => businessKeyOf(def, v.row ?? v.cells);
-    const saved = new Set(all.map((r) => businessKeyOf(def, r.values)));
-    for (const v of validated) {
-      if (plannable(v) && !saved.has(keyOf(v)) && chosen(replace.added, ["add", "skip"], v.rowNumber) === "skip") v.ignored = "Left out of this import.";
-    }
-    const missing = missingRecords(def, all, new Set(validated.filter((v) => v.row || v.issues.length).map(keyOf)));
-    return recordsToRemove(def, missing, replace, inUse, adapter.parentField);
   }
 
   private async runDryRun(scope: ImportScope, batch: Batch, table?: ImportTable) {

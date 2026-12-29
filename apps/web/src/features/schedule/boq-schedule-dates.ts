@@ -55,18 +55,25 @@ export function dateProblems(rows: readonly DateRow[], period: DateSpan | undefi
   return out;
 }
 
-/** The changed items as the API takes them: codes grouped by the dates they share. */
-export function groupedDates(rows: readonly DateRow[], dates: ItemDates): NonNullable<BoqScheduleInput["dates"]> {
-  const groups = new Map<string, { start: string; finish: string; codes: string[] }>();
-  for (const r of rows) {
-    const d = r.isSummary ? undefined : dates.get(r.code);
-    if (!d) continue;
-    const key = `${d.start} ${d.finish}`;
-    const g = groups.get(key);
-    if (g) g.codes.push(r.code);
-    else groups.set(key, { ...d, codes: [r.code] });
+/** Keys grouped by the dates they share, in the order the dates first appear. */
+function bySpan(entries: Iterable<readonly [string, DateSpan]>): (DateSpan & { keys: string[] })[] {
+  const groups = new Map<string, DateSpan & { keys: string[] }>();
+  for (const [key, span] of entries) {
+    const at = `${span.start} ${span.finish}`;
+    const g = groups.get(at);
+    if (g) g.keys.push(key);
+    else groups.set(at, { ...span, keys: [key] });
   }
   return [...groups.values()];
+}
+
+/** The changed items as the API takes them: codes grouped by the dates they share. */
+export function groupedDates(rows: readonly DateRow[], dates: ItemDates): NonNullable<BoqScheduleInput["dates"]> {
+  const changed = rows.flatMap((r) => {
+    const span = r.isSummary ? undefined : dates.get(r.code);
+    return span ? [[r.code, span] as const] : [];
+  });
+  return bySpan(changed).map(({ keys, ...span }) => ({ ...span, codes: keys }));
 }
 
 /** The dates of a saved schedule's activities, by code; one without dates is left out. */
@@ -85,12 +92,5 @@ export function changedDates<A extends { wbs: string }>(activities: readonly A[]
 
 /** Changed activities as the API takes them: ids grouped by the dates they share. */
 export function groupedActivities(changes: readonly { activity: { id: string }; span: DateSpan }[]): ActivityDatesInput["dates"] {
-  const groups = new Map<string, ActivityDatesInput["dates"][number]>();
-  for (const { activity, span } of changes) {
-    const key = `${span.start} ${span.finish}`;
-    const g = groups.get(key);
-    if (g) g.activityIds.push(activity.id);
-    else groups.set(key, { ...span, activityIds: [activity.id] });
-  }
-  return [...groups.values()];
+  return bySpan(changes.map((c) => [c.activity.id, c.span] as const)).map(({ keys, ...span }) => ({ ...span, activityIds: keys }));
 }

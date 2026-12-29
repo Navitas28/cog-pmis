@@ -1,4 +1,4 @@
-import { businessKeyOf, type EntityDefinition, type ImportChoice, type ImportReplace } from "@pmis/shared";
+import { businessKeyOf, type EntityDefinition, type ImportChoice, type ImportReplace, keptWithAbove } from "@pmis/shared";
 import { createHash } from "node:crypto";
 import type { ExistingRecord } from "./adapter";
 
@@ -37,18 +37,11 @@ export function recordsToRemove(
 ): ExistingRecord[] {
   const except = new Set(replace.missing.except);
   const removes = (r: ExistingRecord) => !inUse.has(r.id) && (replace.missing.default === "remove") !== except.has(r.id);
-  const kept = new Set(missing.filter((r) => !removes(r)).map((r) => r.id));
-  if (parentField) {
-    const byKey = new Map(missing.map((r) => [businessKeyOf(definition, r.values), r]));
-    for (const start of missing.filter((r) => kept.has(r.id))) {
-      let r: ExistingRecord | undefined = start;
-      while (r) {
-        const parent: unknown = r.values[parentField];
-        r = parent === null || parent === undefined || parent === "" ? undefined : byKey.get(businessKeyOf(definition, { [definition.businessKey[0]!]: parent }));
-        if (r && kept.has(r.id)) break;
-        if (r) kept.add(r.id);
-      }
-    }
-  }
-  return missing.filter((r) => !kept.has(r.id));
+  const byKey = new Map(missing.map((r) => [businessKeyOf(definition, r.values), r]));
+  const parentOf = (r: ExistingRecord) => {
+    const parent: unknown = parentField ? r.values[parentField] : null;
+    return parent === null || parent === undefined || parent === "" ? null : byKey.get(businessKeyOf(definition, { [definition.businessKey[0]!]: parent }));
+  };
+  const kept = keptWithAbove(missing.filter((r) => !removes(r)), parentOf);
+  return missing.filter((r) => !kept.has(r));
 }

@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 
 import cv2
@@ -332,7 +333,7 @@ def as_pdf(pages):
 
 def number(text):
     text = re.sub(r"^(rs\.?|\u20b9)\s*", "", (text or "").strip(), flags=re.I).replace(",", "")
-    return float(text) if re.fullmatch(r"\d+(\.\d+)?", text) else None
+    return Decimal(text) if re.fullmatch(r"\d+(\.\d+)?", text) else None
 
 
 def checks(rows, doubtful):
@@ -357,7 +358,7 @@ def checks(rows, doubtful):
             values = [number(t) for t in texts]
             if any(t and re.search(r"\d", t) and v is None for t, v in zip(texts, values)):
                 why.append("not a number")
-            if None not in values and abs(values[0] * values[1] - values[2]) > max(1, values[2] * 0.001):
+            if None not in values and abs(values[0] * values[1] - values[2]) > max(1, values[2] * Decimal("0.001")):
                 why.append("quantity times rate is not the amount")
             elif values[0] is not None and (values[1] is None) != (values[2] is None):
                 why.append("rate or amount missing")

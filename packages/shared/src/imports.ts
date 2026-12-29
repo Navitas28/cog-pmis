@@ -235,3 +235,13 @@ export interface ImportRowsPage {
   rows: ImportRowView[];
   total: number;
 }
+
+/**
+ * The records that stay when a rebase keeps `kept` (ADR 0047): those, and every record above one of them, as a summary
+ * stays with what is under it. The API and the web decide by this one rule.
+ */
+export function keptWithAbove<K>(kept: Iterable<K>, parentOf: (key: K) => K | null | undefined): Set<K> {
+  const out = new Set(kept);
+  for (const start of [...out]) for (let p = parentOf(start); p != null && !out.has(p); p = parentOf(p)) out.add(p);
+  return out;
+}

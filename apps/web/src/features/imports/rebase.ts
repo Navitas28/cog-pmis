@@ -1,4 +1,4 @@
-import type { ImportChoice, ImportComparison, ImportMissingRecord, ImportReplace } from "@pmis/shared";
+import { type ImportChoice, type ImportComparison, type ImportMissingRecord, type ImportReplace, keptWithAbove } from "@pmis/shared";
 
 export type MissingChoice = "keep" | "remove";
 
@@ -35,10 +35,14 @@ export function chooseMissing(c: RebaseChoices, missing: readonly ImportMissingR
 export function missingOutcome(c: RebaseChoices, missing: readonly ImportMissingRecord[]): Map<string, { choice: MissingChoice | null; held: boolean }> {
   const byId = new Map(missing.map((m) => [m.id, m]));
   const out = new Map(missing.map((m) => [m.id, { choice: m.inUse ? ("keep" as const) : (c.missingOf.get(m.id) ?? c.missing), held: !!m.inUse }]));
-  for (const m of missing) {
-    if (out.get(m.id)!.choice !== "keep") continue;
-    for (let p = m.parentId; p && out.has(p); p = byId.get(p)!.parentId) if (out.get(p)!.choice === "remove") out.set(p, { choice: "keep", held: true });
-  }
+  const stays = keptWithAbove(
+    missing.filter((m) => out.get(m.id)!.choice === "keep").map((m) => m.id),
+    (id) => {
+      const parent = byId.get(id)!.parentId;
+      return parent && byId.has(parent) ? parent : null;
+    },
+  );
+  for (const id of stays) if (out.get(id)!.choice === "remove") out.set(id, { choice: "keep", held: true });
   return out;
 }
 

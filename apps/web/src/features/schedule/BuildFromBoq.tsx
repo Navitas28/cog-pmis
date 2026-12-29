@@ -5,7 +5,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
 import { Badge, Button, ErrorNote, Field, Input, PageLoading } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
-import { isRunning } from "@/features/imports/imports";
+import { followImport } from "@/features/imports/imports";
 import { api, invalidateGaps } from "@/lib/api";
 import { formatCount, formatDate } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
@@ -114,12 +114,8 @@ function BuildFromBoqDialog({ projectId, onClose, onDone }: { projectId: string;
   const save = useMutation({
     mutationFn: async () => {
       const body: BoqScheduleInput = { revision: p!.revision, ...period, dates: groupedDates(rows, dates) };
-      let v = await api.post<ImportBatchView>(`/projects/${projectId}/schedule/from-boq`, body);
       // A large BOQ is saved in the background: follow the batch until it is.
-      while (isRunning(v.status)) {
-        await new Promise((r) => setTimeout(r, 1500));
-        v = await api.get<ImportBatchView>(`/imports/batches/${v.id}`);
-      }
+      const v = await followImport(await api.post<ImportBatchView>(`/projects/${projectId}/schedule/from-boq`, body));
       if (v.status !== "committed") throw new Error(v.error ?? `The ${schedule} was not saved.`);
       return v;
     },
