@@ -40,6 +40,7 @@ Later work needs the state (place of supply, shortcut 136).
   This is decided on whether the GSTIN was checked, not on whether details are blank: a row that gives a legal name is queued too, and the job fills only what is blank.
   The commit queues one pg-boss job (`parties.gst_fetch`, ADR 0020) in its own transaction, and still never calls the provider.
   The preview says how many GSTINs will be fetched after the import, counting only rows that are saved: a row that changes nothing is skipped, so it is not counted.
+  The warning on a row follows the same decision: it promises a fetch only when this import queues one.
   A party the check settled is marked `done` at once, so the Parties list shows Pending, Done or Failed for every party that has a GSTIN.
   An import that finds a party already waiting for the same GSTIN leaves it with the import that queued it, which is the one told when it is done.
   - **The job** (`PartyGstFetch`) takes 20 pending parties of one company at a time with a lease (`FOR UPDATE SKIP LOCKED`, five minutes).
@@ -48,7 +49,7 @@ Later work needs the state (place of supply, shortcut 136).
     Nothing is kept in memory: the work list is the `pending` state and the cooldown is a database row, so a restart loses nothing.
     A sweep, queued at every start and every six hours, goes through the companies one by one.
     It finds pending parties and finished imports whose person was not told, also when a job was lost.
-    The Parties list looks again while a party is pending, every 5 seconds at first and then less often (up to 2 minutes), so an open page does not ask for weeks.
+    The Parties list looks again while a party is pending, every 5 seconds at first and then less often (up to 2 minutes), counted from when a party last became pending, so an open page does not ask for weeks.
   - **Writes.** The answer is written only where the party still holds the GSTIN it was looked up for and still waits.
     Details are filled only where blank, per field, and what was written is kept in `parties.gst_filled`.
     The job writes the details and also `gst_problem` (no registration, or a registration that is not active).
@@ -56,6 +57,7 @@ Later work needs the state (place of supply, shortcut 136).
     That import also empties the old number's details in the same write, so details the job saved a moment before the commit cannot stay.
     The job lets go of such a party and takes it again for the new number.
     A party that waits for a GSTIN it no longer holds is cleared, never left pending.
+    A tax id that differs only in case or spacing is the same number, and keeps its details.
   - **Quota.** The reason a lookup gave nothing is a typed `GstLookupError.reason`: `about_gstin`, `quota`, `refused_key` or `other`.
     Code decides on it, never on the message.
     A used-up plan (HTTP 429, or `success: false` with a quota message) stops the check from asking more, and stops the job.
@@ -74,8 +76,12 @@ Later work needs the state (place of supply, shortcut 136).
     The batch claims it (`import_batches.gst_notified_at`) in the transaction that writes it, so it is sent once.
   - **Revert.** A revert reads the parties of its own import with the job's values taken out (`gst_filled`: a field still as the job wrote it reads as the blank the import left).
     The job's work never blocks it, while a value a person changed since still does.
-    The revert clears what the job filled, and the pending state, only in a party whose fetch belongs to the import being reverted.
-    A party that an earlier import's job filled, or still waits for, keeps its details and its state when a later import is reverted.
+    The commit keeps the lookup state each party had before it changed that state (`import_batches.gst_lookup_before`), and the revert puts it back.
+    So a party that gets its old GSTIN back is pending, done or failed as it was, or has no state, and never shows the new number's "done".
+    A party that is pending again gets a new job in the revert's transaction.
+    The revert also clears what a job filled for this import or for the GSTIN it takes away.
+    It locks the parties first, so the job cannot save the new number's details while it runs.
+    A party that an earlier import's job filled, or still waits for, keeps its details and its state when a later import that did not change them is reverted.
   - **Pickers.** A pending or failed vendor can be picked in the order stage, labelled "GST not checked yet".
     The accepted risk is an order to a vendor whose registration turns out to be cancelled.
   - **Not done.** A party that is skipped (nothing in the sheet changed) is not queued, so a party saved earlier without details is not fetched by a re-import; refreshing old parties stays shortcut 147.

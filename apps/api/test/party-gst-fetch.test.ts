@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { type INestApplication } from "@nestjs/common";
 import { gstinCheckChar } from "@pmis/shared";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PartyGstFetch } from "../src/gst/gst-fetch.job";
 import type { GstDetails } from "../src/gst/gst-details";
 import { GstLookupError } from "../src/gst/gst-lookup.client";
@@ -664,6 +664,158 @@ describe("background GST fetch for party imports", () => {
       expect(note.body).toContain("and 3 more");
       expect(note.body).toContain("list");
       for (const g of ids) inactive.delete(g);
+    });
+  });
+
+  describe("second review", () => {
+    const revert = async (id: string) => expect([200, 201]).toContain((await admin.post(`/api/v1/imports/batches/${id}/revert`)).status);
+    const party = async (who: string) =>
+      (await db.query(`select tax_id, legal_name, address, gst_lookup_state as state, gst_lookup_gstin as gstin, gst_lookup_batch_id as batch from parties where tenant_id = $1 and name = $2`, [tenantId, name(who)])).rows[0];
+    const warningsOf = async (id: string) =>
+      ((await admin.get(`/api/v1/imports/batches/${id}/rows`).expect(200)).body.rows as { issues: { message: string }[] }[]).flatMap((r) => r.issues.map((i) => i.message)).join(" ");
+
+    it("leaves no state when an import that added a GSTIN the check settled is reverted", async () => {
+      const [g] = gstins(1);
+      await importRows([[name("Added"), "Vendor", null]]);
+      const { id } = await importRows([[name("Added"), "Vendor", g]]);
+      expect(await party("Added")).toMatchObject({ tax_id: g, state: "done", legal_name: `LEGAL ${g}` });
+      await revert(id);
+      expect(await party("Added")).toMatchObject({ tax_id: null, state: null, gstin: null, legal_name: null });
+    });
+
+    it("makes a pending party wait again for its old GSTIN when the import that changed and settled it is reverted", async () => {
+      const [oldG, newG] = gstins(2);
+      allowed = 0;
+      const first = await dryRun([[name("Back"), "Vendor", oldG]]);
+      await commit(first.id);
+      allowed = Infinity;
+      const second = await importRows([[name("Back"), "Vendor", newG]]);
+      expect(await party("Back")).toMatchObject({ tax_id: newG, state: "done", legal_name: `LEGAL ${newG}` });
+      // No job is left from the first import: the revert queues its own.
+      await db.query(`delete from pgboss.job where name = 'parties.gst_fetch'`);
+      await revert(second.id);
+      expect(await party("Back")).toMatchObject({ tax_id: oldG, state: "pending", gstin: oldG, batch: first.id, legal_name: null });
+      await drainJobs(app);
+      expect(await party("Back")).toMatchObject({ tax_id: oldG, state: "done", legal_name: `LEGAL ${oldG}` });
+    });
+
+    it("puts back a done party's details and state, so the import that filled them can still be reverted", async () => {
+      const [oldG, newG] = gstins(2);
+      await importRows([[name("Chain"), "Vendor", null]]);
+      allowed = 0;
+      const first = await dryRun([[name("Chain"), "Vendor", oldG]]);
+      await commit(first.id);
+      allowed = Infinity;
+      await drainJobs(app);
+      const second = await importRows([[name("Chain"), "Vendor", newG]]);
+      await revert(second.id);
+      expect(await party("Chain")).toMatchObject({ tax_id: oldG, state: "done", batch: first.id, legal_name: `LEGAL ${oldG}` });
+      await revert(first.id);
+      expect(await party("Chain")).toMatchObject({ tax_id: null, state: null, legal_name: null });
+    });
+
+    it("keeps none of the old GSTIN's details when the job saves them between the commit's read and its write", async () => {
+      const [oldG, newG] = gstins(2);
+      allowed = 0;
+      const first = await dryRun([[name("Window"), "Vendor", oldG]]);
+      await commit(first.id);
+      const second = await dryRun([[name("Window"), "Vendor", newG]]);
+      allowed = Infinity;
+      // apply runs after the commit has read the parties and before it writes them.
+      const adapter = app.get(PartyImportAdapter);
+      const apply = adapter.apply.bind(adapter);
+      const saved: unknown[] = [];
+      const spy = vi.spyOn(adapter, "apply").mockImplementationOnce(async (...args) => {
+        await fetcher.runTenant(tenantId);
+        saved.push(await party("Window"));
+        return apply(...args);
+      });
+      try {
+        await commit(second.id);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(saved).toEqual([expect.objectContaining({ state: "done", legal_name: `LEGAL ${oldG}` })]);
+      expect(await party("Window")).toMatchObject({ tax_id: newG, state: "pending", legal_name: null, address: null });
+      await drainJobs(app);
+      expect(await party("Window")).toMatchObject({ tax_id: newG, state: "done", legal_name: `LEGAL ${newG}` });
+    });
+
+    it("keeps none of the new GSTIN's details when the job answers while the revert runs", async () => {
+      const [g] = gstins(1);
+      await importRows([[name("Undo"), "Vendor", null]]);
+      allowed = 0;
+      const { id } = await dryRun([[name("Undo"), "Vendor", g]]);
+      await commit(id);
+      allowed = Infinity;
+      // The job holds the party and waits for the provider, which answers only once the revert has read the party.
+      let answer!: () => void;
+      const answered = new Promise<void>((r) => (answer = r));
+      let asked!: () => void;
+      const asking = new Promise<void>((r) => (asked = r));
+      during.set(g, async () => {
+        asked();
+        await answered;
+      });
+      const job = fetcher.runTenant(tenantId);
+      await asking;
+      const adapter = app.get(PartyImportAdapter);
+      const original = adapter.revert.bind(adapter);
+      let writes = 0;
+      const spy = vi.spyOn(adapter, "revert").mockImplementationOnce((scope, tx, records) => {
+        const slow = new Proxy(tx, {
+          get(target, key) {
+            const value = Reflect.get(target, key) as unknown;
+            if (key !== "update") return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+            // The revert's write: the job's answer comes first and has time to be saved, if nothing holds it back.
+            return (table: Parameters<typeof tx.update>[0]) => ({
+              set: (values: never) => ({
+                where: async (where: never) => {
+                  writes++;
+                  answer();
+                  await new Promise((r) => setTimeout(r, 500));
+                  return target.update(table).set(values).where(where);
+                },
+              }),
+            });
+          },
+        });
+        return original(scope, slow, records);
+      });
+      try {
+        await revert(id);
+      } finally {
+        answer();
+        spy.mockRestore();
+        await job;
+      }
+      expect(writes).toBe(1);
+      expect(await party("Undo")).toMatchObject({ tax_id: null, state: null, legal_name: null, address: null });
+    });
+
+    it("keeps the details of a party whose tax id differs only in case or spacing", async () => {
+      await importRows([[name("Pan"), "Vendor", "aapfu 0939f"]]);
+      await db.query(`update parties set legal_name = 'Typed Legal Ltd' where tenant_id = $1 and name = $2`, [tenantId, name("Pan")]);
+      const { id } = await importRows([[name("Pan"), "Vendor", "AAPFU0939F"]]);
+      expect(await party("Pan")).toMatchObject({ tax_id: "AAPFU0939F", legal_name: "Typed Legal Ltd" });
+      await revert(id);
+      expect(await party("Pan")).toMatchObject({ tax_id: "aapfu 0939f", legal_name: "Typed Legal Ltd" });
+    });
+
+    it("promises a fetch on a row only when this import queues one", async () => {
+      const [done, waiting, fresh] = gstins(3);
+      await importRows([[name("Told done"), "Vendor", done]]);
+      allowed = 0;
+      await commit((await dryRun([[name("Told waiting"), "Vendor", waiting]])).id);
+      // Both parties change (their roles), and neither is queued by this import.
+      const none = await dryRun([[name("Told done"), "Vendor, Subcontractor", done], [name("Told waiting"), "Vendor, Subcontractor", waiting]]);
+      const said = await warningsOf(none.id);
+      expect(said).not.toContain("after the import");
+      expect(said).toContain("already waiting to be fetched for an earlier import");
+      // A row that changes nothing is skipped, so it is promised nothing either.
+      await db.query(`update parties set gst_lookup_state = null where tenant_id = $1 and name = $2`, [tenantId, name("Told done")]);
+      expect(await warningsOf((await dryRun([[name("Told done"), "Vendor", done]])).id)).not.toContain("after the import");
+      expect(await warningsOf((await dryRun([[name("Told fresh"), "Vendor", fresh]])).id)).toContain("They will be tried again after the import");
     });
   });
 });

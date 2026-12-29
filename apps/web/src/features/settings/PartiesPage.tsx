@@ -10,6 +10,7 @@ import { ExportButton } from "@/features/exports/ExportButton";
 import { ImportButton } from "@/features/imports/ImportButton";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
+import { pendingRefetch } from "./pending-refetch";
 import { SettingsTabs } from "./SettingsTabs";
 
 interface PartyRow {
@@ -70,12 +71,12 @@ export function PartiesPage() {
   const [search, setSearch] = useState("");
   const [removing, setRemoving] = useState<PartyRow | null>(null);
   const mayRemove = useAccess().can("settings", "edit");
+  const [nextRefetch] = useState(pendingRefetch);
   const parties = useQuery({
     queryKey: ["parties", "all"],
     queryFn: () => api.get<PartyRow[]>("/parties"),
-    // While the background fetch has parties pending, look again so Pending turns into Done on its own: every 5 seconds at first,
-    // then less often, up to 2 minutes, because on a used-up plan the fetch can wait for weeks and an open page should not ask all that time.
-    refetchInterval: (q) => (q.state.data?.some((p) => p.gstLookupState === "pending") ? Math.min(120_000, 5_000 * 2 ** Math.min(q.state.dataUpdateCount, 5)) : false),
+    // While the background fetch has parties pending, look again so Pending turns into Done on its own.
+    refetchInterval: (q) => nextRefetch((q.state.data ?? []).filter((p) => p.gstLookupState === "pending").map((p) => p.id), q.state.dataUpdateCount),
   });
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
