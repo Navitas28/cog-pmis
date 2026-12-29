@@ -78,10 +78,16 @@ export const Row = ({ onClick, children }: { onClick?: () => void; children: Rea
 export function useVendors(keepId?: string | null) {
   return useQuery({
     queryKey: ["parties", "vendors"],
-    queryFn: async () => (await api.get<{ id: string; name: string; roles: string[]; gstProblem: string | null }[]>("/parties")).filter((p) => p.roles.includes("vendor") || p.roles.includes("subcontractor")),
+    queryFn: async () => (await api.get<{ id: string; name: string; roles: string[]; gstProblem: string | null; gstLookupState: string | null }[]>("/parties")).filter((p) => p.roles.includes("vendor") || p.roles.includes("subcontractor")),
     select: (parties) => parties.filter((p) => !p.gstProblem || p.id === keepId),
   });
 }
+/**
+ * What a vendor is called in a picker. A vendor whose GST details the background fetch has not got yet (pending, or
+ * given up on) can still be picked, so a provider outage does not stop buying; the label says it was not checked.
+ */
+export const vendorOptionLabel = (v: { name: string; gstLookupState: string | null }) => (v.gstLookupState === "pending" || v.gstLookupState === "failed" ? `${v.name} (GST not checked yet)` : v.name);
+
 export function useBoqItems(projectId: string) {
   return useQuery({ queryKey: ["boq", projectId], queryFn: () => api.get<BoqRow[]>(`/projects/${projectId}/boq`) });
 }

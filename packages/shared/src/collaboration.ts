@@ -112,7 +112,7 @@ export type TaskUpdateInput = z.infer<typeof taskUpdateInput>;
 // ---------- Notifications ----------
 
 /** Why someone is notified. */
-export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder", "statutory_document_submitted", "statutory_document_reviewed", "statutory_approved"] as const;
+export const NOTIFICATION_KINDS = ["mention", "task_assigned", "task_reminder", "gst_lookup_done", "statutory_document_submitted", "statutory_document_reviewed", "statutory_approved"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Whether each kind goes by email when nobody chose otherwise. Statutory approval kinds stay in the app unless switched on. */
@@ -120,6 +120,7 @@ export const NOTIFICATION_EMAIL_DEFAULTS: Record<NotificationKind, boolean> = {
   mention: true,
   task_assigned: true,
   task_reminder: true,
+  gst_lookup_done: true,
   statutory_document_submitted: false,
   statutory_document_reviewed: false,
   statutory_approved: false,

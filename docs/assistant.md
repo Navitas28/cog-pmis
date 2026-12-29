@@ -84,6 +84,7 @@ Answered straight from the records, without the language model:
 - Which BOQ items are not allocated to any location?
 - Show the latest photos
 - How many open snags are there?
+- Which NOCs are overdue? Which statutory approvals are waiting for approval?
 - What was done on site yesterday?
 - How much have we received so far?
 - What work is measured but not billed yet?

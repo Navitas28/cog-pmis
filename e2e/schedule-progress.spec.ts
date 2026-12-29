@@ -167,3 +167,42 @@ test("road: remove a chainage range with a reason, and the map and quantity show
 
   noErrors();
 });
+
+/** Two packages of one project that both start at 0+000: a range is recorded only at the location chosen. */
+test("road: a chainage range is recorded in the chosen package only", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  const code = uniqueCode("RD");
+  await login(page);
+  await newProject(page, "Road", code, `E2E Two Packages ${code}`);
+  const projectId = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  const api = async <T>(method: "get" | "post", url: string, data?: object) => {
+    const r = await page.request[method](`/api/v1/projects/${projectId}${url}`, data ? { data } : undefined);
+    expect(r.ok(), `${method} ${url}: ${await r.text()}`).toBe(true);
+    return (await r.json()) as T;
+  };
+  const item = await api<{ id: string }>("post", "/boq/items", { code: "W1", name: "Wet mix macadam", unit: "cum", quantity: 200, rate: 100 });
+  for (const name of ["North bypass", "South bypass"]) {
+    const place = await api<{ id: string }>("post", "/locations", { nodeType: "package", name, code: name, fromChainage: 0, toChainage: 1000 });
+    await api("post", "/allocations", { boqItemId: item.id, locationNodeId: place.id, quantity: 100, layer: "wmm", fromChainage: 0, toChainage: 1000 });
+  }
+  await page.reload();
+  await page.getByRole("link", { name: "Progress" }).click();
+  await page.getByRole("button", { name: "Record progress update" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record progress update" });
+  const location = drawer.getByRole("combobox", { name: /^Location/ });
+  await expect(location).toHaveValue("");
+  await expect(location).toHaveAttribute("required", "");
+  await location.selectOption({ label: "North bypass" });
+  await drawer.getByRole("combobox", { name: /^Work/ }).selectOption({ label: "WMM: W1 Wet mix macadam" });
+  await drawer.getByLabel("From chainage").fill("0+000");
+  // Past the end of the package: refused, not cut short without a word.
+  await drawer.getByLabel("To chainage").fill("1+500");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("The range goes past North bypass (0+000 to 1+000)")).toBeVisible();
+  await drawer.getByLabel("To chainage").fill("0+500");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();
+  const done = (await api<{ locationName: string; doneQuantity: string }[]>("get", "/allocations")).map((a) => [a.locationName, Number(a.doneQuantity)]);
+  expect(done.sort()).toEqual([["North bypass", 50], ["South bypass", 0]]);
+  noErrors();
+});

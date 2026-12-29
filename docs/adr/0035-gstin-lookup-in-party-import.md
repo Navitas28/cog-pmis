@@ -27,15 +27,65 @@ Later work needs the state (place of supply, shortcut 136).
   The step runs in the dry run, and the import preview shows the filled values in their own columns before anyone commits.
   It runs again in the commit.
   The client keeps answers for an hour per process, and so keeps "no such registration", so the provider is asked once.
-  At most 200 GSTINs are looked up per file; the rest keep what the sheet gives and say so.
+  The check looks up at most 200 GSTINs per file; the rest are fetched in the background after the commit (see "Background fetch" below).
 - **A changed GSTIN starts clean.** When a party's GSTIN in the file differs from the saved one, the saved details and problem are emptied first, so they cannot outlive their number.
   What the sheet repeats of the old details (an export of the parties, one GSTIN edited, then imported again) is emptied too: a detail the sheet gives wins only when it differs from the saved one.
   The lookup then fills them again if it can.
 - **The commit saves what the check showed.** The check step keeps its lookups with the batch (`import_batches.lookups`).
   The commit reads them and never asks the provider inside its transaction.
-  A GSTIN the check did not reach (past the 200 per file) imports without details, with a warning on its row.
+  A GSTIN the check did not settle (past the 200 per file, a used-up plan, a timeout) imports without details, marked pending, with a warning on its row.
   A check run again looks everything up again, so a lookup that failed can be retried.
-- **The problem is never read from a file.** `gst_problem` is written only by the import's prepare step, and a column of that name in a file is dropped.
+- **Background fetch (issue 19, 22 December 2026).** The whole file is accepted.
+  A party whose GSTIN is valid and that the check did not settle (no answer, a used-up plan, a timeout; "no such registration" is an answer) gets `gst_lookup_state = 'pending'` and `gst_lookup_gstin` in the commit.
+  This is decided on whether the GSTIN was checked, not on whether details are blank: a row that gives a legal name is queued too, and the job fills only what is blank.
+  The commit queues one pg-boss job (`parties.gst_fetch`, ADR 0020) in its own transaction, and still never calls the provider.
+  The preview says how many GSTINs will be fetched after the import, counting only rows that are saved: a row that changes nothing is skipped, so it is not counted.
+  The warning on a row follows the same decision: it promises a fetch only when this import queues one.
+  A party the check settled is marked `done` at once, so the Parties list shows Pending, Done or Failed for every party that has a GSTIN.
+  An import that finds a party already waiting for the same GSTIN leaves it with the import that queued it, which is the one told when it is done.
+  - **The job** (`PartyGstFetch`) takes 20 pending parties of one company at a time with a lease (`FOR UPDATE SKIP LOCKED`, five minutes).
+    It looks them up four at a time outside any transaction, and carries on until none is left.
+    After eight minutes it queues itself again.
+    Nothing is kept in memory: the work list is the `pending` state and the cooldown is a database row, so a restart loses nothing.
+    A sweep, queued at every start and every six hours, goes through the companies one by one.
+    It finds pending parties and finished imports whose person was not told, also when a job was lost.
+    The Parties list looks again while a party is pending, every 5 seconds at first and then less often (up to 2 minutes), counted from when a party last became pending, so an open page does not ask for weeks.
+  - **Writes.** The answer is written only where the party still holds the GSTIN it was looked up for and still waits.
+    Details are filled only where blank, per field, and what was written is kept in `parties.gst_filled`.
+    The job writes the details and also `gst_problem` (no registration, or a registration that is not active).
+    A party whose GSTIN changed meanwhile was queued again, or cleared, by the import that changed it.
+    That import also empties the old number's details in the same write, so details the job saved a moment before the commit cannot stay.
+    The job lets go of such a party and takes it again for the new number.
+    A party that waits for a GSTIN it no longer holds is cleared, never left pending.
+    A tax id that differs only in case or spacing is the same number, and keeps its details.
+  - **Quota.** The reason a lookup gave nothing is a typed `GstLookupError.reason`: `about_gstin`, `quota`, `refused_key` or `other`.
+    Code decides on it, never on the message.
+    A used-up plan (HTTP 429, or `success: false` with a quota message) stops the check from asking more, and stops the job.
+    The rest stay pending and a six-hour cooldown starts.
+    A refused key (`refused_key`) starts the same cooldown.
+    The cooldown is the single row of `gst_fetch_cooldown` (the provider's plan is the API's, not a company's), so it holds across restarts and instances.
+    Whoever claims it with a conditional update also queues, in the same transaction, one pg-boss job with `startAfter` at its end, so many instances queue one job.
+    The cooldown is also what keeps the six-hourly and start-up sweeps from calling the provider.
+    If the delayed job is lost, the next sweep after the cooldown takes the work.
+    If the plan is still used up when it runs, the first refused call starts the next cooldown.
+    The free plan allows 100 lookups a month, so a large file can take until the plan renews; no upgrade is needed for it to work.
+    A try that said nothing about the GSTIN (a timeout, a refused key) is counted, and after three the party is `failed`.
+  - **Notification.** When none of an import's parties is pending any more, the person who imported gets one in-app notification.
+    It is `gst_lookup_done`, emailed by the company's and the person's email settings, default on.
+    It names the first 10 GSTINs that failed and the first 10 that are unknown or not active; for more it says how many and sends the person to the Parties list, which shows every state and problem.
+    The batch claims it (`import_batches.gst_notified_at`) in the transaction that writes it, so it is sent once.
+  - **Revert.** A revert reads the parties of its own import with the job's values taken out (`gst_filled`: a field still as the job wrote it reads as the blank the import left).
+    The job's work never blocks it, while a value a person changed since still does.
+    The commit keeps the lookup state each party had before it changed that state (`import_batches.gst_lookup_before`), and the revert puts it back.
+    So a party that gets its old GSTIN back is pending, done or failed as it was, or has no state, and never shows the new number's "done".
+    A party that is pending again gets a new job in the revert's transaction.
+    The revert also clears what a job filled for this import or for the GSTIN it takes away.
+    It locks the parties first, so the job cannot save the new number's details while it runs.
+    A party that an earlier import's job filled, or still waits for, keeps its details and its state when a later import that did not change them is reverted.
+  - **Pickers.** A pending or failed vendor can be picked in the order stage, labelled "GST not checked yet".
+    The accepted risk is an order to a vendor whose registration turns out to be cancelled.
+  - **Not done.** A party that is skipped (nothing in the sheet changed) is not queued, so a party saved earlier without details is not fetched by a re-import; refreshing old parties stays shortcut 147.
+- **The problem is never read from a file.** `gst_problem` is written only by the lookup, in the import's prepare step or in the background job, and a column of that name in a file is dropped.
 - **Failures are warnings, never errors.** A value that is not a GSTIN, a GSTIN that fails its check digit (`isValidGstin` in `@pmis/shared`, no call made), a failed or empty lookup, a lookup that is not set up and a registration that is not active are warnings on their row.
   The row imports with what the sheet gave.
 - **Problems stay on the party.** `parties.gst_problem` holds only what the provider says about the GSTIN: no registration found, or a registration that is not active.

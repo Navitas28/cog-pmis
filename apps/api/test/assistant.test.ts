@@ -56,6 +56,7 @@ const TRY: Record<string, object[]> = {
   data_gaps: [{}],
   tasks: [{ overdue: true }, { mine: true }],
   snags: [{ overdue: true }],
+  statutory_approvals: [{}, { overdue: true }, { waiting: true }, { status: "approved" }, { project: "all" }],
   approvals: [{ waiting_for_me: true }, { project: "WFR-01", status: "approved" }],
   ai_observations: [{}, { status: "rejected" }, { status: "all" }],
   variations: [{}],

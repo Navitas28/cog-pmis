@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { NotificationKind } from "@pmis/shared";
-import { AtSign, Bell, CalendarClock, CheckCheck, FileCheck, Landmark, ListTodo, Settings2 } from "lucide-react";
+import { AtSign, Bell, CalendarClock, CheckCheck, FileCheck, FileCheck2, Landmark, ListTodo, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/overlay";
 import { Spinner } from "@/components/ui";
@@ -20,6 +20,7 @@ const KIND_ICON: Record<NotificationKind, typeof Bell> = {
   mention: AtSign,
   task_assigned: ListTodo,
   task_reminder: CalendarClock,
+  gst_lookup_done: FileCheck2,
   statutory_document_submitted: Landmark,
   statutory_document_reviewed: FileCheck,
   statutory_approved: Landmark,

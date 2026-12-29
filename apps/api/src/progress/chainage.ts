@@ -48,6 +48,41 @@ export function coverageOf(entries: RangeEntry[]): ChainageRange[] {
   return (Object.keys(lanes) as Lane[]).flatMap((lane) => lanes[lane].map(([from, to]) => ({ from, to, side: lane })));
 }
 
+/** Work over a chainage range, with the locations it lies in from the top of the tree down to its own. */
+export interface PlacedWork extends ChainageRange {
+  branch: {
+    id: string;
+    name: string;
+    /** The chainage the location uses: its own range or, when it has none, the ranges of the locations below it. */
+    ground: ChainageRange[];
+  }[];
+}
+
+/** True when two sides have a lane in common. */
+export const sharesSide = (a: Side | null, b: Side | null) => lanesOf(a).some((l) => lanesOf(b).includes(l));
+const overlaps = (a: ChainageRange, b: ChainageRange) => a.from < b.to && b.from < a.to && sharesSide(a.side, b.side);
+
+/**
+ * The locations that use the same chainage for different ground, among those some work lies in: branches of the tree
+ * that part from each other and overlap, themselves or in the work, on a shared side. A range without a location
+ * cannot tell them apart. In name order; empty when every chainage means one place.
+ */
+export function chainageClashes(work: readonly PlacedWork[]): string[] {
+  const names = new Map<string, string>();
+  work.forEach((a, i) => {
+    for (const b of work.slice(i + 1)) {
+      const at = a.branch.findIndex((n, k) => n.id !== b.branch[k]?.id);
+      const [x, y] = [a.branch[at], b.branch[at]];
+      // The same location, or one inside the other: one place.
+      if (!x || !y) continue;
+      // The work counts as ground too: it can have a chainage where its location, and those below, have none.
+      if (![...x.ground, a].some((g) => [...y.ground, b].some((h) => overlaps(g, h)))) continue;
+      names.set(x.id, x.name).set(y.id, y.name);
+    }
+  });
+  return [...names.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
 const unionLength = (intervals: [number, number][]) => union(intervals).reduce((s, [a, b]) => s + b - a, 0);
 const onLane = (ranges: ChainageRange[], lane: Lane) => ranges.filter((r) => lanesOf(r.side).includes(lane)).map((r): [number, number] => [r.from, r.to]);
 

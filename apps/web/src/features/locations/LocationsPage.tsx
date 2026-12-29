@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatChainage, type GapRuleKey, getPack, parseChainage, type VerticalPack } from "@pmis/shared";
+import { formatChainage, formatChainageRange, type GapRuleKey, getPack, parseChainage, type VerticalPack } from "@pmis/shared";
 import { ChevronDown, ChevronRight, Copy, MapPinned, Pencil, Plus, Scissors, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { keepWithAncestors } from "@/lib/fix-links";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationRow } from "@/lib/types";
+import { type ChainageRun, chainageRuns } from "./chainage-runs";
 
 type Dialog =
   | { kind: "add"; parent: LocationRow | null }
@@ -199,18 +200,17 @@ function IconBtn({ title, onClick, icon: Icon, danger }: { title: string; onClic
   );
 }
 
-/** Packages, stretches and structures drawn to scale along the chainage: a line per type over a range, one for the types at a point. */
+/**
+ * Packages, stretches and structures drawn to scale along the chainage: a line per type over a range, one for the
+ * types at a point. Packages that use the same chainage are drawn one below the other on the same scale (chainageRuns).
+ */
 function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack }) {
   const L = useLabels();
-  const linear = rows.filter((r) => r.fromChainage !== null);
-  const min = Math.min(...linear.map((r) => Number(r.fromChainage)));
-  const max = Math.max(...linear.map((r) => Number(r.toChainage)));
+  const runs = chainageRuns(rows);
+  const min = Math.min(...runs.map((r) => r.from));
+  const max = Math.max(...runs.map((r) => r.to));
   const span = Math.max(1, max - min);
   const pct = (m: number) => `${((m - min) / span) * 100}%`;
-  const byType = (t: string) => linear.filter((r) => r.nodeType === t);
-  const ranged = pack.nodeTypes.filter((t) => t.linear || t.chainage === "range").map((t) => t.key).filter((t) => byType(t).length);
-  const pointTypes = pack.nodeTypes.filter((t) => t.chainage === "point").map((t) => t.key);
-  const points = linear.filter((r) => r.fromChainage === r.toChainage);
   // Round tick spacing (1, 2, 5, 10 km ...) so labels read 0+000, 2+000, 4+000.
   const rawStep = span / 6;
   const mag = 10 ** Math.floor(Math.log10(rawStep));
@@ -220,6 +220,41 @@ function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack
 
   return (
     <div className="space-y-3">
+      {runs.map((run) =>
+        run.name === null ? (
+          <ChainageRunLines key={run.key} run={run} pack={pack} pct={pct} />
+        ) : (
+          <div key={run.key} role="group" aria-label={`${run.name} on the ${inSentence(L("chainage"))} map`} className="space-y-3 border-b border-line pb-3">
+            <p className="text-sm font-medium">
+              {run.name} <span className="tabular font-normal text-muted">{run.from === run.to ? `at ${formatChainage(run.from)}` : formatChainageRange(run.from, run.to)}</span>
+            </p>
+            <ChainageRunLines run={run} pack={pack} pct={pct} />
+          </div>
+        ),
+      )}
+      <div className="flex items-center gap-4">
+        <span className="w-24 shrink-0 text-sm text-muted">{L("chainage")}</span>
+        <div className="relative h-5 flex-1">
+          {ticks.map((t, i) => (
+            <span key={i} className={cn("tabular absolute text-xs text-muted", t <= min ? "" : t >= max ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: pct(t) }}>
+              {formatChainage(Math.round(t))}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The lines of one run of chainage: a line per type over a range, and one for the types at a point. */
+function ChainageRunLines({ run, pack, pct }: { run: ChainageRun<LocationRow>; pack: VerticalPack; pct: (metres: number) => string }) {
+  const L = useLabels();
+  const byType = (t: string) => run.rows.filter((r) => r.nodeType === t);
+  const ranged = pack.nodeTypes.filter((t) => t.linear || t.chainage === "range").map((t) => t.key).filter((t) => byType(t).length);
+  const pointTypes = pack.nodeTypes.filter((t) => t.chainage === "point").map((t) => t.key);
+  const points = run.rows.filter((r) => r.fromChainage === r.toChainage);
+  return (
+    <>
       {ranged.map((t, ti) => (
         <div key={t} className="flex items-center gap-4">
           <span className="w-24 shrink-0 text-sm text-muted">{L(t, "many")}</span>
@@ -248,17 +283,7 @@ function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack
           </div>
         </div>
       )}
-      <div className="flex items-center gap-4">
-        <span className="w-24 shrink-0 text-sm text-muted">{L("chainage")}</span>
-        <div className="relative h-5 flex-1">
-          {ticks.map((t, i) => (
-            <span key={i} className={cn("tabular absolute text-xs text-muted", t <= min ? "" : t >= max ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: pct(t) }}>
-              {formatChainage(Math.round(t))}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
 

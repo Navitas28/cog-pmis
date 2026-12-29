@@ -107,6 +107,8 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
  * - allocations: quantity done (negative = correction, needs a note) or the stage reached, per allocation.
  * - range: linear work done over a chainage range for one BOQ item (and layer); the range is split over the
  *   allocations it crosses and already-reported stretches are not counted again.
+ *   locationNodeId limits it to the work at that location and below. A range that still lies at more than one place
+ *   (two packages whose chainage both starts at 0) is refused, as it cannot tell which one is meant.
  *   With action "remove" it is a range correction: the stretch is taken out of the covered work again, which needs a note.
  */
 export const progressInput = z.discriminatedUnion("mode", [
@@ -131,6 +133,7 @@ export const progressInput = z.discriminatedUnion("mode", [
       note: z.string().trim().max(2000).optional(),
       boqItemId: z.string().uuid(),
       layer: z.string().nullish(),
+      locationNodeId: z.string().uuid().optional(),
       fromChainage: z.number().nonnegative(),
       toChainage: z.number().nonnegative(),
       side: z.enum(SIDES),

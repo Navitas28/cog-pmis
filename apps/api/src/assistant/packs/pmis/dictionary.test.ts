@@ -37,6 +37,12 @@ describe("the dictionary", () => {
       ["when will SH17-W be completed", "finish_dates", { project: "s" }],
       ["Which projects are behind baseline, and by how many days?", "finish_dates", {}],
       ["Show open snags in all projects", "snags", { status: "open", project: "all" }],
+      ["Which NOCs are overdue?", "statutory_approvals", { overdue: true, ...w }],
+      ["show the statutory approvals", "statutory_approvals", w],
+      ["Which statutory approvals are waiting for approval?", "statutory_approvals", { waiting: true, ...w }],
+      ["how many government approvals are not submitted", "statutory_approvals", { status: "not_submitted", ...w }],
+      ["show approved NOCs on SH17-W", "statutory_approvals", { status: "approved", project: "s" }],
+      ["Show overdue statutory approvals in all projects", "statutory_approvals", { overdue: true, project: "all" }],
       ["which variations are pending and what is their value", "variations", { status: "submitted", ...w }],
       ["show rejected observations", "ai_observations", { status: "rejected", ...w }],
       ["show the latest site photos", "photos", w],
@@ -71,7 +77,7 @@ describe("the dictionary", () => {
 
   it("leaves to the model whatever it does not understand to the last word", () => {
     for (const q of [
-      "Why are snags still open?", "Which snags are not closed?", "Show open snags of Ravi", "Which activities are late because of rain?", "Is the project done?", "Show completed projects", "Who raised the open snags?",
+      "Why are snags still open?", "Why is the fire NOC still not approved?", "Show approved and rejected NOCs", "Which snags are not closed?", "Show open snags of Ravi", "Which activities are late because of rain?", "Is the project done?", "Show completed projects", "Who raised the open snags?",
       "show open and closed snags", "How many snags were closed last month?", "Show paid vendor invoices", "What is the finish date without rain?", "Which photos show cracks?", "Compare WFR-01 and SH17-W", "Are there tasks without an owner?", "can we fly", "What is the weather?",
     ]) expect(plan(q), q).toBeNull();
     expect(plan("Are there open snags?")).toEqual(["snags", { status: "open", project: "w" }]);

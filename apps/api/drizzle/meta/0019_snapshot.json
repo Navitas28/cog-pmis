@@ -1,5 +1,5 @@
 {
-  "id": "97a0affb-11af-419e-90b4-0f7a72213679",
+  "id": "02e13c20-592f-48c7-9c89-553b8c33fcfb",
   "prevId": "7eab0e2a-c84c-4314-911c-f3f14846f5a5",
   "version": "7",
   "dialect": "postgresql",
@@ -5663,6 +5663,43 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.gst_fetch_cooldown": {
+      "name": "gst_fetch_cooldown",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "paused_until": {
+          "name": "paused_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gst_fetch_cooldown_single_row": {
+          "name": "gst_fetch_cooldown_single_row",
+          "value": "\"gst_fetch_cooldown\".\"id\" = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.help_checklist_entries": {
       "name": "help_checklist_entries",
       "schema": "",
@@ -6182,6 +6219,18 @@
         },
         "lookups": {
           "name": "lookups",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_notified_at": {
+          "name": "gst_notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_before": {
+          "name": "gst_lookup_before",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -8990,6 +9039,43 @@
           "primaryKey": false,
           "notNull": false
         },
+        "gst_lookup_state": {
+          "name": "gst_lookup_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_gstin": {
+          "name": "gst_lookup_gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_batch_id": {
+          "name": "gst_lookup_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_attempts": {
+          "name": "gst_lookup_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "gst_lookup_lease_until": {
+          "name": "gst_lookup_lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_filled": {
+          "name": "gst_filled",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8999,6 +9085,50 @@
         }
       },
       "indexes": {
+        "parties_gst_pending": {
+          "name": "parties_gst_pending",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gst_lookup_batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"parties\".\"gst_lookup_state\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "parties_gst_batch": {
+          "name": "parties_gst_batch",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gst_lookup_batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"parties\".\"gst_lookup_batch_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "parties_tenant_gstin": {
           "name": "parties_tenant_gstin",
           "columns": [
@@ -12103,517 +12233,6 @@
         "snags_raised_for": {
           "name": "snags_raised_for",
           "value": "\"snags\".\"raised_for\" in ('own', 'customer')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.statutory_approvals": {
-      "name": "statutory_approvals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "authority": {
-          "name": "authority",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'not_submitted'"
-        },
-        "due_date": {
-          "name": "due_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reference_no": {
-          "name": "reference_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_on": {
-          "name": "approved_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "valid_until": {
-          "name": "valid_until",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "statutory_approvals_project": {
-          "name": "statutory_approvals_project",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "sort_order",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "statutory_approvals_name": {
-          "name": "statutory_approvals_name",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "statutory_approvals_tenant_id_tenants_id_fk": {
-          "name": "statutory_approvals_tenant_id_tenants_id_fk",
-          "tableFrom": "statutory_approvals",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "statutory_approvals_project_id_projects_id_fk": {
-          "name": "statutory_approvals_project_id_projects_id_fk",
-          "tableFrom": "statutory_approvals",
-          "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "statutory_approvals_created_by_identities_id_fk": {
-          "name": "statutory_approvals_created_by_identities_id_fk",
-          "tableFrom": "statutory_approvals",
-          "tableTo": "identities",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "statutory_approvals_updated_by_identities_id_fk": {
-          "name": "statutory_approvals_updated_by_identities_id_fk",
-          "tableFrom": "statutory_approvals",
-          "tableTo": "identities",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "statutory_approvals_status": {
-          "name": "statutory_approvals_status",
-          "value": "\"statutory_approvals\".\"status\" in ('not_due', 'not_submitted', 'submitted', 'in_review', 'approved', 'rejected')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.statutory_documents": {
-      "name": "statutory_documents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approval_id": {
-          "name": "approval_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference_no": {
-          "name": "reference_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_type": {
-          "name": "content_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'uploading'"
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uploaded_at": {
-          "name": "uploaded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_by": {
-          "name": "reviewed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_comment": {
-          "name": "review_comment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "replaces_id": {
-          "name": "replaces_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "statutory_documents_approval": {
-          "name": "statutory_documents_approval",
-          "columns": [
-            {
-              "expression": "approval_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "statutory_documents_project": {
-          "name": "statutory_documents_project",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "statutory_documents_uploading": {
-          "name": "statutory_documents_uploading",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "statutory_documents_tenant_id_tenants_id_fk": {
-          "name": "statutory_documents_tenant_id_tenants_id_fk",
-          "tableFrom": "statutory_documents",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "statutory_documents_project_id_projects_id_fk": {
-          "name": "statutory_documents_project_id_projects_id_fk",
-          "tableFrom": "statutory_documents",
-          "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "statutory_documents_approval_id_statutory_approvals_id_fk": {
-          "name": "statutory_documents_approval_id_statutory_approvals_id_fk",
-          "tableFrom": "statutory_documents",
-          "tableTo": "statutory_approvals",
-          "columnsFrom": [
-            "approval_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "statutory_documents_uploaded_by_identities_id_fk": {
-          "name": "statutory_documents_uploaded_by_identities_id_fk",
-          "tableFrom": "statutory_documents",
-          "tableTo": "identities",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "statutory_documents_reviewed_by_identities_id_fk": {
-          "name": "statutory_documents_reviewed_by_identities_id_fk",
-          "tableFrom": "statutory_documents",
-          "tableTo": "identities",
-          "columnsFrom": [
-            "reviewed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "statutory_documents_replaces_id_statutory_documents_id_fk": {
-          "name": "statutory_documents_replaces_id_statutory_documents_id_fk",
-          "tableFrom": "statutory_documents",
-          "tableTo": "statutory_documents",
-          "columnsFrom": [
-            "replaces_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "statutory_documents_kind": {
-          "name": "statutory_documents_kind",
-          "value": "\"statutory_documents\".\"kind\" in ('application', 'supporting', 'authority_letter', 'other')"
-        },
-        "statutory_documents_status": {
-          "name": "statutory_documents_status",
-          "value": "\"statutory_documents\".\"status\" in ('uploading', 'submitted', 'verified', 'rejected')"
-        },
-        "statutory_documents_reviewer": {
-          "name": "statutory_documents_reviewer",
-          "value": "\"statutory_documents\".\"reviewed_by\" is null or \"statutory_documents\".\"reviewed_by\" <> \"statutory_documents\".\"uploaded_by\""
-        },
-        "statutory_documents_rejected_comment": {
-          "name": "statutory_documents_rejected_comment",
-          "value": "\"statutory_documents\".\"status\" <> 'rejected' or \"statutory_documents\".\"review_comment\" is not null"
         }
       },
       "isRLSEnabled": false

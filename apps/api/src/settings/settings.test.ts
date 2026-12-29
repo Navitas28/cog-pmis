@@ -29,6 +29,7 @@ describe("settings resolution", () => {
       mention: false,
       task_assigned: true,
       task_reminder: true,
+      gst_lookup_done: true,
       statutory_document_submitted: false,
       statutory_document_reviewed: false,
       statutory_approved: false,
