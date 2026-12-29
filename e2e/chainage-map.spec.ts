@@ -24,6 +24,8 @@ test("road: packages that use the same chainage are each drawn on the chainage m
   const north = page.getByRole("group", { name: "North bypass on the chainage map" });
   const south = page.getByRole("group", { name: "South bypass on the chainage map" });
   await expect(north.getByTitle("North bypass (0+000 to 3+500)")).toBeVisible();
+  await expect(north.getByText("0+000 to 3+500", { exact: true })).toBeVisible();
+  await expect(south.getByText("0+000 to 8+000", { exact: true })).toBeVisible();
   await expect(north.getByTitle(/^Stretch/)).toHaveCount(7);
   await expect(south.getByTitle(/^Stretch/)).toHaveCount(16);
   // Below each other, on the same scale.

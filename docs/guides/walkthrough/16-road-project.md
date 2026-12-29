@@ -41,7 +41,6 @@ Files: `sample-road-boq.xlsx` (the BOQ) and `road-centreline.kml` (the alignment
 - After action 2 the tiles "Packages" 1, "Stretches", "Segments" and "Structures" 0, the "Chainage map" card and "Package 1" from 0+000 to 10+000.
 - After action 3 the toast "Split done" and four stretches named "0+000 to 2+500" to "7+500 to 10+000", coded P1-ST1 to P1-ST4, drawn to scale in the "Chainage map".
 - After action 4 the culvert shows as "at 3+850" and as a diamond on the "Structures" line of the chainage map.
-  Packages that use the same chainage, such as two bypasses that both start at 0+000, are drawn one below the other, each with its name.
   "Package 1" keeps its scissors.
 - After action 6 the toast "Spread over 4 stretches": 11,250 Cum of WMM on each stretch, split by chainage length.
 - In action 7, entries 1 and 2 add 2,250 Cum each to P1-ST1, entry 3 is refused with "This range is already reported as done", entry 4 takes 2,250 Cum off again, and entry 5 saves "2 entries" (P1-ST1 and P1-ST2, 2,250 Cum each).
@@ -57,6 +56,7 @@ Files: `sample-road-boq.xlsx` (the BOQ) and `road-centreline.kml` (the alignment
 - The scissors on "Package 1" a second time open "Split Package 1" with the note "Package 1 already has stretches over its chainage. Delete them first to split it again." and "Split" disabled; the culvert at a point does not count.
 - "Add package" asks for "From chainage" and "To chainage" ("Optional"), not "At chainage"; a package added with 10+000 to 15+000 shows "10+000 to 15+000", gets its own bar on the "Packages" line of the chainage map and the scissors.
   The same start and end is refused with "End chainage must be greater than start chainage"; a structure added inside a package asks for "At chainage" instead.
+- A second package over chainage already in use, added with "Add package" as "Bypass" from 2+000 to 5+000, does not cover "Package 1" on the chainage map: every package is then drawn on its own lines, one below the other on the same scale, each headed by its name and range ("Bypass 2+000 to 5+000").
 - Packages, stretches and structures on the chainage have no "Duplicate" button: a copy would lie over the same chainage.
 - A removal without a reason is refused, and removing a range that is not done is refused with "Nothing is reported as done over this range".
 - A range over chainage with no WMM assigned is refused with "Nothing of this item is assigned over that chainage range".

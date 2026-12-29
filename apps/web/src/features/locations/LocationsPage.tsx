@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatChainage, type GapRuleKey, getPack, parseChainage, type VerticalPack } from "@pmis/shared";
+import { formatChainage, formatChainageRange, type GapRuleKey, getPack, parseChainage, type VerticalPack } from "@pmis/shared";
 import { ChevronDown, ChevronRight, Copy, MapPinned, Pencil, Plus, Scissors, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { keepWithAncestors } from "@/lib/fix-links";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { LocationRow } from "@/lib/types";
-import { type Road, roadsOf } from "./chainage-roads";
+import { type ChainageRun, chainageRuns } from "./chainage-runs";
 
 type Dialog =
   | { kind: "add"; parent: LocationRow | null }
@@ -202,13 +202,13 @@ function IconBtn({ title, onClick, icon: Icon, danger }: { title: string; onClic
 
 /**
  * Packages, stretches and structures drawn to scale along the chainage: a line per type over a range, one for the
- * types at a point. Packages that use the same chainage are drawn one below the other on the same scale (roadsOf).
+ * types at a point. Packages that use the same chainage are drawn one below the other on the same scale (chainageRuns).
  */
 function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack }) {
   const L = useLabels();
-  const roads = roadsOf(rows);
-  const min = Math.min(...roads.map((r) => r.from));
-  const max = Math.max(...roads.map((r) => r.to));
+  const runs = chainageRuns(rows);
+  const min = Math.min(...runs.map((r) => r.from));
+  const max = Math.max(...runs.map((r) => r.to));
   const span = Math.max(1, max - min);
   const pct = (m: number) => `${((m - min) / span) * 100}%`;
   // Round tick spacing (1, 2, 5, 10 km ...) so labels read 0+000, 2+000, 4+000.
@@ -220,15 +220,15 @@ function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack
 
   return (
     <div className="space-y-3">
-      {roads.map((road) =>
-        road.name === null ? (
-          <RoadLines key={road.key} road={road} pack={pack} pct={pct} />
+      {runs.map((run) =>
+        run.name === null ? (
+          <ChainageRunLines key={run.key} run={run} pack={pack} pct={pct} />
         ) : (
-          <div key={road.key} role="group" aria-label={`${road.name} on the ${inSentence(L("chainage"))} map`} className="space-y-3 border-b border-line pb-3">
+          <div key={run.key} role="group" aria-label={`${run.name} on the ${inSentence(L("chainage"))} map`} className="space-y-3 border-b border-line pb-3">
             <p className="text-sm font-medium">
-              {road.name} <span className="tabular font-normal text-muted">{formatChainage(road.from)} to {formatChainage(road.to)}</span>
+              {run.name} <span className="tabular font-normal text-muted">{run.from === run.to ? `at ${formatChainage(run.from)}` : formatChainageRange(run.from, run.to)}</span>
             </p>
-            <RoadLines road={road} pack={pack} pct={pct} />
+            <ChainageRunLines run={run} pack={pack} pct={pct} />
           </div>
         ),
       )}
@@ -246,13 +246,13 @@ function ChainageStrip({ rows, pack }: { rows: LocationRow[]; pack: VerticalPack
   );
 }
 
-/** The lines of one road: a line per type over a range, and one for the types at a point. */
-function RoadLines({ road, pack, pct }: { road: Road<LocationRow>; pack: VerticalPack; pct: (metres: number) => string }) {
+/** The lines of one run of chainage: a line per type over a range, and one for the types at a point. */
+function ChainageRunLines({ run, pack, pct }: { run: ChainageRun<LocationRow>; pack: VerticalPack; pct: (metres: number) => string }) {
   const L = useLabels();
-  const byType = (t: string) => road.rows.filter((r) => r.nodeType === t);
+  const byType = (t: string) => run.rows.filter((r) => r.nodeType === t);
   const ranged = pack.nodeTypes.filter((t) => t.linear || t.chainage === "range").map((t) => t.key).filter((t) => byType(t).length);
   const pointTypes = pack.nodeTypes.filter((t) => t.chainage === "point").map((t) => t.key);
-  const points = road.rows.filter((r) => r.fromChainage === r.toChainage);
+  const points = run.rows.filter((r) => r.fromChainage === r.toChainage);
   return (
     <>
       {ranged.map((t, ti) => (
