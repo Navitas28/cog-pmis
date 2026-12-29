@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { categoriesOf, getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
+import { categoriesOf, formatChainageRange, getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
 import { type FormEvent, useMemo, useState } from "react";
 import { PhotoPicker } from "@/components/media/PhotoPicker";
 import { Drawer, useToast } from "@/components/overlay";
@@ -11,6 +11,7 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { AllocationRow, LocationRow } from "@/lib/types";
 import { uploadPhotos } from "@/lib/uploads";
 import { spaceKeys } from "@/features/space/hooks/useSpace";
+import { goesPast, lineage, placesWithWork } from "./rangePlaces";
 
 const isLinear = (a: AllocationRow) => a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage);
 
@@ -40,21 +41,13 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   const allocations = useQuery({ queryKey: ["allocations", projectId], queryFn: () => api.get<AllocationRow[]>(`/projects/${projectId}/allocations`) });
   const [rangePlace, setRangePlace] = useState<string | null>(null);
   /** Locations with linear work at or below them: chainage may start again in each, so a range names one. */
-  const linearPlaces = useMemo(() => {
-    const byId = new Map((locations.data ?? []).map((l) => [l.id, l]));
-    const keep = new Set<string>();
-    for (const a of allocations.data ?? []) if (isLinear(a)) for (let n = byId.get(a.locationNodeId); n && !keep.has(n.id); n = n.parentId ? byId.get(n.parentId) : undefined) keep.add(n.id);
-    return (locations.data ?? []).filter((l) => keep.has(l.id));
-  }, [allocations.data, locations.data]);
+  const linearPlaces = useMemo(() => placesWithWork(locations.data ?? [], (allocations.data ?? []).filter(isLinear)), [allocations.data, locations.data]);
   const tops = linearPlaces.filter((l) => !l.parentId);
   const startPlace = linearPlaces.find((l) => l.id === initialLocationId) ?? (tops.length === 1 ? tops[0] : undefined);
   const rangeLocationId = rangePlace ?? startPlace?.id ?? "";
   const linearWork = useMemo(() => {
-    const parentOf = new Map((locations.data ?? []).map((l) => [l.id, l.parentId]));
-    const inPlace = (id: string) => {
-      for (let n: string | null | undefined = id; n; n = parentOf.get(n)) if (n === rangeLocationId) return true;
-      return !rangeLocationId;
-    };
+    const up = lineage(locations.data ?? []);
+    const inPlace = (id: string) => !rangeLocationId || up(id).includes(rangeLocationId);
     const m = new Map<string, { boqItemId: string; layer: string | null; itemCode: string; itemName: string; unit: string | null }>();
     for (const a of allocations.data ?? []) if (isLinear(a) && inPlace(a.locationNodeId)) m.set(`${a.boqItemId}|${a.layer ?? ""}`, { boqItemId: a.boqItemId, layer: a.layer, itemCode: a.itemCode, itemName: a.itemName, unit: a.unit });
     return [...m.entries()];
@@ -73,14 +66,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   const [action, setAction] = useState<RangeAction>("add");
   const [error, setError] = useState<string | null>(null);
 
-  const withWork = useMemo(() => {
-    // Only locations with work under them can take progress.
-    const ids = new Set((allocations.data ?? []).map((a) => a.locationNodeId));
-    const byId = new Map((locations.data ?? []).map((l) => [l.id, l]));
-    const keep = new Set<string>();
-    for (const id of ids) for (let n = byId.get(id); n && !keep.has(n.id); n = n.parentId ? byId.get(n.parentId) : undefined) keep.add(n.id);
-    return (locations.data ?? []).filter((l) => keep.has(l.id));
-  }, [allocations.data, locations.data]);
+  /** Only locations with work under them can take progress. */
+  const withWork = useMemo(() => placesWithWork(locations.data ?? [], allocations.data ?? []), [allocations.data, locations.data]);
   /** "Floor 2" exists under every tower: add the parent's name when a name is not unique. */
   const parentNameIfAmbiguous = (l: LocationRow) => {
     const all = locations.data ?? [];
@@ -105,6 +92,11 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
           throw new Error(`Write ${inSentence(L("chainage"))} like 2+350 or in metres`);
         }
         if (t <= f) throw new Error(`End ${inSentence(L("chainage"))} must be after the start`);
+        // The part outside the location would be left out without a word, so the range is not sent.
+        const place = linearPlaces.find((l) => l.id === rangeLocationId);
+        if (place && goesPast(place, f, t)) {
+          throw new Error(`The range goes past ${place.name} (${formatChainageRange(Number(place.fromChainage), Number(place.toChainage))}). Change the range or choose another ${inSentence(L("location"))}.`);
+        }
         created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, locationNodeId: rangeLocationId || undefined, fromChainage: f, toChainage: t, side, action });
       } else {
         type EntryInput = { allocationId: string; stage: string } | { allocationId: string; quantity: number };

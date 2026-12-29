@@ -195,6 +195,10 @@ test("road: a chainage range is recorded in the chosen package only", async ({ p
   await location.selectOption({ label: "North bypass" });
   await drawer.getByRole("combobox", { name: /^Work/ }).selectOption({ label: "WMM: W1 Wet mix macadam" });
   await drawer.getByLabel("From chainage").fill("0+000");
+  // Past the end of the package: refused, not cut short without a word.
+  await drawer.getByLabel("To chainage").fill("1+500");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("The range goes past North bypass (0+000 to 1+000)")).toBeVisible();
   await drawer.getByLabel("To chainage").fill("0+500");
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();

@@ -64,3 +64,71 @@ describe("range progress where two packages use the same chainage", () => {
     await send({ locationNodeId: elsewhere }).expect(404);
   });
 });
+
+/** Which place a range means, by the side asked for and by the chainage of the stretches in packages without their own. */
+describe("range progress without a location", () => {
+  let app: INestApplication;
+  let pm: Agent;
+  let n = 0;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    pm = await loginAs(app, "pm@navkar.demo");
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  type Range = { from: number; to: number; side?: "lhs" | "rhs" };
+  /** A project with these packages and their stretches (named by package and order); the item is on the stretches given. */
+  const road = async (packages: Record<string, { range?: Range; stretches: Range[] }>, workAt: string[]) => {
+    const code = `T-SCHW${++n}`;
+    const projectId = (await pm.post("/api/v1/projects").send({ code, name: code, vertical: "road" }).expect(201)).body.id as string;
+    const url = (p: string) => `/api/v1/projects/${projectId}${p}`;
+    const place = async (name: string, nodeType: string, r?: Range, parentId?: string) =>
+      (await pm.post(url("/locations")).send({ code: name, name, nodeType, fromChainage: r?.from, toChainage: r?.to, side: r?.side, parentId }).expect(201)).body.id as string;
+    const ids = new Map<string, string>();
+    for (const [name, p] of Object.entries(packages)) {
+      ids.set(name, await place(name, "package", p.range));
+      for (const [i, r] of p.stretches.entries()) ids.set(`${name}${i + 1}`, await place(`${name}${i + 1}`, "stretch", r, ids.get(name)));
+    }
+    const boqItemId = (await pm.post(url("/boq/items")).send({ code: "1", name: "WMM", unit: "cum", quantity: 1000, rate: 100 }).expect(201)).body.id as string;
+    for (const name of workAt) await pm.post(url("/allocations")).send({ boqItemId, locationNodeId: ids.get(name), quantity: 100, layer: "wmm" }).expect(201);
+    const send = (body: object) => pm.post(url("/progress-entries")).send({ mode: "range", workDate: siteToday(), boqItemId, layer: "wmm", side: "both", fromChainage: 0, toChainage: 1000, ...body });
+    const done = async () => {
+      const rows = (await pm.get(url("/allocations")).expect(200)).body as { locationCode: string; doneQuantity: string }[];
+      return Object.fromEntries(rows.map((a) => [a.locationCode, Number(a.doneQuantity)]));
+    };
+    return { ids, send, done };
+  };
+  const whole = { from: 0, to: 1000 };
+  const halves = [{ from: 0, to: 500 }, { from: 500, to: 1000 }];
+
+  it("accepts one side when only one package has work on that side", async () => {
+    const { send, done } = await road({ N: { range: whole, stretches: [{ ...whole, side: "lhs" }] }, S: { range: whole, stretches: [{ ...whole, side: "rhs" }] } }, ["N1", "S1"]);
+    expect((await send({}).expect(409)).body.message).toContain("N, S");
+    await send({ side: "lhs" }).expect(201);
+    expect(await done()).toEqual({ N1: 100, S1: 0 });
+  });
+
+  it("refuses packages without a chainage whose stretches share it, even where the item is on different stretches", async () => {
+    const { ids, send, done } = await road({ N: { stretches: halves }, S: { stretches: halves } }, ["N1", "S2"]);
+    expect((await send({}).expect(409)).body.message).toContain("N, S");
+    expect(await done()).toEqual({ N1: 0, S2: 0 });
+    await send({ locationNodeId: ids.get("N") }).expect(201);
+    expect(await done()).toEqual({ N1: 100, S2: 0 });
+  });
+
+  it("refuses them too when only one of the packages has no chainage", async () => {
+    const { send, done } = await road({ N: { stretches: halves }, S: { range: whole, stretches: halves } }, ["N1", "S2"]);
+    expect((await send({}).expect(409)).body.message).toContain("N, S");
+    expect(await done()).toEqual({ N1: 0, S2: 0 });
+  });
+
+  it("accepts packages without a chainage whose stretches follow each other", async () => {
+    const { send, done } = await road({ N: { stretches: [halves[0]!] }, S: { stretches: [halves[1]!] } }, ["N1", "S1"]);
+    await send({}).expect(201);
+    expect(await done()).toEqual({ N1: 100, S1: 100 });
+  });
+});

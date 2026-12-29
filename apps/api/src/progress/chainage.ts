@@ -48,20 +48,19 @@ export function coverageOf(entries: RangeEntry[]): ChainageRange[] {
   return (Object.keys(lanes) as Lane[]).flatMap((lane) => lanes[lane].map(([from, to]) => ({ from, to, side: lane })));
 }
 
-/** A stretch of the location tree, or of the work placed on it. */
-export interface Stretch {
-  from: number | null;
-  to: number | null;
-  side: string | null;
-}
-
 /** Work over a chainage range, with the locations it lies in from the top of the tree down to its own. */
-export interface PlacedWork extends Stretch {
-  branch: (Stretch & { id: string; name: string })[];
+export interface PlacedWork extends ChainageRange {
+  branch: {
+    id: string;
+    name: string;
+    /** The chainage the location uses: its own range or, when it has none, the ranges of the locations below it. */
+    ground: ChainageRange[];
+  }[];
 }
 
-const sameGround = (a: Stretch, b: Stretch) =>
-  a.from !== null && a.to !== null && b.from !== null && b.to !== null && a.from < b.to && b.from < a.to && lanesOf(a.side as Side | null).some((l) => lanesOf(b.side as Side | null).includes(l));
+/** True when two sides have a lane in common. */
+export const sharesSide = (a: Side | null, b: Side | null) => lanesOf(a).some((l) => lanesOf(b).includes(l));
+const overlaps = (a: ChainageRange, b: ChainageRange) => a.from < b.to && b.from < a.to && sharesSide(a.side, b.side);
 
 /**
  * The locations that use the same chainage for different ground, among those some work lies in: branches of the tree
@@ -75,7 +74,9 @@ export function chainageClashes(work: readonly PlacedWork[]): string[] {
       const at = a.branch.findIndex((n, k) => n.id !== b.branch[k]?.id);
       const [x, y] = [a.branch[at], b.branch[at]];
       // The same location, or one inside the other: one place.
-      if (!x || !y || !(sameGround(x, y) || sameGround(a, b))) continue;
+      if (!x || !y) continue;
+      // The work counts as ground too: it can have a chainage where its location, and those below, have none.
+      if (![...x.ground, a].some((g) => [...y.ground, b].some((h) => overlaps(g, h)))) continue;
       names.set(x.id, x.name).set(y.id, y.name);
     }
   });
