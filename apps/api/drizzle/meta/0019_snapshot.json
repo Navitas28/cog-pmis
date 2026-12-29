@@ -1,5 +1,5 @@
 {
-  "id": "11a24ecd-7139-4dcf-beb9-64f3956733c5",
+  "id": "02e13c20-592f-48c7-9c89-553b8c33fcfb",
   "prevId": "7eab0e2a-c84c-4314-911c-f3f14846f5a5",
   "version": "7",
   "dialect": "postgresql",
@@ -5663,6 +5663,43 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.gst_fetch_cooldown": {
+      "name": "gst_fetch_cooldown",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "paused_until": {
+          "name": "paused_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gst_fetch_cooldown_single_row": {
+          "name": "gst_fetch_cooldown_single_row",
+          "value": "\"gst_fetch_cooldown\".\"id\" = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.help_checklist_entries": {
       "name": "help_checklist_entries",
       "schema": "",
@@ -6036,7 +6073,7 @@
       "checkConstraints": {
         "import_batch_rows_action": {
           "name": "import_batch_rows_action",
-          "value": "\"import_batch_rows\".\"action\" in ('create', 'update', 'skip', 'error', 'delete')"
+          "value": "\"import_batch_rows\".\"action\" in ('create', 'update', 'skip', 'error')"
         }
       },
       "isRLSEnabled": false
@@ -6166,13 +6203,6 @@
           "notNull": true,
           "default": 0
         },
-        "delete_count": {
-          "name": "delete_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "error_count": {
           "name": "error_count",
           "type": "integer",
@@ -6189,6 +6219,18 @@
         },
         "lookups": {
           "name": "lookups",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_notified_at": {
+          "name": "gst_notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_before": {
+          "name": "gst_lookup_before",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -8997,6 +9039,43 @@
           "primaryKey": false,
           "notNull": false
         },
+        "gst_lookup_state": {
+          "name": "gst_lookup_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_gstin": {
+          "name": "gst_lookup_gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_batch_id": {
+          "name": "gst_lookup_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_lookup_attempts": {
+          "name": "gst_lookup_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "gst_lookup_lease_until": {
+          "name": "gst_lookup_lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gst_filled": {
+          "name": "gst_filled",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9006,6 +9085,50 @@
         }
       },
       "indexes": {
+        "parties_gst_pending": {
+          "name": "parties_gst_pending",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gst_lookup_batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"parties\".\"gst_lookup_state\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "parties_gst_batch": {
+          "name": "parties_gst_batch",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gst_lookup_batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"parties\".\"gst_lookup_batch_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "parties_tenant_gstin": {
           "name": "parties_tenant_gstin",
           "columns": [

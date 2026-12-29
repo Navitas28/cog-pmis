@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
-import { BoqSelect, DataTable, DetailModal, Facts, FormModal, NoteField, qty, RemoveButton, Row, rupees, StatusBadge, SubmitButton, tdRight, useAction, useBoqItems, useVendors } from "./order-ui";
+import { BoqSelect, DataTable, DetailModal, Facts, FormModal, NoteField, qty, RemoveButton, Row, rupees, StatusBadge, SubmitButton, tdRight, useAction, useBoqItems, useVendors, vendorOptionLabel } from "./order-ui";
 import type { ProgressEntry, PurchaseRequest, VendorOrder } from "./types";
 
 interface LineDraft {
@@ -93,7 +93,7 @@ function OrderForm({ projectId, existing, onClose }: { projectId: string; existi
             <option value="">Choose {inSentence(L("vendor"))}</option>
             {(vendors.data ?? []).map((v) => (
               <option key={v.id} value={v.id}>
-                {v.name}
+                {vendorOptionLabel(v)}
               </option>
             ))}
           </Select>

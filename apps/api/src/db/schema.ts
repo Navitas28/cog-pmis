@@ -21,6 +21,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -128,14 +129,50 @@ export const parties = pgTable(
     gstStatus: text("gst_status"),
     /** Why the GSTIN is not good (no registration found, cancelled ...), set by the lookup and cleared when it passes. */
     gstProblem: text("gst_problem"),
+    /**
+     * The background fetch of the GST details (ADR 0035, issue 19): `pending` until the job has an answer, then `done`, or
+     * `failed` when it gave up. Null for a party that never waited for one.
+     */
+    gstLookupState: text("gst_lookup_state"),
+    /** The GSTIN the fetch was queued for. The job writes only while the party still holds it. */
+    gstLookupGstin: text("gst_lookup_gstin"),
+    /** The import batch that queued the fetch, whose person is told at the end. No foreign key: a batch is never deleted. */
+    gstLookupBatchId: uuid("gst_lookup_batch_id"),
+    /** Failed tries that were not about the GSTIN (a timeout, a refused key); a used-up plan is not counted. */
+    gstLookupAttempts: integer("gst_lookup_attempts").notNull().default(0),
+    /** Until when a job run holds the party, so two runs never fetch it at once; a run that dies leaves the lease to expire. */
+    gstLookupLeaseUntil: timestamp("gst_lookup_lease_until", { withTimezone: true }),
+    /** What the job wrote, by field, so a revert can tell the job's values from changes people made. */
+    gstFilled: jsonb("gst_filled").$type<Record<string, string>>(),
     createdAt: createdAt(),
   },
   (t) => [
+    // The job's work list, per company.
+    index("parties_gst_pending").on(t.tenantId, t.gstLookupBatchId).where(sql`${t.gstLookupState} = 'pending'`),
+    // The parties of an import's background fetch, for telling its importer; only parties that went through one are in it.
+    index("parties_gst_batch").on(t.tenantId, t.gstLookupBatchId).where(sql`${t.gstLookupBatchId} is not null`),
     // One party per GSTIN in a tenant, so a vendor cannot be added twice under two names. Other tax ids are free text.
     uniqueIndex("parties_tenant_gstin")
       .on(t.tenantId, t.taxId)
       .where(sql`${t.taxId} ~ ${sql.raw(`'${GSTIN_SHAPE.source}'`)}`),
   ],
+);
+
+/**
+ * The cooldown of the GST lookup provider (ADR 0035): one row (`id` is always 1), because the provider's plan and key are
+ * the API's, not a company's, so this holds no tenant data. While `paused_until` is in the future no worker asks the
+ * provider. Whoever finds the plan used up (or the key refused) sets it, and queues the one delayed job that wakes the
+ * fetch again, in the same transaction.
+ */
+export const gstFetchCooldown = pgTable(
+  "gst_fetch_cooldown",
+  {
+    id: smallint("id").primaryKey().default(1),
+    pausedUntil: timestamp("paused_until", { withTimezone: true }),
+    /** What the provider said, for people reading the table. */
+    reason: text("reason"),
+  },
+  (t) => [check("gst_fetch_cooldown_single_row", sql`${t.id} = 1`)],
 );
 
 /**
@@ -1462,6 +1499,16 @@ export const projectImports = pgTable(
 export type ProjectImport = typeof projectImports.$inferSelect;
 export type NewProjectImport = typeof projectImports.$inferInsert;
 
+/** A party's GST lookup state as an import found it, with the tax id it was about. */
+export interface GstLookupBefore {
+  taxId: string | null;
+  state: string | null;
+  gstin: string | null;
+  batchId: string | null;
+  attempts: number;
+  filled: Record<string, string> | null;
+}
+
 /**
  * One file imported into one entity (domain model 20.2, ADR 0021): the uploaded file in object storage, the column
  * mapping, the dry-run and commit counts, and whether it was reverted. Tenant entities (parties) have no project.
@@ -1508,6 +1555,10 @@ export const importBatches = pgTable(
     warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
     /** What the dry run looked up outside the database (party import: a GSTIN's details), kept so the commit saves what the check showed. */
     lookups: jsonb("lookups").$type<Record<string, unknown>>(),
+    /** Set once, by the claim that tells the importer the background GST fetch of this batch has ended, so it is told once. */
+    gstNotifiedAt: timestamp("gst_notified_at", { withTimezone: true }),
+    /** Party import: the GST lookup state each updated party had before the commit changed it, by party id, for the revert to put back (ADR 0035). */
+    gstLookupBefore: jsonb("gst_lookup_before").$type<Record<string, GstLookupBefore>>(),
     createdAt: createdAt(),
     validatedAt: timestamp("validated_at", { withTimezone: true }),
     committedAt: timestamp("committed_at", { withTimezone: true }),
@@ -1751,7 +1802,7 @@ export const notifications = pgTable(
     recipientId: uuid("recipient_id")
       .notNull()
       .references(() => identities.id, { onDelete: "cascade" }),
-    /** NOTIFICATION_KINDS in @pmis/shared: mention, task_assigned, task_reminder. */
+    /** NOTIFICATION_KINDS in @pmis/shared: mention, task_assigned, task_reminder, gst_lookup_done. */
     kind: text("kind").notNull(),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     /** The record it is about. */

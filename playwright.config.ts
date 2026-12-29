@@ -1,4 +1,6 @@
 import { defineConfig, type Project } from "@playwright/test";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { cadConverterUrl, converterUrl } from "./e2e/converter";
 
 /**
@@ -39,6 +41,9 @@ const apiEnv = {
   APP_URL: `http://localhost:${WEB_PORT}`,
   // The schedule converter from docker compose (ADR 0025), for MPP, XER, P6 XML and MPX schedules.
   SCHEDULE_CONVERTER_URL: converterUrl(),
+  // The GST lookup is answered by a stand-in (e2e/fake-gst-provider.mjs), never by the real provider.
+  GST_LOOKUP_API_KEY: "e2e-fake-key",
+  NODE_OPTIONS: `--import ${pathToFileURL(path.resolve(__dirname, "e2e/fake-gst-provider.mjs")).href}`,
   // The CAD converter from docker compose (ADR 0037); without it drawings are not prepared and the viewer specs skip.
   CAD_CONVERTER_URL: cadConverterUrl(),
   // The assistant has no language model here: only its known questions answer (ADR 0044).

@@ -10,6 +10,7 @@ import { ExportButton } from "@/features/exports/ExportButton";
 import { ImportButton } from "@/features/imports/ImportButton";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
+import { pendingRefetch } from "./pending-refetch";
 import { SettingsTabs } from "./SettingsTabs";
 
 interface PartyRow {
@@ -23,6 +24,8 @@ interface PartyRow {
   state: string | null;
   gstStatus: string | null;
   gstProblem: string | null;
+  /** The background fetch of the GST details: pending, done or failed; null when none was needed. */
+  gstLookupState: "pending" | "done" | "failed" | null;
 }
 
 /** Asks before removing a party nobody uses; the server refuses one that is used and says where (ADR 0035). */
@@ -68,9 +71,12 @@ export function PartiesPage() {
   const [search, setSearch] = useState("");
   const [removing, setRemoving] = useState<PartyRow | null>(null);
   const mayRemove = useAccess().can("settings", "edit");
+  const [nextRefetch] = useState(pendingRefetch);
   const parties = useQuery({
     queryKey: ["parties", "all"],
     queryFn: () => api.get<PartyRow[]>("/parties"),
+    // While the background fetch has parties pending, look again so Pending turns into Done on its own.
+    refetchInterval: (q) => nextRefetch((q.state.data ?? []).filter((p) => p.gstLookupState === "pending").map((p) => p.id), q.state.dataUpdateCount),
   });
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -126,6 +132,7 @@ export function PartiesPage() {
                     <th className="px-4 py-2.5 font-semibold">Legal name</th>
                     <th className="px-4 py-2.5 font-semibold">State</th>
                     <th className="px-4 py-2.5 font-semibold">GST status</th>
+                    <th className="px-4 py-2.5 font-semibold">Details</th>
                     <th className="px-4 py-2.5 font-semibold">Problem</th>
                     {mayRemove && <th className="w-px px-4 py-2.5" />}
                   </tr>
@@ -149,6 +156,11 @@ export function PartiesPage() {
                       </td>
                       <td className="px-4 py-3 text-muted">{p.state ?? ""}</td>
                       <td className="px-4 py-3">{p.gstStatus ? <Badge tone={/^active$/i.test(p.gstStatus) ? "ok" : "warn"}>{p.gstStatus}</Badge> : ""}</td>
+                      <td className="px-4 py-3">
+                        {p.gstLookupState === "pending" && <Badge tone="warn">Pending</Badge>}
+                        {p.gstLookupState === "done" && <Badge tone="ok">Done</Badge>}
+                        {p.gstLookupState === "failed" && <Badge tone="bad">Failed</Badge>}
+                      </td>
                       <td className="max-w-64 px-4 py-3 text-[0.8125rem] text-bad">{p.gstProblem ?? ""}</td>
                       {mayRemove && (
                         <td className="px-4 py-3 text-right">

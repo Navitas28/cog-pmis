@@ -371,7 +371,7 @@ export class ImportsService implements OnModuleInit {
    */
   async revert(ctx: RequestContext, batchId: string, opts: { tx?: Tx } = {}): Promise<ImportBatchView> {
     const batch = await this.batch(ctx, batchId);
-    const scope = await this.batchScope(ctx, batch);
+    const scope: ImportScope = { ...(await this.batchScope(ctx, batch)), phase: "revert" };
     this.require(ctx, scope.definition, "create");
     if (batch.updateCount > 0 || batch.deleteCount > 0) this.require(ctx, scope.definition, "edit");
     const adapter = this.adapter(batch.entity);
