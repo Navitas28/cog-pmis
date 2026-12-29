@@ -26,6 +26,14 @@ How a removal is stored decides how coverage is read from every progress entry a
 - **API.** `POST /projects/:id/progress-entries` in range mode takes `action` (`add`, the default, or `remove`); `remove` needs a note.
   Entries in the response and the history carry `action` (`add`, `remove`, or null for an entry without a range).
   Removing where nothing is covered is a conflict (409), like reporting a stretch already covered.
+- **A range belongs to a location** (added 2026-12-28).
+  Range mode takes an optional `locationNodeId`, which limits the change to the allocations at that location and below.
+  Two packages of one project can both start at 0+000, and a range without a location used to record the work at both, counting it twice.
+  Without a location, or with one that still holds both, such a range is now a conflict (409) that names the locations; a range that means one place needs no location, so existing callers keep working.
+  Locations clash when they part from each other in the tree and their chainage, or the work's, overlaps on a shared side (`chainageClashes` in `chainage.ts`).
+  A location without a chainage of its own uses that of all the locations below it, whether or not they carry the item.
+  Only work on the side of the range is compared, so an LHS range is accepted when a single package has LHS work.
+  The API clips a range to the work at the location; the web form refuses a range that goes past the chosen location's chainage, so no part is dropped unseen.
 
 ## Consequences
 

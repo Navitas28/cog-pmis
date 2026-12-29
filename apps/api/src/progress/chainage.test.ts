@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageOf, coveredLength, coveredRanges, coveredShareWithin } from "./chainage";
+import { chainageClashes, coverageOf, coveredLength, coveredRanges, coveredShareWithin } from "./chainage";
 
 describe("chainage coverage", () => {
   it("merges overlapping and touching ranges on both sides", () => {
@@ -114,5 +114,39 @@ describe("share of a range that is covered", () => {
   });
   it("is zero for an empty range", () => {
     expect(coveredShareWithin(covered, "both", 700, 700)).toBe(0);
+  });
+});
+
+describe("chainage used at more than one place", () => {
+  type Range = Parameters<typeof coveredLength>[0][number];
+  const on = (from: number, to: number, side: Range["side"] = "both"): Range => ({ from, to, side });
+  const at = (id: string, ...ground: Range[]) => ({ id, name: id, ground });
+  const work = (from: number, to: number, branch: ReturnType<typeof at>[], side: Range["side"] = "both") => ({ from, to, side, branch });
+  const root = at("Contract");
+  const north = at("North", on(0, 3500));
+  const south = at("South", on(0, 8000));
+
+  it("names the branches that start their chainage again, even where the work itself does not overlap", () => {
+    expect(chainageClashes([work(0, 500, [north, at("N1", on(0, 500))]), work(0, 500, [south, at("S1", on(0, 500))])])).toEqual(["North", "South"]);
+    expect(chainageClashes([work(1500, 2000, [root, north]), work(4000, 4500, [root, south])])).toEqual(["North", "South"]);
+  });
+
+  it("accepts neighbours, opposite sides, and work at a location and inside it", () => {
+    expect(chainageClashes([work(0, 500, [north, at("N1", on(0, 500))]), work(500, 1000, [north, at("N2", on(500, 1000))])])).toEqual([]);
+    expect(chainageClashes([work(0, 500, [north, at("L", on(0, 500, "lhs"))], "lhs"), work(0, 500, [north, at("R", on(0, 500, "rhs"))], "rhs")])).toEqual([]);
+    expect(chainageClashes([work(0, 3500, [north]), work(0, 500, [north, at("N1", on(0, 500))])])).toEqual([]);
+  });
+
+  it("compares every range below a location, not their outer ends", () => {
+    const gap = at("Gap", on(0, 500), on(2000, 2500));
+    expect(chainageClashes([work(0, 500, [gap]), work(500, 1000, [at("Inside the gap", on(500, 2000))])])).toEqual([]);
+    expect(chainageClashes([work(0, 500, [gap]), work(1000, 1500, [at("Over the end", on(1000, 2100))])])).toEqual(["Gap", "Over the end"]);
+  });
+
+  it("compares the work itself where the locations carry no chainage", () => {
+    const [a, b] = [at("A"), at("B")];
+    expect(chainageClashes([work(0, 500, [a]), work(400, 900, [b])])).toEqual(["A", "B"]);
+    expect(chainageClashes([work(0, 500, [a]), work(500, 900, [b])])).toEqual([]);
+    expect(chainageClashes([work(0, 500, [a]), work(500, 900, [north])])).toEqual(["A", "North"]);
   });
 });

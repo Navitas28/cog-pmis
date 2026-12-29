@@ -26,6 +26,7 @@ Files: `sample-road-boq.xlsx` (the BOQ) and `road-centreline.kml` (the alignment
 5. Open "BOQ", click "Import Excel" and import `sample-road-boq.xlsx` as in [step 05](05-boq-import.md).
 6. In row B2 "Wet mix macadam" click the "Assigned to locations" cell; in the drawer choose "Spread over many", "Under" "Package 1", "Spread over every" "Stretch", "Layer" "WMM", then click "Spread 45,000 Cum".
 7. Open "Progress" and click "Record progress update"; the drawer opens on "Chainage range".
+   "Location" is already set to the only package; with work in several packages it starts empty and must be chosen.
    Choose "Work" "WMM: B2 Wet mix macadam" and record these one after another, each with "Save":
    1. "From chainage" 0+000, "To chainage" 1+000, "Side" "LHS", "Change" "Done".
    2. The same range with "Side" "RHS".
@@ -60,6 +61,8 @@ Files: `sample-road-boq.xlsx` (the BOQ) and `road-centreline.kml` (the alignment
 - Packages, stretches and structures on the chainage have no "Duplicate" button: a copy would lie over the same chainage.
 - A removal without a reason is refused, and removing a range that is not done is refused with "Nothing is reported as done over this range".
 - A range over chainage with no WMM assigned is refused with "Nothing of this item is assigned over that chainage range".
+- Two packages can both start at 0+000: a range is recorded only at the "Location" chosen, never at both.
+- A range that goes past the chosen "Location" is refused with "The range goes past <location>", so no part of it is left out unseen.
 - The alignment is refused when its length is far from the project's chainage length; "Difference" turns red and "Save alignment" stays disabled.
 - Labels follow the road pack: "Package", "Stretch", "Segment", "Structure", "Chainage", the layers "Subgrade", "GSB", "WMM", "DBM", "BC", the sides "Both sides", "LHS" and "RHS", and "Employer" for the customer.
 - A site engineer given access to the project can record progress over a range but cannot split, add or import.
