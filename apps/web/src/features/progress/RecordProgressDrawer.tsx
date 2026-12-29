@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { categoriesOf, getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
+import { decimal, getPack, parseChainage, type RangeAction, SIDES, type Side } from "@pmis/shared";
 import { type FormEvent, useMemo, useState } from "react";
 import { PhotoPicker } from "@/components/media/PhotoPicker";
 import { Drawer, useToast } from "@/components/overlay";
@@ -14,21 +14,23 @@ import { spaceKeys } from "@/features/space/hooks/useSpace";
 
 const isLinear = (a: AllocationRow) => a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage);
 
-type Row = { stage: string; quantity: string };
 type Created = { entries: { id: string }[] };
 
-/** Cumulative stage weights: the stage reached is the last one whose cumulative share is done. */
-function stageState(pack: VerticalPack, a: AllocationRow) {
-  const stages = stagesFor(pack, a.category);
-  const done = Number(a.quantity) > 0 ? Number(a.doneQuantity) / Number(a.quantity) : 0;
-  let acc = 0;
-  const withCum = stages.map((s) => ({ ...s, cum: (acc += s.weight) }));
-  const reached = [...withCum].reverse().find((s) => s.cum <= done + 1e-6) ?? null;
-  return { stages: withCum, reached, next: withCum.filter((s) => s.cum > done + 1e-6) };
+/** What is wrong with a typed quantity, by the rules the API refuses it with; null when it can be saved. */
+function quantityProblem(a: AllocationRow, typed: string | undefined): string | null {
+  if (!typed) return null;
+  const q = Number(typed);
+  if (Number.isNaN(q)) return "Type a number";
+  const done = decimal.norm(a.doneQuantity);
+  const left = Number(decimal.sub(decimal.norm(a.quantity), done));
+  const unit = a.unit ? ` ${a.unit}` : "";
+  if (q > 0 && q > left) return left > 0 ? `Only ${formatQty(left, 4)}${unit} is left to report` : "Complete: nothing is left to report";
+  if (q < 0 && -q > Number(done)) return `Only ${formatQty(done, 4)}${unit} is reported, so no more than that can be taken off`;
+  return null;
 }
 
 /**
- * Records a progress update (domain model 12.2): stage reached or quantity done per allocation at a location,
+ * Records a progress update (domain model 12.2): quantity done per allocation at a location,
  * or, for linear work, a chainage range for one item and layer. Photos attach to every entry of the update.
  */
 export function RecordProgressDrawer({ projectId, vertical, initialLocationId, onClose }: { projectId: string; vertical: "building" | "road"; initialLocationId: string | null; onClose: () => void }) {
@@ -49,7 +51,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   const [photos, setPhotos] = useState<File[]>([]);
   const [uploaded, setUploaded] = useState<number | null>(null);
   const [locationId, setLocationId] = useState<string>(initialLocationId ?? "");
-  const [rows, setRows] = useState<Record<string, Row>>({});
+  const [rows, setRows] = useState<Record<string, string>>({});
   const [work, setWork] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -91,15 +93,9 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
         if (t <= f) throw new Error(`End ${inSentence(L("chainage"))} must be after the start`);
         created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "range", workDate, note: note || undefined, boqItemId: w.boqItemId, layer: w.layer, fromChainage: f, toChainage: t, side, action });
       } else {
-        type EntryInput = { allocationId: string; stage: string } | { allocationId: string; quantity: number };
-        const entries = here.flatMap((a): EntryInput[] => {
-          const r = rows[a.id];
-          if (r?.stage) return [{ allocationId: a.id, stage: r.stage }];
-          if (r?.quantity && Number(r.quantity) !== 0) return [{ allocationId: a.id, quantity: Number(r.quantity) }];
-          return [];
-        });
-        if (!entries.length) throw new Error("Enter a stage or a quantity for at least one item");
-        if (entries.some((e) => "quantity" in e && Number.isNaN(e.quantity))) throw new Error("Quantities must be numbers");
+        const entries = here.flatMap((a) => (rows[a.id] && Number(rows[a.id]) !== 0 ? [{ allocationId: a.id, quantity: Number(rows[a.id]) }] : []));
+        if (!entries.length) throw new Error("Enter a quantity for at least one item");
+        if (entries.some((e) => Number.isNaN(e.quantity))) throw new Error("Quantities must be numbers");
         created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "allocations", workDate, note: note || undefined, entries });
       }
       // The update is saved first; photos follow. A failed photo never loses the update, it is reported instead.
@@ -121,7 +117,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       const photoNote = r.photosSaved ? `, ${r.photosSaved} photo${r.photosSaved > 1 ? "s" : ""}` : "";
       toast("ok", `${L("progress_entry")} saved: ${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}${photoNote}`);
       if (r.photoErrors.length) toast("error", `Some photos were not saved. ${r.photoErrors.join(". ")}`);
-      await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq", "linear-map", "item-position"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
+      await Promise.all(["progress-locations", "progress-entries", "curve", "activities", "allocations", "boq", "linear-map", "item-position", "measurements"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
       // The 3D space replays the same entries (model, timeline and node summaries).
       await Promise.all([spaceKeys.model(projectId), spaceKeys.timeline(projectId), spaceKeys.nodes(projectId)].map((queryKey) => qc.invalidateQueries({ queryKey })));
       await qc.invalidateQueries({ queryKey: ["projects"] });
@@ -138,7 +134,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   };
   const loading = locations.isLoading || allocations.isLoading;
   const removing = mode === "range" && action === "remove";
-  const needsReason = removing || (mode === "location" && Object.values(rows).some((r) => Number(r.quantity) < 0));
+  const wrong = mode === "location" && here.some((a) => quantityProblem(a, rows[a.id]));
+  const needsReason = removing || (mode === "location" && Object.values(rows).some((q) => Number(q) < 0));
 
   return (
     <Drawer
@@ -149,7 +146,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="record-progress" loading={record.isPending}>
+          <Button variant="primary" type="submit" form="record-progress" loading={record.isPending} disabled={wrong}>
             {uploaded !== null ? `Uploading photos ${Math.round(uploaded * 100)}%` : "Save"}
           </Button>
         </>
@@ -237,10 +234,8 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
               {locationId && here.length === 0 && <p className="text-sm text-muted">No work is placed directly here. Choose a {inSentence(L("location"))} further down.</p>}
               <ul className="space-y-3">
                 {here.map((a) => {
-                  const st = stageState(pack, a);
-                  const r = rows[a.id] ?? { stage: "", quantity: "" };
                   const pct = Number(a.quantity) > 0 ? (Number(a.doneQuantity) / Number(a.quantity)) * 100 : 0;
-                  const set = (patch: Partial<Row>) => setRows((m) => ({ ...m, [a.id]: { ...r, ...patch } }));
+                  const left = decimal.sub(decimal.norm(a.quantity), decimal.norm(a.doneQuantity));
                   return (
                     <li key={a.id} className="rounded-xl border border-line p-4" aria-label={`${a.itemCode} ${a.itemName}`}>
                       <div className="flex items-start justify-between gap-3">
@@ -253,34 +248,9 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                         </span>
                       </div>
                       <ProgressBar value={pct} className="mt-2" />
-                      <p className="mt-1.5 text-[0.8125rem] text-muted">
-                        {L("stage")}: {st.reached ? L(st.reached.key) : L("not_started")}
-                        {!a.category && categoriesOf(pack).length > 0 && (
-                          <span title={`Set a ${inSentence(L("category"))} on the ${L("boq")} screen to record the ${inSentence(L("stage", "many"))} of its work`}>
-                            {" "}
-                            · No {inSentence(L("category"))}
-                          </span>
-                        )}
-                      </p>
-                      {st.next.length === 0 && Number(a.doneQuantity) >= Number(a.quantity) ? (
-                        <p className="mt-2 text-[0.8125rem] font-medium text-ok">Complete</p>
-                      ) : (
-                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field label={`${L("stage")} reached`}>
-                          <Select value={r.stage} onChange={(e) => set({ stage: e.target.value, quantity: "" })} disabled={!st.next.length}>
-                            <option value="">{st.next.length ? "No change" : "All done"}</option>
-                            {st.next.map((s) => (
-                              <option key={s.key} value={s.key}>
-                                {L(s.key)} ({Math.round(s.cum * 100)}%)
-                              </option>
-                            ))}
-                          </Select>
-                        </Field>
-                        <Field label={`Or quantity done${a.unit ? ` (${a.unit})` : ""}`}>
-                          <Input type="number" step="any" value={r.quantity} onChange={(e) => set({ quantity: e.target.value, stage: "" })} disabled={!!r.stage} aria-label={`Quantity done for ${a.itemCode}`} />
-                        </Field>
-                      </div>
-                      )}
+                      <Field label={`Quantity done${a.unit ? ` (${a.unit})` : ""}`} className="mt-3" error={quantityProblem(a, rows[a.id]) ?? undefined} hint={decimal.cmp(left, "0") > 0 ? `${formatQty(left, 4)} left to report` : "Complete. Only a correction can be recorded."}>
+                        <Input type="number" step="any" value={rows[a.id] ?? ""} onChange={(e) => setRows((m) => ({ ...m, [a.id]: e.target.value }))} aria-label={`Quantity done for ${a.itemCode}`} />
+                      </Field>
                     </li>
                   );
                 })}

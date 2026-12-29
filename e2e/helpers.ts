@@ -216,3 +216,11 @@ export async function reportText(page: Page, button: string): Promise<string> {
   const { extractText, getDocumentProxy } = await import("unpdf");
   return (await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true })).text;
 }
+
+/** Types a share of what is left to report on an item of the open progress form: by default, all of it. */
+export async function fillProgress(page: Page, itemCode: string, share = 1) {
+  const input = page.getByLabel(`Quantity done for ${itemCode}`, { exact: true });
+  const item = page.getByRole("listitem").filter({ has: input });
+  const left = Number((await item.getByText(/left to report$/).innerText()).replace(/,|left to report/g, ""));
+  await input.fill(String(Math.round(left * share * 10000) / 10000));
+}

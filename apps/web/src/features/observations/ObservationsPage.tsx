@@ -18,7 +18,7 @@ import { isEstimate, observedRange, observedWork, rangeEffect } from "./observed
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Query keys whose data changes when an observation is accepted (progress moves). */
-const AFFECTED = ["observations", "progress-locations", "progress-entries", "curve", "projects", "item-position", "linear-map", "activities"];
+const AFFECTED = ["observations", "progress-locations", "progress-entries", "curve", "projects", "item-position", "linear-map", "activities", "measurements"];
 
 /**
  * AI observations from Photon (domain model 22): reported vs AI estimate by location, and the review queue.

@@ -3,7 +3,7 @@ import { resolveLabel, type SpaceTimeline } from "@pmis/shared";
 import path from "node:path";
 import { buildingModel, buildingNodeSummary, buildingTimeline, roadModel, roadNodeSummary, roadTimeline } from "../apps/web/src/features/space/fixtures";
 import { formatDate } from "../apps/web/src/lib/format";
-import { buildingTower, importBoq, login, newProject, pick, signInByPhone, spread, uniqueCode, SAMPLES, watchConsole } from "./helpers";
+import { buildingTower, fillProgress, importBoq, login, newProject, pick, SAMPLES, signInByPhone, spread, uniqueCode, watchConsole } from "./helpers";
 import { canvasAtRest, lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
 
 /**
@@ -292,7 +292,7 @@ test.describe("building", () => {
     const swatch = label.locator("span[title]").first();
     const colourBefore = await swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
     await panel(page).getByRole("button", { name: "Record progress" }).click();
-    await page.getByRole("listitem", { name: /^2\.2 / }).getByLabel("Stage reached").selectOption({ label: "Completed (100%)" });
+    await fillProgress(page, "2.2");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/Progress update saved/)).toBeVisible();
     // The panel refreshes once the update is saved.

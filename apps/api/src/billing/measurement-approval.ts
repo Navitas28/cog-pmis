@@ -1,12 +1,13 @@
 import { ConflictException, Injectable, type OnModuleInit } from "@nestjs/common";
 import { type ApprovalStepDef, decimal, measurementCode } from "@pmis/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { type ApprovableRecordType, type ApprovalRequestRef, ApprovalRegistry, type Tx } from "../approvals/approval-registry";
 import { AuditService } from "../common/audit.service";
+import type { Db } from "../common/db.module";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { measurements } from "../db/schema";
-import { approvedTotal, findMeasurement, MEASUREMENT_RECORD } from "./measurements.service";
+import { approvedTotal, checkReported, findMeasurement, MEASUREMENT_RECORD } from "./measurements.service";
 
 /** Maker-checker: one step by a project manager, never the person who measured (ADR 0011). */
 const DEFAULT_STEPS: ApprovalStepDef[] = [{ name: "Project manager", approver: { kind: "role", role: "project_manager" }, minAmount: null }];
@@ -22,6 +23,14 @@ export class MeasurementApproval implements ApprovableRecordType, OnModuleInit {
   readonly labelKey = "measurement";
   readonly module = "measurements" as const;
   readonly defaultSteps = DEFAULT_STEPS;
+  /** The person who measured never checks their own work, also when a colleague submits it for them. */
+  readonly maker = {
+    refusal: "You recorded this measurement, so someone else must check it.",
+    of: async (db: Db | Tx, tenantId: string, recordIds: string[]) => {
+      const rows = await db.select({ id: measurements.id, by: measurements.createdBy }).from(measurements).where(and(inArray(measurements.id, recordIds), eq(measurements.tenantId, tenantId)));
+      return new Map(rows.flatMap((r) => (r.by ? [[r.id, r.by] as const] : [])));
+    },
+  };
 
   constructor(
     private readonly registry: ApprovalRegistry,
@@ -35,6 +44,8 @@ export class MeasurementApproval implements ApprovableRecordType, OnModuleInit {
   async prepareSubmission(ctx: RequestContext, tx: Tx, ref: { projectId: string; recordId: string }) {
     const m = await findMeasurement(tx, ctx.tenantId, ref.projectId, ref.recordId, true);
     if (m.status !== "draft") throw new ConflictException("Only a draft measurement can be submitted");
+    // Checked when it was saved too, but the progress may have been corrected since.
+    await checkReported(tx, ctx.tenantId, m.allocationId, m.quantity, { except: m.id });
     const item = (
       await tx.execute(sql`
         select b.code, b.unit, b.rate::text as rate, n.name as location from allocations a
@@ -59,6 +70,7 @@ export class MeasurementApproval implements ApprovableRecordType, OnModuleInit {
     if (decimal.cmp(await approvedTotal(tx, ctx.tenantId, m.allocationId, m.quantity), "0") < 0) {
       throw new ConflictException("This correction takes more off than has been measured here, so it cannot be approved. Ask for changes instead.");
     }
+    await checkReported(tx, ctx.tenantId, m.allocationId, m.quantity, { except: m.id, approvedOnly: true });
     await tx.update(measurements).set({ status: "approved", decidedAt: new Date() }).where(and(eq(measurements.id, m.id), eq(measurements.tenantId, ctx.tenantId)));
     await this.audit.record(ctx, { action: "measurement_approved", entityType: "measurement", entityId: m.id, after: { approvalRequestId: request.id } }, tx);
   }

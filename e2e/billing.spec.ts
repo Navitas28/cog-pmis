@@ -23,7 +23,7 @@ let shortLine = "";
 let certified = 0;
 let claimed = 0;
 
-test("records a measurement with dimensions; it counts once someone else approves it", async ({ browser }, info) => {
+test("records a measurement by quantity, up to what is reported; it counts once someone else approves it", async ({ browser }, info) => {
   const site = await as(browser, "site@navkar.demo");
   await site.page.getByRole("link", { name: "Measurement book", exact: true }).click();
   await expect(site.page.getByRole("heading", { name: "Measurement book", exact: true })).toBeVisible();
@@ -32,22 +32,32 @@ test("records a measurement with dimensions; it counts once someone else approve
   // Any place but the slab of the last test, which needs it certified above measured as the seed leaves it; the list
   // has no fixed order, so the first place is not always the same.
   const where = dialog.getByLabel("Where");
-  await where.selectOption({ index: (await where.locator("option").allTextContents()).findIndex((t, i) => i > 0 && !t.includes("slabs and beams")) });
+  // The places load after the form opens.
+  await expect(where.locator("option").nth(1)).toBeAttached();
+  for (const [i, t] of (await where.locator("option").allTextContents()).entries()) {
+    if (i === 0 || t.includes("slabs and beams")) continue;
+    await where.selectOption({ index: i });
+    // A place with room: the seed has measured everything reported at some of them.
+    const room = /up to ([\d,.]+)/.exec(await dialog.getByText("is reported here").innerText());
+    if (room && Number(room[1]!.replace(/,/g, "")) >= 3) break;
+  }
+  // No dimensions: a row is a description and a quantity.
+  await expect(dialog.getByLabel("Row 1 length")).toHaveCount(0);
   await dialog.getByLabel("Row 1 description").fill("Two panels");
-  await dialog.getByLabel("Row 1 nos").fill("2");
-  await dialog.getByLabel("Row 1 length").fill("5");
-  await dialog.getByLabel("Row 1 breadth").fill("3");
+  await dialog.getByLabel("Row 1 quantity").fill("99999999");
+  await expect(dialog.getByRole("alert")).toContainText("is reported here");
+  await expect(dialog.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await dialog.getByLabel("Row 1 quantity").fill("3.5");
   await dialog.getByRole("button", { name: "Add a row" }).click();
   await dialog.getByLabel("Row 2 description").fill("Opening");
-  await dialog.getByLabel("Row 2 nos").fill("-1");
-  await dialog.getByLabel("Row 2 length").fill("1.2");
-  await dialog.getByLabel("Row 2 breadth").fill("2.1");
-  await expect(dialog.getByLabel("Total quantity")).toContainText("27.48");
+  await dialog.getByLabel("Row 2 quantity").fill("-1.25");
+  await expect(dialog.getByLabel("Total quantity")).toContainText("2.25");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await site.page.screenshot({ path: info.outputPath("measurement-modal.png") });
   await dialog.getByRole("button", { name: "Save draft" }).click();
 
   await expect(site.page.getByRole("heading", { name: /^Measurement M-\d+$/ })).toBeVisible();
-  await expect(tileValue(site.page, "Quantity")).toContainText("27.48");
+  await expect(tileValue(site.page, "Quantity")).toContainText("2.25");
   await site.page.getByRole("button", { name: "Submit for checking" }).click();
   await expect(site.page.getByRole("status").filter({ hasText: "Waiting for a check" })).toBeVisible();
   // The person who measured cannot approve it.
@@ -66,6 +76,38 @@ test("records a measurement with dimensions; it counts once someone else approve
   await pm.page.screenshot({ path: info.outputPath("measurement.png"), fullPage: true });
   pm.noErrors();
   await pm.page.close();
+});
+
+test("measures a quantity the site reported, from the ready to measure list", async ({ browser }, info) => {
+  const site = await as(browser, "site@navkar.demo");
+  // The building reports by stage, which is never listed; the road reports quantities.
+  await pick(site.page, "Switch project", "SH-17 Widening, km 0 to 24");
+  await site.page.getByRole("link", { name: "Measurement book", exact: true }).click();
+  const list = site.page.getByRole("table", { name: "Ready to measure" });
+  const measure = list.getByRole("button", { name: /^Measure / }).first();
+  const name = (await measure.getAttribute("aria-label"))!;
+  await site.page.screenshot({ path: info.outputPath("ready-to-measure.png"), fullPage: true });
+  await measure.click();
+  const dialog = site.page.getByRole("dialog");
+  // The place and the reported quantity are filled in, and the quantity can be corrected.
+  await expect(dialog.getByLabel("Where")).not.toHaveValue("");
+  await expect(dialog.getByText("is reported here", { exact: false })).toBeVisible();
+  const quantity = dialog.getByLabel("Row 1 quantity");
+  const filled = Number(await quantity.inputValue());
+  expect(filled).toBeGreaterThan(0);
+  await site.page.screenshot({ path: info.outputPath("ready-to-measure-form.png") });
+  await dialog.getByRole("button", { name: "Save draft" }).click();
+  await expect(site.page.getByRole("heading", { name: /^Measurement M-\d+$/ })).toBeVisible();
+  await expect(tileValue(site.page, "Quantity")).toContainText(filled.toLocaleString("en-IN", { maximumFractionDigits: 4 }));
+  // In the book now, so it is not offered again. Deleting the draft gives it back and leaves the data as it was.
+  await site.page.getByRole("link", { name: "Measurement book", exact: true }).click();
+  await expect(site.page.getByRole("heading", { name: "Measurement book", exact: true })).toBeVisible();
+  await expect(site.page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await site.page.getByRole("link", { name: /^M-\d+$/ }).first().click();
+  await site.page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(site.page.getByRole("button", { name, exact: true })).toBeVisible();
+  site.noErrors();
+  await site.page.close();
 });
 
 test("records the customer's certification of the last bill, less than claimed on one line with a reason", async ({ browser }, info) => {

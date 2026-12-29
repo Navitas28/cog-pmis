@@ -140,6 +140,7 @@ export const SYSTEM_LABELS: Record<string, LabelForms> = {
   import: { one: "Import", many: "Imports" },
   ai_accepted: { one: "AI accepted", many: "AI accepted" },
   measurement: { one: "Measurement", many: "Measurements" },
+  ready_to_measure: { one: "Ready to measure", many: "Ready to measure" },
 
   // Project status
   on_track: { one: "On track", many: "On track" },

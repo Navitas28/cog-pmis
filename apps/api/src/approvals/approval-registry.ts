@@ -32,6 +32,16 @@ export interface ApprovableRecordType {
   /** Workflow used by tenants that have not defined their own. */
   readonly defaultSteps: ApprovalStepDef[];
   /**
+   * For records checked by a second person (maker-checker): who made each record. The maker never decides it, whoever
+   * submits it, on top of the submitter, who never decides any request. Left out where only the submitter counts.
+   */
+  readonly maker?: {
+    /** Identity id of the maker per record id; a record without a known maker is left out. */
+    of(db: Db | Tx, tenantId: string, recordIds: string[]): Promise<Map<string, string>>;
+    /** What the maker is told when they try to decide. */
+    refusal: string;
+  };
+  /**
    * Called on submission. Check the record can be submitted, mark it as under approval (so it cannot change while
    * it waits), and describe it. The amount chooses the steps with a minimum amount; null skips those steps.
    */

@@ -135,6 +135,16 @@ describe("measurement book and running bills", () => {
     await app.close();
   });
 
+  it("refuses to measure where no progress is reported, or more than is reported", async () => {
+    const send = (allocationId: string, quantity: string) => site.post(url("/measurements")).send({ allocationId, measuredOn: day(-30), rows: [{ quantity }] });
+    expect((await send(slabsA, "1").expect(409)).body.message).toMatch(/No progress is reported/);
+    const report = (allocationId: string, quantity: number) => site.post(url("/progress-entries")).send({ mode: "allocations", workDate: day(-31), entries: [{ allocationId, quantity }] }).expect(201);
+    await report(slabsA, 60);
+    await report(slabsB, 40);
+    await report(columnsA, 50);
+    expect((await send(slabsB, "41").expect(409)).body.message).toMatch(/Only 40 m3 is reported here, so 41 m3 cannot be measured/);
+  });
+
   it("records measurements with dimensions and counts them only once a checker approves (maker-checker)", async () => {
     // Two panels of 5 x 3: 30 m3.
     const m = (await site.post(url("/measurements")).send({ allocationId: slabsA, measuredOn: day(-30), rows: [{ description: "Panels", nos: "2", length: "5", breadth: "3" }] }).expect(201)).body as Measurement;
@@ -167,6 +177,23 @@ describe("measurement book and running bills", () => {
     expect(pos.allocations.find((a) => a.id === columnsA)!.measuredQuantity).toBe(10);
   });
 
+  it("never lets the person who measured approve it, also when a colleague submits it", async () => {
+    const m = (await pm.post(url("/measurements")).send({ allocationId: columnsA, measuredOn: day(-30), rows: [{ quantity: "3" }] }).expect(201)).body as Measurement;
+    const submit = async () => (await qs.post(url(`/measurements/${m.id}/submit`)).send({}).expect(201)).body as { id: string; waitingOn: { id: string }[] };
+    const req = await submit();
+    const pmId = (await db.query<{ id: string }>("select id from identities where email = 'pm@navkar.demo'")).rows[0]!.id;
+    // Not offered on screen, not asked, and refused by the API for every decision.
+    expect((await pm.get(`/api/v1/approvals/${req.id}`).expect(200)).body).toMatchObject({ canDecide: false, cannotDecideReason: "You recorded this measurement, so someone else must check it." });
+    expect(req.waitingOn.length).toBeGreaterThan(0);
+    expect(req.waitingOn.map((p) => p.id)).not.toContain(pmId);
+    expect((await db.query("select 1 from tasks where entity_id = $1 and assignee_id = $2", [req.id, pmId])).rowCount).toBe(0);
+    for (const action of ["approve", "reject", "request_changes"]) expect((await decide(pm, req.id, action, "Checked").expect(403)).body.message).toMatch(/You recorded this measurement/);
+    await decide(qs, req.id, "approve").expect(403);
+    // Both project managers are out, so an admin was asked. Rejected, so it changes no figure of the tests below.
+    const admin = await loginAs(app, "admin@navkar.demo");
+    await decide(admin, req.id, "reject", "Only a test").expect(200);
+  });
+
   it("keeps payment terms on the contract, set by a project manager", async () => {
     await site.put(url("/payment-terms")).send(TERMS).expect(403);
     const bad = await pm.put(url("/payment-terms")).send({ ...TERMS, retentionRelease: [{ percent: "50", event: "completion" }] }).expect(400);
@@ -187,6 +214,16 @@ describe("measurement book and running bills", () => {
     const beyond = await pm.patch(url(`/bills/${bill1.id}/claims`)).send({ lines: [{ lineId: lineB.id, claimedQuantity: "41" }] }).expect(409);
     expect(beyond.body.message).toMatch(/40 measured/);
     await site.post(url("/bills")).send({ billDate: day(-20) }).expect(403);
+
+    // The person who prepared the bill never approves it, also when a colleague submits it; an admin is asked instead.
+    const byColleague = (await qs.post(url(`/bills/${bill1.id}/submit`)).send({}).expect(201)).body as { id: string; waitingOn: { id: string }[] };
+    expect((await pm.get(`/api/v1/approvals/${byColleague.id}`).expect(200)).body).toMatchObject({ canDecide: false, cannotDecideReason: "You prepared this bill, so someone else must approve it." });
+    const pmId = (await db.query<{ id: string }>("select id from identities where email = 'pm@navkar.demo'")).rows[0]!.id;
+    expect(byColleague.waitingOn.length).toBeGreaterThan(0);
+    expect(byColleague.waitingOn.map((p) => p.id)).not.toContain(pmId);
+    expect((await decide(pm, byColleague.id, "approve").expect(403)).body.message).toMatch(/You prepared this bill/);
+    await decide(await loginAs(app, "admin@navkar.demo"), byColleague.id, "request_changes", "Submit it yourself").expect(200);
+    expect((await bill(bill1.id)).status).toBe("draft");
 
     const req = (await pm.post(url(`/bills/${bill1.id}/submit`)).send({}).expect(201)).body as { id: string; amount: string };
     expect(Number(req.amount)).toBe(110000);
@@ -231,6 +268,7 @@ describe("measurement book and running bills", () => {
     const v = (await pm.post(url("/variations")).send({ title: "More slab", reason: "customer_instruction", lines: [{ kind: "quantity", boqItemId: slabs, quantityChange: "20" }] }).expect(201)).body as { id: string };
     await pm.post(url(`/variations/${v.id}/submit`)).send({}).expect(201);
     slabsC = await allocate(slabs, (await pm.post(url("/locations")).send({ nodeType: "building", name: "Block C", parentId: siteNode }).expect(201)).body.id, 20);
+    await site.post(url("/progress-entries")).send({ mode: "allocations", workDate: day(-11), entries: [{ allocationId: slabsC, quantity: 20 }] }).expect(201);
     await measure(slabsC, "20", day(-10));
 
     let bill2 = (await pm.post(url("/bills")).send({ billDate: day(-5) }).expect(201)).body as Bill;

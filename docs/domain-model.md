@@ -218,7 +218,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | AI estimate | Per allocation, the estimated percent of its latest observation (other than a range observation) that is shown (confidence at or above the project threshold) or accepted, until the site records work dated after its capture day. Compared with reported progress only over work that has one. |
 | Site team | The people on site who record progress; what they record is reported progress. Label key `site_team`, short form "Site" (as in "Site 31.5 pts below AI"). |
 | Review queue | Observations waiting for a person to accept or reject them: shown ones and low-confidence ones. |
-| Measurement | A verified quantity recorded in the measurement book, with dimensions. |
+| Measurement | A verified quantity recorded in the measurement book, never more than is reported at its place (13). |
+| Ready to measure | Quantity reported at an allocation and not in the measurement book yet: a list worked out from progress entries and measurements, never stored. A measurement can start from it, or be recorded without it (13). |
 | Order stage | The buy side of a project: purchase requests, vendor proposals, vendor orders, vendor invoices, vendor payments, other expenses, vendor scope and the vendor progress report. One screen with a tab for each (ADR 0032). |
 | Purchase request | What site needs, raised before anything is ordered: lines naming a BOQ item or a cost code with a quantity. Approved inside the company. Orders placed against it are capped at the approved quantity, line by line. |
 | Vendor proposal | An offer a vendor sent for supply or work, recorded by staff and approved inside the company. It is a single offer. There is no bidding, invitation or comparison (ADR 0032). |
@@ -264,7 +265,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |
 | Approval request | One submission of a record for approval, with the steps copied from the workflow at submission. Pending until every step approves it, or until one step rejects it or asks for changes. Every decision keeps who, when and the comment. |
 | Approval workflow | Per tenant and record type: the ordered steps a submission goes through. Each step names its approver (a role or a person) and may apply only from an amount upward. A tenant without its own workflow uses the record type's default. |
-| Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module; and any admin, whatever the step names (ADR 0011). Never the person who submitted the request, an admin included. Admins are asked (given the task) only when the step names them or nobody it names can decide it. |
+| Approver | Who may decide a step: the named person, or anyone with the named role on the project, provided their role has the approve action on the record's module; and any admin, whatever the step names (ADR 0011). Never the person who submitted the request, an admin included, nor the person who recorded a measurement or prepared a running bill that someone else submitted. Admins are asked (given the task) only when the step names them or nobody it names can decide it. |
 
 ## 4. Tenancy and identity
 
@@ -669,7 +670,8 @@ Violations are flagged.
 
 ### 12.3 Stage-based progress
 
-- Progress can be entered by stage ("Slab cast") and converted to percent by the stage weights of the item's stage list: its category's, or the default list (9.2).
+- The site reports progress as a quantity (or a chainage range on linear work): the progress form has no stages.
+- The API and Photon can also report a stage ("Slab cast"), which is converted to percent by the stage weights of the item's stage list: its category's, or the default list (9.2).
 - Photon reports stages using the same lists, so human and AI values are comparable.
 
 ### 12.4 Variance signals
@@ -720,9 +722,21 @@ Progress is reviewed every period, not only at completion.
 
 ## 13. Measurement and billing
 
-- **Measurement book (MB) entry:** allocation, dimensions (L, B, H, N), computed quantity, location or range, date, measured by, checked by, photos.
+- **Measurement book (MB) entry:** allocation, rows of a description and a quantity, location or range, date, measured by, checked by, photos.
+  The screen takes quantities only; the API still accepts rows with dimensions (L, B, H, N), and older entries keep theirs.
 - Entries go through maker-checker approval.
+  The person who recorded an entry never decides it, also when a colleague submits it (ADR 0011).
+- **Ready to measure:** the measurement book lists, per allocation, the quantity reported less every measurement there that is not rejected (draft and submitted ones count, so the same work is not offered twice).
+  Only work reported as a quantity or a chainage range is listed: a stage reached or an accepted AI percent is a share of the work, not a quantity that can be measured, so "Shuttering" on a slab never offers concrete.
+  Cancelled items are left out.
+  Starting a measurement from the list fills in the place and the quantity as a draft; the person who measures confirms or corrects it, and it is checked like any other.
+  Reported progress never counts as measured by itself.
+- **Never more than reported:** the measurements at an allocation that are not rejected never add up to more than the progress reported there, and nothing is measured where nothing is reported.
+  It is checked when an entry is saved, submitted and approved, because the progress may be corrected in between.
+  Every progress entry counts, one by stage or from the AI with its share of the quantity, so work reported by stage is measured directly, outside the list.
+  A correction (negative total) is always allowed, and gives room again once it is approved.
 - **Running bill (upstream):** selects approved measurements since the last bill, applies rates, deductions (retention, advance recovery, tax), and produces a bill for the customer.
+  - The bill is approved inside the company before it goes to the customer, never by the person who prepared it, also when a colleague submits it (ADR 0011).
   - Bills are **cumulative**: each line shows up-to-previous, this bill and up-to-date quantity and amount.
     The amount payable is up-to-date minus up-to-previous, so a customer correction on an earlier bill flows through automatically.
   - Each line holds **claimed quantity** and **certified quantity**.

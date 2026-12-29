@@ -10,8 +10,7 @@ import type { ClientInvoice } from "@/features/order/types";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney, formatQty, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { AllocationRow, BillStatus, BillSummary, Measurement, MeasurementRow, PaymentTerms } from "@/lib/types";
-import { usePhoneWidth } from "@/lib/use-phone-width";
+import type { AllocationRow, BillStatus, BillSummary, Measurement, MeasurementRow, PaymentTerms, ReadyToMeasure } from "@/lib/types";
 
 export const MEASUREMENT_STATUS: Record<Measurement["status"], { label: string; tone: "neutral" | "brand" | "ok" | "bad" }> = {
   draft: { label: "Draft", tone: "neutral" },
@@ -49,53 +48,43 @@ export function termsText(t: PaymentTerms): string {
 
 // ---------- Measurement ----------
 
-interface RowDraft extends MeasurementRow {
+interface RowDraft {
   id: number;
-  mode: "dims" | "qty";
+  description: string;
+  quantity: string;
 }
 let rowId = 0;
-const toDraft = (r: MeasurementRow): RowDraft => ({
-  ...r,
-  id: rowId++,
-  mode: r.quantity !== undefined && [r.nos, r.length, r.breadth, r.height].every((d) => d === undefined) ? "qty" : "dims",
-});
-const cleanRow = (r: RowDraft): MeasurementRow => {
-  const t = (v?: string) => (v === undefined || v.trim() === "" ? undefined : v.trim());
-  const base = { description: t(r.description) };
-  return r.mode === "qty"
-    ? { ...base, quantity: t(r.quantity) }
-    : {
-        ...base,
-        nos: t(r.nos),
-        length: t(r.length),
-        breadth: t(r.breadth),
-        height: t(r.height),
-      };
-};
+const newRow = (r: Partial<Omit<RowDraft, "id">> = {}): RowDraft => ({ id: rowId++, description: "", quantity: "", ...r });
+/** An entry recorded with dimensions, before they left the form, opens with the quantity they multiply to. */
+const toDraft = (r: MeasurementRow): RowDraft => newRow({ description: r.description ?? "", quantity: measurementRowQuantity(r) });
+const cleanRow = (r: RowDraft): MeasurementRow => ({ description: r.description.trim() || undefined, quantity: r.quantity.trim() });
 const rowQty = (r: RowDraft): string | null => {
   try {
-    const clean = cleanRow(r);
-    if (r.mode === "dims" && [clean.nos, clean.length, clean.breadth, clean.height].every((d) => d === undefined)) return null;
-    if (r.mode === "qty" && clean.quantity === undefined) return null;
-    return measurementRowQuantity(clean);
+    return r.quantity.trim() === "" ? null : measurementRowQuantity(cleanRow(r));
   } catch {
     return null;
   }
 };
 
 /**
- * Records or edits a measurement book entry: where, when, and rows of dimensions (multiplied) or quantities. A
- * deduction is a row with negative nos; a negative total is a correction and needs a note.
+ * Records or edits a measurement book entry: where, when, and rows of quantities. Only places with reported progress
+ * are offered, up to what is reported and not measured yet (the API refuses more). A deduction is a negative row; a
+ * negative total is a correction and needs a note.
  */
-/** The dimension columns of a measurement row, with their headings. */
-const DIMENSIONS = [
-  ["nos", "Nos"],
-  ["length", "Length"],
-  ["breadth", "Breadth"],
-  ["height", "Height"],
-] as const;
-
-export function MeasurementModal({ projectId, existing, onClose, onSaved }: { projectId: string; existing?: Measurement; onClose: () => void; onSaved?: (m: Measurement) => void }) {
+export function MeasurementModal({
+  projectId,
+  existing,
+  from,
+  onClose,
+  onSaved,
+}: {
+  projectId: string;
+  existing?: Measurement;
+  /** Reported work to start from: fills in the place and the quantity, both still editable. */
+  from?: ReadyToMeasure;
+  onClose: () => void;
+  onSaved?: (m: Measurement) => void;
+}) {
   const L = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
@@ -103,9 +92,23 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
     queryKey: ["allocations", projectId],
     queryFn: () => api.get<AllocationRow[]>(`/projects/${projectId}/allocations`),
   });
-  const [allocationId, setAllocationId] = useState(existing?.allocationId ?? "");
+  // The same list as the measurement book, for what is already measured or waiting at each place.
+  const booked = useQuery({
+    queryKey: ["measurements", projectId],
+    queryFn: () => api.get<Measurement[]>(`/projects/${projectId}/measurements`),
+  });
+  const bookedAt = useMemo(() => {
+    const at = new Map<string, string>();
+    for (const m of booked.data ?? []) {
+      // As the API counts it: a correction gives room only once approved.
+      if (m.id === existing?.id || m.status === "rejected" || (m.status !== "approved" && decimal.cmp(m.quantity, "0") < 0)) continue;
+      at.set(m.allocationId, decimal.add(at.get(m.allocationId) ?? "0", m.quantity));
+    }
+    return at;
+  }, [booked.data, existing?.id]);
+  const [allocationId, setAllocationId] = useState(existing?.allocationId ?? from?.allocationId ?? "");
   const [measuredOn, setMeasuredOn] = useState(existing?.measuredOn ?? todayIso());
-  const [rows, setRows] = useState<RowDraft[]>(() => (existing?.rows.length ? existing.rows.map(toDraft) : [{ id: rowId++, mode: "dims" }]));
+  const [rows, setRows] = useState<RowDraft[]>(() => (existing?.rows.length ? existing.rows.map(toDraft) : [newRow(from ? { quantity: from.readyQuantity } : {})]));
   const [note, setNote] = useState(existing?.note ?? "");
   const allocation = allocations.data?.find((a) => a.id === allocationId);
   const total = useMemo(() => {
@@ -113,6 +116,12 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
     return q.some((v) => v === null) ? null : decimal.sum(q as string[]);
   }, [rows]);
   const correction = total !== null && decimal.cmp(total, "0") < 0;
+  /** Places with reported work, or with a measurement to correct; the entry's own place always stays in the list. */
+  const places = (allocations.data ?? []).filter((a) => a.id === allocationId || decimal.cmp(a.doneQuantity, "0") > 0 || bookedAt.has(a.id));
+  const reported = allocation ? decimal.norm(allocation.doneQuantity) : "0";
+  const inBook = bookedAt.get(allocationId) ?? "0";
+  const left = decimal.sub(reported, inBook);
+  const tooMuch = !!allocation && !!booked.data && total !== null && !correction && decimal.cmp(total, left) > 0;
 
   const save = useMutation({
     mutationFn: () => {
@@ -134,9 +143,8 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
     onError: (e) => toast("error", e.message),
   });
   const set = (id: number, patch: Partial<RowDraft>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  const valid = allocationId && measuredOn && total !== null && decimal.cmp(total, "0") !== 0 && (!correction || note.trim().length >= 3);
+  const valid = allocationId && measuredOn && total !== null && decimal.cmp(total, "0") !== 0 && (!correction || note.trim().length >= 3) && !tooMuch;
   const unit = allocation?.unit ?? existing?.unit ?? "";
-  const phone = usePhoneWidth();
 
   return (
     <Modal
@@ -158,10 +166,10 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
     >
       <div className="space-y-5">
         <div className="grid gap-4 md:grid-cols-[1fr_12rem]">
-          <Field label={`${L("boq_item")} at ${inSentence(L("location"))}`}>
+          <Field label={`${L("boq_item")} at ${inSentence(L("location"))}`} hint={`Only work with reported ${inSentence(L("progress"))} is listed.`}>
             <Select aria-label="Where" value={allocationId} onChange={(e) => setAllocationId(e.target.value)}>
               <option value="">Choose the work measured</option>
-              {(allocations.data ?? []).map((a) => (
+              {places.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.itemCode} {a.itemName} - {a.locationName}
                   {a.layer ? ` (${L(a.layer)})` : ""}
@@ -177,175 +185,54 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
           </Field>
         </div>
 
+        {allocation && booked.data && (
+          <p className={`rounded-xl border px-4 py-3 text-sm ${tooMuch ? "border-red-200 bg-red-50 text-red-800" : "border-brand-200 bg-brand-50"}`} role={tooMuch ? "alert" : undefined}>
+            {formatQty(reported, 4)} {unit} is reported here and {formatQty(inBook, 4)} is already in the {inSentence(L("measurement_book"))}, so{" "}
+            {decimal.cmp(left, "0") > 0 ? `up to ${formatQty(left, 4)} ${unit} can be measured` : "no more can be measured"}.
+            {tooMuch && ` Lower the quantity, or record the ${inSentence(L("progress"))} first.`}
+          </p>
+        )}
+
         <div>
           <p className="mb-2 text-sm font-medium">Rows</p>
-          {phone ? (
-            // On a phone each row is a card: the seven columns of the table do not fit across.
-            <div className="rounded-xl border border-line">
-              <ul>
-                {rows.map((r, i) => {
-                  const q = rowQty(r);
-                  return (
-                    <li key={r.id} aria-label={`Row ${i + 1}`} className="space-y-2 border-b border-line p-3">
-                      <div className="flex items-center gap-2">
-                        <Input
-                          aria-label={`Row ${i + 1} description`}
-                          placeholder={i === 0 ? "For example: Wall A" : ""}
-                          value={r.description ?? ""}
-                          maxLength={200}
-                          onChange={(e) => set(r.id, { description: e.target.value })}
-                        />
-                        <Select aria-label={`Row ${i + 1} entry`} className="w-36 shrink-0" value={r.mode} onChange={(e) => set(r.id, { mode: e.target.value as RowDraft["mode"] })}>
-                          <option value="dims">Dimensions</option>
-                          <option value="qty">Quantity</option>
-                        </Select>
-                        {rows.length > 1 && (
-                          <Button size="sm" variant="ghost" className="shrink-0 px-2" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>
-                            <Trash2 className="size-4" />
-                          </Button>
-                        )}
-                      </div>
-                      {r.mode === "dims" ? (
-                        <div className="grid grid-cols-4 gap-2">
-                          {DIMENSIONS.map(([k, label]) => (
-                            <label key={k} className="block text-[0.75rem] text-muted">
-                              {label}
-                              <Input
-                                aria-label={`Row ${i + 1} ${k}`}
-                                inputMode="decimal"
-                                className="mt-1 w-full px-2 text-right tabular"
-                                value={r[k] ?? ""}
-                                placeholder={k === "nos" ? "1" : undefined}
-                                onChange={(e) => set(r.id, { [k]: e.target.value })}
-                              />
-                            </label>
-                          ))}
-                        </div>
-                      ) : (
-                        <Input aria-label={`Row ${i + 1} quantity`} inputMode="decimal" className="text-right tabular" value={r.quantity ?? ""} onChange={(e) => set(r.id, { quantity: e.target.value })} />
-                      )}
-                      {r.mode === "dims" && (
-                        <p className="flex justify-between text-sm">
-                          <span className="text-muted">Quantity</span>
-                          <span className={`tabular ${q !== null && decimal.cmp(q, "0") < 0 ? "text-bad" : ""}`}>{q === null ? "-" : formatQty(q, 4)}</span>
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="flex items-center justify-between gap-3 bg-slate-50/60 px-3 py-2.5">
-                <Button size="sm" onClick={() => setRows((rs) => [...rs, { id: rowId++, mode: "dims" }])}>
-                  <Plus className="size-4" /> Add a row
-                </Button>
-                <p className="text-sm font-semibold" aria-label="Total quantity">
-                  <span className={`tabular ${correction ? "text-bad" : ""}`}>{total === null ? "-" : formatQty(total, 4)}</span> <span className="text-xs font-normal text-muted">{unit}</span>
-                </p>
-              </div>
-            </div>
-          ) : (
-          <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-[0.8125rem] text-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Description</th>
-                  <th className="px-3 py-2 font-medium">Entry</th>
-                  <th className="px-3 py-2 text-right font-medium">Nos</th>
-                  <th className="px-3 py-2 text-right font-medium">Length</th>
-                  <th className="px-3 py-2 text-right font-medium">Breadth</th>
-                  <th className="px-3 py-2 text-right font-medium">Height</th>
-                  <th className="px-3 py-2 text-right font-medium">Quantity</th>
-                  <th className="w-0 px-2 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => {
-                  const q = rowQty(r);
-                  const dim = (k: "nos" | "length" | "breadth" | "height") => (
-                    <td className="px-2 py-1.5">
-                      <Input
-                        aria-label={`Row ${i + 1} ${k}`}
-                        inputMode="decimal"
-                        className="w-20 text-right tabular"
-                        value={r[k] ?? ""}
-                        // An empty number counts as one; the placeholder says so where it is typed.
-                        placeholder={k === "nos" && r.mode === "dims" ? "1" : undefined}
-                        disabled={r.mode === "qty"}
-                        onChange={(e) => set(r.id, { [k]: e.target.value })}
-                      />
-                    </td>
-                  );
-                  return (
-                    <tr key={r.id} className="border-t border-line">
-                      <td className="px-2 py-1.5">
-                        <Input
-                          aria-label={`Row ${i + 1} description`}
-                          placeholder={i === 0 ? "For example: Wall A" : ""}
-                          value={r.description ?? ""}
-                          maxLength={200}
-                          onChange={(e) => set(r.id, { description: e.target.value })}
-                        />
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Select
-                          aria-label={`Row ${i + 1} entry`}
-                          className="w-36"
-                          value={r.mode}
-                          onChange={(e) =>
-                            set(r.id, {
-                              mode: e.target.value as RowDraft["mode"],
-                            })
-                          }
-                        >
-                          <option value="dims">Dimensions</option>
-                          <option value="qty">Quantity</option>
-                        </Select>
-                      </td>
-                      {dim("nos")}
-                      {dim("length")}
-                      {dim("breadth")}
-                      {dim("height")}
-                      <td className="px-2 py-1.5 text-right">
-                        {r.mode === "qty" ? (
-                          <Input
-                            aria-label={`Row ${i + 1} quantity`}
-                            inputMode="decimal"
-                            className="ml-auto w-24 text-right tabular"
-                            value={r.quantity ?? ""}
-                            onChange={(e) => set(r.id, { quantity: e.target.value })}
-                          />
-                        ) : (
-                          <span className={`tabular ${q !== null && decimal.cmp(q, "0") < 0 ? "text-bad" : ""}`}>{q === null ? "-" : formatQty(q, 4)}</span>
-                        )}
-                      </td>
-                      <td className="px-2 py-1.5">
-                        {rows.length > 1 && (
-                          <Button size="sm" variant="ghost" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>
-                            <Trash2 className="size-4" />
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-line bg-slate-50/60">
-                  <td colSpan={6} className="px-3 py-2.5">
-                    <Button size="sm" onClick={() => setRows((rs) => [...rs, { id: rowId++, mode: "dims" }])}>
-                      <Plus className="size-4" /> Add a row
+          <div className="rounded-xl border border-line">
+            <ul>
+              {rows.map((r, i) => (
+                <li key={r.id} aria-label={`Row ${i + 1}`} className="flex items-center gap-2 border-b border-line p-3">
+                  <Input
+                    aria-label={`Row ${i + 1} description`}
+                    placeholder={i === 0 ? "Description, for example: Wall A" : "Description"}
+                    className="min-w-0 flex-1"
+                    value={r.description}
+                    maxLength={200}
+                    onChange={(e) => set(r.id, { description: e.target.value })}
+                  />
+                  <Input
+                    aria-label={`Row ${i + 1} quantity`}
+                    placeholder="Quantity"
+                    inputMode="decimal"
+                    className="w-28 shrink-0 text-right tabular sm:w-36"
+                    value={r.quantity}
+                    onChange={(e) => set(r.id, { quantity: e.target.value })}
+                  />
+                  {rows.length > 1 && (
+                    <Button size="sm" variant="ghost" className="shrink-0 px-2" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>
+                      <Trash2 className="size-4" />
                     </Button>
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-semibold" aria-label="Total quantity">
-                    <span className={`tabular ${correction ? "text-bad" : ""}`}>{total === null ? "-" : formatQty(total, 4)}</span> <span className="text-xs font-normal text-muted">{unit}</span>
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-center justify-between gap-3 bg-slate-50/60 px-3 py-2.5">
+              <Button size="sm" onClick={() => setRows((rs) => [...rs, newRow()])}>
+                <Plus className="size-4" /> Add a row
+              </Button>
+              <p className="text-sm font-semibold" aria-label="Total quantity">
+                <span className={`tabular ${correction || tooMuch ? "text-bad" : ""}`}>{total === null ? "-" : formatQty(total, 4)}</span> <span className="text-xs font-normal text-muted">{unit}</span>
+              </p>
+            </div>
           </div>
-          )}
-          <p className="mt-2 text-[0.8125rem] text-muted">Nos is how many identical pieces (empty counts as 1); dimensions left empty are not counted. Choose Quantity under Entry to type a total instead. A deduction, such as an opening, is a row with negative nos.</p>
+          <p className="mt-2 text-[0.8125rem] text-muted">Type the quantity measured in each row. A deduction, such as an opening, is a row with a negative quantity.</p>
         </div>
 
         <Field label="Note" hint={correction ? "A correction (negative total) needs a note." : "Optional."}>

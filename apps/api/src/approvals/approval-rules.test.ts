@@ -29,6 +29,14 @@ describe("stepsForAmount", () => {
 });
 
 describe("decisionRefusal", () => {
+  it("refuses the maker of a maker-checker record someone else submitted, an admin included", () => {
+    const maker = { id: "m", refusal: "You made this" };
+    const by = (identityId: string, role: "project_manager" | "admin") => decisionRefusal({ approverRole: "project_manager", approverId: null }, { identityId, access: access(role), projectMember: true }, "a", { module: "boq", maker });
+    expect(by("m", "project_manager")).toBe("You made this");
+    expect(by("m", "admin")).toBe("You made this");
+    expect(by("other", "project_manager")).toBeNull();
+  });
+
   const step = { approverRole: "project_manager", approverId: null };
   const access = (key: "admin" | "project_manager" | "site_engineer") => ({ role: { key, name: null, system: true }, ...SYSTEM_ROLES[key] });
   const actor = { identityId: "b", access: access("project_manager"), projectMember: true };

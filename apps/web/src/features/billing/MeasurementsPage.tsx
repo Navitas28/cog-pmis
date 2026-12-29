@@ -9,8 +9,9 @@ import { useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate, formatQty } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
-import type { Measurement } from "@/lib/types";
+import type { Measurement, ReadyToMeasure } from "@/lib/types";
 import { MEASUREMENT_STATUS, MeasurementModal, placeOf } from "./billing-ui";
+import { ReadyToMeasureCard } from "./ReadyToMeasureCard";
 
 type Filter = "all" | Measurement["status"];
 
@@ -24,7 +25,8 @@ export function MeasurementsPage() {
   });
   const navigate = useNavigate();
   const canRecord = useAccess().can("measurements", "create");
-  const [recording, setRecording] = useState(false);
+  /** The open form: a blank one, or one started from reported work. */
+  const [recording, setRecording] = useState<{ from?: ReadyToMeasure } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
 
   if (list.isLoading) return <PageLoading />;
@@ -36,10 +38,10 @@ export function MeasurementsPage() {
   return (
     <Page
       title={L("measurement_book")}
-      subtitle={`Verified quantities with dimensions. Each ${inSentence(L("measurement"))} counts once someone other than the person who measured approves it.`}
+      subtitle={`Verified quantities, up to what is reported. Each ${inSentence(L("measurement"))} counts once someone other than the person who measured approves it.`}
       actions={
         canRecord && (
-          <Button variant="primary" onClick={() => setRecording(true)}>
+          <Button variant="primary" onClick={() => setRecording({})}>
             <Plus className="size-4" /> Record {inSentence(L("measurement"))}
           </Button>
         )
@@ -51,6 +53,8 @@ export function MeasurementsPage() {
         <StatTile tone="blue" label="Waiting for check" value={count("submitted")} valueTone={count("submitted") ? "warn" : undefined} sub={`In the checker's tasks`} />
         <StatTile tone="peach" label="Drafts" value={count("draft")} sub="Not submitted yet" />
       </div>
+
+      <ReadyToMeasureCard projectId={projectId} onMeasure={canRecord ? (from) => setRecording({ from }) : undefined} />
 
       <Card>
         <CardHeader
@@ -128,7 +132,8 @@ export function MeasurementsPage() {
       {recording && (
         <MeasurementModal
           projectId={projectId}
-          onClose={() => setRecording(false)}
+          from={recording.from}
+          onClose={() => setRecording(null)}
           onSaved={(m) =>
             navigate({
               to: "/projects/$projectId/measurements/$measurementId",

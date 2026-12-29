@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { importBoq, login, newProject, roadStretches, siteToday, spread, SAMPLES, watchConsole, uniqueCode, pick } from "./helpers";
+import { fillProgress, importBoq, login, newProject, pick, roadStretches, SAMPLES, siteToday, spread, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Day 4 acceptance: Photon posts an observation that disagrees with site progress through the public API,
@@ -33,7 +33,7 @@ test("building: a Photon observation that disagrees with the site is reviewed an
   await row("Tower 1").getByRole("button", { name: "Expand" }).click();
   await row("Floor 1").hover();
   await row("Floor 1").getByRole("button", { name: "Record progress at Floor 1" }).click();
-  await page.getByRole("listitem", { name: /^2\.2 / }).getByLabel("Stage reached").selectOption({ label: "Completed (100%)" });
+  await fillProgress(page, "2.2");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Progress update saved/)).toBeVisible();
 

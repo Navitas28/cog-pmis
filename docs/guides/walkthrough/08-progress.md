@@ -8,7 +8,7 @@ routes:
 
 ## Goal
 
-Prove that progress is recorded by stage or by quantity, with photos, and that every update is a new entry that never overwrites an earlier one.
+Prove that progress is recorded by quantity, with photos, and that every update is a new entry that never overwrites an earlier one.
 
 ## Role
 
@@ -22,12 +22,12 @@ Have one JPEG photo taken with a phone (with location on) at hand.
 1. Click "Progress" in the project menu.
 2. Click "Record progress update".
 3. Leave "Date of work" at today and choose "Floor 1" under "Location".
-4. For an item with a category (for example a "Structure" item from [step 06b](06b-categories-and-stages.md)), choose a stage under "Stage reached".
-5. For another item, type a quantity under "Or quantity done", for example 12.5.
+4. For one item, type a quantity under "Quantity done", for example 10.
+5. For another item, type 12.5.
 6. Click "Add photos" and add the phone photo.
 7. Click "Save".
 8. In "Progress by location", hover "Floor 1" and click the "+" button ("Record progress at Floor 1").
-9. For the same quantity item, type 5 and click "Save".
+9. For the item with 12.5, type 5 and click "Save".
 10. Record once more at "Floor 1": type -2 for the same item, fill "Reason for the correction *" (for example "Double counted on Monday") and click "Save".
 11. Click the "Floor 1" row.
 12. Click the photo thumbnail in the update.
@@ -36,9 +36,8 @@ Have one JPEG photo taken with a phone (with location on) at hand.
 
 - The drawer is titled "Record progress update" with the line "Each update is added to the history; nothing is overwritten."
 - "Location" lists only locations that have work assigned under them.
-- Each item at the location shows its code and name, "done / total" with its unit, a bar, and "Stage:" with the stage reached ("Not started" at first).
-- "Stage reached" offers only the stages after the one reached, each with its cumulative share, for example "Shuttering (20%)" and "Reinforcement (50%)"; an item with no category offers "Started (50%)" and "Completed (100%)" and says "No category".
-- Choosing a stage greys out "Or quantity done" for that item, and typing a quantity clears the stage.
+- Each item at the location shows its code and name, "done / total" with its unit, a bar, and "Quantity done" with what is left to report.
+- The form has no stages.
 - After saving, a toast says "Progress update saved: 2 entries, 1 photo".
 - The tiles read "Achieved", "Planned by today" ("From the active baseline"), "Ahead or behind" in points and "Latest update" with your name and "Floor 1".
 - The "S-curve" card shows planned and achieved lines.
@@ -48,9 +47,9 @@ Have one JPEG photo taken with a phone (with location on) at hand.
 
 ## Checks
 
-- The quantity item now has three entries (+12.5, +5 and -2), and its "done / total" in the drawer reads 15.5.
+- The item with 12.5 now has three entries (+12.5, +5 and -2), and its "done / total" in the drawer reads 15.5.
 - The first two entries are still there after the correction: nothing was edited or replaced.
-- Typing more than the quantity left is refused with "... only N ... is left to report".
+- Typing more than the quantity left, or a correction of more than is reported, shows the reason under the field in red and "Save" stays disabled.
 - A negative quantity without a reason is not sent: the reason field is required.
 - "Date of work" does not accept a date after today.
 - On "Schedule", the activity linked to that floor's work now has an actual start and its "Done vs planned" moved.
@@ -60,7 +59,7 @@ Have one JPEG photo taken with a phone (with location on) at hand.
 ## Why
 
 - Reported progress is the sum of its entries, never an editable field; a correction is a new entry with a reason ([domain model 12.2](../../domain-model.md#122-progress-entry)).
-- A stage is turned into a quantity by the stage weights of the item's category ([domain model 12.3](../../domain-model.md#123-stage-based-progress)); Company settings > "Progress stages" lists them ([step 06b](06b-categories-and-stages.md)).
+- Progress is typed as a quantity; a stage that comes in over the API is turned into a quantity by the stage weights of the item's category ([domain model 12.3](../../domain-model.md#123-stage-based-progress)); Company settings > "Progress stages" lists them ([step 06b](06b-categories-and-stages.md)).
 - Percentages are weighted by value, so a floor holding more BOQ value moves its tower more.
 - Progress is refused while a BOQ item it touches has no quantity or no unit ([ADR 0026](../../adr/0026-project-import-and-data-gaps.md)).
 - Time and position come from the photo's own data, not from the browser.

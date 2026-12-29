@@ -10,6 +10,7 @@ import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
 import { measurements } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
+import { billLineOrder } from "./bill-math";
 
 /** Record type key of a measurement book entry in the approval engine. The record id is the measurement id. */
 export const MEASUREMENT_RECORD = "measurement";
@@ -39,6 +40,30 @@ export interface MeasurementView {
   createdAt: string;
   submittedAt: string | null;
   decidedAt: string | null;
+}
+
+/** Work reported as a quantity that is not in the measurement book yet, at one allocation (domain model 13). */
+export interface ReadyToMeasure {
+  allocationId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  locationName: string;
+  /** The location's parent, to tell apart places with the same name. */
+  locationParent: string | null;
+  layer: string | null;
+  fromChainage: string | null;
+  toChainage: string | null;
+  /** Reported as a quantity or a chainage range; progress by stage and accepted AI percents are left out. */
+  reportedQuantity: string;
+  /** Approved measurements. */
+  measuredQuantity: string;
+  /** Measurements still in draft or waiting for the checker. */
+  waitingQuantity: string;
+  /** Reported less measured and waiting: always more than zero. */
+  readyQuantity: string;
+  /** Latest date of work reported here. */
+  lastWorkDate: string;
 }
 
 type Conn = Db | Tx;
@@ -98,7 +123,7 @@ export async function findMeasurement(db: Conn, tenantId: string, projectId: str
 }
 
 /**
- * The measurement book (domain model 13): verified quantities per allocation with dimensions. Anyone on the project
+ * The measurement book (domain model 13): verified quantities per allocation, never more than is reported there. Anyone on the project
  * records and submits entries; a checker approves them through the approval engine (maker-checker, ADR 0011), and
  * only approved entries count as measured. Approved entries are never edited: a correction is a new entry.
  */
@@ -122,6 +147,57 @@ export class MeasurementsService {
     );
   }
 
+  /**
+   * Reported work that is not in the measurement book yet, per allocation. Worked out on every read, never stored: a
+   * draft, submitted or approved measurement takes its quantity off, and a rejected or deleted one gives it back.
+   * A stage or an accepted AI percent is a share of the work and not a measurable quantity, so those entries do not count.
+   */
+  async ready(ctx: RequestContext, projectId: string): Promise<ReadyToMeasure[]> {
+    await this.access.get(ctx, projectId);
+    const res = await this.db.execute(sql`
+      with reported as (
+        select allocation_id, max(work_date)::text as last_work_date,
+               -- Never more than the reported total, which a correction of any kind may have brought down.
+               least(sum(quantity), coalesce(sum(quantity) filter (where stage is null and (source <> 'ai_accepted' or from_chainage is not null)), 0)) as q
+        from progress_entries where project_id = ${projectId} and tenant_id = ${ctx.tenantId} group by allocation_id
+      ), booked as (
+        select allocation_id, coalesce(sum(quantity) filter (where status = 'approved'), 0) as measured,
+               coalesce(sum(quantity) filter (where status in ('draft', 'submitted')), 0) as waiting
+        from measurements where project_id = ${projectId} and tenant_id = ${ctx.tenantId} group by allocation_id
+      )
+      select a.id, b.code, b.name, b.unit, n.name as location_name, pn.name as location_parent, a.layer, a.from_chainage::text as from_chainage, a.to_chainage::text as to_chainage,
+             r.last_work_date, r.q::text as reported, coalesce(m.measured, 0)::text as measured, coalesce(m.waiting, 0)::text as waiting
+      from reported r
+      join allocations a on a.id = r.allocation_id and a.tenant_id = ${ctx.tenantId}
+      join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
+      join location_nodes n on n.id = a.location_node_id and n.tenant_id = a.tenant_id
+      left join location_nodes pn on pn.id = n.parent_id and pn.tenant_id = a.tenant_id
+      left join booked m on m.allocation_id = a.id
+      where b.status <> 'cancelled' and r.q > coalesce(m.measured, 0) + coalesce(m.waiting, 0)
+    `);
+    const rows = (res.rows as Record<string, string | null>[]).map((r) => {
+      const [reported, measured, waiting] = [r.reported, r.measured, r.waiting].map((v) => decimal.norm(v!)) as [string, string, string];
+      return {
+        allocationId: r.id!,
+        code: r.code!,
+        itemCode: r.code!,
+        itemName: r.name!,
+        unit: r.unit ?? null,
+        locationName: r.location_name!,
+        locationParent: r.location_parent ?? null,
+        layer: r.layer ?? null,
+        fromChainage: r.from_chainage === null ? null : decimal.norm(r.from_chainage!),
+        toChainage: r.to_chainage === null ? null : decimal.norm(r.to_chainage!),
+        reportedQuantity: reported,
+        measuredQuantity: measured,
+        waitingQuantity: waiting,
+        readyQuantity: decimal.sub(reported, decimal.add(measured, waiting)),
+        lastWorkDate: r.last_work_date!,
+      };
+    });
+    return billLineOrder(rows).map(({ code: _code, ...r }) => r);
+  }
+
   async get(ctx: RequestContext, projectId: string, id: string): Promise<MeasurementView> {
     await this.access.get(ctx, projectId);
     if (!isUuid(id)) throw new NotFoundException("Measurement not found");
@@ -134,6 +210,7 @@ export class MeasurementsService {
     notInFuture(input, (await this.access.get(ctx, projectId)).timezone);
     const id = await this.db.transaction(async (tx) => {
       await this.checkAllocation(tx, ctx, projectId, input);
+      await checkReported(tx, ctx.tenantId, input.allocationId, measurementQuantity(input.rows));
       // Serialise numbering per project.
       await tx.execute(sql`select id from projects where id = ${projectId} and tenant_id = ${ctx.tenantId} for update`);
       const next = Number(((await tx.execute(sql`select coalesce(max(number), 0) + 1 as n from measurements where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows[0] as { n: number }).n);
@@ -152,6 +229,7 @@ export class MeasurementsService {
     await this.db.transaction(async (tx) => {
       const m = await this.draft(ctx, tx, projectId, id);
       await this.checkAllocation(tx, ctx, projectId, input);
+      await checkReported(tx, ctx.tenantId, input.allocationId, measurementQuantity(input.rows), { except: m.id });
       const set = this.values(input);
       await tx.update(measurements).set(set).where(and(eq(measurements.id, m.id), eq(measurements.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "update", entityType: "measurement", entityId: m.id, before: m, after: set }, tx);
@@ -223,4 +301,39 @@ function notInFuture(input: MeasurementInput, timezone: string) {
 export async function approvedTotal(db: Conn, tenantId: string, allocationId: string, extra = "0") {
   const res = await db.execute(sql`select coalesce(sum(quantity), 0)::text as q from measurements where allocation_id = ${allocationId} and tenant_id = ${tenantId} and status = 'approved'`);
   return decimal.add(decimal.norm((res.rows[0] as { q: string }).q), extra);
+}
+
+/**
+ * Refuses a measurement of more than the progress reported at its allocation (domain model 13). Every entry counts as
+ * reported, one by stage or from the AI with its share of the quantity. What the other measurements there take is left
+ * out of the room: the approved ones, and the drafts and submitted ones unless only the approved count (on approval).
+ * A correction (a negative quantity) is never refused here. Locks the allocation, so two people cannot both use the
+ * same room.
+ */
+export async function checkReported(tx: Tx, tenantId: string, allocationId: string, quantity: string, opts: { except?: string; approvedOnly?: boolean } = {}) {
+  if (decimal.cmp(quantity, "0") <= 0) return;
+  // Not a full row lock: progress entries refer to the allocation and must not wait on it.
+  await tx.execute(sql`select id from allocations where id = ${allocationId} and tenant_id = ${tenantId} for no key update`);
+  const row = (
+    await tx.execute(sql`
+      select b.unit,
+             (select coalesce(sum(pe.quantity), 0) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id)::text as reported,
+             -- A pending correction gives no room until it is approved.
+             (select coalesce(sum(case when m.status = 'approved' then m.quantity else greatest(m.quantity, 0) end), 0) from measurements m
+              where m.allocation_id = a.id and m.tenant_id = a.tenant_id
+                and m.status in (${opts.approvedOnly ? sql`'approved'` : sql`'approved', 'submitted', 'draft'`})
+                ${opts.except ? sql`and m.id <> ${opts.except}` : sql``})::text as booked
+      from allocations a join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
+      where a.id = ${allocationId} and a.tenant_id = ${tenantId}
+    `)
+  ).rows[0] as { unit: string | null; reported: string; booked: string };
+  const [reported, booked] = [decimal.norm(row.reported), decimal.norm(row.booked)];
+  const room = decimal.sub(reported, booked);
+  if (decimal.cmp(quantity, room) <= 0) return;
+  const unit = row.unit ? ` ${row.unit}` : "";
+  if (decimal.cmp(reported, "0") <= 0) throw new ConflictException("No progress is reported for this work, so it cannot be measured. Record its progress first.");
+  if (decimal.cmp(booked, "0") === 0) throw new ConflictException(`Only ${reported}${unit} is reported here, so ${quantity}${unit} cannot be measured. Record the progress first or lower the quantity.`);
+  throw new ConflictException(
+    `${reported}${unit} is reported here and ${booked}${unit} is already in the measurement book, so ${decimal.cmp(room, "0") > 0 ? `only ${room}${unit} more` : "no more"} can be measured. Record the progress first or lower the quantity.`,
+  );
 }

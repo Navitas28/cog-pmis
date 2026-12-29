@@ -32,6 +32,7 @@ const OLD_MATRIX: Record<string, OldRule> = {
   "AuthController.logout": "public",
   "AuthController.me": "any",
   "MeasurementsController.list": "any",
+  "MeasurementsController.ready": "any",
   "MeasurementsController.create": "any",
   "MeasurementsController.get": "any",
   "MeasurementsController.update": "any",

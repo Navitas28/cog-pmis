@@ -80,3 +80,16 @@ Under the default workflows (one "Project manager" step for BOQ, variations, mea
   A submitter sees the people asked under "Waiting for".
 - **Refusals** name the admin as the alternative: "Only a project manager on this project or an admin can decide this step.", "Only the named approver or an admin can decide this step.".
 - The rule lives in `isApprover` (`apps/api/src/approvals/approval-rules.ts`); who is asked lives in `approvers` (`approvals.service.ts`).
+
+## Amendment 2026-12-29 - the maker of a record never decides it
+
+The submitter was the only person kept from deciding a request.
+Anyone with edit on the measurement book may submit a colleague's draft, so the person who measured could approve their own measurement when somebody else submitted it, against ADR 0013.
+The same held for a running bill prepared by one project manager and submitted by another.
+
+- A record type may name the **maker** of its records (`maker` in `ApprovableRecordType`).
+  The maker never decides the request, whoever submitted it, an admin included: they get no task, are not listed under "Waiting for", and the API refuses them with the record type's own message.
+- Every step needs an approver other than the submitter and the maker, or the submission is refused. Admins count, as before.
+- Measurements name the person who recorded them, and running bills the person who prepared them. Other record types name nobody, so only their submitter is kept out, as before.
+- The maker is read from the record when it is needed, so requests already waiting follow the rule too, without a migration.
+- On a project with two project managers, a bill prepared by one and submitted by the other goes to an admin. Submitting it oneself leaves the other project manager to approve it.

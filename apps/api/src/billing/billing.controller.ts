@@ -28,6 +28,13 @@ export class MeasurementsController {
     return this.measurements.create(ctx, projectId, parseInput(measurementInput, body));
   }
 
+  /** Reported quantities not in the measurement book yet, to start measurements from. */
+  @Get("ready")
+  @Permission("measurements", "view")
+  ready(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.measurements.ready(ctx, projectId);
+  }
+
   @Get(":id")
   @Permission("measurements", "view")
   @Redact({ "": "measurement" })

@@ -1,8 +1,9 @@
 import { ConflictException, Injectable, type OnModuleInit } from "@nestjs/common";
 import { type ApprovalStepDef, decimal } from "@pmis/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { type ApprovableRecordType, type ApprovalRequestRef, ApprovalRegistry, type Tx } from "../approvals/approval-registry";
 import { AuditService } from "../common/audit.service";
+import type { Db } from "../common/db.module";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { runningBills } from "../db/schema";
@@ -23,6 +24,14 @@ export class BillApproval implements ApprovableRecordType, OnModuleInit {
   readonly labelKey = "running_bill";
   readonly module = "bills" as const;
   readonly defaultSteps = DEFAULT_STEPS;
+  /** The person who prepared the bill never approves it, also when a colleague submits it for them. */
+  readonly maker = {
+    refusal: "You prepared this bill, so someone else must approve it.",
+    of: async (db: Db | Tx, tenantId: string, recordIds: string[]) => {
+      const rows = await db.select({ id: runningBills.id, by: runningBills.createdBy }).from(runningBills).where(and(inArray(runningBills.id, recordIds), eq(runningBills.tenantId, tenantId)));
+      return new Map(rows.flatMap((r) => (r.by ? [[r.id, r.by] as const] : [])));
+    },
+  };
 
   constructor(
     private readonly registry: ApprovalRegistry,
