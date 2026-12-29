@@ -42,6 +42,7 @@ describe("the dictionary", () => {
       ["Which statutory approvals are waiting for approval?", "statutory_approvals", { waiting: true, ...w }],
       ["how many government approvals are not submitted", "statutory_approvals", { status: "not_submitted", ...w }],
       ["show approved NOCs on SH17-W", "statutory_approvals", { status: "approved", project: "s" }],
+      ["show submitted NOCs", "statutory_approvals", { status: "submitted", ...w }],
       ["Show overdue statutory approvals in all projects", "statutory_approvals", { overdue: true, project: "all" }],
       ["which variations are pending and what is their value", "variations", { status: "submitted", ...w }],
       ["show rejected observations", "ai_observations", { status: "rejected", ...w }],
