@@ -135,6 +135,25 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
+  // Cortex Analyst (ADR 0044): every system role; its answers hold only what the role sees.
+  "AssistantController.ask": "any",
+  "AssistantController.models": "any",
+  "AssistantController.questions": "any",
+  // Its conversations (ADR 0045): each person only their own, checked in the service; usage for an admin only, likewise.
+  "AssistantController.conversations": "any",
+  "AssistantController.conversation": "any",
+  "AssistantController.deleteConversation": "any",
+  "AssistantController.usage": "any",
+  // The daily report and daily notes (ADR 0041): everyone who sees progress reads, everyone who records it writes.
+  "DailyReportController.report": "any",
+  "DailyReportController.pdf": "any",
+  "DailyReportController.series": "any",
+  "DailyReportController.notes": "any",
+  "DailyReportController.save": "any",
+  "DailyReportController.remove": "any",
+  "DailyReportController.startPhotos": "any",
+  "DailyReportController.completePhotos": "any",
+  "DailyReportController.removePhoto": "any",
   // Removing a party nobody uses (ADR 0035): company settings, which only admins may change.
   "LookupsController.removeParty": ["admin"],
   // Taking a wrong payment back (needs delete on running bills).
@@ -233,6 +252,38 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "SnagsController.uploads": "any",
   "SnagsController.complete": "any",
   "SnagsController.photo": "any",
+  // Design files (ADR 0043). The project manager does everything; the site engineer only looks. The service adds the
+  // rule that nobody decides a version they uploaded, and that a frozen design does not change.
+  "DesignController.overview": "any",
+  "DesignController.createFolder": ["project_manager"],
+  "DesignController.renameFolder": ["project_manager"],
+  "DesignController.deleteFolder": ["project_manager"],
+  "DesignController.startFile": ["project_manager"],
+  "DesignController.file": "any",
+  "DesignController.update": ["project_manager"],
+  "DesignController.remove": ["project_manager"],
+  "DesignController.startVersion": ["project_manager"],
+  "DesignController.complete": ["project_manager"],
+  "DesignController.content": "any",
+  "DesignController.derived": "any",
+  "SpacePlansController.list": "any",
+  "SpacePlansController.mappingOf": "any",
+  "SpacePlansController.saveMapping": ["project_manager"],
+  "SpacePlansController.addRegion": ["project_manager"],
+  "SpacePlansController.removeRegion": ["project_manager"],
+  "SpacePlansController.updateVersion": ["project_manager"],
+  "SpacePlansController.place": ["project_manager"],
+  "SpacePlansController.fromDrawing": ["project_manager"],
+  "SpacePlansController.remove": ["project_manager"],
+  "DesignController.atNode": "any",
+  "DesignController.setNodes": ["project_manager"],
+  "DesignController.derive": ["project_manager"],
+  "DesignController.review": ["project_manager"],
+  "DesignController.approve": ["project_manager"],
+  "DesignController.reject": ["project_manager"],
+  "DesignController.clientReject": ["project_manager"],
+  "DesignController.freeze": ["project_manager"],
+  "DesignController.reopen": ["project_manager"],
   "ExportsController.boq": "any",
   "ExportsController.allocations": "any",
   "ExportsController.activities": "any",
@@ -309,7 +360,7 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "TasksController.create": "any",
   "TasksController.get": "any",
   "ProjectsController.setCustomer": ["project_manager"],
-  // Statutory approvals (ADR 0044): everyone views; project managers and site engineers upload and verify.
+  // Statutory approvals (ADR 0046): everyone views; project managers and site engineers upload and verify.
   "StatutoryController.list": "any",
   "StatutoryController.create": ["project_manager", "site_engineer"],
   "StatutoryController.update": ["project_manager", "site_engineer"],

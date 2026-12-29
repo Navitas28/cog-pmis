@@ -258,6 +258,12 @@ export class TasksService {
     }
   }
 
+  /** Changes a managed task's details while it is open, for the feature that owns it; a closed or cancelled task stays as it is. */
+  async changeIfOpen(tx: Tx, ctx: RequestContext, taskId: string, changes: TaskChanges) {
+    const res = await tx.execute(sql`select 1 from tasks where id = ${taskId} and tenant_id = ${ctx.tenantId} and status = 'open'`);
+    if (res.rows.length) await this.change(tx, ctx.tenantId, taskId, changes, ctx.identityId);
+  }
+
   /**
    * Closes open tasks as done, in `tx`, for the feature that owns them (a decided approval step, a snag fixed or closed),
    * with a task audit entry for each. Tasks that are not open are left alone. Callers check who may.
@@ -407,6 +413,7 @@ export class TasksService {
       if (!t) throw new NotFoundException("Task not found");
       if (t.managed_by === "approval") throw new ConflictException("An approval task closes when the step is decided. Open the approval to decide it.");
       if (t.managed_by === "snag") throw new ConflictException("This task follows its record: mark it fixed, close it or send it back there.");
+      if (t.managed_by === "design") throw new ConflictException("This task follows its design file: review, approve or reject the version there.");
       if (t.status === "cancelled") throw new ConflictException("This task was cancelled and stays on record as it is");
       const mayEdit = can(ctx.access, "tasks", "edit");
       const { status, ...details } = input;

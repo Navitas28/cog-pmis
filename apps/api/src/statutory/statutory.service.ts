@@ -61,10 +61,10 @@ const DOCUMENT_SELECT = sql`
   ) nx on true`;
 
 /**
- * Statutory approvals of a project and the documents behind them (domain model 16.1, ADR 0044).
+ * Statutory approvals of a project and the documents behind them (domain model 16.2, ADR 0046).
  * Documents are uploaded straight to object storage with signed links (ADR 0008), checked by their bytes, and then
  * verified or rejected by a second person: whoever uploaded a document never decides on it.
- * Notifications (ADR 0044): reviewers hear of a submitted document, its uploader of the decision, and everyone on the
+ * Notifications (ADR 0046): reviewers hear of a submitted document, its uploader of the decision, and everyone on the
  * project of an approval granted. A deleted document takes its notifications with it.
  */
 @Injectable()
@@ -378,7 +378,7 @@ export class StatutoryService implements OnModuleInit, OnModuleDestroy {
   /**
    * Removes uploads that were never completed, with any bytes that reached storage.
    * A housekeeping job for every company at once, so the list is not filtered by tenant: each row's delete is, by
-   * its own tenant (ADR 0044, as `MediaService.sweepPending`). No request reaches it, so no company sees another's rows.
+   * its own tenant (ADR 0046, as `MediaService.sweepPending`). No request reaches it, so no company sees another's rows.
    */
   async sweepUploading(olderThan = new Date(Date.now() - UPLOADING_TTL_MS)) {
     const stale = await this.db

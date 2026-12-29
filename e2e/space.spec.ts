@@ -7,6 +7,12 @@ import { buildingTower, importBoq, login, newProject, pick, signInByPhone, sprea
 import { canvasAtRest, lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
 
 /**
+ * Time for a long scene test, in seconds as measured on an ordinary CI runner. The scene is drawn in software, so a
+ * slower runner takes up to half as long again: a test that needed 2.2 minutes on one run needed 3.2 on another.
+ */
+const SLOW = (seconds: number) => Math.round(seconds * 1.7) * 1000;
+
+/**
  * The 3D project space (ADR 0027, plan 3d-space-phase-a): flows on the seeded projects and on new ones, then
  * screenshots at fixed camera presets. The space projects in playwright.config.ts run Chrome with software WebGL
  * (SwiftShader), so frames are the same pixels on any machine; terrain tiles come from e2e/fixtures/terrain.
@@ -82,7 +88,7 @@ async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string
 test.describe("building", () => {
   // Each step redraws in software WebGL; on a busy machine a click can take seconds, so these flows get more time.
   test("from the overview to a floor: the figures match the overview's, and the panel's sections", async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(SLOW(150));
     const noErrors = watchConsole(page);
     await login(page);
     await pick(page, "Switch project", /^Whitefield Residences/);
@@ -130,7 +136,7 @@ test.describe("building", () => {
   });
 
   test("colour modes, the time slider and the table", async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(SLOW(150));
     const noErrors = watchConsole(page);
     await login(page);
     const id = await projectId(page, BUILDING);
@@ -174,7 +180,7 @@ test.describe("building", () => {
   });
 
   test("the URL keeps the node, mode, view and time across a reload, and back steps out", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     await login(page);
     const id = await projectId(page, BUILDING);
@@ -214,13 +220,15 @@ test.describe("building", () => {
   });
 
   test("edit model: a tower's footprint step shows the other towers, named in the map's legend", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     await login(page);
     await pick(page, "Switch project", /^Whitefield Residences/);
     await page.getByTitle("Open Tower 2 in 3D").click();
     await waitForSpace(page);
     await expect(panelHeading(page)).toHaveText("Tower 2");
+    // Every tower has its outline, so nothing is offered as missing.
+    await expect(page.getByTestId("space-add-columns")).toHaveCount(0);
     await page.getByTestId("space-edit-model").click();
     const setup = page.getByTestId("building-setup");
     await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Closed outline");
@@ -233,7 +241,7 @@ test.describe("building", () => {
   });
 
   test("a new building: the setup wizard draws the footprint, builds the model, and progress recorded from the panel colours the floor", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(SLOW(180));
     const noErrors = watchConsole(page);
     const code = uniqueCode("B3D");
     await login(page);
@@ -295,13 +303,33 @@ test.describe("building", () => {
     // The floor's label in the scene shows the new figure, in the new colour.
     await expect(label).toContainText(reported.replace(/\.0%$/, "%"));
     await expect.poll(() => swatch.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(colourBefore);
+
+    // Towers added later have no outline: the view counts them and offers to add them.
+    const space = (await (await page.request.get(`/api/v1/projects/${id}/space`)).json()) as { nodes: { name: string; parentId: string | null }[] };
+    const parentId = space.nodes.find((n) => n.name === "Tower 1")!.parentId;
+    const addTower = async (name: string, code: string) => {
+      const res = await page.request.post(`/api/v1/projects/${id}/locations`, { data: { parentId, nodeType: "tower", name, code } });
+      expect(res.ok(), await res.text()).toBe(true);
+    };
+    const add = page.getByTestId("space-add-columns");
+    await addTower("Tower 2", "T-ADD-2");
+    await page.reload();
+    await expect(add).toHaveText("1 tower not placed - add");
+    await add.click();
+    await expect(setup.getByRole("complementary", { name: "Footprint" })).toContainText("Outline of Tower 2");
+    await setup.getByRole("button", { name: "Close setup" }).click();
+    await addTower("Tower 3", "T-ADD-3");
+    await page.reload();
+    await expect(add).toHaveText("2 towers not placed - add");
+    await add.click();
+    await expect(setup.getByRole("heading", { name: "Which tower?" })).toBeVisible();
     noErrors();
   });
 });
 
 test.describe("road", () => {
   test("layers, peel, the section cut over the seeded correction in last month's frame and today's, and fly-along", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     const tiles = await serveTerrainFixtures(page);
     await login(page);
@@ -360,7 +388,7 @@ test.describe("road", () => {
   });
 
   test("a new road with an imported alignment: the cross-section is set and the corridor is built", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     const tiles = await serveTerrainFixtures(page);
     const code = uniqueCode("R3D");
@@ -390,7 +418,7 @@ test.describe("road", () => {
 });
 
 test("a role without BOQ view sees the BOQ tab say so, not zero work", async ({ page, browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(SLOW(120));
   const noErrors = watchConsole(page);
   await login(page, "admin@navkar.demo");
   const id = await projectId(page, BUILDING);
@@ -448,6 +476,8 @@ test.describe("screenshots @tablet", () => {
     await page.route(/\/api\/v1\/projects\/[^/]+\/space(\?.*)?$/, (route) => route.fulfill(json(road ? roadModel : buildingModel)));
     await page.route(/\/api\/v1\/projects\/[^/]+\/space\/timeline(\?.*)?$/, (route) => route.fulfill(json(road ? roadTimeline : buildingTimeline)));
     await page.route(/\/api\/v1\/projects\/[^/]+\/space\/nodes\/[^/?]+(\?.*)?$/, (route) => route.fulfill(json(road ? roadNodeSummary : buildingNodeSummary)));
+    // The fixtures' project id is not a real one, so the plans request of a building has to be answered here too.
+    await page.route(/\/api\/v1\/projects\/[^/]+\/space\/plans(\?.*)?$/, (route) => route.fulfill(json({ placements: [], referencePoints: [] })));
     const id = await projectId(page, code);
     const q = new URLSearchParams(params).toString();
     await page.goto(`/projects/${id}/space${q ? `?${q}` : ""}`);

@@ -3,6 +3,7 @@ import { BUILDING_PACK, INVALID_FOOTPRINT, ROAD_PACK, spaceModelSchema, type Spa
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, loginAs } from "./helpers";
+import { fakePlacement } from "./placement-fixture";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
@@ -127,8 +128,9 @@ describe("3D space model", () => {
     const url = `/api/v1/projects/${b.id}/space/buildings/${b.tower}`;
     await pm.put(url).send(answers(b.levelIds["Ground floor"]!)).expect(200);
     // Floor 2 comes from a CAD plan, taller than typical; Floor 3 from an IFC model without elevations yet.
-    await db.query(`update node_shapes set source = 'dxf', base_elevation_m = 6.6, height_m = 4.5 where node_id = $1`, [b.levelIds["Floor 2"]]);
-    await db.query(`update node_shapes set source = 'ifc', base_elevation_m = null, height_m = null where node_id = $1`, [b.levelIds["Floor 3"]]);
+    const plan = await fakePlacement(db, b.id, b.tower);
+    await db.query(`update node_shapes set source = 'dxf', placement_id = $2, base_elevation_m = 6.6, height_m = 4.5 where node_id = $1`, [b.levelIds["Floor 2"], plan]);
+    await db.query(`update node_shapes set source = 'ifc', placement_id = $2, base_elevation_m = null, height_m = null where node_id = $1`, [b.levelIds["Floor 3"], plan]);
 
     const moved = rect(77.61, 12.91, 0.0003, 0.0003);
     const m = spaceModelSchema.parse(
@@ -154,8 +156,9 @@ describe("3D space model", () => {
     const b = await building(["Basement 2", "Basement 1", "Ground floor", "Floor 1", "Floor 2"]);
     const url = `/api/v1/projects/${b.id}/space/buildings/${b.tower}`;
     await pm.put(url).send(answers(b.levelIds["Ground floor"]!)).expect(200);
-    await db.query(`update node_shapes set source = 'dxf', base_elevation_m = -4, height_m = 4 where node_id = $1`, [b.levelIds["Basement 1"]]);
-    await db.query(`update node_shapes set source = 'dxf', base_elevation_m = 3.6, height_m = 5 where node_id = $1`, [b.levelIds["Floor 1"]]);
+    const plan = await fakePlacement(db, b.id, b.tower);
+    await db.query(`update node_shapes set source = 'dxf', placement_id = $2, base_elevation_m = -4, height_m = 4 where node_id = $1`, [b.levelIds["Basement 1"], plan]);
+    await db.query(`update node_shapes set source = 'dxf', placement_id = $2, base_elevation_m = 3.6, height_m = 5 where node_id = $1`, [b.levelIds["Floor 1"], plan]);
     const m = spaceModelSchema.parse((await pm.put(url).send(answers(b.levelIds["Ground floor"]!)).expect(200)).body);
     const shape = (name: string) => m.nodes.find((n) => n.name === name)!.shape!;
     expect(["Basement 2", "Basement 1", "Ground floor", "Floor 1", "Floor 2"].map((n) => [shape(n).source, shape(n).baseElevationM, shape(n).heightM])).toEqual([
@@ -198,7 +201,7 @@ describe("3D space model", () => {
     expect((await model(pm, b.id)).nodes.every((n) => n.shape === null)).toBe(true);
 
     await pm.put(`/api/v1/projects/${b.id}/space/buildings/${b.tower}`).send(answers(b.levelIds["Ground floor"]!)).expect(200);
-    await db.query(`update node_shapes set source = 'ifc' where node_id = $1`, [b.tower]);
+    await db.query(`update node_shapes set source = 'ifc', placement_id = $2 where node_id = $1`, [b.tower, await fakePlacement(db, b.id, b.tower)]);
     expect((await put(b.tower, answers(b.levelIds["Ground floor"]!)).expect(409)).body.message).toBe("The shape of Tower 1 comes from an imported IFC file and is not regenerated");
 
     // Site staff see the model of their project but cannot change it.

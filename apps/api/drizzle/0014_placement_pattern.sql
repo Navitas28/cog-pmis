@@ -1,0 +1,1 @@
+ALTER TABLE "model_placements" ADD COLUMN "region_pattern" text DEFAULT '{label}' NOT NULL;

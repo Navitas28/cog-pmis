@@ -31,6 +31,7 @@ export const ENTITY_TYPES = {
   client_order: { module: "client_orders", labelKey: "client_order" },
   client_invoice: { module: "client_invoices", labelKey: "client_invoice" },
   snag: { module: "snags", labelKey: "snag" },
+  design_file: { module: "design", labelKey: "design_file" },
   task: { module: "tasks", labelKey: "task" },
 } as const satisfies Record<string, { module: ModuleKey; labelKey: string }>;
 export type EntityType = keyof typeof ENTITY_TYPES;
@@ -63,8 +64,9 @@ export const TASK_HAND_STATUSES = ["open", "done"] as const;
 /**
  * The feature that made a task and keeps it in step; it is locked against changes by hand (ADR 0022). approval: closes
  * with the decision. period: a recovery action, changed in the period review but closed by its owner. snag: follows its snag.
+ * design: a review or rework task of a design file version, which follows the version.
  */
-export const TASK_MANAGERS = ["approval", "period", "snag"] as const;
+export const TASK_MANAGERS = ["approval", "period", "snag", "design"] as const;
 export type TaskManager = (typeof TASK_MANAGERS)[number];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
@@ -126,7 +128,7 @@ export const NOTIFICATION_EMAIL_DEFAULTS: Record<NotificationKind, boolean> = {
 /**
  * Channels a notification goes out on besides the app. In-app notifications are kept as the record of what was sent,
  * with one exception: the notifications of a deleted statutory approval or document are deleted with it, so none
- * opens a link to nothing (ADR 0044). WhatsApp is not built yet (docs/shortcuts.md).
+ * opens a link to nothing (ADR 0046). WhatsApp is not built yet (docs/shortcuts.md).
  */
 export const NOTIFICATION_CHANNELS = ["email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];

@@ -1,5 +1,5 @@
 /**
- * Statutory approvals (domain model 16.1, ADR 0044): the government approvals and NOCs a project needs, and the
+ * Statutory approvals (domain model 16.2, ADR 0046): the government approvals and NOCs a project needs, and the
  * documents behind each, verified by a second person. Shared by the API and the web app.
  */
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { isoDate } from "./billing.js";
 
 /**
  * Where an approval stands with its authority. Follows its documents (not submitted, submitted, in review) until the
- * authority answers; approved and rejected are set by people (ADR 0044).
+ * authority answers; approved and rejected are set by people (ADR 0046).
  */
 export const STATUTORY_APPROVAL_STATUSES = ["not_due", "not_submitted", "submitted", "in_review", "approved", "rejected"] as const;
 export type StatutoryApprovalStatus = (typeof STATUTORY_APPROVAL_STATUSES)[number];

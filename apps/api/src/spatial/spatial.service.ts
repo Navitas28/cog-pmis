@@ -7,6 +7,7 @@ import type { RequestContext } from "../common/request-context";
 import { jsonOrNull } from "../common/row-values";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { projectAlignment } from "./project-alignment";
+import { SpaceModelService } from "../space/model.service";
 
 /**
  * Where a project is (domain model 18, ADR 0009): the site as a point or boundary, and for linear projects the
@@ -18,6 +19,7 @@ export class SpatialService {
     @InjectDb() private readonly db: Db,
     private readonly access: ProjectAccessService,
     private readonly audit: AuditService,
+    private readonly models: SpaceModelService,
   ) {}
 
   async get(ctx: RequestContext, projectId: string) {
@@ -55,10 +57,14 @@ export class SpatialService {
     const g = input.geometry ? JSON.stringify(input.geometry) : null;
     if (g) await this.assertValid(g);
     const before = await this.db.execute(sql`select ST_AsGeoJSON(geom) as g from projects where id = ${projectId} and tenant_id = ${ctx.tenantId}`);
-    await this.db.execute(sql`
-      update projects set geom = ${g === null ? sql`null` : sql`ST_SetSRID(ST_GeomFromGeoJSON(${g}), 4326)`}
-      where id = ${projectId} and tenant_id = ${ctx.tenantId}
-    `);
+    await this.db.transaction((tx) =>
+      this.models.keepingPlans(ctx, tx, projectId, () =>
+        tx.execute(sql`
+          update projects set geom = ${g === null ? sql`null` : sql`ST_SetSRID(ST_GeomFromGeoJSON(${g}), 4326)`}
+          where id = ${projectId} and tenant_id = ${ctx.tenantId}
+        `),
+      ),
+    );
     await this.audit.record(ctx, {
       action: "set_site_geometry",
       entityType: "project",

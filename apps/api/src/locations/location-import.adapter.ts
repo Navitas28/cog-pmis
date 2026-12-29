@@ -6,6 +6,7 @@ import { alignments, locationNodes } from "../db/schema";
 import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "../imports/adapter";
 import { uuidArray } from "../imports/sql";
 import { projectAlignment } from "../spatial/project-alignment";
+import { SpaceModelService } from "../space/model.service";
 
 /** A node as the rules see it: the record, or the record with the row's changes. */
 interface NodeState {
@@ -35,6 +36,8 @@ const PLAIN = ["code", "name", "nodeType", "fromChainage", "toChainage", "side"]
 @RegisterImportAdapter()
 export class LocationImportAdapter implements ImportAdapter {
   readonly entity = "location_node" as const;
+
+  constructor(private readonly models: SpaceModelService) {}
 
   async load(scope: ImportScope, db: DbOrTx): Promise<ExistingRecord[]> {
     const custom = scope.definition.fields.filter((f) => f.custom);
@@ -217,6 +220,11 @@ export class LocationImportAdapter implements ImportAdapter {
   }
 
   async revert(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void> {
+    // Deleting or moving buildings can move the 3D origin.
+    await this.models.keepingPlans(scope.ctx, tx, scope.project!.id, () => this.undo(scope, tx, records));
+  }
+
+  private async undo(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void> {
     // Restore first, so a node the import moved under a created one is back in place before that one goes. Codes
     // and other fields come back before any move, so a parent renamed by the same batch is found by its old code.
     for (const u of records.updated) {

@@ -1,5 +1,5 @@
 /**
- * Demo statutory approvals (domain model 16.1, ADR 0044): the usual government approvals of a building and a road
+ * Demo statutory approvals (domain model 16.2, ADR 0046): the usual government approvals of a building and a road
  * project, a few with documents in each state. The documents' bytes are small generated PDFs, stored after the seed
  * transaction commits (`storeStatutoryFiles`).
  */
@@ -97,7 +97,7 @@ const ROAD: DemoApproval[] = [
   },
 ];
 
-/** The demo registers, by vertical; a test checks that each status matches its documents (domain model 16.1). */
+/** The demo registers, by vertical; a test checks that each status matches its documents (domain model 16.2). */
 export const DEMO_STATUTORY = { building: BUILDING, road: ROAD } as const;
 
 export interface SeededFile {

@@ -20,6 +20,8 @@ import { Modal } from "@/components/overlay";
 import { Badge, Button, ErrorNote, PageLoading } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { useThread } from "@/features/collaboration/hooks";
+import { designDerivedUrl, DesignStatusBadge } from "@/features/design/design-ui";
+import type { DesignNodeFile } from "@/features/design/types";
 import { NewTaskModal } from "@/features/collaboration/tasks-ui";
 import { RecordProgressDrawer } from "@/features/progress/RecordProgressDrawer";
 import { api } from "@/lib/api";
@@ -50,7 +52,9 @@ export interface NodePanelProps {
 }
 
 const TABS = ["progress", "boq", "schedule", "photon", "tasks"] as const;
-type Tab = (typeof TABS)[number];
+/** The Drawings tab is added for a role that can see design files. */
+const ALL_TABS = [...TABS, "drawings"] as const;
+type Tab = (typeof ALL_TABS)[number];
 const SLIDE_MS = 320;
 
 /**
@@ -90,6 +94,13 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
   const [recording, setRecording] = useState(false);
   const [tasking, setTasking] = useState(false);
   const setThread = useThread();
+  const canDrawings = can("design", "view");
+  const nodeId = summary?.node.id;
+  const drawings = useQuery({
+    queryKey: ["design-node", projectId, nodeId],
+    queryFn: () => api.get<DesignNodeFile[]>(`/projects/${projectId}/design/files?node=${nodeId}`),
+    enabled: canDrawings && !!nodeId,
+  });
 
   if (!summary) {
     return (
@@ -135,8 +146,9 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
     schedule: view.schedule.state === "ready" ? view.schedule.rows.length : null,
     photon: view.photon.state === "hidden" || view.photon.openCount === 0 ? null : view.photon.openCount,
     tasks: view.tasks.openTasks || null,
+    drawings: drawings.data?.length || null,
   };
-  const tabLabel: Record<Tab, string> = { progress: L("progress"), boq: L("boq"), schedule: L("schedule"), photon: "Photon", tasks: L("task", "many") };
+  const tabLabel: Record<Tab, string> = { progress: L("progress"), boq: L("boq"), schedule: L("schedule"), photon: "Photon", tasks: L("task", "many"), drawings: L("drawing", "many") };
   const canRecord = can("progress", "create");
   // A comment on the location needs to see locations, as its count does.
   const canComment = can("locations", "view");
@@ -156,13 +168,14 @@ function PanelBody({ summary, loading, error, onRetry, projectId, vertical, sett
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Figures view={view} />
-        <Tabs tab={tab} onTab={setTab} labels={tabLabel} counts={counts} critical={view.schedule.critical} />
+        <Tabs tab={tab} onTab={setTab} tabs={canDrawings ? ALL_TABS : TABS} labels={tabLabel} counts={counts} critical={view.schedule.critical} />
         <div role="tabpanel" id={`node-panel-${tab}`} aria-labelledby={`node-tab-${tab}`} className="px-5 pb-6 pt-4">
           {tab === "progress" && <ProgressTab view={view} summary={summary} />}
           {tab === "boq" && <BoqTab view={view} projectId={projectId} />}
           {tab === "schedule" && <ScheduleTab view={view} projectId={projectId} />}
           {tab === "photon" && <PhotonTab view={view} projectId={projectId} />}
           {tab === "tasks" && <TasksTab view={view} projectId={projectId} onComment={comment} />}
+          {tab === "drawings" && <DrawingsTab projectId={projectId} files={drawings.data} loading={drawings.isLoading} error={drawings.error} />}
         </div>
       </div>
 
@@ -302,11 +315,13 @@ function Tile({
 function Tabs({
   tab,
   onTab,
+  tabs,
   labels,
   counts,
   critical,
 }: {
   tab: Tab;
+  tabs: readonly Tab[];
   onTab: (t: Tab) => void;
   labels: Record<Tab, string>;
   counts: Record<Tab, number | null>;
@@ -317,7 +332,7 @@ function Tabs({
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = stepIn(TABS, tab, step);
+    const next = stepIn(tabs, tab, step);
     onTab(next);
     refs.current[next]?.focus();
   };
@@ -328,7 +343,7 @@ function Tabs({
       onKeyDown={onKeyDown}
       className="sticky top-0 z-10 mt-5 flex gap-1 border-b border-line bg-white/95 px-4 backdrop-blur"
     >
-      {TABS.map((t) => {
+      {tabs.map((t) => {
         const on = t === tab;
         return (
           <button
@@ -743,5 +758,40 @@ function TaskModal({ projectId, locationId, onClose }: { projectId: string; loca
         onClose();
       }}
     />
+  );
+}
+
+/** The design files linked to this location or to anything below it (plan slice 4): the latest version of each. */
+function DrawingsTab({ projectId, files, loading, error }: { projectId: string; files: DesignNodeFile[] | undefined; loading: boolean; error: unknown }) {
+  const L = useLabels();
+  if (loading) return <p className="py-6 text-center text-xs text-muted">Loading</p>;
+  if (error) return <p className="rounded-xl border border-dashed border-line px-4 py-4 text-center text-xs text-muted">{error instanceof Error ? error.message : "Could not load"}</p>;
+  if (!files?.length)
+    return <p className="rounded-xl border border-dashed border-line px-4 py-4 text-center text-xs text-muted">No {inSentence(L("drawing", "many"))} are linked here. Link a file from its page in {L("design")}.</p>;
+  return (
+    <ul aria-label={L("drawing", "many")} className="space-y-2">
+      {files.map((f) => (
+        <li key={f.id}>
+          <Link
+            to="/projects/$projectId/design/$fileId"
+            params={{ projectId, fileId: f.id }}
+            className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 transition-colors hover:border-brand-200 hover:bg-brand-50/50"
+          >
+            {f.hasThumbnail ? (
+              <img src={designDerivedUrl(projectId, f.id, f.latestVersionId, "thumbnail")} alt="" loading="lazy" className="size-12 shrink-0 rounded border border-line bg-white object-contain" />
+            ) : (
+              <span className="size-12 shrink-0 rounded border border-dashed border-line" aria-hidden />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-ink">{f.name}</span>
+              <span className="block truncate text-xs text-muted">
+                {f.code}, {f.linkedTo.map((n) => n.name).join(", ")}
+              </span>
+            </span>
+            <DesignStatusBadge status={f.status} />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

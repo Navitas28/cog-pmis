@@ -1,10 +1,10 @@
-# ADR 0044 - Statutory approvals
+# ADR 0046 - Statutory approvals
 
 Date: 2026-12-21. Status: accepted.
 Amended 2026-12-22: the status follows the documents (the first version left it entirely to people).
 Amended 2026-12-23 after review: uploads go to a separate key, replaced documents are settled, and the delete and complete steps are safe against races.
 Amended 2026-12-24 after the second review: changes to an approval's documents lock the approval, uploads leave an answered approval alone, and only people who can view the register hear of an approval granted.
-Numbered 0044 because 0035 to 0043 are taken on `main` or on open branches.
+Numbered 0046 because 0035 to 0045 are taken on `main` or on open branches.
 
 ## Context
 
@@ -85,6 +85,6 @@ The generic approval engine (ADR 0011) exists, and the documents module (domain 
   These point at records that no longer exist, so they would only lead to a missing page; the audit log keeps what happened.
   `NotificationsService.forget` and `markReadFor` do this, for any module that needs it.
 - No tasks are made for reviewers; the page also shows a waiting count.
-  Shortcuts 171 to 175 list what is left.
+  Shortcuts 177 to 181 list what is left.
 - Files are evidence, so verified ones stay for the life of the approval.
 - Moving onto the approval engine later needs a migration of the review fields into approval requests.

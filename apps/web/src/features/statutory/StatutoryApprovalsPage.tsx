@@ -79,7 +79,7 @@ export const validateStatutorySearch = (s: Record<string, unknown>): StatutorySe
   document: typeof s.document === "string" ? s.document : undefined,
 });
 
-/** Statutory approvals register of a project and the documents behind each (domain model 16.1). */
+/** Statutory approvals register of a project and the documents behind each (domain model 16.2). */
 export function StatutoryApprovalsPage() {
   const projectId = useProjectId();
   const L = useLabels();

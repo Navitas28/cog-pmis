@@ -634,7 +634,7 @@ Acceptance:
 
 ### H6. Statutory approvals upkeep
 
-Pays back 171 to 175.
+Pays back 177 to 181.
 
 - Reminders before due dates and before `valid_until` (submitted, decided and granted are notified already).
 - A standard approval list per vertical pack.

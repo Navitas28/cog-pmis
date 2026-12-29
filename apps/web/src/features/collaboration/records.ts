@@ -45,6 +45,8 @@ const OPENS: Record<EntityType, (projectId: string, id: string) => Target> = {
   client_invoice: (projectId, id) => clientTarget(projectId, "invoices", id),
   // The snag screen shows its own comments.
   snag: (projectId, id) => ({ to: "/projects/$projectId/snags/$snagId", params: { projectId, snagId: id } }),
+  // The design file screen shows its own comments.
+  design_file: (projectId, id) => ({ to: "/projects/$projectId/design/$fileId", params: { projectId, fileId: id } }),
   // A task's comments are in its drawer on the task screen.
   task: (_projectId, id) => taskTarget(id),
 };
@@ -60,7 +62,7 @@ function onList(to: string, projectId: string, type: EntityType, id: string): Ta
 /** The screen of a record, or null when its type is not one the app opens. */
 export function recordTarget(projectId: string, entityType: string, entityId: string): Target | null {
   if (entityType === APPROVAL_TASK_ENTITY) return { to: "/projects/$projectId/approvals/$requestId", params: { projectId, requestId: entityId } };
-  // Statutory approvals open with their documents drawer (ADR 0044).
+  // Statutory approvals open with their documents drawer (ADR 0046).
   if (entityType === STATUTORY_APPROVAL_ENTITY) return { to: "/projects/$projectId/statutory", params: { projectId }, search: { open: entityId } };
   if (entityType === STATUTORY_DOCUMENT_ENTITY) return { to: "/projects/$projectId/statutory", params: { projectId }, search: { document: entityId } };
   return isEntityType(entityType) ? OPENS[entityType](projectId, entityId) : null;
