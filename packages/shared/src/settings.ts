@@ -238,7 +238,7 @@ export const DEFAULT_SETTINGS: Settings = {
     },
   ],
   scheduleCalendar: "six_day_week",
-  notificationEmail: { mention: true, task_assigned: true, task_reminder: true },
+  notificationEmail: { mention: true, task_assigned: true, task_reminder: true, gst_lookup_done: true },
   homeLayout: DEFAULT_HOME_LAYOUT,
 };
 

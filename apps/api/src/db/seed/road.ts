@@ -232,15 +232,19 @@ export async function seedRoad(tx: Tx, ctx: SeedCtx) {
   return projectId;
 }
 
-/** Length of the reworked stretch in the range correction, and how far behind the layer's front it lies. */
-const REWORK_M = 300;
-const REWORK_BEHIND_FRONT_M = 100;
+/**
+ * Length of the reworked stretch in the range correction, and how far behind the layer's front it lies. Together they
+ * must fit what a layer had laid by late last month: at the end of a month (seeded on the 29th to 31st) that is only
+ * its first week's work, about 300 m.
+ */
+const REWORK_M = 200;
+const REWORK_BEHIND_FRONT_M = 50;
 
 /**
  * One range correction (domain model 8.2), so the time slider shows coverage taken back: late last month a compaction
- * test failed over 300 m of a layer that was being laid, the stretch was taken out of the covered work, and it was
+ * test failed over 200 m of a layer that was being laid, the stretch was taken out of the covered work, and it was
  * relaid today. Current progress is unchanged (the removal and the relay are the same quantity); only last month's
- * coverage shows the gap. The stretch ends 100 m behind the layer's front as it stood then, on the lowest layer (then
+ * coverage shows the gap. The stretch ends 50 m behind the layer's front as it stood then, on the lowest layer (then
  * the first in chainage order) that is still being laid and has nothing laid on it yet. Seeded after the measurement
  * book and the period history, which stay as the reported work left them: last month was measured before the rework.
  */
