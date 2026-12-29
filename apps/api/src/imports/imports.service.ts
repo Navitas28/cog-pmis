@@ -68,23 +68,23 @@ export const IMPORT_QUEUE_POLICY: QueueOptions = {};
 /** Replaces IMPORT_QUEUE_POLICY (tests retry without waiting). */
 export const IMPORT_QUEUE_OPTIONS = Symbol("IMPORT_QUEUE_OPTIONS");
 
+/** How a confirmed batch is saved (see `commit`). */
+export type CommitOptions = ImportCommitInput & { onlyIfEmpty?: boolean; sourceRevision?: string };
+
 /**
  * A job: the batch and which step to run. The job rebuilds the person's role from the batch's membership. "read" reads
  * an upload whose reader has a prepare step (a schedule file to convert), so the request never waits on it.
  */
-export interface ImportJob {
+export interface ImportJob extends CommitOptions {
   batchId: string;
   tenantId: string;
   step: "read" | "dry_run" | "commit";
-  /** A commit that also uses the schedule file's calendar for the project (ImportCommitInput). */
-  adoptCalendar?: boolean;
-  /** A commit refused once the project has records of the entity (commit's `onlyIfEmpty`). */
-  onlyIfEmpty?: boolean;
-  /** What a commit does with the records that are there already (ImportCommitInput). */
-  replace?: ImportReplace;
 }
 
 type Batch = typeof importBatches.$inferSelect;
+
+const changedSince = (scope: ImportScope) =>
+  `The ${withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase()} changed since the file was compared with them, so nothing was saved. Check the rows again.`;
 
 /**
  * A batch whose file the API builds itself (createDerivedBatch): named tables of cells, read with a preset mapping.
@@ -291,7 +291,7 @@ export class ImportsService implements OnModuleInit {
    * `replace` overrides or rebases the records that are there already (ADR 0047), for entities whose adapter can
    * remove records and people who may change them; without it rows only update and add.
    */
-  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean; onlyIfEmpty?: boolean } & ImportCommitInput = {}): Promise<ImportBatchView> {
+  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean } & CommitOptions = {}): Promise<ImportBatchView> {
     const batch = await this.owned(ctx, batchId);
     if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
@@ -305,16 +305,17 @@ export class ImportsService implements OnModuleInit {
       this.require(ctx, scope.definition, "edit");
       if (!this.adapter(batch.entity).remove) throw new BadRequestException("An import of these records cannot remove existing ones.");
     }
-    if (batch.totalRows > IMPORT_JOB_THRESHOLD && !opts.inline) {
+    const { inline, ...options } = opts;
+    if (batch.totalRows > IMPORT_JOB_THRESHOLD && !inline) {
       const [moved] = await this.db
         .update(importBatches)
         .set({ status: "committing", error: null })
         .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId), eq(importBatches.status, "validated")))
         .returning({ id: importBatches.id });
       if (!moved) throw new ConflictException("This import is already being saved.");
-      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit", ...(adoptCalendar ? { adoptCalendar } : {}), ...(opts.onlyIfEmpty ? { onlyIfEmpty: true } : {}), ...(opts.replace ? { replace: opts.replace } : {}) });
+      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit", ...options });
     } else {
-      await this.runCommit(scope, batch, { adoptCalendar, onlyIfEmpty: opts.onlyIfEmpty, replace: opts.replace });
+      await this.runCommit(scope, batch, options);
     }
     return this.view(ctx, await this.batch(ctx, batch.id));
   }
@@ -329,9 +330,9 @@ export class ImportsService implements OnModuleInit {
     const scope = await this.batchScope(ctx, batch);
     const def = scope.definition;
     const adapter = this.adapter(batch.entity);
-    const existing = adapter.remove && can(ctx.access, def.module, "edit") ? await adapter.load(scope, this.db) : [];
+    const existing = adapter.remove ? await adapter.load(scope, this.db) : [];
     const revision = revisionOf(def, existing);
-    if (!existing.length) return { asks: false, revision, existing: existing.length, inUse: { count: 0, reasons: [] }, missing: [] };
+    if (!existing.length || !can(ctx.access, def.module, "edit")) return { asks: false, revision, existing: existing.length, inUse: { count: 0, reasons: [] }, missing: [] };
     const rows = await this.db
       .select({ action: importBatchRows.action, recordId: importBatchRows.recordId, values: importBatchRows.values })
       .from(importBatchRows)
@@ -552,7 +553,7 @@ export class ImportsService implements OnModuleInit {
   private async removals(scope: ImportScope, adapter: ImportAdapter, all: ExistingRecord[], validated: ValidatedRow[], replace: ImportReplace, db: DbOrTx): Promise<ExistingRecord[]> {
     const def = scope.definition;
     const many = withLabels(`{${def.labelKey}:many}`, scope.label).toLowerCase();
-    if (revisionOf(def, all) !== replace.revision) throw new ConflictException(`The ${many} changed since the file was compared with them, so nothing was saved. Check the rows again.`);
+    if (revisionOf(def, all) !== replace.revision) throw new ConflictException(changedSince(scope));
     const inUse = (await adapter.inUse?.(scope, db, all.map((r) => r.id))) ?? new Map<string, string>();
     if (replace.mode === "override") {
       const [reason] = inUse.values();
@@ -589,7 +590,7 @@ export class ImportsService implements OnModuleInit {
     });
   }
 
-  private async runCommit(scope: ImportScope, batch: Batch, opts: { adoptCalendar?: boolean; onlyIfEmpty?: boolean; replace?: ImportReplace } = {}) {
+  private async runCommit(scope: ImportScope, batch: Batch, opts: CommitOptions = {}) {
     const adapter = this.adapter(batch.entity);
     const book = await this.bookOf(batch);
     const table = readTable(book, batch.sheet!);
@@ -602,16 +603,21 @@ export class ImportsService implements OnModuleInit {
       if (opts.onlyIfEmpty && (await adapter.load(scope, tx)).length) {
         throw new ConflictException(`There are ${withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase()} already, so nothing was saved.`);
       }
+      // Checked against other records than there are now: with nothing to ask then, there may be now (ADR 0047).
+      // With `replace`, its own revision is checked where the records are removed.
+      if (opts.revision && !opts.replace && adapter.remove && revisionOf(scope.definition, await adapter.load(scope, tx)) !== opts.revision) {
+        throw new ConflictException(changedSince(scope));
+      }
+      if (opts.sourceRevision) await adapter.checkSource?.(scope, tx, opts.sourceRevision);
       const { rows, removed } = await this.plan({ ...scope, phase: "commit" }, locked, table, tx, opts.replace);
       const write = rows.filter((r) => r.action === "create" || r.action === "update");
-      if (opts.replace?.mode === "override") {
-        // A row that only makes sense as a change to a saved record (no name, say) would be lost with that record.
-        const errors = rows.filter((r) => r.action === "error");
-        if (errors.length > locked.errorCount || !write.length) {
-          const known = new Set((await tx.select({ n: importBatchRows.rowNumber }).from(importBatchRows).where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, scope.ctx.tenantId), eq(importBatchRows.action, "error")))).map((r) => r.n));
-          const first = errors.find((r) => !known.has(r.rowNumber)) ?? errors[0];
-          throw new ConflictException(`The file cannot replace what is there${first ? `: row ${first.rowNumber}: ${first.issues.find((i) => i.level !== "warning")?.message ?? "it has errors."}` : ", because it has no rows to import."} Nothing was saved.`);
-        }
+      if (opts.replace) {
+        // A row the choices break would be left out without the person knowing: a change to a removed record (no name,
+        // say), or an activity under a new one that was left out. Only rows that were errors at the check may stay so.
+        const known = new Set((await tx.select({ n: importBatchRows.rowNumber }).from(importBatchRows).where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, scope.ctx.tenantId), eq(importBatchRows.action, "error")))).map((r) => r.n));
+        const first = rows.find((r) => r.action === "error" && !known.has(r.rowNumber));
+        if (first) throw new ConflictException(`These choices cannot be saved: row ${first.rowNumber}: ${first.issues.find((i) => i.level !== "warning")?.message ?? "it has errors."} Nothing was saved.`);
+        if (opts.replace.mode === "override" && !write.length) throw new ConflictException("The file cannot replace what is there, because it has no rows to import. Nothing was saved.");
       }
       const snapshots = removed.length ? await adapter.remove!(scope, tx, removed.map((r) => r.id)) : new Map<string, Record<string, unknown>>();
       if (write.length) await adapter.apply(scope, tx, write);
@@ -647,6 +653,9 @@ export class ImportsService implements OnModuleInit {
     const layout = detectLayout(scope.definition, tables, scope.label);
     const table = tables.find((t) => t.name === layout.sheet)!.table;
     await this.storage.put(importReadKey(batch.fileKey), prepared, "application/json", "private, no-store");
+    // Reading takes minutes: a project deleted meanwhile has had its files cleared already (ADR 0049).
+    const [still] = await this.db.select({ id: importBatches.id }).from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId)));
+    if (!still) return void (await this.storage.delete([importReadKey(batch.fileKey), batch.fileKey]));
     await this.db
       .update(importBatches)
       .set({ sheet: layout.sheet, headerRow: layout.headerRow, totalRows: dataRowCount(table, layout.headerRow), error: null })
@@ -654,7 +663,7 @@ export class ImportsService implements OnModuleInit {
   }
 
   /** A background step. Safe to run twice: it only acts while the batch still waits for it. */
-  private async runJob({ batchId, tenantId, step, adoptCalendar, onlyIfEmpty, replace }: ImportJob, job?: JobInfo) {
+  private async runJob({ batchId, tenantId, step, ...options }: ImportJob, job?: JobInfo) {
     const [batch] = await this.db.select().from(importBatches).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
     if (!batch) return;
     if (step === "read" ? !isReading(batch) : batch.status !== (step === "dry_run" ? "validating" : "committing")) return;
@@ -666,7 +675,7 @@ export class ImportsService implements OnModuleInit {
       this.require(ctx, scope.definition, "create");
       if (step === "read") await this.runRead(scope, batch);
       else if (step === "dry_run") await this.runDryRun(scope, batch);
-      else await this.runCommit(scope, batch, { adoptCalendar, onlyIfEmpty, replace });
+      else await this.runCommit(scope, batch, options);
     } catch (e) {
       const failed = e instanceof FileConversionError ? e : (e as Error)?.cause;
       const retryable = failed instanceof FileConversionError && failed.retryable;

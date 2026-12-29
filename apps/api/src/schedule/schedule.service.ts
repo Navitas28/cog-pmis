@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { activityDatesInput, CostCurve, DateSpan, GapRuleKey } from "@pmis/shared";
+import { type activityDatesInput, type CostCurve, type DateSpan, type GapRuleKey, inSentence } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { activities, activityAllocations, type ActivitySourceFields, allocations, baselines } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
@@ -221,6 +222,11 @@ export class ScheduleService {
     return out;
   }
 
+  private async noActivity(ctx: RequestContext, projectId: string) {
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    return new NotFoundException(`${label("activity", "one")} not found`);
+  }
+
   /**
    * The allocations an activity is linked to with each link's weight, the activity's curve, and for every allocation of
    * the project linked to other activities their number and total weight, so a share can be shown before saving.
@@ -228,7 +234,7 @@ export class ScheduleService {
   async links(ctx: RequestContext, projectId: string, activityId: string) {
     await this.access.get(ctx, projectId);
     const act = await this.db.query.activities.findFirst({ where: and(eq(activities.id, activityId), eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)), columns: { costCurve: true } });
-    if (!act) throw new NotFoundException("Activity not found");
+    if (!act) throw await this.noActivity(ctx, projectId);
     const res = await this.db.execute(sql`
       select aa.allocation_id, aa.activity_id = ${activityId} as own, aa.weight
       from activity_allocations aa join activities act on act.id = aa.activity_id
@@ -256,9 +262,12 @@ export class ScheduleService {
   async setLinks(ctx: RequestContext, projectId: string, activityId: string, input: SetLinksInput) {
     await this.access.get(ctx, projectId);
     const act = await this.db.query.activities.findFirst({ where: and(eq(activities.id, activityId), eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)) });
-    if (!act) throw new NotFoundException("Activity not found");
+    if (!act) throw await this.noActivity(ctx, projectId);
     const ids = [...new Set(input.allocationIds)];
-    if (act.isSummary && ids.length) throw new BadRequestException("Link the activities under this summary instead");
+    if (act.isSummary && ids.length) {
+      const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+      throw new BadRequestException(`Link the ${inSentence(label("activity", "many"))} under this group instead`);
+    }
     const weights = input.weights ?? {};
     if (Object.keys(weights).some((id) => !ids.includes(id))) throw new BadRequestException("Weights can only be given for linked allocations");
     if (ids.length) {
@@ -310,8 +319,11 @@ export class ScheduleService {
       const byId = new Map(all.map((a) => [a.id, a]));
       for (const id of wanted.keys()) {
         const a = byId.get(id);
-        if (!a) throw new NotFoundException("Activity not found");
-        if (a.isSummary) throw new BadRequestException("Change the dates of the activities under this summary instead");
+        if (!a) throw await this.noActivity(ctx, projectId);
+        if (a.isSummary) {
+          const { label } = await projectLabels(tx, ctx.tenantId, projectId);
+          throw new BadRequestException(`Change the dates of the ${inSentence(label("activity", "many"))} under this group instead`);
+        }
       }
       const changed = [...wanted].filter(([id, d]) => byId.get(id)!.start !== d.start || byId.get(id)!.finish !== d.finish);
       if (!changed.length) return { updated: 0 };
@@ -394,6 +406,8 @@ export class ScheduleService {
       if (dup.length) throw new ConflictException(`A baseline named "${trimmed}" already exists`);
     }
     return this.db.transaction(async (tx) => {
+      // Not while an import removes activities it found in no baseline (ADR 0047).
+      await tx.execute(importLock(ctx.tenantId, projectId, "activity"));
       const b = await freezeBaseline(tx, ctx.tenantId, projectId, ctx.identityId, trimmed || undefined, settings.costCurvesByCategory);
       if (dates?.size) {
         const ids = [...dates.keys()];

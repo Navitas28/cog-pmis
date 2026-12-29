@@ -108,6 +108,17 @@ describe("deleting a project", () => {
     expect(await exists(p.id)).toBe(true);
   });
 
+  it("refuses a project that has an import of its own still being saved", async () => {
+    const p = await newProject();
+    await db.query(
+      `insert into import_batches (tenant_id, project_id, entity, status, file_key, file_name, file_size, identity_id, membership_id, reader)
+       select $1, $2, 'activity', 'committing', 'k', 'f.xlsx', 1, m.identity_id, m.id, 'xlsx' from memberships m where m.tenant_id = $1 limit 1`,
+      [p.tenantId, p.id],
+    );
+    expect((await admin.delete(`/api/v1/projects/${p.id}`).expect(409)).body.message).toContain("still being imported");
+    expect(await exists(p.id)).toBe(true);
+  });
+
   // The demo projects hold every kind of record (bills, orders, payments, closed periods, designs). They are deleted
   // inside a transaction that is rolled back, so later test files still find them.
   it.each(["WFR-01", "SH17-W"])("deletes the demo project %s with all its bills, orders, payments and progress, and nothing of other projects", async (code) => {

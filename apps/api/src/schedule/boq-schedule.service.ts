@@ -8,7 +8,8 @@ import type { RequestContext } from "../common/request-context";
 import type { Label } from "../imports/adapter";
 import { ImportsService } from "../imports/imports.service";
 import { ProjectAccessService } from "../projects/project-access.service";
-import { type BoqScheduleItem, type BoqSchedulePlan, boqScheduleTable, planBoqSchedule } from "./boq-schedule";
+import { type BoqSchedulePlan, boqScheduleTable, planBoqSchedule } from "./boq-schedule";
+import { boqScheduleItems } from "./boq-schedule-items";
 import { boqScheduleBatch } from "./pending-links";
 
 /**
@@ -64,7 +65,7 @@ export class BoqScheduleService {
       const { rows } = await this.imports.rows(ctx, batch.id, { action: "error", offset: 0, limit: 1 });
       throw new BadRequestException(`Nothing was saved. ${rows[0]!.businessKey}: ${rows[0]!.issues[0]?.message ?? "not valid"}`);
     }
-    return this.imports.commit(ctx, batch.id, { onlyIfEmpty: true });
+    return this.imports.commit(ctx, batch.id, { onlyIfEmpty: true, sourceRevision: input.revision });
   }
 
   /** Tentative while the BOQ build is the last schedule saved and no baseline is frozen. */
@@ -89,15 +90,7 @@ export class BoqScheduleService {
     const none: BoqSchedulePlan = { rows: [], problems: [], warnings: [], revision: "none" };
     const has = await this.db.execute(sql`select exists (select 1 from activities where tenant_id = ${ctx.tenantId} and project_id = ${projectId}) as yes`);
     if (has.rows[0]?.yes) return { blocked: "has_activities", plan: none };
-    const res = await this.db.execute(sql`
-      select i.id, i.parent_id, i.code, i.name, i.is_leaf, i.status,
-             exists (select 1 from allocations a where a.boq_item_id = i.id and a.tenant_id = i.tenant_id) as assigned
-      from boq_items i where i.tenant_id = ${ctx.tenantId} and i.project_id = ${projectId}
-    `);
-    const items = (res.rows as Record<string, unknown>[]).map(
-      (r): BoqScheduleItem => ({ id: String(r.id), parentId: (r.parent_id as string) ?? null, code: String(r.code), name: String(r.name), isLeaf: Boolean(r.is_leaf), status: String(r.status), assigned: Boolean(r.assigned) }),
-    );
-    const plan = planBoqSchedule(items, label);
+    const plan = planBoqSchedule(await boqScheduleItems(this.db, ctx.tenantId, projectId), label);
     return plan.rows.length ? { blocked: null, plan } : { blocked: "no_items", plan: none };
   }
 }

@@ -124,6 +124,16 @@ describe("schedule from the BOQ", () => {
     expect(await p.links("1.1")).toEqual([f1]);
   });
 
+  it("leaves links whose weight was set by hand, even when they cover all of the item's work", async () => {
+    const p = await setup("BS3B");
+    await p.build();
+    const f1 = await p.assign("1.1", "F1", 40);
+    const id = (await p.activities()).find((a) => a.wbs === "1.1")!.id;
+    await pm.put(p.url(`/activities/${id}/allocations`)).send({ allocationIds: [f1], weights: { [f1]: 3 } }).expect(200);
+    await p.assign("1.1", "F2", 5);
+    expect(await p.links("1.1")).toEqual([f1]);
+  });
+
   it("gives back the links as they were when a later allocation import is reverted", async () => {
     const p = await setup("BS4");
     await p.build();

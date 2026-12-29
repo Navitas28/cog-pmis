@@ -241,7 +241,7 @@ test("the import wizard opens with its whole title from the first frame", async 
   await dialog.waitFor();
   // Read once, without retrying: the first frame of the dialog must already be complete.
   expect(await dialog.getByRole("heading").first().textContent()).toBe("Import BOQ items from Excel, PDF or photo");
-  expect(await dialog.locator("p", { hasText: "Columns are matched" }).textContent()).toMatch(/^\.xlsx/);
+  expect(await dialog.locator("p", { hasText: "Columns are matched" }).textContent()).toMatch(/^Excel, PDF or photo \(\.xlsx/);
   await expect(dialog.getByText("Drop your Excel, PDF or photo file here")).toBeVisible();
   noErrors();
 });

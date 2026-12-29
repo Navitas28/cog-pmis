@@ -28,6 +28,7 @@ const commitInput = z
         z.object({ mode: z.literal("rebase"), revision, missing: choice(["keep", "remove"], z.string().uuid()), changed: choice(["file", "saved"], rowNumber), added: choice(["add", "skip"], rowNumber) }).strict(),
       ])
       .optional(),
+    revision: revision.optional(),
   })
   .strict();
 const rowsQuery = z.object({

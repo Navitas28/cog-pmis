@@ -2,7 +2,7 @@
 
 Status: accepted (ADR 0030); the code changes of section 4.4 are merged, the images and `.railway/railway.ts` are written, nothing is deployed yet.
 Date: 2026-12-15.
-Scope: the production images for the `app` service (API, web and job workers in one Node process) the `schedule-converter` service (Java) and the `cad-converter` service (Node, ADR 0037), how they run on Railway, and how the same images run on any other container platform.
+Scope: the production images for the `app` service (API, web and job workers in one Node process) the `schedule-converter` service (Java), the `cad-converter` service (Node, ADR 0037) and the `pdf-converter` service (Python, ADR 0048), how they run on Railway, and how the same images run on any other container platform.
 Local development and tests keep `docker-compose.yml` as it is; nothing here depends on it.
 The images and the configuration are built to production standards, but the first Railway deployment is a hosted development environment, not production: it shares the Supabase database and the bucket with local development (decided 2026-12-15, section 13.9).
 A real production environment later gets its own Supabase project and bucket, in Singapore (`ap-southeast-1`, shortcut 121).
@@ -374,7 +374,7 @@ Notes on the choices:
   Admins can still sign in with email and password (`ADMIN_PASSWORD` when the tenant is created).
 - `EMAIL_PROVIDER` is `none` until an SMTP account exists (backlog F3), so every email job fails and shows as failed.
   To switch later, set it to `smtp` and add `SMTP_URL` and `EMAIL_FROM` to the file as `preserve()`, with their values in the dashboard; the API refuses to start with `smtp` alone.
-- The file owns every variable of all three services: a variable set only in the dashboard is deleted by the next apply unless the file declares it (as a value or as `preserve()`), or the project's `variables.ignore` lists it.
+- The file owns every variable of all four services: a variable set only in the dashboard is deleted by the next apply unless the file declares it (as a value or as `preserve()`), or the project's `variables.ignore` lists it.
 - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=20` is a variable (https://docs.railway.com/deployments/deployment-teardown); Railway's default is 0, so pg-boss would be killed in the middle of its graceful stop (D16).
 - Railway checks the healthcheck only during a deploy, from the host `healthcheck.railway.app`, needs a 2xx within the timeout, and uses the service's `PORT` (https://docs.railway.com/deployments/healthchecks).
   The API does no host filtering and listens on the injected `PORT`; the converter's `PORT` is fixed at 9095 so the healthcheck, the private URL and the image default agree.
@@ -437,6 +437,8 @@ The list was checked against every variable `apps/api/src` reads (through `proce
 | `DEMO_LOGIN_CODES` | No | `false` | Shows demo tenants' codes on screen; keep `false` in production. | Not set |
 | `SCHEDULE_CONVERTER_URL` | Yes for MPP, XER, PMXML | `http://schedule-converter.railway.internal:9095` | Import jobs (ADR 0025). | File (reference) |
 | `SCHEDULE_CONVERTER_TIMEOUT_MS` | No | `90000` | Conversion timeout. | Not set |
+| `PDF_CONVERTER_URL` | Yes for PDF and photo BOQs | `http://pdf-converter.railway.internal:9097` | Import jobs (ADR 0048); without it such a file cannot be read and the import says so. | File (reference) |
+| `PDF_CONVERTER_TIMEOUT_MS` | No | `270000` | Conversion timeout. | Not set |
 | `GST_LOOKUP_API_KEY` | For GSTIN lookups | RapidAPI key | Fills a party's details from its GSTIN in the party import (ADR 0035); without it the import works and says the details were not filled. | Dashboard, sealed |
 | `GST_LOOKUP_API_HOST` | No | `gst-insights-api.p.rapidapi.com` | The lookup provider's host. | Not set |
 | `GST_LOOKUP_TIMEOUT_MS` | No | `20000` | One lookup's timeout. | Not set |
@@ -452,6 +454,9 @@ The list was checked against every variable `apps/api/src` reads (through `proce
 
 `schedule-converter` service: `PORT` (`9095`), `HOST` (`::` on Railway), `MAX_UPLOAD_MB` (`50`), `MAX_OUTPUT_MB` (`200`), `TIMEOUT_SECONDS` (`60`), `GRACE_SECONDS` (`10`), `MAX_CONCURRENT` (`2`), `QUEUE_WAIT_SECONDS` (`30`), `JAVA_OPTS` (set in the image); none is a secret and none is required.
 On Railway the file sets `PORT` and `HOST`; the others keep the image's and the code's defaults.
+
+`pdf-converter` service: `PORT` (`9097`), `HOST` (`::` on Railway), `MAX_UPLOAD_MB` (`20`), `TIMEOUT_SECONDS` (`240`), `MAX_CONCURRENT` (`2`); none is a secret and none is required.
+Give it 2 GB of memory.
 
 ## 9. Supply chain
 
@@ -571,7 +576,7 @@ Everything is in the Railway and Supabase dashboards except the Railway CLI step
    ```bash
    npm install --prefix .railway
    railway link            # choose the cog-pmis project and the production environment
-   railway config plan     # read-only: expect "2 to add", the services schedule-converter and app
+   railway config plan     # read-only: on an empty project, expect the services schedule-converter, cad-converter, pdf-converter and app
    railway config apply    # confirm the same changes
    ```
 

@@ -193,6 +193,12 @@ export interface ImportAdapter {
   /** Which of the records cannot be removed because something hangs on them, with the reason as people read it. */
   inUse?(scope: ImportScope, db: DbOrTx, ids: string[]): Promise<Map<string, string>>;
 
+  /**
+   * For a derived batch built from other records: throws when those changed since the batch was built (commit's
+   * `sourceRevision`), so a save made later does not use what is no longer there.
+   */
+  checkSource?(scope: ImportScope, tx: Tx, revision: string): Promise<void>;
+
   /** The field holding the business key of the record above, for entities that are a tree: it stays while one under it does. */
   readonly parentField?: string;
 

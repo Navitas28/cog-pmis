@@ -148,6 +148,11 @@ export interface ImportCommitInput {
   adoptCalendar?: boolean;
   /** What to do with the records that are there already. Left out: rows update the records they match and add the rest. */
   replace?: ImportReplace;
+  /**
+   * The comparison's revision, sent when there was nothing to ask: the save is refused if records were added or
+   * removed since. With `replace`, its own revision says that.
+   */
+  revision?: string;
 }
 
 /** One choice for all, and the ones it does not hold for. */

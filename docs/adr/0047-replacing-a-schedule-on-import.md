@@ -23,7 +23,7 @@ The product owner's team decided that the import asks what to do.
 
 ## Consequences
 
-- Migration 0019 adds the count and allows the action; existing batches are untouched.
+- Migration 0020 adds the count and allows the action; existing batches are untouched.
 - An override gives every activity a new id, even one with the same code. That is why it is refused once anything hangs on them.
 - A revert is refused when the code of a removed activity was used again since.
 - The removed activities are not listed in the import log, only counted (shortcut 181).

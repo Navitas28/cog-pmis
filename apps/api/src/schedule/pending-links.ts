@@ -92,7 +92,8 @@ export async function linkPendingActivities(
     if (own) {
       const others = res.allocationIds.filter((id) => !created.has(id));
       const linked = new Set(own.map((l) => l.allocationId));
-      if (linked.size !== others.length || !others.every((id) => linked.has(id))) continue;
+      // A weight that is not the default was set by hand.
+      if (linked.size !== others.length || !others.every((id) => linked.has(id)) || own.some((l) => l.weight !== 1)) continue;
     }
     if (ids.length) byActivity.set(a.id, ids);
   }

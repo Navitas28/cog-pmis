@@ -1,4 +1,4 @@
-# 0044: BOQ import from PDFs, scans and photos
+# 0048: BOQ import from PDFs, scans and photos
 
 Date: 2026-12-28. Status: accepted.
 

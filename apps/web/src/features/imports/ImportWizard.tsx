@@ -205,7 +205,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const commit = useMutation({
     mutationFn: async () => {
       const replace: ImportReplace | null = !asks || !mode ? null : mode === "override" ? { mode, revision: cmp.revision } : rebaseInput(choices, cmp);
-      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, { ...(adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {}), ...(replace ? { replace } : {}) });
+      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, { ...(adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {}), ...(replace ? { replace } : cmp ? { revision: cmp.revision } : {}) });
       qc.setQueryData(["import-batch", batchId], v);
       while (isRunning(v.status)) {
         await new Promise((r) => setTimeout(r, 1500));

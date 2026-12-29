@@ -151,6 +151,27 @@ describe("importing over existing activities", () => {
     expect((await p.names()).length).toBe(before.activities.length);
   });
 
+  it("saves nothing when records appeared after a check that had nothing to ask", async () => {
+    const p = await setup("IR9", []);
+    const c = await p.check();
+    await importThroughEngine(pm, p.url("/imports/activity"), await xlsx(FIRST));
+    const res = await pm.post(`/api/v1/imports/batches/${c.batch}/commit`).send({ revision: c.comparison.revision });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain("changed since");
+    expect((await p.names()).length).toBe(FIRST.length - 1);
+  });
+
+  it("saves nothing when the choices would drop a row that was to be added", async () => {
+    const p = await setup("IR10");
+    const before = await p.state();
+    const c = await p.check([[...HEAD, "Parent"], ["P", "Finishes", null, null, null, null], ["N1", "Plaster", "2027-06-01", "2027-06-30", null, "P"]]);
+    const fourth = (await pm.get(`/api/v1/imports/batches/${c.batch}/rows`).expect(200)).body.rows.find((r: { businessKey: string }) => r.businessKey === "P").rowNumber;
+    const res = await c.commit(choices({ added: { default: "add", except: [fourth] } }));
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain("cannot be saved");
+    expect(await p.state()).toEqual(before);
+  });
+
   it("follows the choice in a background job, with thousands of records named in it", async () => {
     const p = await setup("IR8", []);
     const rows = (name: string, from: number) => [HEAD, ...Array.from({ length: 1100 }, (_, i) => [`${i + from}`, `${name} ${i + from}`, "2027-01-01", "2027-01-31", null])];

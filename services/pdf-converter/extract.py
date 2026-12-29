@@ -116,6 +116,7 @@ def is_scan(page):
 
 def read_pages(pdf):
     sheets = {}  # headings -> rows
+    dropped = {}  # headings -> pages with a row that could not be split into the columns
     headings = set()  # the words of the header rows, which repeat on later pages
     last = None  # the BoQ a page without a header continues
     edges = None  # its column boundaries
@@ -134,18 +135,19 @@ def read_pages(pdf):
             sub_header = [r for r in rows[at + 1 : at + 2] if all(c.startswith("(") for c in r if c)]  # "(in fig.)"
             headings.update(c for r in [rows[at], *sub_header] for c in r if re.search("[A-Za-z]", c))
             last = "|".join(re.sub(r"\s", "", c).lower() for c in rows[at])
-            if last not in sheets:
-                sheets[last] = [rows[at]]
-                edges = edges_of(table)
+            sheets.setdefault(last, [rows[at]])
+            edges = edges_of(table)  # this page's own: the columns move between headings and between pages
         elif any(h and h[1] for _, h in headers):
             last = None
         if not last:
             continue
         for row in by_columns(page, edges, sheets[last][0], top):
-            if len(row) == len(sheets[last][0]) and not all(c in headings for c in row if c):
+            if len(row) != len(sheets[last][0]):
+                dropped.setdefault(last, set()).add(page.page_number)
+            elif not all(c in headings for c in row if c):
                 sheets[last].append(row)
         page.close()  # pdfplumber keeps each page's objects otherwise
-    return list(sheets.values())
+    return [(rows, sorted(dropped.get(key, ()))) for key, rows in sheets.items()]
 
 
 def extract(source):
@@ -164,9 +166,14 @@ def extract(source):
         if isinstance(cause, PDFPasswordIncorrect) or isinstance(e, PDFPasswordIncorrect):
             raise Unreadable("password", "This PDF is password protected. Save a copy without the password and upload that.") from e
         raise Unreadable("unreadable", "This file could not be read as a PDF.") from e
-    sheets = [rows for rows in sheets if len(rows) > 1]
+    sheets = [(rows, pages) for rows, pages in sheets if len(rows) > 1]
     if not sheets:
-        raise Unreadable("no_table", "No BoQ table with border lines was found: a header row with a description and a unit or quantity. Upload the Excel file instead.")
-    for rows in sheets:
+        raise Unreadable("no_table", "No table with border lines was found: a header row with a description and a unit or quantity. Upload the Excel file instead.")
+    tables = []
+    for i, (rows, pages) in enumerate(sheets):
         split_quantity(rows)
-    return {"tables": [{"name": "BOQ" if i == 0 else f"BOQ {i + 1}", "rows": [[c or None for c in r] for r in rows]} for i, rows in enumerate(sheets)]}
+        table = {"name": "BOQ" if i == 0 else f"BOQ {i + 1}", "rows": [[c or None for c in r] for r in rows]}
+        if pages:
+            table["warnings"] = [f"Page {n}: some rows did not fit the columns and were left out. Compare the page with these rows." for n in pages[:50]]
+        tables.append(table)
+    return {"tables": tables}

@@ -1,3 +1,4 @@
+import io
 import json
 import sys
 import threading
@@ -9,8 +10,32 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 from extract import Unreadable, extract  # noqa: E402
+from scan import as_pdf  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+HEADINGS = ["Item No.", "Description", "Unit", "Qty", "Rate"]
+OTHER_HEADINGS = ["Sl", "Particulars of work", "UOM", "Quantity", "Rate"]
+
+
+def pdf_of(*pages):
+    """A PDF of ruled tables: each page is (column widths, rows), in pixels at 300 dpi (scan.as_pdf)."""
+    drawn = []
+    for widths, rows in pages:
+        boxes, cells = [], []
+        for r, row in enumerate(rows):
+            x, y = 150, 200 + r * 100
+            for width, text in zip(widths, row):
+                box = (x + 5, y + 5, x + width - 5, y + 95)
+                boxes.append(box)
+                cells.append((box, [(x + 20, y + 30, x + 20 + len(text) * 22, y + 70, text, 99)]))
+                x += width
+        drawn.append(((3508, 2480), boxes, cells))
+    return io.BytesIO(as_pdf(drawn))
+
+
+def item(code):
+    return [code, "Work " + code, "Cum", "100", "21"]
 
 
 class ExtractTest(unittest.TestCase):
@@ -20,6 +45,15 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(header[0], "Item No.")
         code = next(r for r in rows if r[0] == "P.1")
         self.assertEqual(code[3:], ["LS", "1", "3500000", "3500000"])
+
+    def test_reads_every_page_when_headings_take_turns(self):
+        narrow, wide = [200, 700, 200, 200, 200], [300, 1200, 250, 300, 250]
+        tables = extract(pdf_of((narrow, [HEADINGS, item("1")]), (wide, [OTHER_HEADINGS, item("2")]), (narrow, [HEADINGS, item("3")])))["tables"]
+        self.assertEqual([r[0] for r in tables[0]["rows"][1:]], ["1", "3"])
+
+    def test_reads_the_same_headings_with_other_widths(self):
+        [table] = extract(pdf_of(([200, 700, 200, 200, 200], [HEADINGS, item("1")]), ([300, 1200, 250, 300, 250], [HEADINGS, item("2")])))["tables"]
+        self.assertEqual(table["rows"][1:], [item("1"), item("2")])
 
     def test_refuses_a_table_without_borders(self):
         with self.assertRaises(Unreadable) as caught:

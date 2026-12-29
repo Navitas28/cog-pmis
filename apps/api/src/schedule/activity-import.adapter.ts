@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { ACTIVITY_DEFINITION, type CostCurve, type EntityDefinition } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "../common/tree";
@@ -8,6 +8,8 @@ import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter
 import type { ValidatedRow } from "../imports/engine";
 import { uuidArray } from "../imports/sql";
 import { ActivityLinks } from "./activity-links";
+import { planBoqSchedule } from "./boq-schedule";
+import { boqScheduleItems } from "./boq-schedule-items";
 import { compareWbs, daysBetween, linkedWorkOf, linkedWorkText, outlineDepths, outlineParents, predecessorsOf, predecessorsText, prepareActivities, textOrNull, wbsKey } from "./activity-rows";
 import type { DependencyKind } from "./schedule-calc";
 
@@ -195,6 +197,14 @@ export class ActivityImportAdapter implements ImportAdapter {
    * What hangs on activities, so they cannot be removed: they are in a baseline or a closed period, work linked to them
    * has progress, or they have actual dates, observations, tasks or comments.
    */
+  /** The BOQ a schedule was built from (ADR 0046) is still the one previewed. */
+  async checkSource(scope: ImportScope, tx: Tx, revision: string): Promise<void> {
+    const items = await boqScheduleItems(tx, scope.ctx.tenantId, scope.project!.id, true);
+    if (planBoqSchedule(items, scope.label).revision !== revision) {
+      throw new ConflictException(`The ${scope.label("boq", "one")} changed since the preview, so nothing was saved. Open it again.`);
+    }
+  }
+
   async inUse(scope: ImportScope, db: DbOrTx, ids: string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();
     const res = await db.execute(sql`

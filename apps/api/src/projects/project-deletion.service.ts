@@ -87,6 +87,9 @@ export class ProjectDeletionService {
     this.requireAdmin(ctx);
     await this.access.get(ctx, projectId);
     const prefixes = await this.db.transaction(async (tx) => {
+      // The project's imports first: a save holds its batch and then needs the project, so taking them in the other
+      // order could deadlock. This waits for a save under way.
+      const batches = (await tx.execute(sql`select status from import_batches where project_id = ${projectId} and tenant_id = ${ctx.tenantId} for update`)).rows as { status: string }[];
       // A record being added holds a key lock on the project row (its foreign key), so the deletion waits for it, and
       // one added meanwhile waits for the deletion and then fails because the project is gone.
       const [project] = (
@@ -97,7 +100,7 @@ export class ProjectDeletionService {
       if (!project) throw new NotFoundException("Project not found");
       const { label } = await projectLabels(tx, ctx.tenantId, projectId);
       const imports = (await tx.execute(sql`select id, status from project_imports where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`)).rows as { id: string; status: string }[];
-      if (imports.some((i) => i.status === "committing")) throw new ConflictException(withLabels("This {project} is still being imported. Try again when the import has finished.", label));
+      if ([...imports, ...batches].some((i) => i.status === "committing")) throw new ConflictException(withLabels("This {project} is still being imported. Try again when the import has finished.", label));
 
       const holds = await this.holds(tx, ctx.tenantId, projectId, label);
       for (const table of FIRST) await tx.execute(sql`delete from ${sql.identifier(table)} where project_id = ${projectId} and tenant_id = ${ctx.tenantId}`);
