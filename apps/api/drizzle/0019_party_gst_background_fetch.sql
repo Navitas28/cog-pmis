@@ -6,6 +6,7 @@ CREATE TABLE "gst_fetch_cooldown" (
 );
 --> statement-breakpoint
 ALTER TABLE "import_batches" ADD COLUMN "gst_notified_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "import_batches" ADD COLUMN "gst_lookup_before" jsonb;--> statement-breakpoint
 ALTER TABLE "parties" ADD COLUMN "gst_lookup_state" text;--> statement-breakpoint
 ALTER TABLE "parties" ADD COLUMN "gst_lookup_gstin" text;--> statement-breakpoint
 ALTER TABLE "parties" ADD COLUMN "gst_lookup_batch_id" uuid;--> statement-breakpoint

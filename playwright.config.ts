@@ -46,6 +46,8 @@ const apiEnv = {
   NODE_OPTIONS: `--import ${pathToFileURL(path.resolve(__dirname, "e2e/fake-gst-provider.mjs")).href}`,
   // The CAD converter from docker compose (ADR 0037); without it drawings are not prepared and the viewer specs skip.
   CAD_CONVERTER_URL: cadConverterUrl(),
+  // The assistant has no language model here: only its known questions answer (ADR 0044).
+  GEMINI_API_KEY: "",
   JOBS_WORKERS: "true",
   JOBS_POLL_SECONDS: "1",
   // A fixed test key for secrets sealed in job payloads (ADR 0020).

@@ -258,6 +258,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Snag | A defect found near or after completion, at one location, assigned to a party for fixing and closed only after someone else checks the fix (15.1). |
 | Resolution | How a snag was marked done, waiting for its check: fixed (with a photo of the fix) or not a defect. |
 | Asset | A handed-over physical element, created from location nodes and BOQ items. Used by the future O&M module. |
+| Cortex Analyst | The read-only assistant that answers questions from the records a person may see (label key `assistant`, ADR 0044). It never changes a record and never decides an approval. |
+| Conversation | One chat with Cortex Analyst: the questions a person asked in it and the answers given, kept for 90 days after its last question (ADR 0045). Only the person who had it can open or delete it; an answer is shown again only while they keep the rights they had when asking. |
 | Adapter | An integration component that translates between an external system and the public API. |
 | API key | A secret an adapter sends to call the public API for one tenant. Admins create and revoke keys; only a hash is stored. |
 | Approvable record | A record that takes effect only after approval, such as a BOQ submitted for confirmation, a variation, a measurement or a running bill. Identified by its record type key and id (ADR 0011). |

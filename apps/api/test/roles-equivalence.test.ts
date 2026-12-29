@@ -135,6 +135,15 @@ const OLD_MATRIX: Record<string, OldRule> = {
 
 /** Endpoints added with or after ADR 0019, with who may call them. */
 const NEW_ENDPOINTS: Record<string, OldRule> = {
+  // Cortex Analyst (ADR 0044): every system role; its answers hold only what the role sees.
+  "AssistantController.ask": "any",
+  "AssistantController.models": "any",
+  "AssistantController.questions": "any",
+  // Its conversations (ADR 0045): each person only their own, checked in the service; usage for an admin only, likewise.
+  "AssistantController.conversations": "any",
+  "AssistantController.conversation": "any",
+  "AssistantController.deleteConversation": "any",
+  "AssistantController.usage": "any",
   // The daily report and daily notes (ADR 0041): everyone who sees progress reads, everyone who records it writes.
   "DailyReportController.report": "any",
   "DailyReportController.pdf": "any",

@@ -7,6 +7,12 @@ import { buildingTower, importBoq, login, newProject, pick, signInByPhone, sprea
 import { canvasAtRest, lastMonthFrame, projectId, seededGap, serveTerrainFixtures, spaceCanvas, spaceTimeline, waitForSpace } from "./space-helpers";
 
 /**
+ * Time for a long scene test, in seconds as measured on an ordinary CI runner. The scene is drawn in software, so a
+ * slower runner takes up to half as long again: a test that needed 2.2 minutes on one run needed 3.2 on another.
+ */
+const SLOW = (seconds: number) => Math.round(seconds * 1.7) * 1000;
+
+/**
  * The 3D project space (ADR 0027, plan 3d-space-phase-a): flows on the seeded projects and on new ones, then
  * screenshots at fixed camera presets. The space projects in playwright.config.ts run Chrome with software WebGL
  * (SwiftShader), so frames are the same pixels on any machine; terrain tiles come from e2e/fixtures/terrain.
@@ -82,7 +88,7 @@ async function clickLevelInCanvas(page: Page, labelText: RegExp): Promise<string
 test.describe("building", () => {
   // Each step redraws in software WebGL; on a busy machine a click can take seconds, so these flows get more time.
   test("from the overview to a floor: the figures match the overview's, and the panel's sections", async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(SLOW(150));
     const noErrors = watchConsole(page);
     await login(page);
     await pick(page, "Switch project", /^Whitefield Residences/);
@@ -130,7 +136,7 @@ test.describe("building", () => {
   });
 
   test("colour modes, the time slider and the table", async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(SLOW(150));
     const noErrors = watchConsole(page);
     await login(page);
     const id = await projectId(page, BUILDING);
@@ -174,7 +180,7 @@ test.describe("building", () => {
   });
 
   test("the URL keeps the node, mode, view and time across a reload, and back steps out", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     await login(page);
     const id = await projectId(page, BUILDING);
@@ -214,7 +220,7 @@ test.describe("building", () => {
   });
 
   test("edit model: a tower's footprint step shows the other towers, named in the map's legend", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     await login(page);
     await pick(page, "Switch project", /^Whitefield Residences/);
@@ -235,7 +241,7 @@ test.describe("building", () => {
   });
 
   test("a new building: the setup wizard draws the footprint, builds the model, and progress recorded from the panel colours the floor", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(SLOW(180));
     const noErrors = watchConsole(page);
     const code = uniqueCode("B3D");
     await login(page);
@@ -323,7 +329,7 @@ test.describe("building", () => {
 
 test.describe("road", () => {
   test("layers, peel, the section cut over the seeded correction in last month's frame and today's, and fly-along", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     const tiles = await serveTerrainFixtures(page);
     await login(page);
@@ -382,7 +388,7 @@ test.describe("road", () => {
   });
 
   test("a new road with an imported alignment: the cross-section is set and the corridor is built", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(SLOW(120));
     const noErrors = watchConsole(page);
     const tiles = await serveTerrainFixtures(page);
     const code = uniqueCode("R3D");
@@ -412,7 +418,7 @@ test.describe("road", () => {
 });
 
 test("a role without BOQ view sees the BOQ tab say so, not zero work", async ({ page, browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(SLOW(120));
   const noErrors = watchConsole(page);
   await login(page, "admin@navkar.demo");
   const id = await projectId(page, BUILDING);
