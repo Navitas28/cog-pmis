@@ -26,7 +26,7 @@ Team: the product owner (human) and Claude (architect and developer).
 
 Run from the repo root.
 
-- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, the CAD converter (ADR 0037, drawings are prepared by it) on port 9096, the PDF converter (ADR 0044, reads PDF BOQs when `PDF_CONVERTER_URL=http://localhost:9097` is set) on port 9097, the local S3-compatible storage (SeaweedFS) on port 9010 and Mailpit, which catches all email (SMTP on 1035, inbox at http://localhost:8035). Tests use all three; the app uses this storage unless `S3_*` variables are set (ADR 0008), and `npm run dev` sends email to Mailpit (ADR 0020).
+- `docker compose up -d` - start the local Postgres (PostGIS) on port 5440, the CAD converter (ADR 0037, drawings are prepared by it) on port 9096, the PDF converter (ADR 0048, reads PDF BOQs when `PDF_CONVERTER_URL=http://localhost:9097` is set) on port 9097, the local S3-compatible storage (SeaweedFS) on port 9010 and Mailpit, which catches all email (SMTP on 1035, inbox at http://localhost:8035). Tests use all three; the app uses this storage unless `S3_*` variables are set (ADR 0008), and `npm run dev` sends email to Mailpit (ADR 0020).
 - App database: Supabase, from `DATABASE_URL` in the repo-root `.env` (never committed). Without `.env` the app uses the local database; a git worktree reads only its own `.env`, never that of the checkout it sits in. Tests always use the local `pmis_test` database (`TEST_DATABASE_NAME=pmis_test_<x>` gives a parallel checkout its own).
   Remote databases are reached over verified TLS: Supabase against the pinned CA in `apps/api/certs`, any other host against `DATABASE_CA_CERT` (a PEM file path) or the system trust store.
   On Supabase, `DATABASE_URL` is the transaction pooler (port 6543) and `DIRECT_DATABASE_URL` the direct connection (or the session pooler, port 5432), used by pg-boss and `db:migrate` (ADR 0024). Pool sizes: `DATABASE_POOL_MAX`, `JOBS_POOL_MAX`. Never use named prepared statements.
@@ -43,6 +43,8 @@ Run from the repo root.
 - `make` - lists the Makefile shortcuts: the commands above (`make up`, `make migrate`, `make check` ...), `make company`, `make test-company` and `make delete-company`, `make admin`, `make pm`, `make site-engineer` (or `make supervisor`) and `make user ROLE=<key>` for people, and `make tester-setup CODE=<code>` for a test company with a dummy admin, project manager and site engineer.
   Like the npm scripts they run against the repo-root `.env` database when it exists, else the local one.
 - Tester guides: the API reads `docs/guides/` at startup (`GUIDES_DIR` points elsewhere) and refuses to start on an invalid guide, naming the file and the problem (ADR 0029).
+- Cortex Analyst (`docs/assistant.md`, ADR 0044): the read-only assistant in `apps/api/src/assistant`, answering free questions only with `GEMINI_API_KEY`.
+  It reads through the GET endpoints as the person asking and writes only its own conversations, kept 90 days (ADR 0045); a new screen needs an operation in `packs/pmis/operations.ts`, and its words in `dictionary.ts` to be answered without a model.
 - `npm run media:backfill -w @pmis/api` - move files stored before object storage into the bucket, with thumbnails.
 - `npm run dev` - start API (port 3101) and web (port 5180).
 - `npm test` - unit and API tests.

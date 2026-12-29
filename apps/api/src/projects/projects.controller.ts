@@ -86,14 +86,14 @@ export class ProjectsController {
     return { ...project, settings: await this.settings.forProject(ctx, { id: projectId, settings: overrides }) };
   }
 
-  /** What the project holds, for the question asked before it is deleted. Admins only, checked in the service (ADR 0045). */
+  /** What the project holds, for the question asked before it is deleted. Admins only, checked in the service (ADR 0049). */
   @Get(":projectId/deletion")
   @Permission("settings", "edit")
   deletionPreview(@Ctx() ctx: RequestContext, @Param("projectId", ParseUUIDPipe) projectId: string) {
     return this.deletion.preview(ctx, projectId);
   }
 
-  /** Deletes a project with everything in it, for good. Admins only, checked in the service (ADR 0045). */
+  /** Deletes a project with everything in it, for good. Admins only, checked in the service (ADR 0049). */
   @Delete(":projectId")
   @HttpCode(204)
   @Permission("settings", "edit")

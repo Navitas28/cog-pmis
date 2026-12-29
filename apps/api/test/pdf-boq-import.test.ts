@@ -4,7 +4,7 @@ import { type INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, drainJobs, loginAs } from "./helpers";
 
-/** A BOQ from a PDF (ADR 0044) through the import engine, against a stub PDF converter. */
+/** A BOQ from a PDF (ADR 0048) through the import engine, against a stub PDF converter. */
 describe("BOQ import from a PDF", () => {
   let app: INestApplication;
   let pm: Awaited<ReturnType<typeof loginAs>>;

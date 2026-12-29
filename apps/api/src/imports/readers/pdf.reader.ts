@@ -4,7 +4,7 @@ import { PdfConverterClient } from "./pdf-converter.client";
 import { TableJsonReader, tableJsonBytes } from "./table-json.reader";
 
 /**
- * PDFs, scans and photos, for BOQ items (ADR 0044): the PDF converter service reads the rows of the BoQ tables, and the engine
+ * PDFs, scans and photos, for BOQ items (ADR 0048): the PDF converter service reads the rows of the BoQ tables, and the engine
  * takes it from there, as for a sheet of Excel. The conversion is the reader's `prepare` step, so it runs once, in the
  * background job that reads the upload; its result is kept as a table file, which `open` reads.
  */

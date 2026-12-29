@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { login, uniqueCode } from "./helpers";
 
-/** Deleting a project (ADR 0045): an admin, from the project settings, after one question. */
+/** Deleting a project (ADR 0049): an admin, from the project settings, after one question. */
 test("an admin deletes a project from its settings; a project manager is not offered it", async ({ page, browser }) => {
   const code = uniqueCode("DEL");
   const name = `Delete me ${code}`;

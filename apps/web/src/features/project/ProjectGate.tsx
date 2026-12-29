@@ -12,7 +12,7 @@ import { useProject } from "./useProject";
 /**
  * Every project screen goes through here. An archived project (domain model 20.5) is out of the project list and the
  * portfolio, and nothing in it changes; a direct link to any of its screens says so instead of showing empty screens
- * with actions the API refuses. So does a link to a project that was deleted (ADR 0045) or never was.
+ * with actions the API refuses. So does a link to a project that was deleted (ADR 0049) or never was.
  */
 export function ProjectGate() {
   const project = useProject();

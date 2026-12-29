@@ -117,8 +117,29 @@
     {
       "idx": 16,
       "version": "7",
-      "when": 1798518761462,
-      "tag": "0016_import_removals",
+      "when": 1798179441727,
+      "tag": "0016_assistant_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798446117863,
+      "tag": "0017_assistant_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798451843830,
+      "tag": "0018_assistant_token_use",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798521263172,
+      "tag": "0019_import_removals",
       "breakpoints": true
     }
   ]

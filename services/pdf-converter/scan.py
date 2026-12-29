@@ -1,5 +1,5 @@
 """
-Reads the BoQ tables of scanned PDFs and photos with OpenCV and Tesseract (ADR 0044): free, and no network.
+Reads the BoQ tables of scanned PDFs and photos with OpenCV and Tesseract (ADR 0048): free, and no network.
 
 Each page is flattened, its table lines are found, and every cell is read on its own. The cells and words are then
 written as an ordinary PDF of lines and text, which extract.py reads, so header detection, continued pages and wrapped

@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { Project } from "@/lib/types";
 
-/** Deletes a project for good after asking once more (ADR 0045). Renders nothing for anyone but an admin; the API refuses them too. */
+/** Deletes a project for good after asking once more (ADR 0049). Renders nothing for anyone but an admin; the API refuses them too. */
 export function DeleteProjectButton({ project }: { project: Project }) {
   const L = useLabels();
   const { access } = useAccess();

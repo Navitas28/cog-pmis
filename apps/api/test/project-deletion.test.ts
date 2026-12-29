@@ -12,7 +12,7 @@ import { createTestApp, loginAs } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
 
-/** Deleting a project (ADR 0045): any project, for good, by an admin only. */
+/** Deleting a project (ADR 0049): any project, for good, by an admin only. */
 describe("deleting a project", () => {
   let app: INestApplication;
   let admin: Agent;

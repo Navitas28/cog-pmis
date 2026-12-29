@@ -13,7 +13,7 @@ const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 /**
  * Nothing in an archived project changes (domain model 20.5): every request that writes under
  * `/projects/:projectId` is refused with the reason. Reads still answer, so a direct link opens the project and says
- * it is archived. Deleting the whole project (ADR 0045) is the one change left. Runs after the auth guard, so the caller's tenant is known.
+ * it is archived. Deleting the whole project (ADR 0049) is the one change left. Runs after the auth guard, so the caller's tenant is known.
  */
 @Injectable()
 export class ArchivedProjectInterceptor implements NestInterceptor {

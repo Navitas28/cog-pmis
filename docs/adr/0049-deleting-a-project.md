@@ -1,4 +1,4 @@
-# ADR 0045 - Deleting a project for good
+# ADR 0049 - Deleting a project for good
 
 Date: 2026-12-28.
 Status: accepted.
@@ -29,5 +29,5 @@ The product owner decided: an admin may delete any project, permanently, after o
 
 ## Consequences
 
-- A deletion cannot be undone except from a database backup, and files not at all (shortcut 174).
+- A deletion cannot be undone except from a database backup, and files not at all (shortcut 179).
 - A new table whose foreign key to another project record does not cascade must be added to `FIRST`; the test that deletes the seeded demo projects fails until it is.

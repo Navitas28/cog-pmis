@@ -1,5 +1,5 @@
 """
-The PDF converter service (ADR 0044): POST /convert with the raw bytes of a PDF or a photo (JPEG, PNG) answers {"tables": [...]}; a file it cannot
+The PDF converter service (ADR 0048): POST /convert with the raw bytes of a PDF or a photo (JPEG, PNG) answers {"tables": [...]}; a file it cannot
 read answers 422 {"error", "message"}; 413 is the size cap; 503 means busy; GET /health answers {"status": "ok"}.
 
 Each conversion runs in a child process that is killed after TIMEOUT_SECONDS, so a hostile or huge file cannot hold

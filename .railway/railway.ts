@@ -64,7 +64,7 @@ export default defineRailway(() => {
     },
   });
 
-  // The BoQ tables of PDFs, scans and photos (ADR 0044; give it 2 GB, as in docker-compose.yml): private network only, like the other converters.
+  // The BoQ tables of PDFs, scans and photos (ADR 0048; give it 2 GB, as in docker-compose.yml): private network only, like the other converters.
   const pdf = service("pdf-converter", {
     source: github(REPO, { branch: "main", rootDirectory: "services/pdf-converter" }),
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile", watchPatterns: ["/services/pdf-converter/**"] },
@@ -128,6 +128,9 @@ export default defineRailway(() => {
       GST_LOOKUP_API_KEY: preserve(),
       GST_LOOKUP_API_HOST: preserve(),
       GST_LOOKUP_TIMEOUT_MS: preserve(),
+      // Cortex Analyst (ADR 0044): the Gemini key is a secret set in the dashboard; without it only the known questions are answered. The rest is optional.
+      GEMINI_API_KEY: preserve(),
+      ASSISTANT_DAILY_TOKEN_BUDGET: preserve(),
       // No SMTP account yet: every email job fails and shows as failed, never silently dropped (ADR 0020). With an
       // account, set "smtp" and add SMTP_URL and EMAIL_FROM as preserve(); the API refuses to start with "smtp" alone.
       EMAIL_PROVIDER: "none",

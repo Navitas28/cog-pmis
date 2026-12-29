@@ -82,7 +82,7 @@ services:
       start_period: 10s
       retries: 3
 
-  # Reads the BoQ tables of PDFs, scans and photos (ADR 0044, services/pdf-converter). Locked down like the other converters.
+  # Reads the BoQ tables of PDFs, scans and photos (ADR 0048, services/pdf-converter). Locked down like the other converters.
   pdf-converter:
     build: ./services/pdf-converter
     image: pmis-pdf-converter:local

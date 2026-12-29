@@ -181,7 +181,8 @@ export async function importScheduleAndFreeze(page: Page, file: string, count: n
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Drop your schedule file here")).toBeVisible();
   await dialog.locator('input[type="file"]').setInputFiles(path.join(SAMPLES, file));
-  await expect(dialog.getByText("First rows of the file")).toBeVisible();
+  // On a machine under heavy load, reading the file took longer than the usual 15 s wait.
+  await expect(dialog.getByText("First rows of the file")).toBeVisible({ timeout: 45_000 });
   await dialog.getByRole("button", { name: "Check rows" }).click();
   await expect(tileValue(page, "New activities")).toHaveText(String(count));
   await expect(tileValue(page, "Errors")).toHaveText("0");

@@ -130,7 +130,7 @@ export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): {
 export const PDF_CONVERTER_TIMEOUT_MS = 270_000;
 
 /**
- * PDF_CONVERTER_URL: the PDF converter service (ADR 0044), for example http://localhost:9097. Optional: without it a
+ * PDF_CONVERTER_URL: the PDF converter service (ADR 0048), for example http://localhost:9097. Optional: without it a
  * PDF or photo of a BOQ cannot be read and the import says so. PDF_CONVERTER_TIMEOUT_MS: how long one conversion may take, in
  * milliseconds. Throws on a value that is not a URL or a number, so the API refuses to start.
  */

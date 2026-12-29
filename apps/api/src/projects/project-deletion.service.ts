@@ -62,7 +62,7 @@ const FIRST = [
 ];
 
 /**
- * Deletes any project for good, with everything in it and its files (ADR 0045). Only an admin may; it is the role
+ * Deletes any project for good, with everything in it and its files (ADR 0049). Only an admin may; it is the role
  * that decides, not a module action, so no custom role can be given it.
  */
 @Injectable()

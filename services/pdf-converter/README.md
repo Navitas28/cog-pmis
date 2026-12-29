@@ -1,6 +1,6 @@
 # PDF converter
 
-Reads the BoQ tables of PDFs and photos for the BOQ import (ADR 0044): digital PDFs with pdfplumber (`extract.py`),
+Reads the BoQ tables of PDFs and photos for the BOQ import (ADR 0048): digital PDFs with pdfplumber (`extract.py`),
 scans and photos with OpenCV and Tesseract (`scan.py`).
 
 - `POST /convert` with the bytes of a PDF, JPEG or PNG: `{"tables": [{"name", "rows", "warnings"?}]}`, or 422 `{"error", "message"}`.

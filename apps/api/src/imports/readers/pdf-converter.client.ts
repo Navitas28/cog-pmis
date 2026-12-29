@@ -13,7 +13,7 @@ const refusal = z.object({ message: z.string().trim().min(1).max(500) });
 const unavailable = () => new FileConversionError(PDF_UNAVAILABLE, true, PDF_UNAVAILABLE, "PDF reading is unavailable just now; trying again shortly.");
 
 /**
- * The HTTP client of the PDF converter (ADR 0044, services/pdf-converter): `POST {url}/convert` with the bytes of a
+ * The HTTP client of the PDF converter (ADR 0048, services/pdf-converter): `POST {url}/convert` with the bytes of a
  * PDF or a photo answers the rows of its BoQ tables, and what to check in a scan; 413 and 422 answer `{ error, message }` with a message for people.
  */
 export class PdfConverterClient {

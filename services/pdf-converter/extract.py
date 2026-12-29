@@ -1,5 +1,5 @@
 """
-Reads the BoQ tables of a digital PDF with pdfplumber (ADR 0044): no AI and no network. A BoQ is found by its header
+Reads the BoQ tables of a digital PDF with pdfplumber (ADR 0048): no AI and no network. A BoQ is found by its header
 row (a description and a unit or quantity) and read from its border lines. A file that cannot be read that way is
 refused with a message for people: a wrong table is worse than none. Scans (the code "scanned") are for scan.py.
 """

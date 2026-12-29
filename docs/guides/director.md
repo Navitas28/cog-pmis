@@ -44,7 +44,7 @@ In practice:
 
 - See every project of the company without being added to it.
 - Create projects ("New project" on the "Portfolio"), and edit project details and "Project settings".
-- Delete any project for good, with everything in it ("Delete project" at the end of "Project settings"); only this role can ([ADR 0045](../adr/0045-deleting-a-project.md)).
+- Delete any project for good, with everything in it ("Delete project" at the end of "Project settings"); only this role can ([ADR 0049](../adr/0049-deleting-a-project.md)).
 - Create, edit and delete locations, BOQ items, allocations, variations, schedule activities, measurements and running bills, and import and export them.
 - Record progress, accept or reject AI observations, open and close periods and download both period reports.
 - Add users ("Add user" on Company settings > "Users"), deactivate them, change their role and choose their projects (the number in the "Projects" column).
