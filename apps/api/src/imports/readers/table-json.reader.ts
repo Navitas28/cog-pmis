@@ -12,6 +12,8 @@ const FORMAT = "pmis-import-tables";
 export interface DerivedTable {
   name: string;
   rows: ImportCell[][];
+  /** Shown on the check step (ImportTable.warnings). */
+  warnings?: string[];
 }
 
 const cell = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
@@ -19,7 +21,7 @@ const tableFile = z.object({
   format: z.literal(FORMAT),
   version: z.literal(1),
   tables: z
-    .array(z.object({ name: z.string().min(1).max(200), rows: z.array(z.array(cell)) }))
+    .array(z.object({ name: z.string().min(1).max(200), rows: z.array(z.array(cell)), warnings: z.array(z.string()).optional() }))
     .min(1)
     .refine((ts) => new Set(ts.map((t) => t.name)).size === ts.length, "Table names must be different."),
 });
@@ -55,7 +57,7 @@ export class TableJsonReader implements ImportFileReader {
     for (const t of file.tables) {
       if (t.rows.length > opts.maxRows) throw new Error(`Table "${t.name}" has more than ${opts.maxRows.toLocaleString("en-IN")} rows.`);
       const rows = t.rows.map((r) => r.map(normal));
-      tables.set(t.name, { rows, texts: rows.map((r) => r.map((c) => (c === null ? null : String(c)))) });
+      tables.set(t.name, { rows, texts: rows.map((r) => r.map((c) => (c === null ? null : String(c)))), warnings: t.warnings });
     }
     return {
       sheets: file.tables.map((t) => t.name),

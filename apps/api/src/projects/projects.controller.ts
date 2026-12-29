@@ -6,6 +6,7 @@ import { Redact } from "../common/redact";
 import { Ctx, Permission, type RequestContext } from "../common/request-context";
 import { SettingsService } from "../settings/settings.service";
 import { ProjectAccessService } from "./project-access.service";
+import { ProjectDeletionService } from "./project-deletion.service";
 import { ProjectsService } from "./projects.service";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
@@ -61,6 +62,7 @@ export class ProjectsController {
     private readonly projects: ProjectsService,
     private readonly access: ProjectAccessService,
     private readonly settings: SettingsService,
+    private readonly deletion: ProjectDeletionService,
   ) {}
 
   @Get()
@@ -82,6 +84,21 @@ export class ProjectsController {
     const { geom: _geom, settings: overrides, ...project } = await this.access.get(ctx, projectId);
     /** Effective settings, so every screen applies the same thresholds as the API. */
     return { ...project, settings: await this.settings.forProject(ctx, { id: projectId, settings: overrides }) };
+  }
+
+  /** What the project holds, for the question asked before it is deleted. Admins only, checked in the service (ADR 0045). */
+  @Get(":projectId/deletion")
+  @Permission("settings", "edit")
+  deletionPreview(@Ctx() ctx: RequestContext, @Param("projectId", ParseUUIDPipe) projectId: string) {
+    return this.deletion.preview(ctx, projectId);
+  }
+
+  /** Deletes a project with everything in it, for good. Admins only, checked in the service (ADR 0045). */
+  @Delete(":projectId")
+  @HttpCode(204)
+  @Permission("settings", "edit")
+  async remove(@Ctx() ctx: RequestContext, @Param("projectId", ParseUUIDPipe) projectId: string) {
+    await this.deletion.remove(ctx, projectId);
   }
 
   /** Sets or changes the customer of the project's upstream contract (plan B5). */

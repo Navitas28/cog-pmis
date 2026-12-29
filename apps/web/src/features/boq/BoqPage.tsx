@@ -22,6 +22,7 @@ import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { emptyLine, type LineDraft, type LineLock, RaiseVariationModal } from "@/features/variations/variation-ui";
 import { type BoqItemStatus, categoriesOf, decimal, ENTITY_DEFINITIONS, getPack, stagesFor } from "@pmis/shared";
+import { BuildFromBoqOffer } from "@/features/schedule/BuildFromBoq";
 import { AddItemModal } from "./AddItemModal";
 import { draftDeletion } from "./boq-delete";
 import { CategoryChangeModal, type CategoryChange, STAGED_CATEGORY_CHANGE } from "./CategoryChangeModal";
@@ -99,6 +100,8 @@ export function BoqPage() {
   const [selected, setSelected] = useState<BoqRow[]>([]);
   /** The import wizard open, for BOQ items or their allocations. */
   const [importing, setImporting] = useState<"boq_item" | "allocation" | null>(null);
+  /** BOQ items were imported on this visit, so the schedule is offered while the project has none (ADR 0046). */
+  const [offerSchedule, setOfferSchedule] = useState(false);
   const [addOpen, setAddOpen] = useState<{ parent: BoqRow | null } | null>(null);
   const [allocItem, setAllocItem] = useState<BoqRow | null>(null);
   /** A variation being raised: its first line and how much of it is fixed by where it was started. */
@@ -421,6 +424,7 @@ export function BoqPage() {
       wide
     >
       <DataGapBanner area="boq" />
+      {offerSchedule && <BuildFromBoqOffer projectId={projectId} onClose={() => setOfferSchedule(false)} />}
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <StatTile tone="lavender" label={seesContract ? `${L("boq")} value` : L("boq_item", "many")} value={seesContract ? <>{formatMoneyShort(total)}<PartialMarker area="boq" /></> : formatCount(leaves.length)} sub={`${formatCount(leaves.length)} ${inSentence(L("boq_item", "many"))}, ${formatCount(rows.length - leaves.length)} groups`} />
         <StatTile tone="mint" label="Confirmed" value={confirmedShare} sub={seesContract ? "Share of value approved" : "Share of items approved"} />
@@ -475,7 +479,7 @@ export function BoqPage() {
             <EmptyState
               icon={FileSpreadsheet}
               title={`No ${inSentence(L("boq"))} yet`}
-              body={`Import your ${inSentence(L("boq"))} from Excel. Any layout works: you match the columns once and see every problem before anything is saved.`}
+              body={`Import your ${inSentence(L("boq"))} from Excel, a PDF or a photo. Any layout works: you match the columns once and see every problem before anything is saved.`}
               action={
                 canCreate && (
                   <Button variant="primary" onClick={() => setImporting("boq_item")}>
@@ -509,7 +513,10 @@ export function BoqPage() {
       {rows.length > 0 && <ApprovalHistory requests={history} canSeeAmount={seesContract} />}
 
       {submitOpen && <SubmitBoqModal projectId={projectId} drafts={drafts} canSeeAmount={seesContract} onClose={() => setSubmitOpen(false)} />}
-      {importing && <ImportWizard entity={importing} projectId={projectId} onClose={() => setImporting(null)} onDone={refresh} />}
+      {importing && <ImportWizard entity={importing} projectId={projectId} onClose={() => setImporting(null)} onDone={async () => {
+        await refresh();
+        if (importing === "boq_item") setOfferSchedule(true);
+      }} />}
       {addOpen && <AddItemModal projectId={projectId} parent={addOpen.parent} categories={categories} onClose={() => setAddOpen(null)} onDone={refresh} />}
       {deleting && (
         <DeleteDraftItemsModal

@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { type ScheduleDocument, scheduleDocumentSchema } from "@pmis/shared";
+import { FileConversionError } from "./reader";
 
 /** What people see when the converter cannot be reached, after the job's last retry too (ADR 0025). */
 export const CONVERSION_UNAVAILABLE = "Schedule conversion is unavailable; upload MS Project XML.";
@@ -17,14 +18,14 @@ const REFUSED: Record<number, string> = {
  * policy; false when it refused the file (415, 422, 413) or answered outside the contract, so the import fails with
  * the message as it is.
  */
-export class ScheduleConversionError extends Error {
+export class ScheduleConversionError extends FileConversionError {
   constructor(
     message: string,
-    readonly retryable: boolean,
+    retryable: boolean,
     readonly status?: number,
     readonly code?: string,
   ) {
-    super(message);
+    super(message, retryable, CONVERSION_UNAVAILABLE, "Schedule conversion is unavailable just now; trying again shortly.");
     this.name = "ScheduleConversionError";
   }
 }

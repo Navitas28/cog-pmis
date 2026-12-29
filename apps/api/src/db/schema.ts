@@ -1501,6 +1501,8 @@ export const importBatches = pgTable(
     createCount: integer("create_count").notNull().default(0),
     updateCount: integer("update_count").notNull().default(0),
     skipCount: integer("skip_count").notNull().default(0),
+    /** Existing records the import removed because the file replaced or left them out (ADR 0047). */
+    deleteCount: integer("delete_count").notNull().default(0),
     errorCount: integer("error_count").notNull().default(0),
     /** Warnings of the dry run that are not about one row (ignored columns). */
     warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
@@ -1544,7 +1546,7 @@ export const importBatchRows = pgTable(
       .references(() => importBatches.id, { onDelete: "cascade" }),
     /** 1-based row number in the sheet, as people see it in Excel. */
     rowNumber: integer("row_number").notNull(),
-    /** create, update, skip or error */
+    /** create, update, skip or error; delete for an existing record the import removed, numbered after the file's rows */
     action: text("action").notNull(),
     /** The row's business key as written, for people. */
     businessKey: text("business_key").notNull().default(""),
@@ -1557,6 +1559,7 @@ export const importBatchRows = pgTable(
      * Creates: the record's input fields as the commit left it, read back once the whole batch was written (with the
      * values the system derived: durations, parents, budget quantities). A revert refuses when the record differs.
      * Null on rows of batches committed before it was kept.
+     * Deletes: everything the adapter needs to put the record back as it was (ImportAdapter.remove).
      */
     committedValues: jsonb("committed_values").$type<Record<string, unknown>>(),
     /** Errors: field key (or "" for the row) with column index and message. */
@@ -1565,7 +1568,7 @@ export const importBatchRows = pgTable(
   (t) => [
     primaryKey({ columns: [t.batchId, t.rowNumber] }),
     index("import_batch_rows_record").on(t.tenantId, t.recordId),
-    check("import_batch_rows_action", sql`${t.action} in ('create', 'update', 'skip', 'error')`),
+    check("import_batch_rows_action", sql`${t.action} in ('create', 'update', 'skip', 'error', 'delete')`),
   ],
 );
 

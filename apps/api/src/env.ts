@@ -126,6 +126,18 @@ export function scheduleConverterConfig(env: NodeJS.ProcessEnv = process.env): {
   return { url: serviceUrlFrom(env, "SCHEDULE_CONVERTER_URL"), timeoutMs: timeoutFrom(env, "SCHEDULE_CONVERTER_TIMEOUT_MS", SCHEDULE_CONVERTER_TIMEOUT_MS, 7) };
 }
 
+/** How long one PDF conversion may take by default: longer than the service's own limit, which answers with a message. */
+export const PDF_CONVERTER_TIMEOUT_MS = 270_000;
+
+/**
+ * PDF_CONVERTER_URL: the PDF converter service (ADR 0044), for example http://localhost:9097. Optional: without it a
+ * PDF or photo of a BOQ cannot be read and the import says so. PDF_CONVERTER_TIMEOUT_MS: how long one conversion may take, in
+ * milliseconds. Throws on a value that is not a URL or a number, so the API refuses to start.
+ */
+export function pdfConverterConfig(env: NodeJS.ProcessEnv = process.env): { url: string | null; timeoutMs: number } {
+  return { url: serviceUrlFrom(env, "PDF_CONVERTER_URL"), timeoutMs: timeoutFrom(env, "PDF_CONVERTER_TIMEOUT_MS", PDF_CONVERTER_TIMEOUT_MS, 7) };
+}
+
 /** How long one GST lookup may take by default: the provider's own answers are slow, about six seconds. */
 export const GST_LOOKUP_TIMEOUT_MS = 20_000;
 /** The lookup provider's host when GST_LOOKUP_API_HOST is not set (ADR 0035). */

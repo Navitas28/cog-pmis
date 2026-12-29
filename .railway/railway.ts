@@ -1,4 +1,4 @@
-// Railway Infrastructure as Code for cog-pmis: three services from one repository (ADR 0030,
+// Railway Infrastructure as Code for cog-pmis: four services from one repository (ADR 0030,
 // docs/plans/docker-deployment.md, section 7). Preview with `railway config plan`, apply with `railway config apply`.
 // Option names follow https://docs.railway.com/infrastructure-as-code/reference; the `deploy` fields use the names of
 // https://docs.railway.com/config-as-code/reference. Settings this file cannot hold (memory limits, the pre-deploy
@@ -64,6 +64,17 @@ export default defineRailway(() => {
     },
   });
 
+  // The BoQ tables of PDFs, scans and photos (ADR 0044; give it 2 GB, as in docker-compose.yml): private network only, like the other converters.
+  const pdf = service("pdf-converter", {
+    source: github(REPO, { branch: "main", rootDirectory: "services/pdf-converter" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile", watchPatterns: ["/services/pdf-converter/**"] },
+    healthcheck: "/health",
+    healthcheckTimeout: 60,
+    replicas: { [REGION]: 1 },
+    deploy: { restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 10 },
+    env: { PORT: "9097", HOST: "::" },
+  });
+
   // API, built web app and pg-boss workers in one Node process (ADR 0030).
   const app = service("app", {
     source: github(REPO, { branch: "main" }),
@@ -99,6 +110,7 @@ export default defineRailway(() => {
       APP_URL: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
       // Renders ${{schedule-converter.RAILWAY_PRIVATE_DOMAIN}} and ${{schedule-converter.PORT}}: the private network.
       SCHEDULE_CONVERTER_URL: `http://${converter.env.RAILWAY_PRIVATE_DOMAIN}:${converter.env.PORT}`,
+      PDF_CONVERTER_URL: `http://${pdf.env.RAILWAY_PRIVATE_DOMAIN}:${pdf.env.PORT}`,
       CAD_CONVERTER_URL: `http://${cad.env.RAILWAY_PRIVATE_DOMAIN}:${cad.env.PORT}`,
       // Generated once per environment and kept on later applies; changing it signs everybody out.
       SESSION_SECRET: { generator: "${{secret(64)}}", isSealed: true },
@@ -136,5 +148,5 @@ export default defineRailway(() => {
     },
   });
 
-  return project("cog-pmis", { resources: [converter, cad, app] });
+  return project("cog-pmis", { resources: [converter, cad, pdf, app] });
 });

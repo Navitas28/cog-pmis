@@ -145,6 +145,17 @@ const NEW_ENDPOINTS: Record<string, OldRule> = {
   "DailyReportController.startPhotos": "any",
   "DailyReportController.completePhotos": "any",
   "DailyReportController.removePhoto": "any",
+  // Building the schedule from the BOQ (ADR 0046): who may import a schedule; everyone sees whether its dates are tentative.
+  "ScheduleController.boqPreview": ["project_manager"],
+  "ScheduleController.buildFromBoq": ["project_manager"],
+  "ScheduleController.origin": "any",
+  // A checked file against the records there already (ADR 0047): whoever may see the batch, checked in the service.
+  "ImportsController.comparison": "any",
+  // Planned dates edited on the schedule page.
+  "ScheduleController.setDates": ["project_manager"],
+  // Deleting a project (ADR 0045): only admins, whatever a custom role is given.
+  "ProjectsController.deletionPreview": ["admin"],
+  "ProjectsController.remove": ["admin"],
   // Removing a party nobody uses (ADR 0035): company settings, which only admins may change.
   "LookupsController.removeParty": ["admin"],
   // Taking a wrong payment back (needs delete on running bills).

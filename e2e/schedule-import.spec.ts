@@ -72,7 +72,11 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
   const again = await check(page, { name: "programme-rev1.xlsx", mimeType: XLSX, buffer: await xlsx(plan) });
   await expect(tileValue(page, "Updates")).toHaveText("2");
   await expect(tileValue(page, "No change")).toHaveText("1");
-  await again.getByRole("button", { name: "Import 2 rows" }).click();
+  // There is a schedule already, so the import asks; nothing is chosen for the person.
+  await expect(again.getByText("This project already has 3 activities. What should this import do?")).toBeVisible();
+  await expect(again.getByRole("button", { name: "Import 2 rows" })).toBeDisabled();
+  await again.getByRole("radio", { name: "Rebase" }).click();
+  await again.getByRole("button", { name: "Save: 2 changed" }).click();
   await expect(page.getByText("Imported: 0 new, 2 updated, 1 unchanged.")).toBeVisible();
 
   // MS Project XML adds a phase; a link to a task not in the file is a warning.
@@ -80,7 +84,10 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
   await expect(tileValue(page, "New activities")).toHaveText("2");
   await expect(xml.getByRole("note", { name: "Warnings" })).toContainText("Row 3: predecessor UID 99 of 3.1 is neither in the file nor in the schedule; the link is skipped.");
   await page.screenshot({ path: "test-results/schedule-import-xml.png" });
-  await xml.getByRole("button", { name: "Import 2 rows" }).click();
+  await xml.getByRole("radio", { name: "Rebase" }).click();
+  await expect(xml.getByRole("button", { name: "Save: 2 new" })).toBeDisabled();
+  await xml.getByRole("radio", { name: "Keep all" }).click();
+  await xml.getByRole("button", { name: "Save: 2 new" }).click();
   await expect(page.getByText("Imported: 2 new, 0 updated.")).toBeVisible();
   await expect(page.getByText("Plastering")).toBeVisible();
 
@@ -95,6 +102,54 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
   await page.getByRole("link", { name: "Schedule", exact: true }).click();
   await expect(page.getByText("Plastering")).toHaveCount(0);
   await expect(page.getByText("Footings", { exact: true })).toBeVisible();
+  noErrors();
+});
+
+test("an import over a schedule settles each difference, or overrides it all, and both can be reverted", async ({ page }) => {
+  const noErrors = watchConsole(page);
+  const code = uniqueCode("RBS");
+  await login(page);
+  await newProject(page, "Building", code, `Rebase ${code}`);
+  await page.getByRole("link", { name: "Schedule", exact: true }).click();
+  const head = ["WBS", "Activity name", "Start", "Finish"];
+  const old = await check(page, { name: "old.xlsx", mimeType: XLSX, buffer: await xlsx([head, ["1", "Excavation", "01-10-2026", "20-10-2026"], ["2", "Footings", "21-10-2026", "10-11-2026"], ["3", "Backfill", "11-11-2026", "20-11-2026"]]) });
+  await old.getByRole("button", { name: "Import 3 rows" }).click();
+  await expect(page.getByText("Imported: 3 new, 0 updated.")).toBeVisible();
+
+  const revised = { name: "new.xlsx", mimeType: XLSX, buffer: await xlsx([head, ["1", "Excavation", "01-10-2026", "25-10-2026"], ["4", "Slab", "21-11-2026", "30-11-2026"]]) };
+  const rebase = await check(page, revised);
+  await rebase.getByRole("radio", { name: "Rebase" }).click();
+  const missing = rebase.getByRole("table", { name: "Missing in file" });
+  await missing.getByRole("row", { name: "2", exact: true }).getByRole("radio", { name: "Keep" }).click();
+  await expect(rebase.getByRole("button", { name: "Save: 1 new, 1 changed" })).toBeDisabled();
+  await missing.getByRole("row", { name: "3", exact: true }).getByRole("radio", { name: "Remove" }).click();
+  await rebase.getByRole("tab", { name: "Updates (1)" }).click();
+  await rebase.getByRole("row", { name: "Row 2" }).getByRole("radio", { name: "Keep old" }).click();
+  await page.screenshot({ path: "test-results/schedule-rebase.png" });
+  await rebase.getByRole("button", { name: "Save: 1 new, 1 removed" }).click();
+  await expect(page.getByText("Imported: 1 new, 0 updated, 1 removed, 1 unchanged.")).toBeVisible();
+  const details = (name: string) => page.getByRole("button", { name: `Details of ${name}` });
+  await expect(details("Slab")).toBeVisible();
+  await expect(details("Footings")).toBeVisible();
+  await expect(details("Backfill")).toHaveCount(0);
+
+  const override = await check(page, { ...revised, name: "all.xlsx" });
+  await override.getByRole("radio", { name: "Override" }).click();
+  await override.getByRole("button", { name: "Override 3 activities" }).click();
+  await page.getByRole("dialog", { name: "Override the 3 existing activities?" }).getByRole("button", { name: "Override", exact: true }).click();
+  await expect(page.getByText("Imported: 2 new, 0 updated, 3 removed.")).toBeVisible();
+  await expect(details("Footings")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Import log" }).click();
+  const log = page.getByRole("table", { name: "Imports" });
+  for (const [file, back] of [["all.xlsx", 3], ["new.xlsx", 1]] as const) {
+    await log.getByRole("row", { name: file }).getByRole("button", { name: "Revert" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revert import" }).click();
+    await expect(page.getByText(new RegExp(`${file} reverted: .* ${back} brought back`))).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Schedule", exact: true }).click();
+  await expect(details("Backfill")).toBeVisible();
+  await expect(details("Slab")).toHaveCount(0);
   noErrors();
 });
 

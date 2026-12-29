@@ -22,6 +22,8 @@ export async function configureApp(app: import("@nestjs/common").INestApplicatio
   if (hops !== undefined) (app as NestExpressApplication).set("trust proxy", hops);
   // The built web app, when WEB_DIST_DIR is set (docs/plans/docker-deployment.md, section 4.5); /api stays Nest's.
   if (webDir) app.use(...webAppHandlers(webDir));
+  // The choices of a large import or the dates of a whole schedule name thousands of records.
+  (app as NestExpressApplication).useBodyParser("json", { limit: "2mb" });
   app.use(cookieParser());
   app.useGlobalFilters(new DatabaseUnavailableFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();

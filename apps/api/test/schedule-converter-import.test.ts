@@ -373,7 +373,7 @@ describe("schedule import through the converter", () => {
     expect(refused.body.message).toBe("This file cannot be imported. Upload a .xlsx, .xls, .xml, .mpp, .xer or .mpx file.");
     // The upload screen's file picker and words come from the readers.
     expect((await pm.get("/api/v1/imports/formats/activity").expect(200)).body).toEqual({ extensions: [".xlsx", ".xls", ".xml", ".mpp", ".xer", ".mpx"], names: ["Excel", "MS Project", "Primavera P6", "MPX"], label: "Excel, MS Project, Primavera P6 or MPX" });
-    expect((await pm.get("/api/v1/imports/formats/boq_item").expect(200)).body).toEqual({ extensions: [".xlsx", ".xls"], names: ["Excel"], label: "Excel" });
+    expect((await pm.get("/api/v1/imports/formats/boq_item").expect(200)).body).toEqual({ extensions: [".xlsx", ".xls", ".pdf", ".jpg", ".jpeg", ".png"], names: ["Excel", "PDF", "photo"], label: "Excel, PDF or photo" });
     await pm.get("/api/v1/imports/formats/nothing").expect(404);
   });
 

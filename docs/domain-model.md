@@ -69,6 +69,7 @@ Reference product studied: RDash.
 7. **Nothing is deleted silently.**
    Every change is audited.
    Business records are cancelled or superseded, not hard-deleted.
+   The one exception is a whole project, which an admin may delete for good (section 7, ADR 0045).
 8. **Fixed internal keys, configurable display labels.**
    Code, database, API and audit use fixed keys (for example `customer`, `site`, `sub_item`).
    What users see is a label resolved per vertical, tenant and project (see [section 9.1](#91-terminology-labels)).
@@ -97,7 +98,9 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Entity definition | The metadata of one bulk-editable entity (BOQ item, allocation, activity, location node, party): its fields with label, type, unit, allowed values, validation, source, formula and sensitivity tag, and its business key. Drives Excel export, import templates, row validation and field visibility (ADR 0021). |
 | Business key | The fields that identify a row of an entity within its project or tenant, such as an item code or a WBS code, so a re-import updates the row instead of adding a copy. |
 | Import template | An empty Excel sheet generated from an entity definition: the columns a role may fill, with a guidance row and drop-downs of allowed values. |
-| Import batch | One file imported into one entity: the file as uploaded, its column mapping, what each row did (create, update, skip or error) with the values before for updates, and its status. Listed in the import log; a batch can be reverted as a whole while its records are not used downstream (domain model 20.2). |
+| Import batch | One file imported into one entity: the file as uploaded, its column mapping, what each row did (create, update, skip or error) with the values before for updates, the records it removed, and its status. Listed in the import log; a batch can be reverted as a whole while its records are not used downstream (domain model 20.2). |
+| Override (import) | Importing over existing records by removing all of them and adding the file's (ADR 0047). Schedules only, so far. |
+| Rebase (import) | Importing over existing records by settling each difference: missing in the file (keep or remove), changed (the file's values or the old ones), new (add or leave out) (ADR 0047). |
 | Derived batch | An import batch whose file the system builds itself instead of a person uploading it: named tables of cells with a preset column mapping, run through the same dry run, commit and revert. A project import makes one per entity (domain model 20.2). |
 | Import mapping | Which column of a file fills which field of an entity. Each person's last mapping per entity is saved and suggested for their next file. |
 | Import adapter | The part of an entity's module that the import engine calls to load, check, write and revert its records, and to say what uses them downstream (ADR 0021). |
@@ -169,6 +172,8 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Activity code | A named classification in P6 with a fixed list of values (for example Tower: A to E, or Trade), assigned to activities. Kept with each imported activity, and a hint for outline roles. |
 | UDF | User-defined field: a typed field a P6 or MS Project user added to activities (text, number, date, cost, flag). Its values are kept with each imported activity, owned by the file. |
 | Pending linked work | The locations and BOQ items an activity is meant to be linked to that have no allocation yet, for example after a project import before quantities are entered. The activity links to them by itself as soon as the allocation exists. |
+| Schedule from the BOQ | A schedule built from the BOQ instead of a file: items become activities, groups their summaries, on tentative dates. Only while the project has no activities (ADR 0046). |
+| Tentative dates | The overall start and end a person gives when building a schedule from the BOQ, taken by every item unless changed. Not a plan yet: the schedule page says so until a baseline is frozen or a schedule is imported. |
 | Baseline | A frozen copy of the schedule used to compute planned progress. |
 | Working calendar | The working weekdays and holidays a schedule is calculated on. Durations, lags and slack count its working days. A tenant setting; each project picks one (ADR 0014). |
 | Site day | Today as people at the site see it: the date in the project's timezone. Every "today" of a project is the site day: the date figures are shown as at, planned progress, and the latest date allowed for work, measurements, bills and receipts. Never the server's UTC date, which in India is a day behind from midnight to 05:30. |
@@ -324,6 +329,10 @@ Rules:
 - Project attributes: code, name, vertical pack and version, currency, tax regime, timezone, address and geometry, dates, status.
 - **Project status** is a configurable list from the vertical pack, not a fixed pipeline.
   Stage tracking that matters operationally (design, execution, handover) is tracked per location node or package, because phases overlap across a site.
+- **Deleting a project** is for admins only and cannot be given to another role.
+  Any project can be deleted, whatever is in it: its records (bills, orders, payments and progress included) and its files go for good, after a question that lists them.
+  The audit log keeps who deleted it, when, its code and name and how many records it held; the audit entries of its records stay too.
+  Its code can be used again; parties, company calendars and other company records stay (ADR 0045).
 - Hierarchy example from the user discussion, expressed in this model:
   - Tenant: the contractor company.
   - Customer party: Brigade.
@@ -626,6 +635,10 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
   An item named by its code and description ("2.1 Earthwork excavation", as P6 UDFs often hold it) is matched by the code.
   Only a location name that matches several locations stops the row.
   Predecessors outside the file and the schedule are skipped with a warning; dependency loops are errors.
+- **Importing over a schedule (`adr/0047-replacing-a-schedule-on-import.md`):** when the project has activities, the import asks whether to override or rebase them.
+  Override removes them all and adds the file's; rebase asks for each difference what happens to it.
+  An activity in use (in a baseline or a closed period, with progress on its linked work, actual dates, observations, tasks or comments) is never removed: it rules out an override, and a rebase keeps it with the summaries above it.
+  A revert brings removed activities back as they were.
 - **Schedule files:** MS Project (`.mpp`, MSPDI XML, MPX) and Primavera P6 (XER, PMXML) are read into a schedule document first, so every format takes one path into the import (`adr/0025-schedule-converter.md`).
   MS Project XML is read by the API itself; the other formats go through the schedule converter, and without it only MS Project XML can be imported.
   A project import that cannot reach the converter retries on its job's policy and says when and which attempt of how many; its uploader can discard it meanwhile and upload MS Project XML, and after the last attempt it fails saying the converter is not running (not that the file could not be read).
@@ -636,6 +649,14 @@ A **variation** is the only way to change a confirmed upstream contract's scope 
 - **Project from a schedule file:** a project import (section 20.5) creates a project with its activities, links, calendar and baseline 1 from one schedule file.
   Baseline 1 holds the file's baseline dates, or the imported planned dates when it has none; it freezes no cost loading, because no allocation exists yet, so a new baseline is saved once quantities and rates are in.
   Each activity keeps the locations and BOQ items it is meant for as pending linked work, and links to each allocation as soon as it is created.
+- **Schedule from the BOQ (`adr/0046-schedule-from-the-boq.md`):** a project with a BOQ and no activities can build its schedule from the BOQ.
+  Every item that is not cancelled becomes an activity with the item's code; groups become summaries.
+  Each activity gets the overall tentative dates unless its own are given, inside them; no dependencies or baseline are made.
+  The activity stands for its whole item: it links to all work assigned to it, also later, until someone chooses its links by hand.
+  It is saved as an import batch, so the import log can revert it.
+- **Editing planned dates:** the planned dates of any schedule's activities can be changed on the schedule page.
+  A summary has none of its own: it spans the activities under it, and changing its date changes theirs.
+  Frozen baselines do not move, and every change is in the audit log.
 - Import and sync with MS Project and Primavera happen through adapters (see [section 21](#21-integration-layer)).
 
 ## 12. Progress model
@@ -1000,7 +1021,7 @@ The grid editor (20.4) is not built yet (shortcut 87).
 5. Confirm: the rows are planned again against the records as they are now and saved in one transaction; rows with errors are not imported.
    Files with more than 1,000 data rows are checked and saved as background jobs, and the screen follows their status.
 6. Import log kept per project (and for company records such as parties): each batch records what every row did and, for updates, the values before.
-   A whole batch can be reverted: created records are deleted and updated ones get their values back.
+   A whole batch can be reverted: created records are deleted, updated ones get their values back and removed ones (an override or rebase, section 11) come back.
    A revert is refused, with the reason, when a record it would touch was changed since, a record it updated was deleted since, or its records are used downstream (a location with quantities assigned, a party named on a contract).
    A created record counts as changed when any of its input fields differs from what the commit left in it (read back once the batch was written, so values the system derived then, such as a duration or a parent, count as the batch's own); it would be deleted with someone's work in it.
    Its system and computed fields (work linked since, quantities done, amounts) never block.
@@ -1051,7 +1072,7 @@ A project import builds a whole project from one schedule file on top of the imp
    It is all or nothing: when a batch refuses (a draft BOQ item given a rate since, an activity's dates changed, a location renamed), nothing is reverted and the reason names the record.
    Changes to the project itself (its customer, calendar or settings) do not block it: the project is archived, not deleted, so they stay on it for the record.
    An **archived project** is kept only for the record: it is left out of the project list, the project picker, the portfolio, its counts, map and attention list, nothing in it can change, and its code stays reserved.
-   A direct link to it still opens and says it is archived.
+   A direct link to it still opens and says it is archived, and an admin may delete it from there.
 6. Baseline 1 of an imported project holds dates only: its activities are not linked to work with quantities and rates yet, so it plans no value and the planned S-curve stays empty until a baseline is frozen with linked, priced work.
 
 A BOQ Excel imported afterwards fills unit, quantity and rate on the draft items (BOQ pairing, shortcut 91):

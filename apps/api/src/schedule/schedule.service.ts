@@ -1,18 +1,21 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { CostCurve, GapRuleKey } from "@pmis/shared";
+import type { activityDatesInput, CostCurve, DateSpan, GapRuleKey } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { z } from "zod";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import type { RequestContext } from "../common/request-context";
 import { activities, activityAllocations, type ActivitySourceFields, allocations, baselines } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
+import { importLock } from "../imports/sql";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
 import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
 import { activityCode, compareWbs, type Predecessor, predecessorList } from "./activity-rows";
 import { mixedFractionAt } from "./cost-loading";
+import { summarySpans } from "./summary-spans";
 import { pendingLinkedWork } from "./pending-links";
 import type { DependencyKind } from "./schedule-calc";
 
@@ -287,6 +290,47 @@ export class ScheduleService {
       );
     });
     return { linkCount: ids.length };
+  }
+
+  /**
+   * Changes the planned dates of activities (domain model 11). Summaries have none of their own: they are worked out
+   * again from the activities under them. All or nothing, one audit entry per activity changed. Baselines keep the
+   * dates they were frozen with, and a later import of a schedule file writes its own dates over these.
+   */
+  async setDates(ctx: RequestContext, projectId: string, input: z.output<typeof activityDatesInput>) {
+    await this.access.get(ctx, projectId);
+    const wanted = new Map<string, DateSpan>(input.dates.flatMap((d) => d.activityIds.map((id) => [id, { start: d.start, finish: d.finish }] as const)));
+    return this.db.transaction(async (tx) => {
+      // Not while an import or a revert rewrites the same schedule.
+      await tx.execute(importLock(ctx.tenantId, projectId, "activity"));
+      const all = await tx
+        .select({ id: activities.id, parentId: activities.parentId, isSummary: activities.isSummary, start: activities.plannedStart, finish: activities.plannedFinish })
+        .from(activities)
+        .where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)));
+      const byId = new Map(all.map((a) => [a.id, a]));
+      for (const id of wanted.keys()) {
+        const a = byId.get(id);
+        if (!a) throw new NotFoundException("Activity not found");
+        if (a.isSummary) throw new BadRequestException("Change the dates of the activities under this summary instead");
+      }
+      const changed = [...wanted].filter(([id, d]) => byId.get(id)!.start !== d.start || byId.get(id)!.finish !== d.finish);
+      if (!changed.length) return { updated: 0 };
+      const next = summarySpans(all.map((a) => ({ ...a, ...wanted.get(a.id) })));
+      const moved = all.filter((a) => next.get(a.id)!.start !== a.start || next.get(a.id)!.finish !== a.finish);
+      for (let i = 0; i < moved.length; i += 500) {
+        const values = sql.join(moved.slice(i, i + 500).map((a) => sql`(${a.id}::uuid, ${next.get(a.id)!.start}::date, ${next.get(a.id)!.finish}::date)`), sql`, `);
+        await tx.execute(sql`
+          update activities a set planned_start = v.planned_start, planned_finish = v.planned_finish
+          from (values ${values}) as v(id, planned_start, planned_finish)
+          where a.id = v.id and a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId}
+        `);
+      }
+      for (const [id, d] of changed) {
+        const a = byId.get(id)!;
+        await this.audit.record(ctx, { action: "update", entityType: "activity", entityId: id, before: { plannedStart: a.start, plannedFinish: a.finish }, after: { plannedStart: d.start, plannedFinish: d.finish } }, tx);
+      }
+      return { updated: changed.length };
+    });
   }
 
   async baselines(ctx: RequestContext, projectId: string) {

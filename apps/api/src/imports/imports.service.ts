@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { DiscoveryService } from "@nestjs/core";
 import {
   type Action,
+  businessKeyOf,
   can,
   ENTITY_DEFINITIONS,
   ENTITY_KEYS,
@@ -10,6 +11,7 @@ import {
   fieldGuidance,
   fieldHeader,
   getPack,
+  IMPORT_ACTIONS,
   IMPORT_JOB_THRESHOLD,
   IMPORT_MAX_BYTES,
   IMPORT_MAX_ROWS,
@@ -18,7 +20,9 @@ import {
   type ImportBatchView,
   type ImportCalendarChoice,
   type ImportCommitInput,
+  type ImportComparison,
   type ImportFormatsView,
+  type ImportReplace,
   type ImportRowsPage,
   type ImportStatus,
   type ImportUpload,
@@ -44,10 +48,11 @@ import { loadAccess } from "../roles/access";
 import { importFileKey, importReadKey } from "../storage/keys";
 import { SettingsService } from "../settings/settings.service";
 import { StorageService } from "../storage/storage.service";
-import { type BatchRecords, type DbOrTx, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
-import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, validateRows } from "./engine";
-import { type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
-import { CONVERSION_UNAVAILABLE, isRetryableConversionError, ScheduleConversionError } from "./readers/schedule-converter.client";
+import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter, type ImportScope, type PlannedRow, RegisterImportAdapter, type Tx } from "./adapter";
+import { countActions, detectLayout, headerCells, hiddenColumns, ignoredColumns, isGuidanceRow, mappingProblems, mappingToSave, matchRows, plannable, sameValue, settle, suggestMapping, type ValidatedRow, validateRows } from "./engine";
+import { FileConversionError, type ImportFileReader, type ImportTable, type ImportWorkbook, RegisterImportReader } from "./readers/reader";
+import { chosen, missingRecords, recordsToRemove, revisionOf } from "./replace";
+import { importLock } from "./sql";
 import { type DerivedTable, TableJsonReader, tableJsonBytes } from "./readers/table-json.reader";
 
 /** The job queue of large dry runs and commits (ADR 0020). */
@@ -63,9 +68,6 @@ export const IMPORT_QUEUE_POLICY: QueueOptions = {};
 /** Replaces IMPORT_QUEUE_POLICY (tests retry without waiting). */
 export const IMPORT_QUEUE_OPTIONS = Symbol("IMPORT_QUEUE_OPTIONS");
 
-/** What a batch says while its reading waits to be tried again. */
-const READ_RETRYING = "Schedule conversion is unavailable just now; trying again shortly.";
-
 /**
  * A job: the batch and which step to run. The job rebuilds the person's role from the batch's membership. "read" reads
  * an upload whose reader has a prepare step (a schedule file to convert), so the request never waits on it.
@@ -76,6 +78,10 @@ export interface ImportJob {
   step: "read" | "dry_run" | "commit";
   /** A commit that also uses the schedule file's calendar for the project (ImportCommitInput). */
   adoptCalendar?: boolean;
+  /** A commit refused once the project has records of the entity (commit's `onlyIfEmpty`). */
+  onlyIfEmpty?: boolean;
+  /** What a commit does with the records that are there already (ImportCommitInput). */
+  replace?: ImportReplace;
 }
 
 type Batch = typeof importBatches.$inferSelect;
@@ -112,7 +118,7 @@ const SAMPLE_ROWS = 5;
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /** MIME type of a stored file by its extension. */
-const contentType = (key: string) => (key.endsWith(".xlsx") ? XLSX_TYPE : key.endsWith(".xml") ? "application/xml" : key.endsWith(".json") ? "application/json" : "application/octet-stream");
+const contentType = (key: string) => (key.endsWith(".xlsx") ? XLSX_TYPE : key.endsWith(".xml") ? "application/xml" : key.endsWith(".pdf") ? "application/pdf" : /\.jpe?g$/.test(key) ? "image/jpeg" : key.endsWith(".png") ? "image/png" : key.endsWith(".json") ? "application/json" : "application/octet-stream");
 
 /**
  * The metadata-driven import engine (domain model 20.2, ADR 0021): upload, column mapping with saved mappings, dry run
@@ -280,8 +286,12 @@ export class ImportsService implements OnModuleInit {
    * call whatever the size: for callers that are a background job already and chain on the result (a project import).
    * `adoptCalendar` also makes the schedule file's calendar the project's schedule calendar, in the same transaction
    * (as a project import sets it, ADR 0026), for people who may edit the project.
+   * `onlyIfEmpty` refuses when the scope has any record of the entity by the time it is saved, checked under the
+   * entity's lock, so of two saved at once only one goes through (a schedule built from the BOQ, ADR 0046).
+   * `replace` overrides or rebases the records that are there already (ADR 0047), for entities whose adapter can
+   * remove records and people who may change them; without it rows only update and add.
    */
-  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean } & ImportCommitInput = {}): Promise<ImportBatchView> {
+  async commit(ctx: RequestContext, batchId: string, opts: { inline?: boolean; onlyIfEmpty?: boolean } & ImportCommitInput = {}): Promise<ImportBatchView> {
     const batch = await this.owned(ctx, batchId);
     if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
     const scope = await this.batchScope(ctx, batch);
@@ -291,6 +301,10 @@ export class ImportsService implements OnModuleInit {
       if (!scope.project) throw new BadRequestException("Only a schedule imported into a project can set its calendar.");
       if (!can(ctx.access, "projects", "edit")) throw new ForbiddenException("Your role does not allow changing the calendar of this project.");
     }
+    if (opts.replace) {
+      this.require(ctx, scope.definition, "edit");
+      if (!this.adapter(batch.entity).remove) throw new BadRequestException("An import of these records cannot remove existing ones.");
+    }
     if (batch.totalRows > IMPORT_JOB_THRESHOLD && !opts.inline) {
       const [moved] = await this.db
         .update(importBatches)
@@ -298,15 +312,59 @@ export class ImportsService implements OnModuleInit {
         .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId), eq(importBatches.status, "validated")))
         .returning({ id: importBatches.id });
       if (!moved) throw new ConflictException("This import is already being saved.");
-      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit", ...(adoptCalendar ? { adoptCalendar } : {}) });
+      await this.jobs.send<ImportJob>(IMPORT_QUEUE, { batchId: batch.id, tenantId: ctx.tenantId, step: "commit", ...(adoptCalendar ? { adoptCalendar } : {}), ...(opts.onlyIfEmpty ? { onlyIfEmpty: true } : {}), ...(opts.replace ? { replace: opts.replace } : {}) });
     } else {
-      await this.runCommit(scope, batch, { adoptCalendar });
+      await this.runCommit(scope, batch, { adoptCalendar, onlyIfEmpty: opts.onlyIfEmpty, replace: opts.replace });
     }
     return this.view(ctx, await this.batch(ctx, batch.id));
   }
 
   /**
-   * Undoes a committed batch: deletes the records it created and restores the ones it updated. Refuses with the
+   * A checked batch against the records that are there now: which of them the file does not have, and which cannot be
+   * removed. What the file changes and adds are the batch's own rows.
+   */
+  async comparison(ctx: RequestContext, batchId: string): Promise<ImportComparison> {
+    const batch = await this.owned(ctx, batchId);
+    if (batch.status !== "validated") throw new ConflictException(statusConflict(batch.status));
+    const scope = await this.batchScope(ctx, batch);
+    const def = scope.definition;
+    const adapter = this.adapter(batch.entity);
+    const existing = adapter.remove && can(ctx.access, def.module, "edit") ? await adapter.load(scope, this.db) : [];
+    const revision = revisionOf(def, existing);
+    if (!existing.length) return { asks: false, revision, existing: existing.length, inUse: { count: 0, reasons: [] }, missing: [] };
+    const rows = await this.db
+      .select({ action: importBatchRows.action, recordId: importBatchRows.recordId, values: importBatchRows.values })
+      .from(importBatchRows)
+      .where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId)));
+    const matched = new Set(rows.map((r) => r.recordId));
+    const errorKeys = new Set(rows.filter((r) => r.action === "error").map((r) => businessKeyOf(def, r.values)));
+    const missing = missingRecords(def, existing, errorKeys).filter((r) => !matched.has(r.id));
+    const inUse = (await adapter.inUse?.(scope, this.db, existing.map((r) => r.id))) ?? new Map<string, string>();
+    const idOf = new Map(missing.map((r) => [businessKeyOf(def, r.values), r.id]));
+    const shown = importFields(def, ctx.access.fields).filter((f) => !f.importHidden);
+    const parentOf = (r: ExistingRecord) => {
+      const parent = adapter.parentField ? r.values[adapter.parentField] : null;
+      return parent ? (idOf.get(businessKeyOf(def, { [def.businessKey[0]!]: parent })) ?? null) : null;
+    };
+    return {
+      asks: true,
+      revision,
+      existing: existing.length,
+      inUse: { count: inUse.size, reasons: [...inUse.values()].slice(0, 3) },
+      missing: missing
+        .map((r) => ({
+          id: r.id,
+          parentId: parentOf(r),
+          businessKey: def.businessKey.map((k) => String(r.values[k] ?? "")).join(" / "),
+          values: Object.fromEntries(shown.map((f) => [f.key, r.values[f.key] ?? null])),
+          inUse: inUse.get(r.id) ?? null,
+        }))
+        .sort((a, b) => a.businessKey.localeCompare(b.businessKey, "en", { numeric: true })),
+    };
+  }
+
+  /**
+   * Undoes a committed batch: deletes the records it created, puts back the ones it removed and restores the ones it updated. Refuses with the
    * reason when a record it created or updated was changed since (an input field of a created record differs from
    * what the commit left in it, or a field an update wrote holds another value), a record it updated was deleted
    * since, or its records are used downstream. `tx` runs it in the caller's transaction.
@@ -315,7 +373,7 @@ export class ImportsService implements OnModuleInit {
     const batch = await this.batch(ctx, batchId);
     const scope = await this.batchScope(ctx, batch);
     this.require(ctx, scope.definition, "create");
-    if (batch.updateCount > 0) this.require(ctx, scope.definition, "edit");
+    if (batch.updateCount > 0 || batch.deleteCount > 0) this.require(ctx, scope.definition, "edit");
     const adapter = this.adapter(batch.entity);
     // Inside a caller's transaction (a project import reverting its steps, all or none), as a savepoint of it.
     await (opts.tx ?? this.db).transaction(async (tx) => {
@@ -325,15 +383,23 @@ export class ImportsService implements OnModuleInit {
       const rows = await tx
         .select()
         .from(importBatchRows)
-        .where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId), inArray(importBatchRows.action, ["create", "update"])))
+        .where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId), inArray(importBatchRows.action, ["create", "update", "delete"])))
         .orderBy(asc(importBatchRows.rowNumber));
       const current = new Map((await adapter.load(scope, tx)).map((r) => [r.id, r.values]));
-      const records: BatchRecords = { created: [], updated: [] };
+      const records: BatchRecords = { created: [], updated: [], removed: [] };
+      const keys = new Map([...current].map(([id, values]) => [businessKeyOf(scope.definition, values), id]));
       const changed: string[] = [];
       for (const r of rows) {
         if (!r.recordId) continue;
         const now = current.get(r.recordId);
         const key = r.businessKey || `row ${r.rowNumber}`;
+        if (r.action === "delete") {
+          // Rows come in order, removed records last: one with its key that this batch did not add is in its place.
+          const taken = keys.get(businessKeyOf(scope.definition, r.values));
+          if (taken && !records.created.includes(taken)) changed.push(`${key} was added again`);
+          else records.removed.push({ id: r.recordId, snapshot: r.committedValues ?? {} });
+          continue;
+        }
         if (r.action === "create") {
           // A created record deleted since needs no undoing; one changed since holds someone's work, which deleting it would lose.
           if (!now) continue;
@@ -358,7 +424,7 @@ export class ImportsService implements OnModuleInit {
         .update(importBatches)
         .set({ status: "reverted", revertedAt: new Date(), revertedBy: ctx.identityId })
         .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, ctx.tenantId)));
-      await this.audit.record(ctx, { action: "revert_import", entityType: batch.entity, entityId: batch.id, after: { deleted: records.created.length, restored: records.updated.length }, source: "import" }, tx);
+      await this.audit.record(ctx, { action: "revert_import", entityType: batch.entity, entityId: batch.id, after: { deleted: records.created.length, restored: records.updated.length, putBack: records.removed.length }, source: "import" }, tx);
     });
     return this.view(ctx, await this.batch(ctx, batch.id));
   }
@@ -371,11 +437,11 @@ export class ImportsService implements OnModuleInit {
     return this.view(ctx, batch);
   }
 
-  /** Rows of a batch, in sheet order, optionally of one action. Values of fields the caller does not see are left out. */
+  /** Rows of a batch's file, in sheet order, optionally of one action. Values of fields the caller does not see are left out. */
   async rows(ctx: RequestContext, batchId: string, query: { action?: ImportAction; offset: number; limit: number }): Promise<ImportRowsPage> {
     const batch = await this.batch(ctx, batchId);
     const scope = await this.batchScope(ctx, batch);
-    const where = and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId), query.action ? eq(importBatchRows.action, query.action) : undefined);
+    const where = and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, ctx.tenantId), query.action ? eq(importBatchRows.action, query.action) : inArray(importBatchRows.action, IMPORT_ACTIONS));
     const [{ total } = { total: 0 }] = await this.db.select({ total: count() }).from(importBatchRows).where(where);
     const rows = await this.db.select().from(importBatchRows).where(where).orderBy(asc(importBatchRows.rowNumber)).offset(query.offset).limit(query.limit);
     const hidden = new Set(scope.definition.fields.filter((f) => !seesDefinedField(f, ctx.access.fields)).map((f) => f.key));
@@ -424,9 +490,10 @@ export class ImportsService implements OnModuleInit {
    * Plans every row against the records as they are: cell validation, the adapter's prepare step, business-key
    * matching, then the adapter's rules. Returns the rows and the adapter's warnings for the batch.
    */
-  private async plan(scope: ImportScope, batch: Batch, table: ImportTable, db: DbOrTx): Promise<{ rows: PlannedRow[]; warnings: string[] }> {
+  private async plan(scope: ImportScope, batch: Batch, table: ImportTable, db: DbOrTx, replace?: ImportReplace): Promise<{ rows: PlannedRow[]; warnings: string[]; removed: ExistingRecord[] }> {
     const adapter = this.adapter(batch.entity);
-    const existing = await adapter.load(scope, db);
+    const all = await adapter.load(scope, db);
+    let existing = all;
     const visible = scope.ctx.access.fields;
     // Only the columns of fields the role sees reach an adapter's own reading, so a hidden column is never read.
     const seen = new Set(importFields(scope.definition, visible).map((f) => f.key));
@@ -443,8 +510,24 @@ export class ImportsService implements OnModuleInit {
       source: adapter.read ? adapter.read(scope, { table, headerRow: batch.headerRow, mapping, existing }) : undefined,
     };
     const validated = validateRows(input);
+    let removed: ExistingRecord[] = [];
+    if (replace) {
+      removed = await this.removals(scope, adapter, all, validated, replace, db);
+      const gone = new Set(removed.map((r) => r.id));
+      existing = all.filter((r) => !gone.has(r.id));
+      input.existing = existing;
+    }
     const warnings = adapter.prepare ? await adapter.prepare(scope, validated.filter(plannable), existing, db) : [];
     const rows = matchRows(input, validated);
+    if (replace?.mode === "rebase") {
+      for (const r of rows) {
+        if (r.action !== "update" || chosen(replace.changed, ["file", "saved"], r.rowNumber) === "file") continue;
+        r.action = "skip";
+        r.values = { ...r.row };
+        r.before = null;
+        r.issues.push({ field: "", column: null, message: "Kept as it was.", level: "warning" });
+      }
+    }
     if (!can(scope.ctx.access, scope.definition.module, "edit")) {
       const what = withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase();
       for (const r of rows) if (r.action === "update") r.issues.push({ field: "", column: null, message: `Your role can add ${what} but not change existing ones.` });
@@ -459,13 +542,37 @@ export class ImportsService implements OnModuleInit {
     settle(rows);
     // Adapters name the field of an issue; its column comes from the mapping.
     for (const r of rows) for (const i of r.issues) if (i.column === null && i.field && batch.mapping?.[i.field] !== undefined) i.column = batch.mapping[i.field]!;
-    return { rows, warnings };
+    return { rows, warnings, removed };
+  }
+
+  /**
+   * The existing records a commit removes (ADR 0047), leaving out the new rows the person did not want. Refuses when
+   * the records are not the ones that were compared, or when an override would remove one that is in use.
+   */
+  private async removals(scope: ImportScope, adapter: ImportAdapter, all: ExistingRecord[], validated: ValidatedRow[], replace: ImportReplace, db: DbOrTx): Promise<ExistingRecord[]> {
+    const def = scope.definition;
+    const many = withLabels(`{${def.labelKey}:many}`, scope.label).toLowerCase();
+    if (revisionOf(def, all) !== replace.revision) throw new ConflictException(`The ${many} changed since the file was compared with them, so nothing was saved. Check the rows again.`);
+    const inUse = (await adapter.inUse?.(scope, db, all.map((r) => r.id))) ?? new Map<string, string>();
+    if (replace.mode === "override") {
+      const [reason] = inUse.values();
+      if (reason) throw new ConflictException(`The existing ${many} cannot be replaced: ${reason} Nothing was saved.`);
+      return all;
+    }
+    const keyOf = (v: ValidatedRow) => businessKeyOf(def, v.row ?? v.cells);
+    const saved = new Set(all.map((r) => businessKeyOf(def, r.values)));
+    for (const v of validated) {
+      if (plannable(v) && !saved.has(keyOf(v)) && chosen(replace.added, ["add", "skip"], v.rowNumber) === "skip") v.ignored = "Left out of this import.";
+    }
+    const missing = missingRecords(def, all, new Set(validated.filter((v) => v.row || v.issues.length).map(keyOf)));
+    return recordsToRemove(def, missing, replace, inUse, adapter.parentField);
   }
 
   private async runDryRun(scope: ImportScope, batch: Batch, table?: ImportTable) {
     const t = table ?? readTable(await this.bookOf(batch), batch.sheet!);
     const { rows, warnings: found } = await this.plan({ ...scope, phase: "check" }, batch, t, this.db);
     const warnings = [
+      ...(t.warnings ?? []),
       ...ignoredColumns(scope.definition, headerCells(t, batch.headerRow), scope.label, scope.ctx.access.fields).map((c) => `Column "${c.header}" is not read: your role does not see this field.`),
       ...found,
     ];
@@ -482,7 +589,7 @@ export class ImportsService implements OnModuleInit {
     });
   }
 
-  private async runCommit(scope: ImportScope, batch: Batch, opts: { adoptCalendar?: boolean } = {}) {
+  private async runCommit(scope: ImportScope, batch: Batch, opts: { adoptCalendar?: boolean; onlyIfEmpty?: boolean; replace?: ImportReplace } = {}) {
     const adapter = this.adapter(batch.entity);
     const book = await this.bookOf(batch);
     const table = readTable(book, batch.sheet!);
@@ -492,13 +599,27 @@ export class ImportsService implements OnModuleInit {
       const [locked] = await tx.select().from(importBatches).where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId))).for("update");
       if (!locked || !["validated", "committing"].includes(locked.status)) throw new ConflictException(statusConflict(locked?.status ?? "missing"));
       await this.lockEntity(tx, scope.ctx.tenantId, locked);
-      const { rows } = await this.plan({ ...scope, phase: "commit" }, locked, table, tx);
+      if (opts.onlyIfEmpty && (await adapter.load(scope, tx)).length) {
+        throw new ConflictException(`There are ${withLabels(`{${scope.definition.labelKey}:many}`, scope.label).toLowerCase()} already, so nothing was saved.`);
+      }
+      const { rows, removed } = await this.plan({ ...scope, phase: "commit" }, locked, table, tx, opts.replace);
       const write = rows.filter((r) => r.action === "create" || r.action === "update");
+      if (opts.replace?.mode === "override") {
+        // A row that only makes sense as a change to a saved record (no name, say) would be lost with that record.
+        const errors = rows.filter((r) => r.action === "error");
+        if (errors.length > locked.errorCount || !write.length) {
+          const known = new Set((await tx.select({ n: importBatchRows.rowNumber }).from(importBatchRows).where(and(eq(importBatchRows.batchId, batch.id), eq(importBatchRows.tenantId, scope.ctx.tenantId), eq(importBatchRows.action, "error")))).map((r) => r.n));
+          const first = errors.find((r) => !known.has(r.rowNumber)) ?? errors[0];
+          throw new ConflictException(`The file cannot replace what is there${first ? `: row ${first.rowNumber}: ${first.issues.find((i) => i.level !== "warning")?.message ?? "it has errors."}` : ", because it has no rows to import."} Nothing was saved.`);
+        }
+      }
+      const snapshots = removed.length ? await adapter.remove!(scope, tx, removed.map((r) => r.id)) : new Map<string, Record<string, unknown>>();
       if (write.length) await adapter.apply(scope, tx, write);
       // A created row names its record, unless the adapter wrote it elsewhere (and said where in a warning).
       const missing = write.find((r) => !r.recordId && !(r.action === "create" && r.writtenElsewhere && r.issues.some((i) => i.level === "warning")));
       if (missing) throw new Error(`The ${batch.entity} import adapter did not report the record of row ${missing.rowNumber}`);
       await this.saveRows(tx, scope.ctx.tenantId, batch.id, rows, await committedValues(adapter, scope, tx, write));
+      await this.saveRemoved(tx, scope, batch, rows, removed, snapshots);
       if (calendar) {
         // The settings service audits the project's new calendar (and the company calendar it adds, if any).
         const holidays = calendar.holidays.map((h) => ({ date: h.date, name: h.name, everyYear: false }));
@@ -508,9 +629,9 @@ export class ImportsService implements OnModuleInit {
       const counts = countActions(rows);
       await tx
         .update(importBatches)
-        .set({ status: "committed", committedAt: new Date(), error: null, ...countColumns(counts) })
+        .set({ status: "committed", committedAt: new Date(), error: null, ...countColumns(counts), deleteCount: removed.length })
         .where(and(eq(importBatches.id, batch.id), eq(importBatches.tenantId, scope.ctx.tenantId)));
-      await this.audit.record(scope.ctx, { action: "import", entityType: batch.entity, entityId: batch.id, after: { fileName: batch.fileName, projectId: batch.projectId, ...counts }, source: "import" }, tx);
+      await this.audit.record(scope.ctx, { action: "import", entityType: batch.entity, entityId: batch.id, after: { fileName: batch.fileName, projectId: batch.projectId, ...counts, ...(opts.replace ? { mode: opts.replace.mode, removed: removed.length } : {}) }, source: "import" }, tx);
     });
   }
 
@@ -533,7 +654,7 @@ export class ImportsService implements OnModuleInit {
   }
 
   /** A background step. Safe to run twice: it only acts while the batch still waits for it. */
-  private async runJob({ batchId, tenantId, step, adoptCalendar }: ImportJob, job?: JobInfo) {
+  private async runJob({ batchId, tenantId, step, adoptCalendar, onlyIfEmpty, replace }: ImportJob, job?: JobInfo) {
     const [batch] = await this.db.select().from(importBatches).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
     if (!batch) return;
     if (step === "read" ? !isReading(batch) : batch.status !== (step === "dry_run" ? "validating" : "committing")) return;
@@ -545,19 +666,20 @@ export class ImportsService implements OnModuleInit {
       this.require(ctx, scope.definition, "create");
       if (step === "read") await this.runRead(scope, batch);
       else if (step === "dry_run") await this.runDryRun(scope, batch);
-      else await this.runCommit(scope, batch, { adoptCalendar });
+      else await this.runCommit(scope, batch, { adoptCalendar, onlyIfEmpty, replace });
     } catch (e) {
-      const retryable = isRetryableConversionError(e) || isRetryableConversionError((e as Error)?.cause);
+      const failed = e instanceof FileConversionError ? e : (e as Error)?.cause;
+      const retryable = failed instanceof FileConversionError && failed.retryable;
       if (step === "read" && retryable) {
         const limit = this.policy.retryLimit ?? DEFAULT_QUEUE_OPTIONS.retryLimit ?? 0;
         if ((job?.retryCount ?? limit) < limit) {
           // The converter is down or busy: the queue tries again; the batch says so meanwhile.
-          await this.db.update(importBatches).set({ error: READ_RETRYING }).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
+          await this.db.update(importBatches).set({ error: failed.retrying }).where(and(eq(importBatches.id, batchId), eq(importBatches.tenantId, tenantId)));
           throw new Error(`Import ${batchId}: reading the file failed on attempt ${(job?.retryCount ?? 0) + 1}, trying again`, { cause: e });
         }
       }
-      const message = step === "read" && retryable ? CONVERSION_UNAVAILABLE : e instanceof HttpException || e instanceof Error ? e.message : String(e);
-      if (!(e instanceof HttpException) && !(e instanceof ScheduleConversionError)) this.log.error(`Import ${batchId} ${step} failed: ${message}`);
+      const message = step === "read" && retryable ? failed.unavailable : e instanceof HttpException || e instanceof Error ? e.message : String(e);
+      if (!(e instanceof HttpException) && !(e instanceof FileConversionError)) this.log.error(`Import ${batchId} ${step} failed: ${message}`);
       // A failed dry run can be run again; a failed commit leaves the batch validated, to confirm again; a file that
       // could not be read is uploaded again.
       await this.db
@@ -588,9 +710,32 @@ export class ImportsService implements OnModuleInit {
     }
   }
 
+  /** Keeps the records a commit removed with the batch, numbered after the file's rows, for the log and the revert. */
+  private async saveRemoved(tx: Tx, scope: ImportScope, batch: Batch, rows: PlannedRow[], removed: ExistingRecord[], snapshots: Map<string, Record<string, unknown>>) {
+    const last = rows.reduce((n, r) => Math.max(n, r.rowNumber), batch.headerRow + 1);
+    for (let i = 0; i < removed.length; i += CHUNK) {
+      await tx.insert(importBatchRows).values(
+        removed.slice(i, i + CHUNK).map((r, j) => {
+          const snapshot = snapshots.get(r.id);
+          if (!snapshot) throw new Error(`The ${batch.entity} import adapter kept nothing of removed record ${r.id}`);
+          return {
+            tenantId: scope.ctx.tenantId,
+            batchId: batch.id,
+            rowNumber: last + 1 + i + j,
+            action: "delete",
+            businessKey: scope.definition.businessKey.map((k) => String(r.values[k] ?? "")).join(" / ").slice(0, 500),
+            recordId: r.id,
+            values: r.values,
+            committedValues: snapshot,
+          };
+        }),
+      );
+    }
+  }
+
   /** One import or revert at a time per entity and scope, so two files cannot both create the same business key. */
   private async lockEntity(tx: Tx, tenantId: string, batch: Batch) {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${tenantId}:${batch.projectId ?? "tenant"}:${batch.entity}`}))`);
+    await tx.execute(importLock(tenantId, batch.projectId, batch.entity));
   }
 
   // ---------- Helpers ----------
@@ -812,6 +957,7 @@ export class ImportsService implements OnModuleInit {
       mapping: b.mapping,
       totalRows: b.totalRows,
       counts: { create: b.createCount, update: b.updateCount, skip: b.skipCount, error: b.errorCount },
+      removed: b.deleteCount,
       warnings: b.warnings,
       background: b.totalRows > IMPORT_JOB_THRESHOLD,
       reading: isReading(b),
