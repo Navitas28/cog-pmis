@@ -229,6 +229,7 @@ The names below are the default English labels; vertical packs, tenants and proj
 | Three-way match | The check of a vendor invoice line against the order (what was ordered) and the received or executed quantity (what arrived or was done). Billing beyond what was received or executed is flagged `short` for the approver, not refused. |
 | Vendor payment | A request to pay part or all of an approved vendor invoice. Approved, then entered with the date and reference once paid; the entry is the money going out in the cash records. |
 | Expense | A cost with no vendor order behind it (site expenses, travel, small purchases): recorded, approved, then entered as paid. |
+| Expense category | What kind of cost an expense is, from a list set for the company and changeable for each project. "Other" is always offered and asks for a name, which stays on that expense only. A category an expense uses is retired, not removed. |
 | Vendor scope | Per vendor, the BOQ items they are ordered for, with ordered quantity and amount against the item's budget. |
 | Client billing | The sell side around running bills: the invoice and payments on each running bill's page, and optional proposals for the client and client orders (ADR 0032). |
 | Client proposal | A priced offer of BOQ items to the customer, approved inside the company, sent, then accepted or declined by the customer. Staff record what the customer decided; the customer does not sign in. |

@@ -227,6 +227,8 @@ interface UsedReasons {
   variance: Set<string>;
   /** Certification reason keys recorded on running bill lines. */
   certification: Set<string>;
+  /** Category keys recorded on expenses. */
+  expense: Set<string>;
 }
 
 /** Reason keys recorded on reviews and bills, per project. */
@@ -237,25 +239,29 @@ async function usedReasons(tx: Tx, tenantId: string, projectId?: string): Promis
     union
     select distinct b.project_id, l.reason, 'certification' as kind from running_bill_lines l join running_bills b on b.id = l.bill_id
     where l.tenant_id = ${tenantId} and l.reason is not null ${projectId ? sql`and b.project_id = ${projectId}` : sql``}
+    union
+    select distinct project_id, category as reason, 'expense' as kind from expenses
+    where tenant_id = ${tenantId} ${projectId ? sql`and project_id = ${projectId}` : sql``}
   `);
   const out = new Map<string, UsedReasons>();
   for (const r of res.rows as { project_id: string; reason: string; kind: keyof UsedReasons }[]) {
-    const u = out.get(r.project_id) ?? { variance: new Set<string>(), certification: new Set<string>() };
+    const u = out.get(r.project_id) ?? { variance: new Set<string>(), certification: new Set<string>(), expense: new Set<string>() };
     u[r.kind].add(r.reason);
     out.set(r.project_id, u);
   }
   return out;
 }
 
-/** A reason used on a review or a bill must stay in its list (retired at most), so the record keeps its label. */
+/** A reason or category used on a review, bill or expense must stay in its list (retired at most), so the record keeps its label. */
 function keepUsedReasons(settings: Settings, used: UsedReasons | undefined, scope: string) {
   const lists = [
     { keys: used?.variance, list: settings.varianceReasons, records: "reviews", what: "variance reason" },
     { keys: used?.certification, list: settings.certificationReasons, records: "bills", what: "certification reason" },
+    { keys: used?.expense, list: settings.expenseCategories, records: "expenses", what: "expense category" },
   ];
   for (const l of lists) {
     const missing = [...(l.keys ?? [])].filter((k) => !l.list.some((r) => r.key === k));
-    if (missing.length) throw new BadRequestException(`${scope} has ${l.records} with the ${l.what} ${missing.join(", ")}. Retire a reason instead of removing it.`);
+    if (missing.length) throw new BadRequestException(`${scope} has ${l.records} with the ${l.what} ${missing.join(", ")}. Retire it instead of removing it.`);
   }
 }
 
@@ -271,14 +277,15 @@ function withKeys<T extends { key?: string; label: string }>(list: T[], currentK
   });
 }
 
-/** Gives new variance and certification reasons their keys, then checks the overrides. */
+/** Gives new reasons and categories their keys, then checks the overrides. */
 function withReasonKeys(input: SettingsUpdateInput, current: Settings): SettingsOverrides {
-  const { varianceReasons, certificationReasons, ...rest } = input;
+  const { varianceReasons, certificationReasons, expenseCategories, ...rest } = input;
   return check(() =>
     settingsOverrides.parse({
       ...rest,
       ...(varianceReasons ? { varianceReasons: withKeys(varianceReasons, current.varianceReasons.map((r) => r.key)) } : {}),
       ...(certificationReasons ? { certificationReasons: withKeys(certificationReasons, current.certificationReasons.map((r) => r.key)) } : {}),
+      ...(expenseCategories ? { expenseCategories: withKeys(expenseCategories, current.expenseCategories.map((r) => r.key)) } : {}),
     }),
   );
 }

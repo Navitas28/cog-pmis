@@ -153,6 +153,8 @@ export interface Expense {
   id: string;
   code: string;
   category: string;
+  categoryName: string | null;
+  categoryLabel: string;
   partyName: string | null;
   description: string;
   amount: Money;

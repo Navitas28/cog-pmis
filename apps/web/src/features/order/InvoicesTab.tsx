@@ -1,23 +1,15 @@
-import { decimal } from "@pmis/shared";
+import { decimal, OTHER_EXPENSE_CATEGORY, otherCategoryLast } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Plus } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, PageLoading, Select } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
+import { useProject } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { formatDate, todayIso } from "@/lib/format";
 import { inSentence, useLabels } from "@/lib/labels";
 import { DataTable, DetailModal, Facts, FormModal, NoteField, PromptModal, qty, RemoveButton, Row, rupees, StatusBadge, SubmitButton, tdRight, useAction } from "./order-ui";
 import type { Expense, VendorInvoice, VendorOrder, VendorPayment } from "./types";
-
-const EXPENSE_CATEGORIES = [
-  ["site", "Site"],
-  ["travel", "Travel"],
-  ["transport", "Transport"],
-  ["labour", "Labour"],
-  ["tools", "Tools"],
-  ["other", "Other"],
-] as const;
 
 // ---------- Vendor invoices ----------
 
@@ -348,7 +340,11 @@ export function VendorPaymentsTab({ projectId, openId, setOpenId }: { projectId:
 
 function ExpenseForm({ projectId, existing, onClose }: { projectId: string; existing?: Expense; onClose: () => void }) {
   const L = useLabels();
-  const [category, setCategory] = useState(existing?.category ?? "site");
+  // The project's list; a retired category stays offered on the expense that already has it.
+  const categories = otherCategoryLast(useProject().data?.settings.expenseCategories ?? []).filter((c) => c.active || c.key === existing?.category);
+  const [picked, setCategory] = useState(existing?.category ?? "");
+  const category = picked || categories[0]?.key || "";
+  const [categoryName, setCategoryName] = useState(existing?.categoryName ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [amount, setAmount] = useState(existing?.amount ?? "");
   const [expenseDate, setExpenseDate] = useState(existing?.expenseDate ?? todayIso());
@@ -360,16 +356,16 @@ function ExpenseForm({ projectId, existing, onClose }: { projectId: string; exis
       size="md"
       onClose={onClose}
       save={() => {
-        const body = { category, description, amount, expenseDate, incurredBy };
+        const body = { category, categoryName: category === OTHER_EXPENSE_CATEGORY ? categoryName : undefined, description, amount, expenseDate, incurredBy };
         return existing ? api.put(`/projects/${projectId}/expenses/${existing.id}`, body) : api.post(`/projects/${projectId}/expenses`, body);
       }}
     >
       <div className="grid grid-cols-2 gap-4">
         <Field label={L("category")}>
           <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {EXPENSE_CATEGORIES.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
+            {categories.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
               </option>
             ))}
           </Select>
@@ -377,6 +373,11 @@ function ExpenseForm({ projectId, existing, onClose }: { projectId: string; exis
         <Field label="Date">
           <Input type="date" value={expenseDate} max={todayIso()} onChange={(e) => setExpenseDate(e.target.value)} required />
         </Field>
+        {category === OTHER_EXPENSE_CATEGORY && (
+          <Field label={`${L("category")} name`} className="col-span-2">
+            <Input value={categoryName} onChange={(e) => setCategoryName(e.target.value)} required maxLength={60} />
+          </Field>
+        )}
         <Field label="What for" className="col-span-2">
           <Input value={description} onChange={(e) => setDescription(e.target.value)} required maxLength={300} />
         </Field>
@@ -425,7 +426,7 @@ export function ExpensesTab({ projectId, openId, setOpenId }: { projectId: strin
               <td className="px-4 py-3 font-medium text-brand-600">
                 {e.code} <span className="font-normal text-ink">{e.description}</span>
               </td>
-              <td className="px-4 py-3 capitalize text-muted">{e.category}</td>
+              <td className="px-4 py-3 text-muted">{e.categoryLabel}</td>
               <td className="px-4 py-3 text-muted">{formatDate(e.expenseDate)}</td>
               <td className="px-4 py-3 text-muted">{e.incurredBy ?? "-"}</td>
               <td className={tdRight}>{rupees(e.amount)}</td>
@@ -463,7 +464,7 @@ export function ExpensesTab({ projectId, openId, setOpenId }: { projectId: strin
             </>
           }
         >
-          <Facts rows={[[L("category"), open.category], ["Date", formatDate(open.expenseDate)], ["Amount", rupees(open.amount)], ["Spent by", open.incurredBy], ["Paid on", formatDate(open.paidOn)], ["Reference", open.reference]]} />
+          <Facts rows={[[L("category"), open.categoryLabel], ["Date", formatDate(open.expenseDate)], ["Amount", rupees(open.amount)], ["Spent by", open.incurredBy], ["Paid on", formatDate(open.paidOn)], ["Reference", open.reference]]} />
         </DetailModal>
       )}
       {form && <ExpenseForm projectId={projectId} existing={form === "new" ? undefined : form} onClose={() => setForm(null)} />}
