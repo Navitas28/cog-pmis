@@ -792,6 +792,25 @@ export interface Measurement {
   decidedAt: string | null;
 }
 
+/** Reported quantity not in the measurement book yet, at one allocation (domain model 13). */
+export interface ReadyToMeasure {
+  allocationId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string | null;
+  locationName: string;
+  locationParent: string | null;
+  layer: string | null;
+  fromChainage: string | null;
+  toChainage: string | null;
+  reportedQuantity: string;
+  measuredQuantity: string;
+  /** In drafts and measurements waiting for the checker. */
+  waitingQuantity: string;
+  readyQuantity: string;
+  lastWorkDate: string;
+}
+
 export interface PaymentTerms {
   certificationDays: number;
   creditDays: number;

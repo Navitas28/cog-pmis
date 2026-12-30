@@ -55,6 +55,7 @@ Start from the project of [step 11](11-measurement-book.md), with an approved me
 - "Net payable" is "This bill" less the deductions: 5% retention of "This bill" (claimed while sent, certified once certified).
 - "Due" is the certification date plus the 30 credit days.
 - A claim above the measured quantity is refused ("... the claim cannot be more than the N measured").
+- The person who prepared the bill cannot approve it when someone else submits it either: "You prepared this bill, so someone else must approve it."
 - "Submit for approval" stays disabled until changed claims are saved ("Save the claims first").
 - The admin who submitted cannot approve the bill ("You submitted this request, so someone else must decide it."), although an admin may decide a bill someone else submitted.
 - "Save certification" stays disabled with the problem named until each short line has a reason; "Other" also needs a comment; certifying more than claimed is refused.

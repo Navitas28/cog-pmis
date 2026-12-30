@@ -197,9 +197,12 @@ export class ProgressService {
       const side = a.side;
       const before = recorded.get(a.id) ?? [];
       /** Covered length gained (positive) or lost (negative) by this change. */
-      const coveredDelta = coveredLength(coverageOf([...before, { from, to, side: change.side, removes }]), side) - coveredLength(coverageOf(before), side);
+      const coveredBefore = coveredLength(coverageOf(before), side);
+      const coveredDelta = coveredLength(coverageOf([...before, { from, to, side: change.side, removes }]), side) - coveredBefore;
       if (removes ? coveredDelta >= -EPS : coveredDelta <= EPS) continue;
-      const shareOfQuantity = (Math.abs(coveredDelta) / (a.toChainage! - a.fromChainage!)) * a.quantity;
+      // The difference of the rounded totals before and after, so the entries of a fully covered stretch add up to the allocated quantity.
+      const quantityAt = (length: number) => Number(q4((length / (a.toChainage! - a.fromChainage!)) * a.quantity));
+      const shareOfQuantity = Math.abs(quantityAt(coveredBefore + coveredDelta) - quantityAt(coveredBefore));
       // Coverage changes even when the quantity is already at zero or at the allocated quantity, so the entry can be zero.
       const delta = removes ? -Math.min(shareOfQuantity, Math.max(0, a.done)) : Math.min(shareOfQuantity, Math.max(0, a.quantity - a.done));
       out.push({ allocationId: a.id, quantity: q4(delta), stage: null, fromChainage: String(from), toChainage: String(to), side: change.side, removesRange: removes });

@@ -80,3 +80,30 @@ Under the default workflows (one "Project manager" step for BOQ, variations, mea
   A submitter sees the people asked under "Waiting for".
 - **Refusals** name the admin as the alternative: "Only a project manager on this project or an admin can decide this step.", "Only the named approver or an admin can decide this step.".
 - The rule lives in `isApprover` (`apps/api/src/approvals/approval-rules.ts`); who is asked lives in `approvers` (`approvals.service.ts`).
+
+## Amendment 2026-12-29 - the maker of a record never decides it
+
+The submitter was the only person kept from deciding a request.
+Anyone with edit on the measurement book may submit a colleague's draft, so the person who measured could approve their own measurement when somebody else submitted it, against ADR 0013.
+The same held for a running bill prepared by one project manager and submitted by another.
+
+- A record type may name the **maker** of its records (`maker` in `ApprovableRecordType`).
+  The makers are whoever created the record and whoever changed its quantities (read from the audit log): none of them decides the request, whoever submitted it, an admin included. They get no task, are not listed under "Waiting for", and the API refuses them with the record type's own message.
+- Every step needs an approver other than the submitter and the makers, or the submission is refused. Admins count, as before.
+- Measurements name the person who recorded them and anyone who changed their quantity or place, and running bills the person who prepared them and anyone who changed their claims. Other record types name nobody, so only their submitter is kept out, as before.
+- The makers are read when they are needed, so requests already waiting follow the rule too, without a migration.
+  Their tasks are not moved, though: tasks are created only when a step opens.
+  Before deploying, run the query below. For each request it lists, an admin asks for changes and the record is submitted again, so the right people get the task.
+
+```sql
+select r.tenant_id, r.id, r.title, t.assignee_id
+from approval_requests r
+join tasks t on t.tenant_id = r.tenant_id and t.entity_type = 'approval_request' and t.entity_id = r.id and t.managed_by = 'approval' and t.status = 'open'
+where r.status = 'pending' and r.record_type in ('measurement', 'running_bill') and (
+  exists (select 1 from measurements m where m.id = r.record_id and m.tenant_id = r.tenant_id and m.created_by = t.assignee_id)
+  or exists (select 1 from running_bills b where b.id = r.record_id and b.tenant_id = r.tenant_id and b.created_by = t.assignee_id)
+  or exists (select 1 from audit_log a where a.tenant_id = r.tenant_id and a.entity_id = r.record_id and a.actor_id = t.assignee_id and (a.action = 'update_claims'
+    or (a.entity_type = 'measurement' and a.action = 'update' and ((a.before->>'quantity')::numeric <> (a.after->>'quantity')::numeric or a.before->>'allocationId' <> a.after->>'allocationId'))))
+);
+```
+- On a project with two project managers, a bill prepared by one and submitted by the other goes to an admin. Submitting it oneself leaves the other project manager to approve it.

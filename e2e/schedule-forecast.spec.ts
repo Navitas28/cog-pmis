@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildingTower, importBoq, importScheduleAndFreeze, login, newProject, oneAtATime, pick, spread, tileValue, uniqueCode, watchConsole } from "./helpers";
+import { buildingTower, fillProgress, importBoq, importScheduleAndFreeze, login, newProject, oneAtATime, pick, spread, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 /**
  * Backlog C4: schedule calculation (ADR 0014). The sample programme starts in September 2026, so by now most of it
@@ -47,7 +47,7 @@ test("record progress late: the activity, its successors and the project finish 
   await row("Tower 1").getByRole("button", { name: "Expand" }).click();
   await row("Floor 1").hover();
   await row("Floor 1").getByRole("button", { name: "Record progress at Floor 1" }).click();
-  await page.getByRole("listitem", { name: /^2\.2 / }).getByLabel("Stage reached").selectOption({ label: "Started (50%)" });
+  await fillProgress(page, "2.2", 0.5);
   await page.getByLabel("Quantity done for 2.3").fill("12.5");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Progress update saved/)).toBeVisible();

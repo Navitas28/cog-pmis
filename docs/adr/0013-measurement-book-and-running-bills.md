@@ -59,3 +59,15 @@ Bills are commercial records customers and auditors read years later, and the ca
 - One open bill at a time keeps the cumulative chain simple; a customer who certifies bills out of order is not supported.
 - Received amount per BOQ item is not split from bill-level receipts, so the item position view shows certified, not received, per item.
 - Lump-sum milestone contracts, tax on bills, vendor bills and payments linked to them, and photos on measurements come later (shortcuts 50 to 53).
+
+## Amendment 2026-12-29 - never more measured than reported, and quantities only
+
+Product owner decision.
+A measurement could exceed the progress reported at its place, or be recorded where nothing was reported, and was only flagged on the item position.
+
+- Measurements that are not rejected never add up to more than the progress reported at their allocation (`checkReported` in `measurements.service.ts`), checked on saving, submitting and approving.
+  All progress entries count, stages and accepted AI percents with their share, so projects reported by stage before this can still be measured.
+- Corrections (negative totals) are not limited, and give room only once approved.
+- Entries already approved are not touched. Progress corrected to below what is already approved is still allowed, and flagged on the item position.
+- The measurement form takes a description and a quantity per row, and the progress form a quantity per item or a chainage range.
+  The API keeps accepting dimensions and stages, for integrations, Photon and existing records.

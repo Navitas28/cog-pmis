@@ -136,8 +136,8 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
   Open "Link work" on an activity to show the curve and, for work shared with another activity, the weight of each link.
 - Projected finish and delay: each activity's projected bar against its baseline bar, days late, slack, and the critical activities ("Critical" tab).
   Actual dates come from recorded progress; work not started is projected from today on the company's six-day calendar.
-- Progress: record progress at a floor by stage ("Slab cast") or by quantity, with a photo.
-  The stages come from the item's category, set in the BOQ's Category column (earthwork has none, so it offers Started / Completed); Company settings, Progress stages lists every category with its stages and weights.
+- Progress: record progress at a floor by quantity, with a photo; the form shows what is left to report.
+  Photon reports by stage; the stages come from the item's category, set in the BOQ's Category column (earthwork has none, so it offers Started / Completed); Company settings, Progress stages lists every category with its stages and weights.
 - Show that progress is never overwritten: every update is a new entry with its source.
 - Back on the schedule, the activity just recorded and its successors have moved.
 - Overview: floor stack coloured by progress, physical S-curve and cash flow (monthly, quarterly, yearly).
@@ -196,7 +196,7 @@ Files: `docs/samples/project.mpp` and the BOQ Excel (see "Before the demo").
 
 ## 5a. Measurement and billing (5 minutes)
 
-- Measurement book, as `site@navkar.demo`: record a measurement on a floor with dimension rows (nos, length, breadth, height) and a deduction row with negative nos for an opening; the total is computed.
+- Measurement book, as `site@navkar.demo`: record a measurement on a floor with a quantity row and a negative row for an opening; the total is computed, and it cannot go above what is reported there.
   Submit it for checking: it counts as measured only once someone else approves it.
   As `pm@navkar.demo`, three measurements already wait in "Approvals waiting"; approve one.
 - Running bills: every month's work was measured and billed; the tiles show claimed, certified, received, due from the customer and retention held.
@@ -278,7 +278,7 @@ Building, Whitefield Residences (4 minutes):
   The arrow keys step a month; drag the slider back to "Today".
   Say: the progress meeting, replayed in thirty seconds; where the slip started is visible, not argued.
 - Record progress from the panel: on the selected floor, "Record progress" at the bottom of the panel opens the usual drawer with the floor filled in.
-  Record a stage or a quantity and save: the floor's colour and the panel's figures change in place.
+  Record a quantity and save: the floor's colour and the panel's figures change in place.
   Say: the site engineer updates from where the work is; it is the same progress entry as everywhere else, with its source.
 - Full screen: the full screen button (key F) hides the menu for a wall screen or a customer meeting; F again, or "Leave full screen", brings it back.
 - Table view: the table button (key T) lists every location with reported, planned, variance and AI, as of the slider's date.

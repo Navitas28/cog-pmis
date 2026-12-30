@@ -203,12 +203,11 @@ test("on a phone, the site screens fit the width: progress, AI observations and 
     expect(await fits(), `${screen} is wider than the phone`).toBe(true);
   }
 
-  // A measurement's rows are cards on a phone: every dimension and the total show without scrolling sideways.
+  // A measurement's rows are cards on a phone: the quantity and the total show without scrolling sideways.
   await page.getByRole("button", { name: "Record measurement" }).click();
   const dialog = page.getByRole("dialog", { name: "Record a measurement" });
-  for (const k of ["nos", "length", "breadth", "height"]) await expect(dialog.getByLabel(`Row 1 ${k}`)).toBeInViewport({ ratio: 1 });
-  await dialog.getByLabel("Row 1 nos").fill("2");
-  await dialog.getByLabel("Row 1 length").fill("4");
+  for (const k of ["description", "quantity"]) await expect(dialog.getByLabel(`Row 1 ${k}`)).toBeInViewport({ ratio: 1 });
+  await dialog.getByLabel("Row 1 quantity").fill("8");
   await expect(dialog.getByLabel("Total quantity")).toContainText("8");
   noErrors();
 });

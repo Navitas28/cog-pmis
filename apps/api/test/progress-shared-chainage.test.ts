@@ -132,3 +132,32 @@ describe("range progress without a location", () => {
     expect(await done()).toEqual({ N1: 100, S1: 100 });
   });
 });
+
+/** A stretch reported in parts adds up to the allocated quantity, so all of it can be measured (domain model 13). */
+describe("range progress reported in parts", () => {
+  let app: INestApplication;
+  let pm: Agent;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    pm = await loginAs(app, "pm@navkar.demo");
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("leaves no rounding behind when the whole stretch is covered", async () => {
+    const projectId = (await pm.post("/api/v1/projects").send({ code: "T-SCHR", name: "Thirds", vertical: "road" }).expect(201)).body.id as string;
+    const url = (p: string) => `/api/v1/projects/${projectId}${p}`;
+    const parentId = (await pm.post(url("/locations")).send({ code: "P1", name: "P1", nodeType: "package", fromChainage: 0, toChainage: 300 }).expect(201)).body.id;
+    const locationNodeId = (await pm.post(url("/locations")).send({ code: "S1", name: "S1", nodeType: "stretch", fromChainage: 0, toChainage: 300, parentId }).expect(201)).body.id;
+    const boqItemId = (await pm.post(url("/boq/items")).send({ code: "1", name: "WMM", unit: "cum", quantity: 100, rate: 100 }).expect(201)).body.id;
+    await pm.post(url("/allocations")).send({ boqItemId, locationNodeId, quantity: 100, layer: "wmm" }).expect(201);
+    for (const from of [0, 100, 200]) {
+      await pm.post(url("/progress-entries")).send({ mode: "range", workDate: siteToday(), boqItemId, layer: "wmm", side: "both", fromChainage: from, toChainage: from + 100 }).expect(201);
+    }
+    const [allocation] = (await pm.get(url("/allocations")).expect(200)).body as { doneQuantity: string }[];
+    expect(Number(allocation!.doneQuantity)).toBe(100);
+  });
+});

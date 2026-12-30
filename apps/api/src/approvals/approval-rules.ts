@@ -42,15 +42,17 @@ export function isApprover(step: StepApprover, actor: Actor, module: ModuleKey):
 
 /**
  * Null when the actor may decide the step; otherwise the reason they may not. The submitter never decides their own
- * request, not even an admin. `roleName` names a custom approver role; system roles use their label.
+ * request, not even an admin, and neither does the maker of a maker-checker record someone else submitted (`maker`).
+ * `roleName` names a custom approver role; system roles use their label.
  */
 export function decisionRefusal(
   step: StepApprover,
   actor: Actor,
   submittedBy: string,
-  opts: { module: ModuleKey; action?: ApprovalAction; roleName?: string | null },
+  opts: { module: ModuleKey; action?: ApprovalAction; roleName?: string | null; maker?: { ids: string[]; refusal: string } | null },
 ): string | null {
   if (actor.identityId === submittedBy) return "You submitted this request, so someone else must decide it.";
+  if (opts.maker && opts.maker.ids.includes(actor.identityId!)) return opts.maker.refusal;
   const roleLabel = (opts.roleName ?? resolveLabel(step.approverRole ?? "")).toLowerCase();
   const adminLabel = resolveLabel(ADMIN_ROLE).toLowerCase();
   if (!isApprover(step, actor, opts.module)) {

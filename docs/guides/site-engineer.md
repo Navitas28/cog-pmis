@@ -13,10 +13,10 @@ A company admin can change it on Company settings > "Roles", so a customer compa
 
 ## What the site engineer does day to day
 
-- Records progress on their locations, by stage or by quantity, with photos ("Record progress update" on "Progress").
+- Records progress on their locations, by quantity, with photos ("Record progress update" on "Progress").
   Every update is a new progress entry; nothing is overwritten ([domain model 12](../domain-model.md#12-progress-model)).
 - Accepts or rejects AI observations on "AI observations" ("Accept and record progress", or reject with a reason).
-- Records measurements in the "Measurement book" ("Record measurement") and sends each for checking ("Submit for checking"); a project manager approves it ([ADR 0013](../adr/0013-measurement-book-and-running-bills.md)).
+- Records measurements in the "Measurement book", from the quantities under "Ready to measure" or directly with "Record measurement", and sends each for checking ("Submit for checking"); a project manager approves it ([ADR 0013](../adr/0013-measurement-book-and-running-bills.md)).
 - Reads the schedule, the BOQ quantities and the period targets to know what is due.
 - Comments on locations and records, mentions people, and works through "Tasks".
 
@@ -60,7 +60,7 @@ Sidebar, bottom: "Company settings", read-only for this role, with the tabs "Gen
 - Raise or edit variations.
 - Import or edit the schedule, link work or "Freeze baseline".
 - Edit or delete another person's measurement draft.
-- Approve their own measurement: the API answers "You submitted this request, so someone else must decide it."
+- Approve their own measurement: the API answers "You submitted this request, so someone else must decide it.", or "You recorded this measurement, so someone else must check it." when a colleague submitted it.
 - Open, edit or close periods, set targets or write the variance review; download the "Internal report".
 - Open running bills or the cash forecast.
 - Assign tasks to other people, or change other people's tasks.

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { buildingTower, importBoq, roadStretches, importScheduleAndFreeze, login, newProject, PNG, spread, tileValue, SAMPLES, watchConsole, uniqueCode } from "./helpers";
+import { buildingTower, fillProgress, importBoq, importScheduleAndFreeze, login, newProject, PNG, roadStretches, SAMPLES, spread, tileValue, uniqueCode, watchConsole } from "./helpers";
 
 test("building: import schedule, freeze baseline, record floor progress with a photo", async ({ page }) => {
   // A whole journey (project, BOQ import, spreading, schedule import, baseline, progress with photos and their
@@ -21,14 +21,13 @@ test("building: import schedule, freeze baseline, record floor progress with a p
   await importScheduleAndFreeze(page, "sample-building-schedule.xlsx", 21);
   await expect(page.getByRole("row", { name: "Tower 1 structure" })).toBeVisible();
 
-  // Record progress at Floor 1: RCC by stage, steel by quantity, with a photo.
+  // Record progress at Floor 1: half the RCC and some steel, with a photo.
   await page.getByRole("link", { name: "Progress" }).click();
   await expect(page.getByText("Planned by today", { exact: true })).toBeVisible();
   await row("Tower 1").getByRole("button", { name: "Expand" }).click();
   await row("Floor 1").hover();
   await row("Floor 1").getByRole("button", { name: "Record progress at Floor 1" }).click();
-  const rcc = page.getByRole("listitem", { name: /^2\.2 / });
-  await rcc.getByLabel("Stage reached").selectOption({ label: "Started (50%)" });
+  await fillProgress(page, "2.2", 0.5);
   await page.getByLabel("Quantity done for 2.3").fill("12.5");
   // Photos go straight to object storage; the server reads time and position from the JPEG's EXIF data.
   await page.getByLabel("Add photos").setInputFiles({ name: "floor1-slab.png", mimeType: "image/png", buffer: PNG });

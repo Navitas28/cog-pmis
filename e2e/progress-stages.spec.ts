@@ -3,8 +3,8 @@ import path from "node:path";
 import { login, newProject, SAMPLES, uniqueCode, watchConsole } from "./helpers";
 
 /**
- * Item categories and stage lists (domain model 9.2): an imported BOQ has no categories, so its items record progress
- * as Started / Completed until someone sets a category on the BOQ screen; a category with progress recorded by stage
+ * Item categories and stage lists (domain model 9.2): an imported BOQ has no categories, so its items use the stages
+ * Started / Completed until someone sets a category on the BOQ screen; a category with progress recorded by stage
  * changes only after the person confirms it. Company settings, Progress stages shows every list with its weights.
  */
 
@@ -53,22 +53,31 @@ test("a BOQ item's category, set on the BOQ screen, picks the stages of its prog
   await expect(cell(page, rcc.id, "category")).toHaveText("Structure");
   await expect.poll(async () => ((await (await page.request.get(`/api/v1/projects/${projectId}/boq`)).json()) as typeof items).find((i) => i.id === rcc.id)!.category).toBe("structure");
 
-  // Record progress: 2.2 offers the structure stages, 2.3 (no category) Started / Completed and says why.
+  // Progress is typed as a quantity only: the form offers no stages.
   await page.getByRole("link", { name: "Progress", exact: true }).click();
   const siteRow = page.getByRole("group", { name: "Main site", exact: true });
   await siteRow.hover();
   await siteRow.getByRole("button", { name: "Record progress at Main site" }).click();
-  const drawer = page.getByRole("dialog");
-  const rccEntry = drawer.getByRole("listitem", { name: /^2\.2 / });
-  const otherEntry = drawer.getByRole("listitem", { name: /^2\.3 / });
-  await expect(rccEntry.getByLabel("Stage reached").locator("option")).toHaveText(["No change", "Shuttering (20%)", "Reinforcement (50%)", "Slab cast (90%)", "De-shuttering (100%)"]);
-  await expect(otherEntry.getByLabel("Stage reached").locator("option")).toHaveText(["No change", "Started (50%)", "Completed (100%)"]);
-  await expect(otherEntry.getByText("No category")).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("record-progress-stages.png") });
-  await expect(rccEntry.getByText("No category")).toHaveCount(0);
-  await rccEntry.getByLabel("Stage reached").selectOption({ label: "Shuttering (20%)" });
-  await drawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Progress update saved: 1 entry")).toBeVisible();
+  await expect(page.getByLabel("Quantity done for 2.2")).toBeVisible();
+  await expect(page.getByRole("dialog").getByLabel("Stage reached")).toHaveCount(0);
+  // More than is left, or a correction below zero, cannot be saved, and the form says why.
+  const quantity = page.getByLabel("Quantity done for 2.2");
+  const save = page.getByRole("dialog").getByRole("button", { name: "Save", exact: true });
+  await quantity.fill("99999999");
+  await expect(page.getByText(/^Only [\d,.]+ \S+ is left to report$/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("record-progress.png") });
+  await quantity.fill("-1");
+  await expect(page.getByText(/so no more than that can be taken off$/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await quantity.fill("1");
+  await expect(save).toBeEnabled();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  // Progress by stage still comes in over the API.
+  const allocations = (await (await page.request.get(`/api/v1/projects/${projectId}/allocations`)).json()) as { id: string; boqItemId: string }[];
+  const entry = { allocationId: allocations.find((a) => a.boqItemId === rcc.id)!.id, stage: "shuttering" };
+  const workDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  expect((await page.request.post(`/api/v1/projects/${projectId}/progress-entries`, { data: { mode: "allocations", workDate, entries: [entry] } })).ok()).toBe(true);
 
   // Now that 2.2 has progress recorded by stage, a new category asks first; keeping it changes nothing.
   await page.getByRole("link", { name: "BOQ", exact: true }).click();
