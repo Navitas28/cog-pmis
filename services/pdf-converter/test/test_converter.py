@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 from extract import Unreadable, extract  # noqa: E402
-from scan import as_pdf  # noqa: E402
+from scan import as_pdf, checks  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -66,6 +66,17 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, "unreadable")
 
 
+class CodeCheckTest(unittest.TestCase):
+    def flagged(self, *codes):
+        return [codes[i - 1] for i, _ in checks([["Item No.", "Description"], *([c, "Work"] for c in codes)], set())]
+
+    def test_accepts_the_usual_numbering(self):
+        self.assertEqual(self.flagged("P", "P.1", "1", "1.1", "1.2", "1.2a", "1.2b", "2", "2.1", "B", "B.1", "B.2"), [])
+
+    def test_names_a_code_that_does_not_fit(self):
+        self.assertEqual(self.flagged("P", "Pt", "1", "1.1", "12", "1.3", "1.4", "2", "Pane", "22", "2.3", "2.4", "3", "3.1", "3.2"), ["Pt", "12", "Pane", "22"])
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -92,6 +103,8 @@ class ServerTest(unittest.TestCase):
         [table] = body["tables"]
         self.assertEqual((status, len(table["rows"])), (200, 28))
         self.assertIn(["2.2", "RCC M30 in beams and slabs (excluding steel)"], [r[:2] for r in table["rows"]])
+        codes = "P P.1 1 1.1 1.2 1.3 1.4 2 2.1 2.2 2.3 2.4 3 3.1 3.2 4 4.1 4.2 4.3 4.4 5 5.1 5.2 6 6.1 6.2"
+        self.assertEqual([r[0] for r in table["rows"][1:] if r[0]], codes.split())
         self.assertIn("read from a scan or photo", table["warnings"][0])
         status, body = self.post(b"\xff\xd8\xff broken")
         self.assertEqual((status, body["error"]), (422, "unreadable"))

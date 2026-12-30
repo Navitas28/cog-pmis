@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: docker compose up -d --build --wait
+      # The PDF converter is Python: its tests run in the service's own image, where Tesseract is.
+      - run: docker run --rm -v "$PWD/services/pdf-converter:/src:ro" -w /src --entrypoint python pmis-pdf-converter:local -m unittest discover -s test
       - run: npm run check
 
   e2e:

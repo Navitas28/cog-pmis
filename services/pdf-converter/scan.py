@@ -150,6 +150,20 @@ def crop_of(gray, box, zoom=1.0):
     return cv2.resize(cell, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC) if zoom != 1 else cell
 
 
+def code_crop(gray, box):
+    """A short code cut close to its marks, in black and white and larger: the form in which "P.1" and "1.2" are read."""
+    x0, y0, x1, y1 = box
+    cell = gray[y0:y1, x0:x1]
+    paper = int(np.percentile(cell, 90))
+    ys, xs = np.nonzero(cell < paper - 60)
+    if not len(ys):
+        return crop_of(gray, box)
+    cell = cell[max(ys.min() - 4, 0) : ys.max() + 5, max(xs.min() - 4, 0) : xs.max() + 5]
+    cell = cv2.copyMakeBorder(cell, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=paper)
+    cell = cv2.resize(cell, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+    return cv2.threshold(cell, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+
+
 def has_ink(gray, box):
     """Whether a cell has marks the size of a character, rather than specks."""
     x0, y0, x1, y1 = box
@@ -186,6 +200,8 @@ def tesseract(images, psm, folder, *options):
 
 
 NUMBER = re.compile(r"^\d[\d,]*(\.\d+)?$")
+# An item code: "12", "1.2", "P.1", "A-3", "2.1a", a section letter or Roman numeral, "(a)" or "a)".
+CODE = re.compile(r"(?:[A-Za-z]{1,2}[.-]?)?\d{1,4}(?:[.-]\d{1,4})*[a-z]?\.?|[A-Z]\.?|[IVX]{1,5}\.?|[ivx]{1,5}[.)]?|\(?[a-z]\)")
 sure = lambda words: min((w[6] for w in words), default=0)
 
 
@@ -245,6 +261,14 @@ def read_page(gray):
             w = smaller(w)
             if len(w) == 1 and NUMBER.match(w[0][5]) and sure(w) > max(sure(words[i]), 50):
                 words[i] = w
+        # An unclear cell of the first column is a code more often than not: items are matched by it, so it gets one more try.
+        left = min((b[0] for b in inked), default=0)
+        codes = [i for i, b in enumerate(inked) if abs(b[0] - left) < 25 and b[2] - b[0] < 400 and sure(words[i]) < 80 and len(words[i]) <= 2]
+        for i, w in zip(codes, tesseract([code_crop(clean, inked[i]) for i in codes], 6, folder)):
+            if words[i] and len(w) == 1 and CODE.fullmatch(w[0][5]) and sure(w) > max(sure(words[i]), 70):
+                # The words stay where they were first found: the closer cut has positions of its own.
+                found = words[i]
+                words[i] = [(*found[0][:3], found[-1][3], found[-1][4], w[0][5], sure(w))]
     cells = []
     for box, found in zip(inked, words):
         x, y = box[0] - 20, box[1] - 20
@@ -336,21 +360,51 @@ def number(text):
     return Decimal(text) if re.fullmatch(r"\d+(\.\d+)?", text) else None
 
 
+def parts_of(code):
+    """The levels of a code: "P.1" is ["P", 1], "2.1a" is [2, 1, "a"]."""
+    return [int(t) if t.isdigit() else t for t in re.findall(r"\d+|[A-Za-z]+", code)]
+
+
+def follows(before, code, steps):
+    """Whether a code comes next after another: its first item, or the next number at its level or a level above."""
+    if code[:-1] == before and (code[-1] in ("a", "i") or (isinstance(code[-1], int) and 0 < code[-1] <= steps)):
+        return True
+    if len(code) == 1 and code[0] in (1, "A", "I"):  # a series starts again
+        return True
+    if not before or len(code) > len(before) or code[:-1] != before[: len(code) - 1]:
+        return False
+    last, was = code[-1], before[len(code) - 1]
+    if isinstance(last, int) and isinstance(was, int):
+        return 0 < last - was <= steps
+    return isinstance(last, str) and isinstance(was, str) and len(last) == len(was) == 1 and 0 < ord(last) - ord(was) <= steps
+
+
+MISREAD = "code looks misread"
+ORDER = "code does not fit the numbering"
+
+
 def checks(rows, doubtful):
     """The rows a person should look at: [(row index, why)]."""
     header = [h or "" for h in rows[0]]
     column = lambda p: next((i for i, h in enumerate(header) if re.search(p, h, re.I)), None)
     quantity, rate, amount = column("qty|quantity"), column("rate"), column("amount")
     code = column(r"\bsl\b|\bsr\b|s\.\s?no|item\s?no|\bno\.")
-    flagged, before = [], None
+    flagged, before, odd, steps = [], None, None, 1
     for i, row in enumerate(rows[1:], 1):
         why = []
-        if code is not None and row[code]:
-            major = re.match(r"\d+", row[code])
-            if major and before is not None and int(major[0]) not in (before, before + 1):
-                why.append("item number out of order")
-            elif major:
-                before = int(major[0])
+        if code is not None and row[code] and UNREADABLE not in row[code]:
+            if not CODE.fullmatch(row[code]):
+                why.append(MISREAD)
+                steps += 1  # the next code follows the one that could not be read
+            else:
+                parts = parts_of(row[code])
+                # A letter alone heads a section, wherever it stands.
+                section = len(parts) == 1 and re.match(r"[A-Z]", row[code])
+                if before is None or section or follows(before, parts, steps) or (odd and follows(odd, parts, 1)):
+                    before, odd, steps = parts, None, 1
+                else:
+                    why.append(ORDER)
+                    odd, steps = parts, steps + 1  # what comes next may follow this one, or the one before it
         if any(UNREADABLE in (c or "") for c in row):
             why.append("unreadable cell")
         if None not in (quantity, rate, amount):
@@ -366,10 +420,11 @@ def checks(rows, doubtful):
             why.append("doubtful number")
         if why:
             flagged.append((i, ", ".join(why)))
-    # Not every BoQ numbers its items in order.
-    order = "item number out of order"
-    if sum(order in why for _, why in flagged) > 0.2 * sum(bool(code is not None and r[code]) for r in rows[1:]):
-        flagged = [(i, rest) for i, why in flagged if (rest := why.replace(order, "").strip(", "))]
+    # Not every BoQ numbers its items in order, or in a way known here.
+    numbered = sum(bool(code is not None and r[code]) for r in rows[1:])
+    for note, most in ((ORDER, 0.2), (MISREAD, 0.5)):
+        if sum(note in why for _, why in flagged) > most * numbered:
+            flagged = [(i, rest) for i, why in flagged if (rest := why.replace(note, "").strip(", "))]
     return flagged
 
 

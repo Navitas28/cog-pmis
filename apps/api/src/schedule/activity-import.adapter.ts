@@ -193,10 +193,6 @@ export class ActivityImportAdapter implements ImportAdapter {
     await this.rebuildOutline(tx, scope);
   }
 
-  /**
-   * What hangs on activities, so they cannot be removed: they are in a baseline or a closed period, work linked to them
-   * has progress, or they have actual dates, observations, tasks or comments.
-   */
   /** The BOQ a schedule was built from (ADR 0050) is still the one previewed. */
   async checkSource(scope: ImportScope, tx: Tx, revision: string): Promise<void> {
     const items = await boqScheduleItems(tx, scope.ctx.tenantId, scope.project!.id, true);
@@ -205,6 +201,10 @@ export class ActivityImportAdapter implements ImportAdapter {
     }
   }
 
+  /**
+   * What hangs on activities, so they cannot be removed: they are in a baseline or a closed period, work linked to them
+   * has progress, or they have actual dates, observations, tasks or comments.
+   */
   async inUse(scope: ImportScope, db: DbOrTx, ids: string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();
     const res = await db.execute(sql`
