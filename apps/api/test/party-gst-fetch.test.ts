@@ -398,7 +398,11 @@ describe("background GST fetch for party imports", () => {
 
   /** The rows of the one delayed retry a cooldown queues: waiting, with the time they start. */
   const delayed = async () => (await db.query(`select id, state, start_after, data from pgboss.job where name = 'parties.gst_fetch' and start_after > now() + interval '1 hour' order by created_on`)).rows;
-  const cooldown = async () => (await db.query(`select paused_until, reason from gst_fetch_cooldown where id = 1`)).rows[0] as { paused_until: Date | null; reason: string } | undefined;
+  /** The hours left are counted by the database's clock, which sets the cooldown and can differ from this machine's. */
+  const cooldown = async () =>
+    (await db.query(`select paused_until, reason, (extract(epoch from paused_until - now()) / 3600)::float8 as hours from gst_fetch_cooldown where id = 1`)).rows[0] as
+      | { paused_until: Date | null; reason: string; hours: number | null }
+      | undefined;
   /** Lets the cooldown and its delayed job run out, as six hours would. */
   const letSixHoursPass = async () => {
     await db.query(`update gst_fetch_cooldown set paused_until = now() - interval '1 second' where id = 1`);
@@ -414,9 +418,8 @@ describe("background GST fetch for party imports", () => {
     await fetcher.handle({ tenantId });
 
     const row = await cooldown();
-    const hours = (row!.paused_until!.getTime() - Date.now()) / 3_600_000;
-    expect(hours).toBeGreaterThan(5.9);
-    expect(hours).toBeLessThanOrEqual(6);
+    expect(row!.hours).toBeGreaterThan(5.9);
+    expect(row!.hours).toBeLessThanOrEqual(6);
     expect(row!.reason).toContain("limit for this plan is used up");
     // Exactly one delayed job, starting when the cooldown ends, and nothing else queued.
     const jobs = await delayed();
