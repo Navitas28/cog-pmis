@@ -1209,6 +1209,8 @@ export const expenses = pgTable(
     projectId: projectId(),
     number: integer("number").notNull(),
     category: text("category").notNull(),
+    /** The name typed for the "Other" category. */
+    categoryName: text("category_name"),
     partyId: uuid("party_id").references(() => parties.id),
     description: text("description").notNull(),
     amount: money("amount").notNull(),

@@ -79,6 +79,8 @@ test("a project picks a company calendar; the forecast follows it", async ({ pag
     const noErrors = watchConsole(page);
     const setting = (name: string) => page.getByRole("group", { name, exact: true });
     const save = async (toast: string) => {
+      // A message of an earlier save stays a few seconds; gone first, the one seen after the click is this save's.
+      await expect(page.getByText(toast)).toHaveCount(0);
       await page.getByRole("button", { name: "Save settings" }).click();
       await expect(page.getByText(toast)).toBeVisible();
     };

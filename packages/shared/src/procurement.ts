@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { isoDate } from "./billing.js";
+import { OTHER_EXPENSE_CATEGORY } from "./settings.js";
 import { decimal } from "./decimal.js";
 
 const quantityText = z.string().trim().regex(/^\d{1,15}(\.\d{1,4})?$/, "Enter a quantity such as 120 or 12.5");
@@ -172,17 +173,20 @@ export const paymentEntryInput = z.object({
 });
 export type PaymentEntryInput = z.infer<typeof paymentEntryInput>;
 
-export const EXPENSE_CATEGORIES = ["site", "travel", "transport", "labour", "tools", "other"] as const;
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
-export const expenseInput = z.object({
-  category: z.enum(EXPENSE_CATEGORIES),
-  partyId: z.string().uuid().optional(),
-  description: shortText(300).min(1, "Describe the expense"),
-  amount: moneyText.refine((a) => decimal.cmp(a, "0") > 0, "Enter an amount above 0"),
-  expenseDate: isoDate,
-  /** The person the expense was for, when someone other than the one recording it. */
-  incurredBy: optionalText(120),
-});
+export const expenseInput = z
+  .object({
+    /** A key of the project's expense categories (settings `expenseCategories`); the server checks it. */
+    category: z.string().trim().min(1, "Choose a category").max(40),
+    /** The name of the cost, for the "Other" category only. */
+    categoryName: optionalText(60),
+    partyId: z.string().uuid().optional(),
+    description: shortText(300).min(1, "Describe the expense"),
+    amount: moneyText.refine((a) => decimal.cmp(a, "0") > 0, "Enter an amount above 0"),
+    expenseDate: isoDate,
+    /** The person the expense was for, when someone other than the one recording it. */
+    incurredBy: optionalText(120),
+  })
+  .refine((e) => e.category !== OTHER_EXPENSE_CATEGORY || !!e.categoryName, { message: "Name the category", path: ["categoryName"] });
 export type ExpenseInput = z.infer<typeof expenseInput>;
 
 // ---------- Client proposals, orders and invoices ----------

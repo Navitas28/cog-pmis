@@ -48,6 +48,14 @@ export type VarianceReasonDef = z.infer<typeof varianceReasonDef>;
  */
 export const HINDRANCE_REASON = "hindrance";
 
+/** A category of an expense with no vendor order behind it. Same rules as variance reasons. */
+export const expenseCategoryDef = varianceReasonDef.extend({ label: z.string().trim().min(1, "Give the category a name").max(60) });
+export type ExpenseCategoryDef = z.infer<typeof expenseCategoryDef>;
+
+/** Key of the built-in category under which the person names the cost themselves. Always offered, last and under its own name. */
+export const OTHER_EXPENSE_CATEGORY = "other";
+const OTHER_EXPENSE_CATEGORY_LABEL = "Other";
+
 /** Why a customer certified less than claimed on a bill line (ADR 0013). Same rules as variance reasons; some need a comment. */
 export const certificationReasonDef = varianceReasonDef.extend({ needsComment: z.boolean() });
 export type CertificationReasonDef = z.infer<typeof certificationReasonDef>;
@@ -110,6 +118,14 @@ const settingsFields = z.object({
     .refine((list) => new Set(list.map((r) => r.key)).size === list.length, "Each variance reason key can appear once")
     .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two variance reasons have the same name")
     .refine((list) => list.some((r) => r.active), "Keep at least one variance reason in use"),
+  /** Categories offered when recording an expense. "Other" is always one of them. */
+  expenseCategories: z
+    .array(expenseCategoryDef)
+    .max(50)
+    .refine((list) => new Set(list.map((r) => r.key)).size === list.length, "Each category key can appear once")
+    .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two categories have the same name")
+    .refine((list) => list.some((r) => r.key === OTHER_EXPENSE_CATEGORY && r.active), "Keep the Other category in use")
+    .refine((list) => list.every((r) => r.key !== OTHER_EXPENSE_CATEGORY || r.label === OTHER_EXPENSE_CATEGORY_LABEL), "The Other category cannot be renamed"),
   scheduleDateOrder: z.enum(DATE_ORDERS),
   /** Reasons a running bill line may be certified below its claim (product owner, backlog C3). */
   certificationReasons: z
@@ -171,6 +187,7 @@ export const settingsUpdateInput = settingsFields
   .extend({
     varianceReasons: z.array(varianceReasonDef.extend({ key: reasonKey.optional() })).max(50),
     certificationReasons: z.array(certificationReasonDef.extend({ key: reasonKey.optional() })).max(50),
+    expenseCategories: z.array(expenseCategoryDef.extend({ key: reasonKey.optional() })).max(50),
   })
   .partial()
   .strict();
@@ -214,6 +231,20 @@ export const DEFAULT_SETTINGS: Settings = {
     { key: "labour", label: "Labour", active: true },
     { key: "design", label: "Design", active: true },
     { key: "customer_hold", label: "Customer", active: true },
+  ],
+  expenseCategories: [
+    { key: "site", label: "Site", active: true },
+    { key: "travel", label: "Travel", active: true },
+    { key: "transport", label: "Transport", active: true },
+    { key: "labour", label: "Labour", active: true },
+    { key: "tools", label: "Tools", active: true },
+    { key: "fooding", label: "Fooding", active: true },
+    { key: "petrol", label: "Petrol", active: true },
+    { key: "diesel", label: "Diesel", active: true },
+    { key: "miscellaneous", label: "Miscellaneous", active: true },
+    { key: "purchase", label: "Purchase", active: true },
+    { key: "fare", label: "Fare", active: true },
+    { key: OTHER_EXPENSE_CATEGORY, label: OTHER_EXPENSE_CATEGORY_LABEL, active: true },
   ],
   scheduleDateOrder: "day_first",
   certificationReasons: [
@@ -273,6 +304,17 @@ export function varianceReasonLabel(settings: Pick<Settings, "varianceReasons">,
 /** Label of a certification reason key, including retired reasons. */
 export function certificationReasonLabel(settings: Pick<Settings, "certificationReasons">, key: string): string {
   return settings.certificationReasons.find((r) => r.key === key)?.label ?? varianceReasonLabel({ varianceReasons: [] }, key);
+}
+
+/** The categories in the order they are offered: "Other" last, however late another was added. */
+export function otherCategoryLast<T extends { key?: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => Number(a.key === OTHER_EXPENSE_CATEGORY) - Number(b.key === OTHER_EXPENSE_CATEGORY));
+}
+
+/** What an expense's category reads as: the name typed for "Other", else the label from the list (retired ones too). */
+export function expenseCategoryLabel(settings: Pick<Settings, "expenseCategories">, key: string, customName?: string | null): string {
+  if (key === OTHER_EXPENSE_CATEGORY && customName) return customName;
+  return settings.expenseCategories.find((c) => c.key === key)?.label ?? varianceReasonLabel({ varianceReasons: [] }, key);
 }
 
 /** A stable key for a new variance reason or calendar, from its label, not clashing with existing keys. */

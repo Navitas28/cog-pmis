@@ -8,6 +8,8 @@ import {
   MONTH_CLOSE_DAYS,
   type MonthCloseDay,
   NOTIFICATION_KINDS,
+  OTHER_EXPENSE_CATEGORY,
+  otherCategoryLast,
   type NotificationEmailSetting,
   type NotificationKind,
   type PeriodRule,
@@ -71,6 +73,7 @@ interface Draft {
   statusCriticalPts: string;
   varianceReasons: ReasonDraft[];
   certificationReasons: ReasonDraft[];
+  expenseCategories: ReasonDraft[];
   scheduleDateOrder: DateOrder;
   costCurvesByCategory: CurveDraft[];
   calendars: CalendarDraft[];
@@ -86,7 +89,7 @@ const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodB
 let nextId = 0;
 const toCalendarDrafts = (list: CalendarDef[]): CalendarDraft[] =>
   list.map((c) => ({ ...c, id: c.key, workdays: [...c.workdays], holidays: c.holidays.map((h) => ({ ...h, id: `h${nextId++}` })) }));
-const toDraft = (s: Settings): Draft => ({
+export const toDraft = (s: Settings): Draft => ({
   aiVarianceThresholdPts: String(s.aiVarianceThresholdPts),
   aiConfidenceThreshold: String(s.aiConfidenceThreshold),
   period: s.period,
@@ -95,6 +98,7 @@ const toDraft = (s: Settings): Draft => ({
   statusCriticalPts: String(s.statusCriticalPts),
   varianceReasons: s.varianceReasons.map((r) => ({ ...r, id: `r${nextId++}` })),
   certificationReasons: s.certificationReasons.map((r) => ({ ...r, id: `r${nextId++}` })),
+  expenseCategories: otherCategoryLast(s.expenseCategories).map((r) => ({ ...r, id: `r${nextId++}` })),
   scheduleDateOrder: s.scheduleDateOrder,
   // By name: the stored object does not keep the order rows were added in.
   costCurvesByCategory: Object.entries(s.costCurvesByCategory)
@@ -144,7 +148,7 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
     const text = draft[key as (typeof NUMBER_KEYS)[number]].trim();
     return (text === "" ? Number.NaN : Number(text)) as SettingsUpdateInput[K];
   }
-  if (key === "varianceReasons") return draft.varianceReasons.map(({ key: k, label, active }) => (k ? { key: k, label: label.trim(), active } : { label: label.trim(), active })) as SettingsUpdateInput[K];
+  if (key === "varianceReasons" || key === "expenseCategories") return draft[key as "varianceReasons" | "expenseCategories"].map(({ key: k, label, active }) => (k ? { key: k, label: label.trim(), active } : { label: label.trim(), active })) as SettingsUpdateInput[K];
   if (key === "certificationReasons") {
     return draft.certificationReasons.map(({ key: k, label, active, needsComment }) => ({ ...(k ? { key: k } : {}), label: label.trim(), active, needsComment: Boolean(needsComment) })) as SettingsUpdateInput[K];
   }
@@ -163,9 +167,17 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
 }
 
 /** What the server holds for this scope: the level above, and what is set here. */
-interface Snapshot {
+export interface Snapshot {
   inherited: Settings;
   overrides: SettingsOverrides;
+}
+
+/**
+ * The form values one setting takes from when it is set here, or follows the level above again: setting here starts
+ * from what was saved here, if anything; following shows the inherited value.
+ */
+export function draftOnToggle({ inherited, overrides }: Snapshot, setHere: boolean): Draft {
+  return toDraft(setHere ? { ...inherited, ...overrides } : inherited);
 }
 
 /** One setting as the server holds it: whether it is set here, and its value as the form would send it. */
@@ -173,12 +185,23 @@ function serverSide(snap: Snapshot, draft: Draft, key: SettingKey): string {
   return JSON.stringify([key in snap.overrides, valueOf(draft, key)]);
 }
 
+/** The saved value without the keys the server gave to rows that were sent without one. */
+function withoutNewKeys(sent: unknown, saved: unknown): unknown {
+  if (!Array.isArray(sent) || !Array.isArray(saved)) return saved;
+  return saved.map((row: Record<string, unknown>, i) => {
+    const mine = sent[i] as Record<string, unknown> | undefined;
+    if (!mine || typeof mine !== "object" || "key" in mine) return row;
+    const { key: _assigned, ...rest } = row;
+    return rest;
+  });
+}
+
 /**
  * Brings the form up to date with what the server now holds, keeping the edits in progress (ADR 0010).
  * A setting the person has not touched takes the new saved state. A touched one keeps the edit; when the saved
  * state under it changed too, and the edit is not already the same, it is reported as a clash.
  */
-function rebase(
+export function rebase(
   local: { own: Set<SettingKey>; draft: Draft; clashes: Set<SettingKey> },
   before: Snapshot,
   after: Snapshot,
@@ -192,7 +215,8 @@ function rebase(
     const mine = JSON.stringify([local.own.has(key), local.own.has(key) ? valueOf(local.draft, key) : valueOf(beforeDraft, key)]);
     const was = serverSide(before, beforeDraft, key);
     const now = serverSide(after, afterDraft, key);
-    if (mine === was || mine === now) {
+    const savedMine = local.own.has(key) && key in after.overrides && mine === JSON.stringify([true, withoutNewKeys(valueOf(local.draft, key), valueOf(afterDraft, key))]);
+    if (mine === was || mine === now || savedMine) {
       // Untouched, or the saved state now matches the edit: follow the server.
       if (key in after.overrides) own.add(key);
       else own.delete(key);
@@ -278,8 +302,7 @@ export function SettingsForm({
       else n.delete(key);
       return n;
     });
-    // Start from what applies now, and show the inherited value again when inheriting.
-    const fresh = toDraft(inherited);
+    const fresh = draftOnToggle({ inherited, overrides }, setHere);
     setDraft((d) => ({ ...d, [key]: fresh[key] }));
   };
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -289,7 +312,8 @@ export function SettingsForm({
     // Check the result as a whole. New reasons get a placeholder key; the server assigns the real one.
     const reasons = (input.varianceReasons ?? inherited.varianceReasons).map((r, i) => ({ ...r, key: r.key ?? `new_${i}` }));
     const certificationReasons = (input.certificationReasons ?? inherited.certificationReasons).map((r, i) => ({ ...r, key: r.key ?? `new_${i}` }));
-    const r = settingsSchema.safeParse({ ...inherited, ...input, varianceReasons: reasons, certificationReasons });
+    const expenseCategories = (input.expenseCategories ?? inherited.expenseCategories).map((r, i) => ({ ...r, key: r.key ?? `new_${i}` }));
+    const r = settingsSchema.safeParse({ ...inherited, ...input, varianceReasons: reasons, certificationReasons, expenseCategories });
     const out: Partial<Record<SettingKey, string>> = {};
     if (!r.success) for (const i of r.error.issues) out[i.path[0] as SettingKey] ??= i.message.replace(/^Invalid input: expected number, received NaN$/, "Enter a number");
     // Two rows with the same category would collapse into one when sent; say so instead.
@@ -412,6 +436,29 @@ export function SettingsForm({
             "Offered when recording a certification below the claim. Retire a reason to stop offering it; past bills keep it.",
             <ReasonsEditor name="Certification reason" reasons={draft.certificationReasons} withComment disabled={disabled("certificationReasons")} onChange={(v) => set("certificationReasons", v)} />,
             inherited.certificationReasons
+              .filter((r) => r.active)
+              .map((r) => r.label)
+              .join(", "),
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={L("expense", "many")} subtitle={`Costs with no ${inSentence(L("vendor_order"))} behind them.`} />
+        <CardBody className="divide-y divide-line pt-0">
+          {row(
+            "expenseCategories",
+            `${L("expense")} ${inSentence(L("category", "many"))}`,
+            `Offered when recording an ${inSentence(L("expense"))}. "Other" is always offered and asks for a name. Retire a category to stop offering it; past ${inSentence(L("expense", "many"))} keep it.`,
+            <ReasonsEditor
+              name={L("category")}
+              addLabel={`Add a ${inSentence(L("category"))}`}
+              fixedKey={OTHER_EXPENSE_CATEGORY}
+              reasons={draft.expenseCategories}
+              disabled={disabled("expenseCategories")}
+              onChange={(v) => set("expenseCategories", v)}
+            />,
+            otherCategoryLast(inherited.expenseCategories)
               .filter((r) => r.active)
               .map((r) => r.label)
               .join(", "),
@@ -655,6 +702,8 @@ function ReasonsEditor({
   name = "Reason",
   reasons,
   withComment = false,
+  addLabel = "Add a reason",
+  fixedKey,
   disabled,
   onChange,
 }: {
@@ -663,6 +712,9 @@ function ReasonsEditor({
   reasons: ReasonDraft[];
   /** Offer "Needs a comment" per reason. */
   withComment?: boolean;
+  addLabel?: string;
+  /** A built-in row that keeps its name and cannot be retired. */
+  fixedKey?: string;
   disabled: boolean;
   onChange: (v: ReasonDraft[]) => void;
 }) {
@@ -672,7 +724,7 @@ function ReasonsEditor({
       <ul className="space-y-2">
         {reasons.map((r, i) => (
           <li key={r.id} className="flex items-center gap-2">
-            <Input aria-label={`${name} ${i + 1}`} value={r.label} maxLength={60} disabled={disabled || !r.active} onChange={(e) => update(r.id, { label: e.target.value })} className={cn("max-w-80", !r.active && "line-through")} />
+            <Input aria-label={`${name} ${i + 1}`} value={r.label} maxLength={60} disabled={disabled || !r.active || (!!fixedKey && r.key === fixedKey)} onChange={(e) => update(r.id, { label: e.target.value })} className={cn("max-w-80", !r.active && "line-through")} />
             {withComment && (
               <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-sm text-muted">
                 <input type="checkbox" className="size-4 accent-brand-600" checked={Boolean(r.needsComment)} disabled={disabled || !r.active} onChange={(e) => update(r.id, { needsComment: e.target.checked })} />
@@ -681,6 +733,7 @@ function ReasonsEditor({
             )}
             {!r.active && <Badge tone="neutral">Retired</Badge>}
             {!disabled &&
+              !(fixedKey && r.key === fixedKey) &&
               (r.key ? (
                 <Button size="sm" variant="ghost" onClick={() => update(r.id, { active: !r.active })}>
                   {r.active ? "Retire" : "Bring back"}
@@ -694,8 +747,16 @@ function ReasonsEditor({
         ))}
       </ul>
       {!disabled && (
-        <Button size="sm" onClick={() => onChange([...reasons, { id: `r${nextId++}`, label: "", active: true, ...(withComment ? { needsComment: false } : {}) }])}>
-          <Plus className="size-4" /> Add a reason
+        <Button
+          size="sm"
+          onClick={() => {
+            const added = { id: `r${nextId++}`, label: "", active: true, ...(withComment ? { needsComment: false } : {}) };
+            // A new row goes above the built-in one, which stays last.
+            const at = fixedKey ? reasons.findIndex((r) => r.key === fixedKey) : -1;
+            onChange(at < 0 ? [...reasons, added] : [...reasons.slice(0, at), added, ...reasons.slice(at)]);
+          }}
+        >
+          <Plus className="size-4" /> {addLabel}
         </Button>
       )}
     </div>
