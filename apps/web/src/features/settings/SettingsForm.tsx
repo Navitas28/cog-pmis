@@ -89,7 +89,7 @@ const NUMBER_KEYS = ["aiVarianceThresholdPts", "aiConfidenceThreshold", "periodB
 let nextId = 0;
 const toCalendarDrafts = (list: CalendarDef[]): CalendarDraft[] =>
   list.map((c) => ({ ...c, id: c.key, workdays: [...c.workdays], holidays: c.holidays.map((h) => ({ ...h, id: `h${nextId++}` })) }));
-const toDraft = (s: Settings): Draft => ({
+export const toDraft = (s: Settings): Draft => ({
   aiVarianceThresholdPts: String(s.aiVarianceThresholdPts),
   aiConfidenceThreshold: String(s.aiConfidenceThreshold),
   period: s.period,
@@ -167,9 +167,17 @@ function valueOf<K extends SettingKey>(draft: Draft, key: K): SettingsUpdateInpu
 }
 
 /** What the server holds for this scope: the level above, and what is set here. */
-interface Snapshot {
+export interface Snapshot {
   inherited: Settings;
   overrides: SettingsOverrides;
+}
+
+/**
+ * The form values one setting takes from when it is set here, or follows the level above again: setting here starts
+ * from what was saved here, if anything; following shows the inherited value.
+ */
+export function draftOnToggle({ inherited, overrides }: Snapshot, setHere: boolean): Draft {
+  return toDraft(setHere ? { ...inherited, ...overrides } : inherited);
 }
 
 /** One setting as the server holds it: whether it is set here, and its value as the form would send it. */
@@ -193,7 +201,7 @@ function withoutNewKeys(sent: unknown, saved: unknown): unknown {
  * A setting the person has not touched takes the new saved state. A touched one keeps the edit; when the saved
  * state under it changed too, and the edit is not already the same, it is reported as a clash.
  */
-function rebase(
+export function rebase(
   local: { own: Set<SettingKey>; draft: Draft; clashes: Set<SettingKey> },
   before: Snapshot,
   after: Snapshot,
@@ -294,8 +302,7 @@ export function SettingsForm({
       else n.delete(key);
       return n;
     });
-    // Setting here starts from what was saved here, if anything; inheriting shows the inherited value again.
-    const fresh = toDraft(setHere ? { ...inherited, ...overrides } : inherited);
+    const fresh = draftOnToggle({ inherited, overrides }, setHere);
     setDraft((d) => ({ ...d, [key]: fresh[key] }));
   };
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -444,7 +451,7 @@ export function SettingsForm({
             `${L("expense")} ${inSentence(L("category", "many"))}`,
             `Offered when recording an ${inSentence(L("expense"))}. "Other" is always offered and asks for a name. Retire a category to stop offering it; past ${inSentence(L("expense", "many"))} keep it.`,
             <ReasonsEditor
-              name="Category"
+              name={L("category")}
               addLabel={`Add a ${inSentence(L("category"))}`}
               fixedKey={OTHER_EXPENSE_CATEGORY}
               reasons={draft.expenseCategories}

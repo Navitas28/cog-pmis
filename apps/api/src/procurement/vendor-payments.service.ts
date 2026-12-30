@@ -288,14 +288,13 @@ export class ExpensesService implements OnModuleInit {
   async create(ctx: RequestContext, projectId: string, input: ExpenseInput): Promise<ExpenseView> {
     const project = await this.access.get(ctx, projectId);
     if (input.expenseDate > todayIn(project.timezone)) throw new BadRequestException("The expense date cannot be in the future");
-    checkCategory(await this.settings.forProject(ctx, project), input.category);
-    const categoryName = input.category === OTHER_EXPENSE_CATEGORY ? input.categoryName! : null;
     const id = await this.db.transaction(async (tx) => {
+      checkCategory(await this.settings.lockedForProject(tx, ctx, projectId), input.category);
       await this.checkParty(tx, ctx.tenantId, input.partyId);
       const number = await nextNumber(tx, "expenses", ctx.tenantId, projectId);
       const res = await tx.execute(sql`
         insert into expenses (tenant_id, project_id, number, category, category_name, party_id, description, amount, expense_date, incurred_by, created_by)
-        values (${ctx.tenantId}, ${projectId}, ${number}, ${input.category}, ${categoryName}, ${input.partyId ?? null}, ${input.description}, ${input.amount}, ${input.expenseDate}, ${input.incurredBy || null}, ${ctx.identityId}) returning id`);
+        values (${ctx.tenantId}, ${projectId}, ${number}, ${input.category}, ${ownCategoryName(input)}, ${input.partyId ?? null}, ${input.description}, ${input.amount}, ${input.expenseDate}, ${input.incurredBy || null}, ${ctx.identityId}) returning id`);
       const eid = String((res.rows[0] as { id: string }).id);
       await this.audit.record(ctx, { action: "create", entityType: EXPENSE_RECORD, entityId: eid, after: { number, category: input.category } }, tx);
       return eid;
@@ -306,15 +305,14 @@ export class ExpensesService implements OnModuleInit {
   async update(ctx: RequestContext, projectId: string, id: string, input: ExpenseInput): Promise<ExpenseView> {
     const project = await this.access.get(ctx, projectId);
     if (input.expenseDate > todayIn(project.timezone)) throw new BadRequestException("The expense date cannot be in the future");
-    const settings = await this.settings.forProject(ctx, project);
-    const categoryName = input.category === OTHER_EXPENSE_CATEGORY ? input.categoryName! : null;
     await this.db.transaction(async (tx) => {
+      const settings = await this.settings.lockedForProject(tx, ctx, projectId);
       const row = await findRow(tx, "expenses", "Expense", ctx.tenantId, projectId, id, true);
       if (row.status !== "draft") throw new ConflictException("Only a draft expense can be changed");
       checkCategory(settings, input.category, String(row.category));
       await this.checkParty(tx, ctx.tenantId, input.partyId);
       await tx.execute(sql`
-        update expenses set category = ${input.category}, category_name = ${categoryName}, party_id = ${input.partyId ?? null}, description = ${input.description}, amount = ${input.amount}, expense_date = ${input.expenseDate},
+        update expenses set category = ${input.category}, category_name = ${ownCategoryName(input)}, party_id = ${input.partyId ?? null}, description = ${input.description}, amount = ${input.amount}, expense_date = ${input.expenseDate},
           incurred_by = ${input.incurredBy || null} where id = ${id} and tenant_id = ${ctx.tenantId}`);
       await this.audit.record(ctx, { action: "update", entityType: EXPENSE_RECORD, entityId: id }, tx);
     });
@@ -392,6 +390,11 @@ export class ExpensesService implements OnModuleInit {
       createdAt: iso(r.created_at)!,
     }));
   }
+}
+
+/** The name typed for the cost, kept only under "Other" (the input check asks for it there). */
+function ownCategoryName(input: ExpenseInput): string | null {
+  return input.category === OTHER_EXPENSE_CATEGORY ? (input.categoryName ?? null) : null;
 }
 
 /** A retired category is not offered any more, but an expense that already has it keeps it. */

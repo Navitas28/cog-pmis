@@ -49,11 +49,12 @@ export type VarianceReasonDef = z.infer<typeof varianceReasonDef>;
 export const HINDRANCE_REASON = "hindrance";
 
 /** A category of an expense with no vendor order behind it. Same rules as variance reasons. */
-export const expenseCategoryDef = varianceReasonDef;
-export type ExpenseCategoryDef = VarianceReasonDef;
+export const expenseCategoryDef = varianceReasonDef.extend({ label: z.string().trim().min(1, "Give the category a name").max(60) });
+export type ExpenseCategoryDef = z.infer<typeof expenseCategoryDef>;
 
-/** Key of the built-in category under which the person names the cost themselves. Always offered. */
+/** Key of the built-in category under which the person names the cost themselves. Always offered, last and under its own name. */
 export const OTHER_EXPENSE_CATEGORY = "other";
+const OTHER_EXPENSE_CATEGORY_LABEL = "Other";
 
 /** Why a customer certified less than claimed on a bill line (ADR 0013). Same rules as variance reasons; some need a comment. */
 export const certificationReasonDef = varianceReasonDef.extend({ needsComment: z.boolean() });
@@ -123,7 +124,8 @@ const settingsFields = z.object({
     .max(50)
     .refine((list) => new Set(list.map((r) => r.key)).size === list.length, "Each category key can appear once")
     .refine((list) => new Set(list.map((r) => r.label.trim().toLowerCase())).size === list.length, "Two categories have the same name")
-    .refine((list) => list.some((r) => r.key === OTHER_EXPENSE_CATEGORY && r.active), "Keep the Other category in use"),
+    .refine((list) => list.some((r) => r.key === OTHER_EXPENSE_CATEGORY && r.active), "Keep the Other category in use")
+    .refine((list) => list.every((r) => r.key !== OTHER_EXPENSE_CATEGORY || r.label === OTHER_EXPENSE_CATEGORY_LABEL), "The Other category cannot be renamed"),
   scheduleDateOrder: z.enum(DATE_ORDERS),
   /** Reasons a running bill line may be certified below its claim (product owner, backlog C3). */
   certificationReasons: z
@@ -242,7 +244,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { key: "miscellaneous", label: "Miscellaneous", active: true },
     { key: "purchase", label: "Purchase", active: true },
     { key: "fare", label: "Fare", active: true },
-    { key: "other", label: "Other", active: true },
+    { key: OTHER_EXPENSE_CATEGORY, label: OTHER_EXPENSE_CATEGORY_LABEL, active: true },
   ],
   scheduleDateOrder: "day_first",
   certificationReasons: [

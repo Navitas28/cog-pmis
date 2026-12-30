@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import {
   applySettingsPatch,
   type CalendarDef,
   DEFAULT_SETTINGS,
+  expenseCategoryLabel,
   keyFromLabel,
+  otherCategoryLast,
   resolveSettings,
   sameWorkingCalendar,
   type Settings,
@@ -49,6 +51,23 @@ export class SettingsService {
   /** Effective settings of a project the caller already loaded. */
   async forProject(ctx: RequestContext, project: { id: string; settings: SettingsOverrides }): Promise<Settings> {
     return this.resolve(await this.tenantOverrides(ctx.tenantId), project.settings, project.id);
+  }
+
+  /**
+   * Effective settings of a project that hold until `tx` ends, for a write that must agree with them (an expense's
+   * category): settings writes wait for it, and it waits for one under way. Several such writes run side by side. Call
+   * it before taking other locks. It makes settings writes wait, which `lockTenant` avoids for ordinary writes, so use
+   * it only in short transactions.
+   */
+  async lockedForProject(tx: Tx, ctx: RequestContext, projectId: string): Promise<Settings> {
+    // The tenant row is enough: every settings write, a project's too, locks it first (lockTenant).
+    const [tenant] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, ctx.tenantId)).for("share");
+    const [project] = await tx
+      .select({ settings: projects.settings })
+      .from(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
+    if (!project) throw new NotFoundException("Project not found");
+    return this.resolve(tenant?.settings ?? {}, project.settings, projectId);
   }
 
   /** Effective settings of many projects of the caller's tenant, by project id. */
@@ -138,9 +157,12 @@ export class SettingsService {
         .where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)))
         .for("update");
       const before = row!.settings;
-      const after = withReasonKeys(next(before), this.resolve(tenant, before, projectId));
+      const current = this.resolve(tenant, before, projectId);
+      const after = withReasonKeys(next(before), current);
       const effective = check(() => resolveSettings(tenant, after));
-      keepUsedReasons(effective, (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId), "This project");
+      const used = (await usedReasons(tx, ctx.tenantId, projectId)).get(projectId);
+      if (before.expenseCategories && !after.expenseCategories) keepUsedCategoriesOnReset(current, effective, used);
+      keepUsedReasons(effective, used, "This project");
       await tx.update(projects).set({ settings: after }).where(and(eq(projects.id, projectId), eq(projects.tenantId, ctx.tenantId)));
       await this.audit.record(ctx, { action: "update_settings", entityType: "project", entityId: projectId, before, after }, tx);
       return { overrides: after, inherited: resolveSettings(tenant), effective };
@@ -265,6 +287,24 @@ function keepUsedReasons(settings: Settings, used: UsedReasons | undefined, scop
   }
 }
 
+/**
+ * A project going back to the company's expense categories: those its expenses use must be in that list. Retiring does
+ * not help here, so the message says what does. Adding one to the company list does only when its name gets the same
+ * key there, which it does not once the project has renamed it.
+ */
+function keepUsedCategoriesOnReset(current: Settings, company: Settings, used: UsedReasons | undefined) {
+  const list = company.expenseCategories;
+  const missing = [...(used?.expense ?? [])].filter((k) => !list.some((c) => c.key === k)).map((key) => ({ key, label: expenseCategoryLabel(current, key) }));
+  if (!missing.length) return;
+  const keys = list.map((c) => c.key);
+  const names = new Set(list.map((c) => c.label.toLowerCase()));
+  const canAdd = missing.every((m) => keyFromLabel(m.label, keys) === m.key && !names.has(m.label.toLowerCase()));
+  throw new BadRequestException(
+    `This project has expenses in categories that are not in the company list: ${missing.map((m) => m.label).join(", ")}. ` +
+      `Keep the project's own list${canAdd ? ", or first add them to the company list under the same names" : ""}.`,
+  );
+}
+
 /** Gives new reasons a key from their label that is not taken in this scope. */
 function withKeys<T extends { key?: string; label: string }>(list: T[], currentKeys: string[]): (T & { key: string })[] {
   const taken = new Set(currentKeys);
@@ -277,7 +317,7 @@ function withKeys<T extends { key?: string; label: string }>(list: T[], currentK
   });
 }
 
-/** Gives new reasons and categories their keys, then checks the overrides. */
+/** Gives new reasons and categories their keys and puts the "Other" category last, then checks the overrides. */
 function withReasonKeys(input: SettingsUpdateInput, current: Settings): SettingsOverrides {
   const { varianceReasons, certificationReasons, expenseCategories, ...rest } = input;
   return check(() =>
@@ -285,7 +325,7 @@ function withReasonKeys(input: SettingsUpdateInput, current: Settings): Settings
       ...rest,
       ...(varianceReasons ? { varianceReasons: withKeys(varianceReasons, current.varianceReasons.map((r) => r.key)) } : {}),
       ...(certificationReasons ? { certificationReasons: withKeys(certificationReasons, current.certificationReasons.map((r) => r.key)) } : {}),
-      ...(expenseCategories ? { expenseCategories: withKeys(expenseCategories, current.expenseCategories.map((r) => r.key)) } : {}),
+      ...(expenseCategories ? { expenseCategories: otherCategoryLast(withKeys(expenseCategories, current.expenseCategories.map((r) => r.key))) } : {}),
     }),
   );
 }
