@@ -89,7 +89,8 @@ test("project manager imports a schedule from Excel and MS Project, re-imports i
   await xml.getByRole("radio", { name: "Keep all" }).click();
   await xml.getByRole("button", { name: "Save: 2 new" }).click();
   await expect(page.getByText("Imported: 2 new, 0 updated.")).toBeVisible();
-  await expect(page.getByText("Plastering")).toBeVisible();
+  // In the schedule itself: the import dialog, which also lists the row, closes a moment after the message.
+  await expect(page.getByRole("button", { name: "Details of Plastering" })).toBeVisible();
 
   await page.getByRole("link", { name: "Import log" }).click();
   const log = page.getByRole("table", { name: "Imports" });
