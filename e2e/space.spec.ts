@@ -276,8 +276,14 @@ test.describe("building", () => {
     await expect(setup.getByLabel("Typical floor height")).toBeVisible();
     await setup.getByLabel("Typical floor height").fill("3.2");
     await expect(page.getByTestId("space-preview")).toBeVisible();
+    // The "is in the model" message goes after 4 s, and drawing the first scene in software can hold the page for longer
+    // than that, so what lasts is checked instead: the save, the wizard closed (it stays while there is nothing to
+    // draw), then the scene. The wizard goes first, as its preview is a ready scene too; it gets the scene's time.
+    const saved = page.waitForResponse((r) => r.request().method() === "PUT" && /\/space\/buildings\/[^/]+$/.test(r.url()));
     await setup.getByRole("button", { name: "Save and build" }).click();
-    await expect(page.getByText("Tower 1 is in the model")).toBeVisible();
+    const save = await saved;
+    expect(save.ok(), `saving the building answered ${save.status()}`).toBe(true);
+    await expect(setup).toHaveCount(0, { timeout: 60_000 });
     await waitForSpace(page);
 
     // Floor 1 from the table, then progress recorded from its panel.
