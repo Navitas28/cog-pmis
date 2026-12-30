@@ -1,5 +1,5 @@
 {
-  "id": "26bc70d8-9e59-4dd1-95a3-f72b70eeb8ca",
+  "id": "e6d23ec9-38ac-470a-99e6-e4498a3030b6",
   "prevId": "435684a4-5794-4f91-901c-77d3717a6787",
   "version": "7",
   "dialect": "postgresql",
@@ -5517,12 +5517,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "category_name": {
-          "name": "category_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "party_id": {
           "name": "party_id",
           "type": "uuid",
@@ -6079,7 +6073,7 @@
       "checkConstraints": {
         "import_batch_rows_action": {
           "name": "import_batch_rows_action",
-          "value": "\"import_batch_rows\".\"action\" in ('create', 'update', 'skip', 'error')"
+          "value": "\"import_batch_rows\".\"action\" in ('create', 'update', 'skip', 'error', 'delete')"
         }
       },
       "isRLSEnabled": false
@@ -6204,6 +6198,13 @@
         },
         "skip_count": {
           "name": "skip_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "delete_count": {
+          "name": "delete_count",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

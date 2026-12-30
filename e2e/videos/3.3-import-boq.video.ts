@@ -40,7 +40,7 @@ defineVideo({
     chapter("Choose your file"),
     step("This project has no BOQ yet. Click Import Excel.", async ({ page }) => {
       await page.getByRole("button", { name: "Import Excel" }).first().click();
-      await expect(page.getByText("Drop your Excel file here")).toBeVisible();
+      await expect(page.getByText("Drop your Excel, PDF or photo file here")).toBeVisible();
     }),
     step("Your file can keep its own layout, so there is nothing to retype. Click Choose file, and pick your BOQ.", async ({ page }) => {
       // The sample file under a name a customer would give it.

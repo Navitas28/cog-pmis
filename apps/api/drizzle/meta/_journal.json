@@ -152,8 +152,15 @@
     {
       "idx": 21,
       "version": "7",
-      "when": 1798615728042,
-      "tag": "0021_expense_category_name",
+      "when": 1798529120581,
+      "tag": "0021_import_removals",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798625468214,
+      "tag": "0022_expense_category_name",
       "breakpoints": true
     }
   ]

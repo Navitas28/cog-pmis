@@ -1,8 +1,9 @@
 import { type INestApplication } from "@nestjs/common";
-import { decimal, FORECAST_BASES } from "@pmis/shared";
+import { decimal, DEFAULT_SETTINGS, FORECAST_BASES } from "@pmis/shared";
 import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { WorkCalendar } from "../src/schedule/calendar";
 import { createTestApp, importBoq, importThroughEngine, loginAs, siteDay, siteToday } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
@@ -39,6 +40,9 @@ interface Period {
 
 const today = siteToday();
 const day = siteDay;
+// Work falls on working days only, so a date on a Sunday can move it into the next month, or back into the last one.
+const calendar = new WorkCalendar(DEFAULT_SETTINGS.calendars[0]!, day(-60));
+const workMonthOf = (iso: string, dir: "on_or_after" | "on_or_before") => calendar.dateOf(calendar.indexOf(iso, dir)).slice(0, 7);
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
 const TERMS = {
   certificationDays: 10,
@@ -184,9 +188,9 @@ describe("cash forecast", () => {
     await importProgramme(150, 210);
     const after = of(await forecast());
     await importProgramme(60, 120);
-    expect(before.map((l) => l.workMonth)[0]).toBe(day(60).slice(0, 7));
-    expect(after.map((l) => l.workMonth)[0]).toBe(day(150).slice(0, 7));
-    expect(after.at(-1)!.workMonth).toBe(day(210).slice(0, 7));
+    expect(before.map((l) => l.workMonth)[0]).toBe(workMonthOf(day(60), "on_or_after"));
+    expect(after.map((l) => l.workMonth)[0]).toBe(workMonthOf(day(150), "on_or_after"));
+    expect(after.at(-1)!.workMonth).toBe(workMonthOf(day(210), "on_or_before"));
     // The same 100,000 of footings, later.
     expect(decimal.sum(before.map((l) => l.gross))).toBe("100000");
     expect(decimal.sum(after.map((l) => l.gross))).toBe("100000");

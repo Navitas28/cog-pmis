@@ -30,6 +30,37 @@ Start from the building project of [step 03](03-create-building-project.md) to [
 10. In the "Activities" card, switch between "All" and "Critical".
 11. Click "Import schedule" again and import the same file a second time, up to the check step.
 
+### Without a schedule file
+
+A project with BOQ items and no activities can also build its schedule from the BOQ.
+Try it on another project, or before the import above.
+
+1. On the empty "Schedule" page click "Build from BOQ" (it is also offered on "BOQ" after an import, as "Build schedule").
+2. Give "Tentative start" and "Tentative end", prefilled from the project's dates, and click "Preview".
+3. Change the dates of an item, or of a group, which fills every item under it, and click "Save N activities".
+
+The activities have the BOQ's groups and codes, and a note says "These dates are tentative." until a baseline is frozen or a schedule is imported.
+"Import log" lists it as "Schedule from BOQ", where it can be reverted.
+Once the project has activities, "Build from BOQ" is gone.
+
+### Importing over a schedule
+
+When the project already has activities, "3. Check and import" asks what the import should do.
+
+1. Change a date, delete a row and add a row in a copy of the file, and import it up to the check step.
+2. Click "Override" to remove every activity and use only the file, or "Rebase" to settle each difference.
+3. For "Rebase", choose "Keep" or "Remove" for each activity under "Missing in file", "Use file" or "Keep old" under "Updates", and "Add" or "Leave out" under "New"; the buttons on the right choose for all.
+4. Click the save button, which says what will happen. "Override" asks once more.
+
+An activity that is in a baseline, or has progress, actual dates or comments, is never removed: "Override" is then not possible and says why, and "Rebase" keeps the activity.
+"Revert" in "Import log" brings removed activities back.
+
+### Changing dates
+
+On any schedule, click "Edit dates" above the activities, change the planned start or end of an activity, or of a summary for everything under it, and click "Save N activities".
+A frozen baseline keeps its dates.
+An import cannot be reverted while dates it wrote are changed.
+
 ## What you should see
 
 - The wizard is titled "Import activities from Excel, MS Project, Primavera P6 or MPX" and opens on "Drop your schedule file here".
@@ -66,7 +97,7 @@ Start from the building project of [step 03](03-create-building-project.md) to [
 - "Done vs planned" is weighted by the value of linked work; an activity with no linked value falls back to the share of its dates gone by and says "by time".
 - A location or BOQ item the project does not have yet is a warning, not an error: the activity keeps it as pending linked work and links itself once the work is assigned ([domain model 11](../../domain-model.md#11-schedule), [ADR 0026](../../adr/0026-project-import-and-data-gaps.md)).
 - A frozen baseline never moves when the schedule changes; links and cost loading curves count from the next freeze ([ADR 0005](../../adr/0005-frozen-cost-loading.md)).
-- Rows are matched by WBS code, so importing the same file again changes nothing.
+- Rows are matched by WBS code, so importing the same file again changes nothing, and a different file is compared with what is there ([ADR 0047](../../adr/0047-replacing-a-schedule-on-import.md)).
 
 ## Known gaps
 
@@ -79,3 +110,5 @@ Start from the building project of [step 03](03-create-building-project.md) to [
 - Shortcut 83: milestones are inferred; the import keeps no milestone flag ([shortcuts](../../shortcuts.md)).
 - Shortcut 86: a "Duration" column is read in calendar days ([shortcuts](../../shortcuts.md)).
 - Shortcut 94: nothing is written back to MS Project or Primavera ([shortcuts](../../shortcuts.md)).
+- Shortcut 185: a schedule built from the BOQ does not take items added later ([shortcuts](../../shortcuts.md)).
+- Shortcut 186: the import log counts the activities an import removed but does not list them ([shortcuts](../../shortcuts.md)).

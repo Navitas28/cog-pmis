@@ -22,6 +22,8 @@ export interface ImportTable {
    * people in the source file (a schedule's activity codes and UDFs), so "Duration Type" does not become the duration.
    */
   exactColumns?: readonly number[];
+  /** What to check in this table before confirming, for people (rows of a scan that may be misread). */
+  warnings?: readonly string[];
 }
 
 /** A file opened by a reader. */
@@ -61,6 +63,22 @@ export interface ImportFileReader {
    * when it cannot. `maxRows` caps the rows of a table.
    */
   open(bytes: Buffer, opts: { maxRows: number }): Promise<ImportWorkbook>;
+}
+
+/**
+ * A reader's prepare step that did not give a result (a converter service). `retryable` says whether trying again can
+ * help (the import job then retries on its queue's policy), with `retrying` shown while it waits and `unavailable`
+ * when it gives up. Not retryable: the message says why the file was refused.
+ */
+export class FileConversionError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+    readonly unavailable: string = message,
+    readonly retrying: string = "Reading the file is unavailable just now; trying again shortly.",
+  ) {
+    super(message);
+  }
 }
 
 export const RegisterImportReader = DiscoveryService.createDecorator<void>();

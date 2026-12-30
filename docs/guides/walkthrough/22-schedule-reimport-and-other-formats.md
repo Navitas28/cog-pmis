@@ -45,7 +45,7 @@ The project manager.
 
 ## Why
 
-- Activities are matched by their key in the file (WBS or P6 Activity ID), so a re-import updates, never duplicates (ADR 0026, "Re-import into the project").
+- Activities are matched by their key in the file (WBS or P6 Activity ID), so a re-import updates, never duplicates (ADR 0026, "Re-import into the project"); a file that differs asks whether to override or rebase the schedule (ADR 0047).
 - Why work not started reads late: an activity that has not started is projected from today, after its predecessors, so it moves later than its planned dates (ADR 0014).
 - Why the calendar notice matters: ticking "Use the file's calendar for this project" replaces the project calendar, holidays included.
 - Facts: [demo script](../../demo-script.md) section 3a; ADR 0025 for the converter and the formats it reads.

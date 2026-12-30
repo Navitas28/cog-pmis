@@ -13,7 +13,7 @@ const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 /**
  * Nothing in an archived project changes (domain model 20.5): every request that writes under
  * `/projects/:projectId` is refused with the reason. Reads still answer, so a direct link opens the project and says
- * it is archived. Runs after the auth guard, so the caller's tenant is known.
+ * it is archived. Deleting the whole project (ADR 0049) is the one change left. Runs after the auth guard, so the caller's tenant is known.
  */
 @Injectable()
 export class ArchivedProjectInterceptor implements NestInterceptor {
@@ -21,9 +21,10 @@ export class ArchivedProjectInterceptor implements NestInterceptor {
 
   async intercept(ec: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
     if (ec.getType() !== "http") return next.handle();
-    const req = ec.switchToHttp().getRequest<{ method: string; params?: Record<string, string>; ctx?: RequestContext }>();
+    const req = ec.switchToHttp().getRequest<{ method: string; route?: { path?: string }; params?: Record<string, string>; ctx?: RequestContext }>();
     const projectId = req.params?.projectId;
-    if (READS.has(req.method) || !req.ctx || !projectId || !isUuid(projectId)) return next.handle();
+    const deletesProject = req.method === "DELETE" && !!req.route?.path?.endsWith("/projects/:projectId");
+    if (READS.has(req.method) || deletesProject || !req.ctx || !projectId || !isUuid(projectId)) return next.handle();
     const [project] = await this.db
       .select({ status: projects.status })
       .from(projects)

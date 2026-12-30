@@ -44,7 +44,7 @@ It shows the tabs "General", "Parties", "Approvals", "Home screens" and "Progres
 - Create, edit and delete locations, and build and edit the 3D model ("Edit model" on "3D view").
 - Create, edit, delete, import and export BOQ items and allocations; "Submit for approval" on the "BOQ".
 - Raise, edit and submit variations ("Raise variation" on "Variations").
-- Import and edit the schedule ("Import schedule"), link work and "Freeze baseline".
+- Import and edit the schedule ("Import schedule"), or build it from the BOQ ("Build from BOQ"), link work and "Freeze baseline".
 - Record progress ("Record progress update" on "Progress", "Record progress" on the 3D floor panel).
 - Accept or reject AI observations on "AI observations".
 - Record measurements ("Record measurement"), edit or delete other people's drafts, and approve or reject measurements.

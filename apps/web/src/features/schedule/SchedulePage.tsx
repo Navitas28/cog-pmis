@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { COST_CURVE_LABELS, type GapRuleKey } from "@pmis/shared";
-import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Upload } from "lucide-react";
+import { CalendarRange, ChevronDown, ChevronRight, Link2, Lock, Pencil, Upload } from "lucide-react";
 import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { FixFilterChip, useFixFilter } from "@/components/fix-filter";
@@ -21,6 +21,8 @@ import type { ActivityRow, Baseline, ProgressCurve, ScheduleForecast } from "@/l
 import { ExportButton } from "@/features/exports/ExportButton";
 import { sourceFieldList } from "@/features/imports/source-fields";
 import { ActivityDetail } from "./ActivityDetail";
+import { BuildFromBoqButton, TentativeNote } from "./BuildFromBoq";
+import { EditDates } from "./EditDates";
 import { delayReason, plannedLine } from "./activity-words";
 import { LinkDrawer } from "./LinkDrawer";
 import { ImportButton } from "@/features/imports/ImportButton";
@@ -58,6 +60,8 @@ export function SchedulePage() {
   // A data gap's fix link (/schedule?linked=pending): only the activities the gap counts.
   const fix = useFixFilter("/schedule");
   const [importOpen, setImportOpen] = useState(false);
+  // Planned dates are being edited in the activities card.
+  const [editing, setEditing] = useState(false);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [linkFor, setLinkFor] = useState<ActivityRow | null>(null);
   const [detailFor, setDetailFor] = useState<ActivityRow | null>(null);
@@ -72,7 +76,7 @@ export function SchedulePage() {
   const freezeBlock = useGapBlocked("baseline_save");
 
   const refresh = async () => {
-    await Promise.all(["activities", "baselines", "curve", "forecast"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
+    await Promise.all(["activities", "baselines", "curve", "forecast", "schedule-origin", "schedule-from-boq"].map((k) => qc.invalidateQueries({ queryKey: [k, projectId] })));
   };
 
   if (activities.isLoading || baselines.isLoading) return <PageLoading />;
@@ -115,17 +119,21 @@ export function SchedulePage() {
         <EmptyState
           icon={CalendarRange}
           title="No schedule yet"
-          body={`Import the programme from Excel, MS Project or Primavera P6. ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.`}
+          body={`Import the programme from Excel, MS Project or Primavera P6. ${L("location")} and ${L("boq_item")} columns link each ${inSentence(L("activity"))} to the work it covers.${canImport && can("boq", "view") ? ` Without a programme, build one from the ${inSentence(L("boq"))} with tentative dates.` : ""}`}
           action={
             canImport && (
-              <Button variant="primary" onClick={() => setImportOpen(true)}>
-                <Upload className="size-4" /> Import {inSentence(L("schedule"))}
-              </Button>
+              <div className="flex flex-wrap justify-center gap-3">
+                <Button variant="primary" onClick={() => setImportOpen(true)}>
+                  <Upload className="size-4" /> Import {inSentence(L("schedule"))}
+                </Button>
+                <BuildFromBoqButton projectId={projectId} />
+              </div>
             )
           }
         />
       ) : (
         <>
+          <TentativeNote projectId={projectId} />
           <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
             <StatTile tone="lavender" label={L("activity", "many")} value={activitiesValue(tasks.length, rows.length - tasks.length)} sub={`${linked} linked to ${L("boq")} work`} />
             <StatTile tone="blue" label={L("baseline")} value={active ? active.name : "Not frozen"} sub={active ? `Frozen ${formatDate(active.frozenAt)}` : "Freeze to measure delay"} valueTone={active ? undefined : "warn"} />
@@ -184,34 +192,45 @@ export function SchedulePage() {
             </CardBody>
           </Card>
 
-          <Card>
-            <CardHeader
-              title={L("activity", "many")}
-              subtitle={
-                f
-                  ? `Projected from progress on the ${f.calendar.name} calendar, as of ${formatDate(f.dataDate)}. Slack is in working days; done % is weighted by the value of linked work.`
-                  : `Done % is weighted by the value of linked work.`
-              }
-              actions={
-                <Segmented
-                  value={criticalOnly ? "critical" : "all"}
-                  onChange={(v) => setCriticalOnly(v === "critical")}
-                  options={[
-                    { value: "all", label: `All ${allCount}` },
-                    { value: "critical", label: `Critical ${criticalCount}` },
-                  ]}
-                />
-              }
-            />
-            <CardBody className="px-0 pb-2">
-              {fix.rule && (
-                <div className="px-7 pb-4">
-                  <FixFilterChip rule={fix.rule} count={allCount} onClear={fix.clear} />
-                </div>
-              )}
-              <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} onDetail={setDetailFor} />
-            </CardBody>
-          </Card>
+          {editing ? (
+            <EditDates projectId={projectId} activities={rows} onClose={() => setEditing(false)} onDone={refresh} />
+          ) : (
+            <Card>
+              <CardHeader
+                title={L("activity", "many")}
+                subtitle={
+                  f
+                    ? `Projected from progress on the ${f.calendar.name} calendar, as of ${formatDate(f.dataDate)}. Slack is in working days; done % is weighted by the value of linked work.`
+                    : `Done % is weighted by the value of linked work.`
+                }
+                actions={
+                  <div className="flex flex-wrap items-center justify-end gap-3">
+                    {canEdit && tasks.length > 0 && (
+                      <Button onClick={() => setEditing(true)}>
+                        <Pencil className="size-4" /> Edit dates
+                      </Button>
+                    )}
+                    <Segmented
+                      value={criticalOnly ? "critical" : "all"}
+                      onChange={(v) => setCriticalOnly(v === "critical")}
+                      options={[
+                        { value: "all", label: `All ${allCount}` },
+                        { value: "critical", label: `Critical ${criticalCount}` },
+                      ]}
+                    />
+                  </div>
+                }
+              />
+              <CardBody className="px-0 pb-2">
+                {fix.rule && (
+                  <div className="px-7 pb-4">
+                    <FixFilterChip rule={fix.rule} count={allCount} onClear={fix.clear} />
+                  </div>
+                )}
+                <ActivityTable rows={rows} today={f?.dataDate ?? null} criticalOnly={criticalOnly} gap={fix.rule} canEdit={canEdit} seesValue={seesValue} onLink={setLinkFor} onDetail={setDetailFor} />
+              </CardBody>
+            </Card>
+          )}
         </>
       )}
 

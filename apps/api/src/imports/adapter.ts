@@ -108,6 +108,8 @@ export interface BatchRecords {
   created: string[];
   /** Records the batch updated, with the values before it and the values it wrote. */
   updated: { id: string; before: Record<string, unknown>; after: Record<string, unknown> }[];
+  /** Records the batch removed, with what `remove` kept of them. Empty unless the adapter has `remove`. */
+  removed: { id: string; snapshot: Record<string, unknown> }[];
 }
 
 /**
@@ -181,7 +183,26 @@ export interface ImportAdapter {
    */
   usage(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<string | null>;
 
-  /** Undoes the batch inside the revert's transaction: deletes `created` and restores `updated` to their before-values. */
+  /**
+   * Removes existing records inside the commit's transaction, before `apply`, and answers with everything a revert
+   * needs to put each back as it was, by id (kept as JSON). With `inUse`, lets an import override or rebase the
+   * records that are there already (ADR 0047). Only ever gets records that are not in use.
+   */
+  remove?(scope: ImportScope, tx: Tx, ids: string[]): Promise<Map<string, Record<string, unknown>>>;
+
+  /** Which of the records cannot be removed because something hangs on them, with the reason as people read it. */
+  inUse?(scope: ImportScope, db: DbOrTx, ids: string[]): Promise<Map<string, string>>;
+
+  /**
+   * For a derived batch built from other records: throws when those changed since the batch was built (commit's
+   * `sourceRevision`), so a save made later does not use what is no longer there.
+   */
+  checkSource?(scope: ImportScope, tx: Tx, revision: string): Promise<void>;
+
+  /** The field holding the business key of the record above, for entities that are a tree: it stays while one under it does. */
+  readonly parentField?: string;
+
+  /** Undoes the batch inside the revert's transaction: deletes `created`, puts `removed` back and restores `updated` to their before-values. */
   revert(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void>;
 }
 

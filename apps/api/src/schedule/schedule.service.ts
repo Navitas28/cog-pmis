@@ -1,18 +1,22 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { CostCurve, GapRuleKey } from "@pmis/shared";
+import { type activityDatesInput, type CostCurve, type DateSpan, type GapRuleKey, inSentence } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { z } from "zod";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
+import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { activities, activityAllocations, type ActivitySourceFields, allocations, baselines } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
+import { importLock } from "../imports/sql";
 import { ProjectAccessService } from "../projects/project-access.service";
 import { SettingsService } from "../settings/settings.service";
 import { freezeBaseline } from "./baseline";
 import { type ActivityForecastRow, ScheduleForecastService } from "./forecast.service";
 import { activityCode, compareWbs, type Predecessor, predecessorList } from "./activity-rows";
 import { mixedFractionAt } from "./cost-loading";
+import { summarySpans } from "./summary-spans";
 import { pendingLinkedWork } from "./pending-links";
 import type { DependencyKind } from "./schedule-calc";
 
@@ -218,6 +222,11 @@ export class ScheduleService {
     return out;
   }
 
+  private async noActivity(ctx: RequestContext, projectId: string) {
+    const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+    return new NotFoundException(`${label("activity", "one")} not found`);
+  }
+
   /**
    * The allocations an activity is linked to with each link's weight, the activity's curve, and for every allocation of
    * the project linked to other activities their number and total weight, so a share can be shown before saving.
@@ -225,7 +234,7 @@ export class ScheduleService {
   async links(ctx: RequestContext, projectId: string, activityId: string) {
     await this.access.get(ctx, projectId);
     const act = await this.db.query.activities.findFirst({ where: and(eq(activities.id, activityId), eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)), columns: { costCurve: true } });
-    if (!act) throw new NotFoundException("Activity not found");
+    if (!act) throw await this.noActivity(ctx, projectId);
     const res = await this.db.execute(sql`
       select aa.allocation_id, aa.activity_id = ${activityId} as own, aa.weight
       from activity_allocations aa join activities act on act.id = aa.activity_id
@@ -253,9 +262,12 @@ export class ScheduleService {
   async setLinks(ctx: RequestContext, projectId: string, activityId: string, input: SetLinksInput) {
     await this.access.get(ctx, projectId);
     const act = await this.db.query.activities.findFirst({ where: and(eq(activities.id, activityId), eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)) });
-    if (!act) throw new NotFoundException("Activity not found");
+    if (!act) throw await this.noActivity(ctx, projectId);
     const ids = [...new Set(input.allocationIds)];
-    if (act.isSummary && ids.length) throw new BadRequestException("Link the activities under this summary instead");
+    if (act.isSummary && ids.length) {
+      const { label } = await projectLabels(this.db, ctx.tenantId, projectId);
+      throw new BadRequestException(`Link the ${inSentence(label("activity", "many"))} under this group instead`);
+    }
     const weights = input.weights ?? {};
     if (Object.keys(weights).some((id) => !ids.includes(id))) throw new BadRequestException("Weights can only be given for linked allocations");
     if (ids.length) {
@@ -287,6 +299,50 @@ export class ScheduleService {
       );
     });
     return { linkCount: ids.length };
+  }
+
+  /**
+   * Changes the planned dates of activities (domain model 11). Summaries have none of their own: they are worked out
+   * again from the activities under them. All or nothing, one audit entry per activity changed. Baselines keep the
+   * dates they were frozen with, and a later import of a schedule file writes its own dates over these.
+   */
+  async setDates(ctx: RequestContext, projectId: string, input: z.output<typeof activityDatesInput>) {
+    await this.access.get(ctx, projectId);
+    const wanted = new Map<string, DateSpan>(input.dates.flatMap((d) => d.activityIds.map((id) => [id, { start: d.start, finish: d.finish }] as const)));
+    return this.db.transaction(async (tx) => {
+      // Not while an import or a revert rewrites the same schedule.
+      await tx.execute(importLock(ctx.tenantId, projectId, "activity"));
+      const all = await tx
+        .select({ id: activities.id, parentId: activities.parentId, isSummary: activities.isSummary, start: activities.plannedStart, finish: activities.plannedFinish })
+        .from(activities)
+        .where(and(eq(activities.projectId, projectId), eq(activities.tenantId, ctx.tenantId)));
+      const byId = new Map(all.map((a) => [a.id, a]));
+      for (const id of wanted.keys()) {
+        const a = byId.get(id);
+        if (!a) throw await this.noActivity(ctx, projectId);
+        if (a.isSummary) {
+          const { label } = await projectLabels(tx, ctx.tenantId, projectId);
+          throw new BadRequestException(`Change the dates of the ${inSentence(label("activity", "many"))} under this group instead`);
+        }
+      }
+      const changed = [...wanted].filter(([id, d]) => byId.get(id)!.start !== d.start || byId.get(id)!.finish !== d.finish);
+      if (!changed.length) return { updated: 0 };
+      const next = summarySpans(all.map((a) => ({ ...a, ...wanted.get(a.id) })));
+      const moved = all.filter((a) => next.get(a.id)!.start !== a.start || next.get(a.id)!.finish !== a.finish);
+      for (let i = 0; i < moved.length; i += 500) {
+        const values = sql.join(moved.slice(i, i + 500).map((a) => sql`(${a.id}::uuid, ${next.get(a.id)!.start}::date, ${next.get(a.id)!.finish}::date)`), sql`, `);
+        await tx.execute(sql`
+          update activities a set planned_start = v.planned_start, planned_finish = v.planned_finish
+          from (values ${values}) as v(id, planned_start, planned_finish)
+          where a.id = v.id and a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId}
+        `);
+      }
+      for (const [id, d] of changed) {
+        const a = byId.get(id)!;
+        await this.audit.record(ctx, { action: "update", entityType: "activity", entityId: id, before: { plannedStart: a.start, plannedFinish: a.finish }, after: { plannedStart: d.start, plannedFinish: d.finish } }, tx);
+      }
+      return { updated: changed.length };
+    });
   }
 
   async baselines(ctx: RequestContext, projectId: string) {
@@ -350,6 +406,8 @@ export class ScheduleService {
       if (dup.length) throw new ConflictException(`A baseline named "${trimmed}" already exists`);
     }
     return this.db.transaction(async (tx) => {
+      // Not while an import removes activities it found in no baseline (ADR 0047).
+      await tx.execute(importLock(ctx.tenantId, projectId, "activity"));
       const b = await freezeBaseline(tx, ctx.tenantId, projectId, ctx.identityId, trimmed || undefined, settings.costCurvesByCategory);
       if (dates?.size) {
         const ids = [...dates.keys()];
