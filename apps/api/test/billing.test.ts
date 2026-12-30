@@ -183,7 +183,7 @@ describe("measurement book and running bills", () => {
     const req = await submit();
     const pmId = (await db.query<{ id: string }>("select id from identities where email = 'pm@navkar.demo'")).rows[0]!.id;
     // Not offered on screen, not asked, and refused by the API for every decision.
-    expect((await pm.get(`/api/v1/approvals/${req.id}`).expect(200)).body).toMatchObject({ canDecide: false, cannotDecideReason: "You recorded this measurement, so someone else must check it." });
+    expect((await pm.get(`/api/v1/approvals/${req.id}`).expect(200)).body).toMatchObject({ canDecide: false, cannotDecideReason: "You recorded this measurement or changed its quantity, so someone else must check it." });
     expect(req.waitingOn.length).toBeGreaterThan(0);
     expect(req.waitingOn.map((p) => p.id)).not.toContain(pmId);
     expect((await db.query("select 1 from tasks where entity_id = $1 and assignee_id = $2", [req.id, pmId])).rowCount).toBe(0);
@@ -192,6 +192,16 @@ describe("measurement book and running bills", () => {
     // Both project managers are out, so an admin was asked. Rejected, so it changes no figure of the tests below.
     const admin = await loginAs(app, "admin@navkar.demo");
     await decide(admin, req.id, "reject", "Only a test").expect(200);
+  });
+
+  it("never lets someone who changed the quantity approve it", async () => {
+    const body = (quantity: string) => ({ allocationId: columnsA, measuredOn: day(-30), rows: [{ quantity }] });
+    const m = (await site.post(url("/measurements")).send(body("1")).expect(201)).body as Measurement;
+    await pm.put(url(`/measurements/${m.id}`)).send(body("2")).expect(200);
+    const req = (await site.post(url(`/measurements/${m.id}/submit`)).send({}).expect(201)).body as { id: string };
+    expect((await decide(pm, req.id, "approve").expect(403)).body.message).toMatch(/changed its quantity/);
+    // Rejected, so it changes no figure of the tests below.
+    await decide(qs, req.id, "reject", "Only a test").expect(200);
   });
 
   it("keeps payment terms on the contract, set by a project manager", async () => {
@@ -217,7 +227,7 @@ describe("measurement book and running bills", () => {
 
     // The person who prepared the bill never approves it, also when a colleague submits it; an admin is asked instead.
     const byColleague = (await qs.post(url(`/bills/${bill1.id}/submit`)).send({}).expect(201)).body as { id: string; waitingOn: { id: string }[] };
-    expect((await pm.get(`/api/v1/approvals/${byColleague.id}`).expect(200)).body).toMatchObject({ canDecide: false, cannotDecideReason: "You prepared this bill, so someone else must approve it." });
+    expect((await pm.get(`/api/v1/approvals/${byColleague.id}`).expect(200)).body).toMatchObject({ canDecide: false, cannotDecideReason: "You prepared this bill or changed its claim, so someone else must approve it." });
     const pmId = (await db.query<{ id: string }>("select id from identities where email = 'pm@navkar.demo'")).rows[0]!.id;
     expect(byColleague.waitingOn.length).toBeGreaterThan(0);
     expect(byColleague.waitingOn.map((p) => p.id)).not.toContain(pmId);
@@ -285,8 +295,21 @@ describe("measurement book and running bills", () => {
     const capped = await pm.patch(url(`/bills/${bill2.id}/claims`)).send({ lines: [{ lineId: line(slabsC).id, claimedQuantity: "20" }] }).expect(409);
     expect(capped.body.message).toMatch(/approved quantity of 100; 20 more waits on a variation/);
 
-    const req = (await pm.post(url(`/bills/${bill2.id}/submit`)).send({}).expect(201)).body as { id: string };
-    await decide(qs, req.id, "approve").expect(200);
+    const claim = (agent: Agent, claimedQuantity: string) => agent.patch(url(`/bills/${bill2.id}/claims`)).send({ lines: [{ lineId: line(slabsB).id, claimedQuantity }] }).expect(200);
+    const submitBill = async () => (await pm.post(url(`/bills/${bill2.id}/submit`)).send({}).expect(201)).body as { id: string };
+    const admin = await loginAs(app, "admin@navkar.demo");
+    // Saving the figure that is already there changes nothing, so the colleague may still approve.
+    await claim(qs, "40");
+    const unchanged = await submitBill();
+    expect((await qs.get(`/api/v1/approvals/${unchanged.id}`).expect(200)).body).toMatchObject({ canDecide: true });
+    await decide(admin, unchanged.id, "request_changes", "Only a test").expect(200);
+
+    // A real change bars the colleague, even after the preparer puts the figure back.
+    await claim(qs, "39");
+    await claim(pm, "40");
+    const req = await submitBill();
+    expect((await decide(qs, req.id, "approve").expect(403)).body.message).toMatch(/changed its claim/);
+    await decide(admin, req.id, "approve").expect(200);
     await pm.post(url(`/receipts`)).send({ billId: bill2.id, amount: "1", receivedOn: day(-3) }).expect(409);
     await pm.post(url(`/bills/${bill2.id}/certify`)).send({ certifiedOn: day(-2) }).expect(201);
     bill2 = await bill(bill2.id);

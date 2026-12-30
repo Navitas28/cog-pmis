@@ -491,8 +491,8 @@ const STEPS = [
     building: [
       { t: "Pick location", s: "Tower 1 > Floor 7",
         d: ["Site engineer sees only their assigned towers or floors."] },
-      { t: "Update stage or quantity", s: "\"Slab cast, Floor 7\"",
-        d: ["Pick the stage reached, or enter quantity done.", "Each update is a new entry; corrections need a reason, so history is never lost."] },
+      { t: "Enter quantity done", s: "\"42 m3 slab, Floor 7\"",
+        d: ["Enter the quantity done; it cannot be more than what is left.", "Each update is a new entry; corrections need a reason, so history is never lost."] },
       { t: "Add photos", s: "Geo-tagged, time-stamped",
         d: ["Photos are proof for customer and for AI comparison."] }
     ],
@@ -570,10 +570,10 @@ const STEPS = [
     summary: "Verified measurements become bills to the customer. Vendor bills are checked against order, receipt and work done.",
     who: ["QS / Billing", "Customer", "Finance"],
     common: [
-      { t: "Measurement book entry", s: "Dimensions per location", k: "excel",
-        d: ["L x B x H x N per location or chainage range, with photos.", "Can be entered in bulk via grid editor."] },
+      { t: "Measurement book entry", s: "Quantity per location", k: "excel",
+        d: ["Reported work that is not measured yet is listed, ready to measure.", "Can be entered in bulk via grid editor."] },
       { t: "Check measurement", s: "Maker-checker", k: "gate",
-        d: ["Measured quantity cannot exceed reported progress without a flag."] },
+        d: ["Measured quantity cannot exceed reported progress.", "Whoever entered or changed a quantity never approves it."] },
       { t: "Running bill to customer", s: "Auto deductions",
         d: ["Picks approved measurements since last bill.", "Applies retention, advance recovery and tax automatically."] },
       { t: "Customer certifies", s: "Approved quantity", k: "gate",

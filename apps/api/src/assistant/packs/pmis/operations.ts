@@ -1,4 +1,4 @@
-import { can, decimal, formatChainageRange, sees, MODULE_KEYS, MODULES, type ModuleKey, SENSITIVITY_TAGS, VARIATION_STATUSES } from "@pmis/shared";
+import { can, decimal, formatChainageRange, sees, MODULE_KEYS, MODULES, type ModuleKey, SENSITIVITY_TAGS, STATUTORY_APPROVAL_STATUS_NAMES, STATUTORY_APPROVAL_STATUSES, VARIATION_STATUSES } from "@pmis/shared";
 import { z } from "zod";
 import { ApprovalsController } from "../../../approvals/approvals.controller";
 import { BillsController } from "../../../billing/billing.controller";
@@ -28,6 +28,7 @@ import { ProgressController } from "../../../progress/progress.controller";
 import { RolesController } from "../../../roles/roles.controller";
 import { ScheduleController } from "../../../schedule/schedule.controller";
 import { SnagsController } from "../../../snags/snags.controller";
+import { StatutoryController } from "../../../statutory/statutory.controller";
 import { TasksController } from "../../../tasks/tasks.controller";
 import { VariationsController } from "../../../variations/variations.controller";
 import type { Type } from "@nestjs/common";
@@ -734,6 +735,31 @@ export const operations: Record<string, Operation<PmisContext>> = {
         { code: "Code", snag: ctx.label("snag"), status: "Status", location: ctx.label("location"), spot: "Spot", raised_for: "Raised for", to_fix: "To be fixed by", assignee: "Assignee", due: "Due", overdue: "Overdue", raised: "Raised" },
         ctx.reader.canExport(ctx.caller, SnagsController, "list"),
         { project: p.name, ...body.summary },
+      );
+    },
+  }),
+
+  statutory_approvals: operation({
+    describe: "{project?, status?: not_due|not_submitted|submitted|in_review|approved|rejected, waiting?, overdue?, search?, table?}: statutory approvals and NOCs a project needs from the authorities, with status, due date, reference number, validity and documents waiting for verification. waiting: submitted or in review. Overdue: past its due date and not approved.",
+    columns: "approval authority status due overdue reference approved_on valid_until documents_waiting documents_verified documents_rejected note",
+    perProject: true,
+    reads: [[StatutoryController, "list"]],
+    args: { ...common, status: z.enum(STATUTORY_APPROVAL_STATUSES).optional(), waiting: z.boolean().optional(), overdue: z.boolean().optional() },
+    async run(ctx, a) {
+      const p = findProject(ctx, a.project);
+      const list = await ctx.reader.read(ctx.caller, StatutoryController, "list", p.id);
+      // As the register counts them (StatutoryApprovalsPage): waiting is with the authority, overdue is past due and not approved.
+      const waiting = (s: (typeof list)[number]) => s.status === "submitted" || s.status === "in_review";
+      const overdue = (s: (typeof list)[number]) => !!s.dueDate && s.dueDate < ctx.today && s.status !== "approved";
+      const rows = list
+        .filter((s) => (!a.status || s.status === a.status) && (!a.waiting || waiting(s)) && (!a.overdue || overdue(s)))
+        .map((s) => ({ approval: s.name, authority: s.authority, status: STATUTORY_APPROVAL_STATUS_NAMES[s.status], due: s.dueDate, overdue: overdue(s) ? "yes" : "no", reference: s.referenceNo, approved_on: s.approvedOn, valid_until: s.validUntil, documents_waiting: s.documents.submitted, documents_verified: s.documents.verified, documents_rejected: s.documents.rejected, note: s.note }));
+      return result(
+        `${ctx.label("statutory_approval", "many")} - ${p.name}`,
+        searched(rows, a.search),
+        { approval: ctx.label("statutory_approval"), authority: ctx.label("authority"), status: "Status", due: "Due", overdue: "Overdue", reference: "Reference no.", approved_on: "Approved on", valid_until: "Valid until", documents_waiting: "Waiting for verification", documents_verified: "Verified", documents_rejected: "Rejected", note: "Note" },
+        ctx.reader.canExport(ctx.caller, StatutoryController, "list"),
+        { project: p.name, total: list.length, approved: list.filter((s) => s.status === "approved").length, waiting: list.filter(waiting).length, overdue: list.filter(overdue).length, rejected: list.filter((s) => s.status === "rejected").length, documents_to_verify: list.reduce((n, s) => n + s.documents.submitted, 0) },
       );
     },
   }),

@@ -162,7 +162,8 @@ export class MeasurementsService {
         from progress_entries where project_id = ${projectId} and tenant_id = ${ctx.tenantId} group by allocation_id
       ), booked as (
         select allocation_id, coalesce(sum(quantity) filter (where status = 'approved'), 0) as measured,
-               coalesce(sum(quantity) filter (where status in ('draft', 'submitted')), 0) as waiting
+               -- As checkReported counts it: a pending correction gives no room until it is approved.
+               coalesce(sum(greatest(quantity, 0)) filter (where status in ('draft', 'submitted')), 0) as waiting
         from measurements where project_id = ${projectId} and tenant_id = ${ctx.tenantId} group by allocation_id
       )
       select a.id, b.code, b.name, b.unit, n.name as location_name, pn.name as location_parent, a.layer, a.from_chainage::text as from_chainage, a.to_chainage::text as to_chainage,

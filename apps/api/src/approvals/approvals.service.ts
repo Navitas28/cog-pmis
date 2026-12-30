@@ -14,6 +14,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { isUuid } from "../common/ids";
+import { canOpenProject, mayApprove } from "../common/project-people";
 import type { RequestContext } from "../common/request-context";
 import { approvalRequests, approvalSteps, approvalWorkflows } from "../db/schema";
 import { ProjectAccessService } from "../projects/project-access.service";
@@ -227,7 +228,7 @@ export class ApprovalsService {
         for (const step of steps) {
           const approvers = await this.approvers(tx, ctx.tenantId, project.id, toStepApprover(step), barred(ctx.identityId!, maker), type.module);
           if (!approvers.length) {
-            const others = maker && maker.id !== ctx.identityId ? "you and the person who made this" : "you";
+            const others = maker?.ids.some((id) => id !== ctx.identityId) ? "you and the people who made this" : "you";
             throw new ConflictException(`No one other than ${others} can approve the step "${step.name}" on this project. Add an approver to the project or change the approval workflow.`);
           }
         }
@@ -313,7 +314,7 @@ export class ApprovalsService {
     return this.get(ctx, requestId);
   }
 
-  /** Creates one task per approver of a step that has become pending. The submitter and the record's maker never get one. */
+  /** Creates one task per approver of a step that has become pending. The submitter and the record's makers never get one. */
   private async openTasks(tx: Tx, ctx: RequestContext, req: typeof approvalRequests.$inferSelect, position: number, stepCount: number) {
     const [step] = await tx.select().from(approvalSteps).where(and(eq(approvalSteps.requestId, req.id), eq(approvalSteps.position, position), eq(approvalSteps.tenantId, ctx.tenantId)));
     const people = await this.approvers(tx, ctx.tenantId, req.projectId, step!, barred(req.submittedBy, await this.makerOf(tx, ctx.tenantId, req.recordType, req.recordId)), this.registry.get(req.recordType).module);
@@ -329,7 +330,7 @@ export class ApprovalsService {
   }
 
   /**
-   * Identity ids of the people asked to decide a step, without those who never may (`excluded`: the submitter and the maker): they get its task, and the submitter
+   * Identity ids of the people asked to decide a step, without those who never may (`excluded`: the submitter and the makers): they get its task, and the submitter
    * sees them as whom it waits for. Same rule as isApprover: the named person or the role, only people who can open
    * the project, and only roles with approve on the record's module (ADR 0019). The admin role always has every action
    * and every project, whatever its stored row says (roles/access.ts).
@@ -339,23 +340,22 @@ export class ApprovalsService {
    */
   private async approvers(tx: Tx | Db, tenantId: string, projectId: string, step: StepApprover, excluded: string[], module: ModuleKey): Promise<string[]> {
     const who = step.approverId ? sql`i.id = ${step.approverId}` : sql`m.role = ${step.approverRole}`;
-    const onProject = sql`(r.key = ${ADMIN_ROLE} or r.all_projects or exists (select 1 from project_members pm where pm.project_id = ${projectId} and pm.membership_id = m.id and pm.tenant_id = ${tenantId}))`;
-    const mayApprove = sql`(r.key = ${ADMIN_ROLE} or coalesce(r.permissions -> ${module}, '[]'::jsonb) @> '["approve"]'::jsonb)`;
+    const chosen = sql`(${who} and ${canOpenProject(tenantId, projectId)} and ${mayApprove(module)})`;
     const res = await tx.execute(sql`
-      select i.id, (${who} and ${onProject} and ${mayApprove}) as named
+      select i.id, ${chosen} as named
       from memberships m join identities i on i.id = m.identity_id join roles r on r.tenant_id = m.tenant_id and r.key = m.role
-      where m.tenant_id = ${tenantId} and m.active and i.id not in (${sql.join(excluded.map((id) => sql`${id}`), sql`, `)}) and ((${who} and ${onProject} and ${mayApprove}) or r.key = ${ADMIN_ROLE})
+      where m.tenant_id = ${tenantId} and m.active and i.id not in (${sql.join(excluded.map((id) => sql`${id}`), sql`, `)}) and (${chosen} or r.key = ${ADMIN_ROLE})
     `);
     const rows = res.rows as { id: string; named: boolean }[];
     const named = rows.filter((r) => r.named);
     return (named.length ? named : rows).map((r) => r.id);
   }
 
-  /** Who made a maker-checker record, and what they are told; null for other record types. */
+  /** Who made a maker-checker record's figures, and what they are told; null for other record types. */
   private async makerOf(db: Tx | Db, tenantId: string, recordType: string, recordId: string): Promise<Maker | null> {
     const { maker } = this.registry.get(recordType);
-    const id = (await maker?.of(db, tenantId, [recordId]))?.get(recordId);
-    return maker && id ? { id, refusal: maker.refusal } : null;
+    const ids = (await maker?.of(db, tenantId, [recordId]))?.get(recordId);
+    return maker && ids ? { ids, refusal: maker.refusal } : null;
   }
 
   private async isMember(tx: Tx | Db, ctx: RequestContext, projectId: string) {
@@ -431,7 +431,7 @@ export class ApprovalsService {
         : [],
     );
     // Makers of the pending maker-checker records, one read per record type.
-    const makers = new Map<string, Map<string, string>>();
+    const makers = new Map<string, Map<string, string[]>>();
     for (const recordType of new Set(reqs.filter((r) => r.status === "pending").map((r) => String(r.record_type)))) {
       const ids = reqs.filter((r) => r.status === "pending" && r.record_type === recordType).map((r) => String(r.record_id));
       const found = await this.registry.get(recordType).maker?.of(this.db, ctx.tenantId, ids);
@@ -441,7 +441,7 @@ export class ApprovalsService {
       const own = steps.filter((s) => s.request_id === r.id);
       const pending = own.find((s) => s.status === "pending");
       const type = this.registry.get(String(r.record_type));
-      const makerId = makers.get(String(r.record_type))?.get(String(r.record_id));
+      const makerIds = makers.get(String(r.record_type))?.get(String(r.record_id));
       const reason =
         r.status !== "pending" || !pending
           ? "This approval has already been decided."
@@ -449,7 +449,7 @@ export class ApprovalsService {
               { approverRole: (pending.approver_role as string) ?? null, approverId: (pending.approver_id as string) ?? null },
               { identityId: ctx.identityId, access: ctx.access, projectMember: memberOf.has(String(r.project_id)) },
               String(r.submitted_by),
-              { module: type.module, roleName: (pending.approver_role_name as string) ?? null, maker: makerId ? { id: makerId, refusal: type.maker!.refusal } : null },
+              { module: type.module, roleName: (pending.approver_role_name as string) ?? null, maker: makerIds ? { ids: makerIds, refusal: type.maker!.refusal } : null },
             );
       return {
         id: String(r.id),
@@ -485,12 +485,12 @@ export class ApprovalsService {
 }
 
 interface Maker {
-  id: string;
+  ids: string[];
   refusal: string;
 }
 
-/** The people who never decide a request: its submitter and, for a maker-checker record, its maker. */
-const barred = (submittedBy: string, maker: Maker | null) => (maker ? [submittedBy, maker.id] : [submittedBy]);
+/** The people who never decide a request: its submitter and, for a maker-checker record, its makers. */
+const barred = (submittedBy: string, maker: Maker | null) => (maker ? [submittedBy, ...maker.ids] : [submittedBy]);
 
 const toStepApprover = (s: ApprovalStepDef): StepApprover =>
   s.approver.kind === "person" ? { approverRole: null, approverId: s.approver.identityId } : { approverRole: s.approver.role, approverId: null };

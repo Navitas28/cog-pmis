@@ -35,6 +35,9 @@ const REVIEWED: Record<string, Record<string, string>> = {
   "SpatialController.alignment": { "site:any": "GeoJSON site boundary", "alignment.geometry:any": "GeoJSON alignment line" },
   "ProgressController.linear": { "alignment.geometry:any": "GeoJSON alignment line" },
   "SpaceTimelineController.get": { "frames[].lanes[].planned": "chainage ranges planned done by the frame date, not money" },
+  "StatutoryController.list": { "[].documents.rejected": "count of rejected documents" },
+  "StatutoryController.create": { "documents.rejected": "count of rejected documents" },
+  "StatutoryController.update": { "documents.rejected": "count of rejected documents" },
 };
 
 const MONEY_FIELDS = new Set(Object.values(SENSITIVE_FIELDS).flatMap((f) => Object.keys(f)));

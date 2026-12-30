@@ -88,6 +88,12 @@ export const HANDBOOK: Section[] = [
     text: "a {snag} is a defect to be put right, raised by us or for the {customer}. It is open until the party fixing it marks it resolved, and closed once the checker accepts the fix. Overdue means its due date passed while it is still open.",
   },
   {
+    heading: "Statutory approvals",
+    terms: ["statutory approval", "statutory approvals", "noc", "nocs"],
+    keys: /statutory|\bnocs?\b|no.?objection|government approval|clearance|permit/,
+    text: "a {statutory_approval} is a government approval or no-objection certificate (NOC) a {project} needs from an {authority}, such as a fire NOC or the building plan sanction. It is not submitted until a {statutory_document} is uploaded, submitted once one is, and in review once one is verified or rejected; approved and rejected are set by people when the {authority} answers. A second person verifies or rejects each document, never the one who uploaded it. Overdue means past its due date and not approved.",
+  },
+  {
     heading: "Approvals and tasks",
     terms: ["approval", "approvals"],
     keys: /approv|waiting|task|action|to do|pending/,

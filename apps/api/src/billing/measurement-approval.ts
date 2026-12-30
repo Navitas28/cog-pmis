@@ -1,12 +1,13 @@
 import { ConflictException, Injectable, type OnModuleInit } from "@nestjs/common";
 import { type ApprovalStepDef, decimal, measurementCode } from "@pmis/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type ApprovableRecordType, type ApprovalRequestRef, ApprovalRegistry, type Tx } from "../approvals/approval-registry";
 import { AuditService } from "../common/audit.service";
 import type { Db } from "../common/db.module";
 import { projectLabels } from "../common/labels";
 import type { RequestContext } from "../common/request-context";
 import { measurements } from "../db/schema";
+import { makersOf } from "./makers";
 import { approvedTotal, checkReported, findMeasurement, MEASUREMENT_RECORD } from "./measurements.service";
 
 /** Maker-checker: one step by a project manager, never the person who measured (ADR 0011). */
@@ -23,13 +24,15 @@ export class MeasurementApproval implements ApprovableRecordType, OnModuleInit {
   readonly labelKey = "measurement";
   readonly module = "measurements" as const;
   readonly defaultSteps = DEFAULT_STEPS;
-  /** The person who measured never checks their own work, also when a colleague submits it for them. */
+  /** Whoever measured, or changed the quantity or the place, never checks it, also when a colleague submits it for them. */
   readonly maker = {
-    refusal: "You recorded this measurement, so someone else must check it.",
-    of: async (db: Db | Tx, tenantId: string, recordIds: string[]) => {
-      const rows = await db.select({ id: measurements.id, by: measurements.createdBy }).from(measurements).where(and(inArray(measurements.id, recordIds), eq(measurements.tenantId, tenantId)));
-      return new Map(rows.flatMap((r) => (r.by ? [[r.id, r.by] as const] : [])));
-    },
+    refusal: "You recorded this measurement or changed its quantity, so someone else must check it.",
+    of: (db: Db | Tx, tenantId: string, recordIds: string[]) =>
+      makersOf(db, tenantId, recordIds, {
+        table: measurements,
+        entityType: "measurement",
+        edit: sql`action = 'update' and ((before->>'quantity')::numeric <> (after->>'quantity')::numeric or before->>'allocationId' <> after->>'allocationId')`,
+      }),
   };
 
   constructor(

@@ -358,7 +358,9 @@ export class BillsService {
         await tx.update(runningBillLines).set({ claimedQuantity: c.claimedQuantity, claimedAmount }).where(and(eq(runningBillLines.id, c.line.id), eq(runningBillLines.tenantId, ctx.tenantId)));
       }
       await recalcBill(tx, ctx.tenantId, bill.id);
-      await this.audit.record(ctx, { action: "update_claims", entityType: "running_bill", entityId: bill.id, after: input.lines }, tx);
+      // Only real changes: whoever is recorded here may no longer approve the bill.
+      const edited = changed.filter((c) => decimal.cmp(c.claimedQuantity, c.line.claimedQuantity) !== 0).map((c) => ({ lineId: c.line.id, claimedQuantity: c.claimedQuantity }));
+      if (edited.length) await this.audit.record(ctx, { action: "update_claims", entityType: "running_bill", entityId: bill.id, after: edited }, tx);
     });
     return this.get(ctx, projectId, id);
   }

@@ -101,6 +101,12 @@ describe("ready to measure", () => {
     expect(await at(slabsA)).toMatchObject({ reportedQuantity: "35", measuredQuantity: "28", readyQuantity: "7" });
   });
 
+  it("gives a pending correction no room, as saving does", async () => {
+    const id = (await site.post(url("/measurements")).send({ allocationId: slabsA, measuredOn: day(-9), rows: [{ quantity: "-5" }], note: "Deducted the opening" }).expect(201)).body.id as string;
+    expect(await at(slabsA)).toMatchObject({ waitingQuantity: "0", readyQuantity: "7" });
+    await site.delete(url(`/measurements/${id}`)).expect(204);
+  });
+
   it("leaves out progress by stage and accepted AI percents, which are shares and not quantities", async () => {
     await report({ allocationId: slabsB, stage: "started" });
     expect(await at(slabsB)).toBeUndefined();

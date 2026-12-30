@@ -24,7 +24,7 @@ export function ReadyToMeasureCard({ projectId, onMeasure }: { projectId: string
     <Card>
       <CardHeader
         title={rows.length ? `${L("ready_to_measure")} (${rows.length})` : L("ready_to_measure")}
-        subtitle={`Quantities the site reported that are not in the ${inSentence(L("measurement_book"))} yet. Work reported by ${inSentence(L("stage"))} is not listed; use Record ${inSentence(L("measurement"))} for it.`}
+        subtitle={`Quantities reported by the ${inSentence(L("site_team"))} that are not in the ${inSentence(L("measurement_book"))} yet. Work reported by ${inSentence(L("stage"))} is not listed; use Record ${inSentence(L("measurement"))} for it.`}
       />
       <CardBody className="pt-2">
         {ready.isLoading ? (

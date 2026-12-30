@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, type OnModuleInit } from "@nestjs/common";
 import { type ApprovalStepDef, decimal } from "@pmis/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type ApprovableRecordType, type ApprovalRequestRef, ApprovalRegistry, type Tx } from "../approvals/approval-registry";
 import { AuditService } from "../common/audit.service";
 import type { Db } from "../common/db.module";
@@ -9,6 +9,7 @@ import type { RequestContext } from "../common/request-context";
 import { runningBills } from "../db/schema";
 import { VariationsService } from "../variations/variations.service";
 import { checkItemCaps, findBill, linesOf, RUNNING_BILL_RECORD } from "./bills.service";
+import { makersOf } from "./makers";
 
 /** One step by a project manager other than the one who prepared the bill (same default as BOQ confirmation, backlog C1). */
 const DEFAULT_STEPS: ApprovalStepDef[] = [{ name: "Project manager", approver: { kind: "role", role: "project_manager" }, minAmount: null }];
@@ -24,13 +25,10 @@ export class BillApproval implements ApprovableRecordType, OnModuleInit {
   readonly labelKey = "running_bill";
   readonly module = "bills" as const;
   readonly defaultSteps = DEFAULT_STEPS;
-  /** The person who prepared the bill never approves it, also when a colleague submits it for them. */
+  /** Whoever prepared the bill or changed its claims never approves it, also when a colleague submits it for them. */
   readonly maker = {
-    refusal: "You prepared this bill, so someone else must approve it.",
-    of: async (db: Db | Tx, tenantId: string, recordIds: string[]) => {
-      const rows = await db.select({ id: runningBills.id, by: runningBills.createdBy }).from(runningBills).where(and(inArray(runningBills.id, recordIds), eq(runningBills.tenantId, tenantId)));
-      return new Map(rows.flatMap((r) => (r.by ? [[r.id, r.by] as const] : [])));
-    },
+    refusal: "You prepared this bill or changed its claim, so someone else must approve it.",
+    of: (db: Db | Tx, tenantId: string, recordIds: string[]) => makersOf(db, tenantId, recordIds, { table: runningBills, entityType: "running_bill", edit: sql`action = 'update_claims'` }),
   };
 
   constructor(

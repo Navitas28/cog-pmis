@@ -49,10 +49,10 @@ export function decisionRefusal(
   step: StepApprover,
   actor: Actor,
   submittedBy: string,
-  opts: { module: ModuleKey; action?: ApprovalAction; roleName?: string | null; maker?: { id: string; refusal: string } | null },
+  opts: { module: ModuleKey; action?: ApprovalAction; roleName?: string | null; maker?: { ids: string[]; refusal: string } | null },
 ): string | null {
   if (actor.identityId === submittedBy) return "You submitted this request, so someone else must decide it.";
-  if (opts.maker && actor.identityId === opts.maker.id) return opts.maker.refusal;
+  if (opts.maker && opts.maker.ids.includes(actor.identityId!)) return opts.maker.refusal;
   const roleLabel = (opts.roleName ?? resolveLabel(step.approverRole ?? "")).toLowerCase();
   const adminLabel = resolveLabel(ADMIN_ROLE).toLowerCase();
   if (!isApprover(step, actor, opts.module)) {

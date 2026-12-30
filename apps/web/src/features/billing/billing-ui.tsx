@@ -52,12 +52,17 @@ interface RowDraft {
   id: number;
   description: string;
   quantity: string;
+  /** The saved row, kept so that its dimensions survive an edit that leaves the quantity alone. */
+  saved?: MeasurementRow;
 }
 let rowId = 0;
 const newRow = (r: Partial<Omit<RowDraft, "id">> = {}): RowDraft => ({ id: rowId++, description: "", quantity: "", ...r });
 /** An entry recorded with dimensions, before they left the form, opens with the quantity they multiply to. */
-const toDraft = (r: MeasurementRow): RowDraft => newRow({ description: r.description ?? "", quantity: measurementRowQuantity(r) });
-const cleanRow = (r: RowDraft): MeasurementRow => ({ description: r.description.trim() || undefined, quantity: r.quantity.trim() });
+const toDraft = (r: MeasurementRow): RowDraft => newRow({ description: r.description ?? "", quantity: measurementRowQuantity(r), saved: r });
+const cleanRow = (r: RowDraft): MeasurementRow => {
+  const description = r.description.trim() || undefined;
+  return r.saved && r.quantity === measurementRowQuantity(r.saved) ? { ...r.saved, description } : { description, quantity: r.quantity.trim() };
+};
 const rowQty = (r: RowDraft): string | null => {
   try {
     return r.quantity.trim() === "" ? null : measurementRowQuantity(cleanRow(r));

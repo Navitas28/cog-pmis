@@ -5,7 +5,7 @@ import { knownQuestion } from "./intents";
 import { operations, type PmisContext } from "./operations";
 
 /** Labels a company often renames, given to the model so its answers use the company's words. */
-const VOCABULARY = ["project", "customer", "location", "boq_item", "allocation", "activity", "baseline", "milestone", "period_review", "hindrance", "recovery_action", "variation", "snag", "running_bill", "vendor", "observation", "site_team", "approval", "task"];
+const VOCABULARY = ["project", "customer", "location", "boq_item", "allocation", "activity", "baseline", "milestone", "period_review", "hindrance", "recovery_action", "variation", "snag", "statutory_approval", "authority", "running_bill", "vendor", "observation", "site_team", "approval", "task"];
 /** Projects named in the prompt. shortcut: past this the model is told to ask for the name, add a project search when companies run more. */
 const PROJECTS_NAMED = 60;
 
