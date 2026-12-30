@@ -239,6 +239,32 @@ def number_columns(boxes, words):
     return [i for c in columns.values() if len(c) >= 4 and sum(bool(is_number(i)) for i in c) >= len(c) / 2 for i in c if not is_number(i) or sure(words[i]) < 80]
 
 
+def misfits(codes):
+    """The positions, in a column of codes from the top, of those that do not look like a code or fit the numbering."""
+    return {i - 1 for i, _ in checks([["Item No."], *([c] for c in codes)], set())}
+
+
+def reread_codes(gray, boxes, words, folder):
+    """Items are matched by their code, so a cell of the first column that is unclear, or whose code does not fit the
+    numbering around it, gets one more read. The reader can be sure of a wrong code, as of "22" for "2.2"."""
+    left = min((b[0] for b in boxes), default=0)
+    column = sorted((i for i, b in enumerate(boxes) if abs(b[0] - left) < 25 and b[2] - b[0] < 400 and words[i]), key=lambda i: boxes[i][1])
+    texts = [" ".join(w[5] for w in words[i]) for i in column]
+    odd = misfits(texts)
+    again = [n for n, i in enumerate(column) if len(words[i]) <= 2 and (sure(words[i]) < 80 or n in odd)]
+    for n, w in zip(again, tesseract([code_crop(gray, boxes[column[n]]) for n in again], 6, folder)):
+        if len(w) != 1 or not CODE.fullmatch(w[0][5]) or sure(w) <= 70:
+            continue
+        found = words[column[n]]
+        surer = sure(found) < 80 and sure(w) > sure(found)
+        # A sure reading gives way only to one that fits the numbering where it did not.
+        fits = n in odd and n not in misfits([*texts[:n], w[0][5], *texts[n + 1 :]])
+        if surer or fits:
+            # The words stay where they were first found: the closer cut has positions of its own.
+            words[column[n]] = [(*found[0][:3], found[-1][3], found[-1][4], w[0][5], sure(w))]
+            texts[n] = w[0][5]
+
+
 def read_page(gray):
     """(size, cells with their words) of one page."""
     gray = flatten(gray)
@@ -261,14 +287,7 @@ def read_page(gray):
             w = smaller(w)
             if len(w) == 1 and NUMBER.match(w[0][5]) and sure(w) > max(sure(words[i]), 50):
                 words[i] = w
-        # An unclear cell of the first column is a code more often than not: items are matched by it, so it gets one more try.
-        left = min((b[0] for b in inked), default=0)
-        codes = [i for i, b in enumerate(inked) if abs(b[0] - left) < 25 and b[2] - b[0] < 400 and sure(words[i]) < 80 and len(words[i]) <= 2]
-        for i, w in zip(codes, tesseract([code_crop(clean, inked[i]) for i in codes], 6, folder)):
-            if words[i] and len(w) == 1 and CODE.fullmatch(w[0][5]) and sure(w) > max(sure(words[i]), 70):
-                # The words stay where they were first found: the closer cut has positions of its own.
-                found = words[i]
-                words[i] = [(*found[0][:3], found[-1][3], found[-1][4], w[0][5], sure(w))]
+        reread_codes(clean, inked, words, folder)
     cells = []
     for box, found in zip(inked, words):
         x, y = box[0] - 20, box[1] - 20

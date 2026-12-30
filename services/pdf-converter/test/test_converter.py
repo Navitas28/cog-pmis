@@ -5,12 +5,13 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 from extract import Unreadable, extract  # noqa: E402
-from scan import as_pdf, checks  # noqa: E402
+from scan import as_pdf, checks, reread_codes  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -75,6 +76,23 @@ class CodeCheckTest(unittest.TestCase):
 
     def test_names_a_code_that_does_not_fit(self):
         self.assertEqual(self.flagged("P", "Pt", "1", "1.1", "12", "1.3", "1.4", "2", "Pane", "22", "2.3", "2.4", "3", "3.1", "3.2"), ["Pt", "12", "Pane", "22"])
+
+
+class RereadTest(unittest.TestCase):
+    def reread(self, second):
+        """The code of the sixth row after one more read of it, when the first read was a sure "22"."""
+        codes = ["1", "1.1", "1.2", "2", "2.1", "22", "2.3", "2.4", "3", "3.1"]
+        boxes = [(100, 100 * n, 200, 100 * n + 80) for n in range(len(codes))]
+        words = [[(0, 0, 0, 10, 10, c, 95)] for c in codes]
+        with mock.patch("scan.tesseract", return_value=[[(0, 0, 0, 10, 10, second, 90)]]), mock.patch("scan.code_crop"):
+            reread_codes(None, boxes, words, None)
+        return words[5][0][5]
+
+    def test_a_sure_code_that_does_not_fit_gives_way_to_one_that_does(self):
+        self.assertEqual(self.reread("2.2"), "2.2")
+
+    def test_keeps_the_first_read_when_the_second_fits_no_better(self):
+        self.assertEqual(self.reread("27"), "22")
 
 
 class ServerTest(unittest.TestCase):
