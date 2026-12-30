@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { ACTIVITY_DEFINITION, type CostCurve, type EntityDefinition } from "@pmis/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "../common/tree";
@@ -8,6 +8,8 @@ import { type BatchRecords, type DbOrTx, type ExistingRecord, type ImportAdapter
 import type { ValidatedRow } from "../imports/engine";
 import { uuidArray } from "../imports/sql";
 import { ActivityLinks } from "./activity-links";
+import { planBoqSchedule } from "./boq-schedule";
+import { boqScheduleItems } from "./boq-schedule-items";
 import { compareWbs, daysBetween, linkedWorkOf, linkedWorkText, outlineDepths, outlineParents, predecessorsOf, predecessorsText, prepareActivities, textOrNull, wbsKey } from "./activity-rows";
 import type { DependencyKind } from "./schedule-calc";
 
@@ -27,6 +29,15 @@ const COLUMNS = {
   location: "linkLocation",
   boqItems: "linkItems",
 } as const;
+
+/** What `remove` keeps of an activity, as JSON. */
+interface RemovedActivity {
+  activity: Omit<typeof activities.$inferSelect, "createdAt"> & { createdAt: string };
+  links: { allocationId: string; weight: string }[];
+  dependencies: { predecessorId: string; successorId: string; kind: string; lagDays: number }[];
+  /** Ids of the activities right under it. */
+  children: string[];
+}
 
 /**
  * The source fields of an activity (activity codes and UDFs of its schedule file, and a P6 WBS summary's WBS code) as
@@ -61,6 +72,7 @@ export function sourceFieldsText(v: unknown): string | null {
 @RegisterImportAdapter()
 export class ActivityImportAdapter implements ImportAdapter {
   readonly entity = "activity" as const;
+  readonly parentField = "parent";
 
   /** The shared definition with the source tool's task id, which MS Project files carry. */
   definition(): EntityDefinition {
@@ -181,23 +193,65 @@ export class ActivityImportAdapter implements ImportAdapter {
     await this.rebuildOutline(tx, scope);
   }
 
+  /** The BOQ a schedule was built from (ADR 0050) is still the one previewed. */
+  async checkSource(scope: ImportScope, tx: Tx, revision: string): Promise<void> {
+    const items = await boqScheduleItems(tx, scope.ctx.tenantId, scope.project!.id, true);
+    if (planBoqSchedule(items, scope.label).revision !== revision) {
+      throw new ConflictException(`The ${scope.label("boq", "one")} changed since the preview, so nothing was saved. Open it again.`);
+    }
+  }
+
   /**
-   * A created activity is used once it is in a baseline or a closed period, work linked to it has progress, it has
-   * actual dates, observations, tasks or comments, or activities were added under it or linked to it after the import.
+   * What hangs on activities, so they cannot be removed: they are in a baseline or a closed period, work linked to them
+   * has progress, or they have actual dates, observations, tasks or comments.
    */
-  async usage(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<string | null> {
-    if (!records.created.length) return null;
-    const ids = uuidArray(records.created);
-    const batch = uuidArray([...records.created, ...records.updated.map((u) => u.id)]);
-    const res = await tx.execute(sql`
-      select a.wbs,
+  async inUse(scope: ImportScope, db: DbOrTx, ids: string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const res = await db.execute(sql`
+      select a.id, a.wbs,
         (select b.name from baseline_activities ba join baselines b on b.id = ba.baseline_id and b.tenant_id = ba.tenant_id where ba.activity_id = a.id and ba.tenant_id = a.tenant_id order by b.frozen_at limit 1) as baseline,
         exists (select 1 from period_activity_snapshots s where s.activity_id = a.id and s.tenant_id = a.tenant_id) as reported,
         exists (select 1 from activity_allocations aa join progress_entries pe on pe.allocation_id = aa.allocation_id and pe.tenant_id = aa.tenant_id where aa.activity_id = a.id and aa.tenant_id = a.tenant_id) as progressed,
         (a.actual_start is not null or a.actual_finish is not null) as actual,
         exists (select 1 from observations o where o.activity_id = a.id and o.tenant_id = a.tenant_id) as observed,
         exists (select 1 from tasks t where t.entity_type = 'activity' and t.entity_id = a.id and t.tenant_id = a.tenant_id) as tasked,
-        exists (select 1 from comments c where c.entity_type = 'activity' and c.entity_id = a.id and c.tenant_id = a.tenant_id) as commented,
+        exists (select 1 from comments c where c.entity_type = 'activity' and c.entity_id = a.id and c.tenant_id = a.tenant_id) as commented
+      from activities a
+      where a.tenant_id = ${scope.ctx.tenantId} and a.project_id = ${scope.project!.id} and a.id = any(${uuidArray(ids)})
+      order by a.wbs
+    `);
+    const word = (k: string, form: "one" | "many") => scope.label(k, form).toLowerCase();
+    const out = new Map<string, string>();
+    for (const r of res.rows as Record<string, unknown>[]) {
+      const why = r.baseline
+        ? `is in the ${word("baseline", "one")} "${r.baseline}"`
+        : r.reported
+          ? `is in the report of a closed ${word("period", "one")}`
+          : r.progressed
+            ? "has progress recorded on its linked work"
+            : r.actual
+              ? "has actual dates recorded"
+              : r.observed
+                ? `has ${word("observation", "many")}`
+                : r.tasked
+                  ? `has ${word("task", "many")}`
+                  : r.commented
+                    ? `has ${word("comment", "many")}`
+                    : null;
+      if (why) out.set(String(r.id), `${scope.label("activity", "one")} ${r.wbs} ${why}.`);
+    }
+    return out;
+  }
+
+  /** A created activity is used once something hangs on it (inUse), or activities were added under it or linked to it after the import. */
+  async usage(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<string | null> {
+    if (!records.created.length) return null;
+    const [used] = (await this.inUse(scope, tx, records.created)).values();
+    if (used) return used;
+    const ids = uuidArray(records.created);
+    const batch = uuidArray([...records.created, ...records.updated.map((u) => u.id)]);
+    const res = await tx.execute(sql`
+      select a.wbs,
         (select c.wbs from activities c where c.parent_id = a.id and c.tenant_id = a.tenant_id and c.id <> all(${ids}) and c.created_at > a.created_at order by c.wbs limit 1) as child,
         (select s.wbs from activity_dependencies d join activities s on s.id = d.successor_id and s.tenant_id = d.tenant_id
           where d.predecessor_id = a.id and d.tenant_id = a.tenant_id and d.successor_id <> all(${batch}) order by s.wbs limit 1) as successor
@@ -206,25 +260,85 @@ export class ActivityImportAdapter implements ImportAdapter {
       order by a.wbs
     `);
     const A = scope.label("activity", "one");
-    const As = scope.label("activity", "many").toLowerCase();
     for (const r of res.rows as Record<string, unknown>[]) {
-      const it = `${A} ${r.wbs}`;
-      if (r.baseline) return `${it} is in the ${scope.label("baseline", "one").toLowerCase()} "${r.baseline}".`;
-      if (r.reported) return `${it} is in the report of a closed ${scope.label("period", "one").toLowerCase()}.`;
-      if (r.progressed) return `${it} has progress recorded on its linked work.`;
-      if (r.actual) return `${it} has actual dates recorded.`;
-      if (r.observed) return `${it} has ${scope.label("observation", "many").toLowerCase()}.`;
-      if (r.tasked) return `${it} has ${scope.label("task", "many").toLowerCase()}.`;
-      if (r.commented) return `${it} has ${scope.label("comment", "many").toLowerCase()}.`;
-      if (r.child) return `${it} has ${As} added under it after the import (${r.child}).`;
+      if (r.child) return `${A} ${r.wbs} has ${scope.label("activity", "many").toLowerCase()} added under it after the import (${r.child}).`;
       if (r.successor) return `${A} ${r.successor} depends on ${A.toLowerCase()} ${r.wbs}, which this import added.`;
     }
     return null;
   }
 
+  /** Removes activities, keeping each as it is with its links to work, its dependencies both ways and what sits under it. */
+  async remove(scope: ImportScope, tx: Tx, ids: string[]): Promise<Map<string, Record<string, unknown>>> {
+    const tenantId = scope.ctx.tenantId;
+    const mine = and(eq(activities.tenantId, tenantId), eq(activities.projectId, scope.project!.id));
+    const all = await tx.select().from(activities).where(mine);
+    const wanted = new Set(ids);
+    const deps = await tx
+      .select()
+      .from(activityDependencies)
+      .where(and(eq(activityDependencies.tenantId, tenantId), sql`(${activityDependencies.predecessorId} = any(${uuidArray(ids)}) or ${activityDependencies.successorId} = any(${uuidArray(ids)}))`));
+    const links = await tx.select().from(activityAllocations).where(and(eq(activityAllocations.tenantId, tenantId), sql`${activityAllocations.activityId} = any(${uuidArray(ids)})`));
+    const group = <T,>(list: T[], keyOf: (x: T) => string | null) => {
+      const m = new Map<string, T[]>();
+      for (const x of list) {
+        const k = keyOf(x);
+        if (k) m.set(k, [...(m.get(k) ?? []), x]);
+      }
+      return m;
+    };
+    const children = group(all, (a) => a.parentId);
+    const before = group(deps, (d) => d.successorId);
+    const after = group(deps, (d) => d.predecessorId);
+    const linked = group(links, (l) => l.activityId);
+    const out = new Map(
+      all
+        .filter((a) => wanted.has(a.id))
+        .map((a) => {
+          const snapshot: RemovedActivity = {
+            activity: { ...a, createdAt: a.createdAt.toISOString() },
+            links: (linked.get(a.id) ?? []).map((l) => ({ allocationId: l.allocationId, weight: l.weight })),
+            dependencies: [...(before.get(a.id) ?? []), ...(after.get(a.id) ?? [])].map(({ predecessorId, successorId, kind, lagDays }) => ({ predecessorId, successorId, kind, lagDays })),
+            children: (children.get(a.id) ?? []).map((c) => c.id),
+          };
+          return [a.id, { ...snapshot }] as const;
+        }),
+    );
+    // Links and dependencies go with the activities (on delete cascade).
+    await tx.delete(activities).where(and(mine, sql`${activities.id} = any(${uuidArray(ids)})`));
+    await this.rebuildOutline(tx, scope);
+    return out;
+  }
+
+  /** Puts removed activities back as `remove` kept them: the same records, their links and dependencies, and what sat under them. */
+  private async putBack(tx: Tx, scope: ImportScope, removed: RemovedActivity[]) {
+    if (!removed.length) return;
+    const tenantId = scope.ctx.tenantId;
+    const projectId = scope.project!.id;
+    for (let i = 0; i < removed.length; i += CHUNK) {
+      await tx.insert(activities).values(removed.slice(i, i + CHUNK).map(({ activity: a }) => ({ ...a, createdAt: new Date(a.createdAt), tenantId, projectId })));
+    }
+    const all = new Set((await tx.select({ id: activities.id }).from(activities).where(and(eq(activities.tenantId, tenantId), eq(activities.projectId, projectId)))).map((a) => a.id));
+    for (const r of removed) {
+      const children = r.children.filter((c) => all.has(c));
+      if (children.length) await tx.update(activities).set({ parentId: r.activity.id }).where(and(eq(activities.tenantId, tenantId), eq(activities.projectId, projectId), sql`${activities.id} = any(${uuidArray(children)})`));
+    }
+    const deps = removed.flatMap((r) => r.dependencies).filter((d) => all.has(d.predecessorId) && all.has(d.successorId));
+    for (let i = 0; i < deps.length; i += CHUNK) await tx.insert(activityDependencies).values(deps.slice(i, i + CHUNK).map((d) => ({ ...d, tenantId }))).onConflictDoNothing();
+    // Work unassigned since has no link to come back to.
+    const own = new Set((await tx.select({ id: allocations.id }).from(allocations).where(and(eq(allocations.tenantId, tenantId), eq(allocations.projectId, projectId)))).map((a) => a.id));
+    const links = removed.flatMap((r) => r.links.filter((l) => own.has(l.allocationId)).map((l) => ({ ...l, activityId: r.activity.id, tenantId })));
+    for (let i = 0; i < links.length; i += CHUNK) await tx.insert(activityAllocations).values(links.slice(i, i + CHUNK));
+  }
+
   async revert(scope: ImportScope, tx: Tx, records: BatchRecords): Promise<void> {
     const tenantId = scope.ctx.tenantId;
     const projectId = scope.project!.id;
+    // First the activities themselves, so codes are free for the ones coming back and restored rows can name them.
+    if (records.created.length) {
+      // Links and dependencies go with the activities (on delete cascade).
+      await tx.delete(activities).where(and(eq(activities.tenantId, tenantId), eq(activities.projectId, projectId), inArray(activities.id, records.created)));
+    }
+    await this.putBack(tx, scope, records.removed.map((r) => r.snapshot as unknown as RemovedActivity));
     for (const u of records.updated) {
       const set = this.columns(u.before);
       if (Object.keys(set).length) await tx.update(activities).set(set).where(and(eq(activities.id, u.id), eq(activities.tenantId, tenantId), eq(activities.projectId, projectId)));
@@ -233,10 +347,6 @@ export class ActivityImportAdapter implements ImportAdapter {
     await this.writeDependencies(tx, scope, records.updated.filter((u) => "predecessors" in u.before).map((u) => ({ id: u.id, predecessors: u.before.predecessors })));
     // Links come back as they were, with their weights.
     await this.writeLinks(tx, scope, records.updated.filter((u) => "linkedWork" in u.before).map((u) => ({ id: u.id, linkedWork: u.before.linkedWork })));
-    if (records.created.length) {
-      // Links and dependencies go with the activities (on delete cascade).
-      await tx.delete(activities).where(and(eq(activities.tenantId, tenantId), eq(activities.projectId, projectId), inArray(activities.id, records.created)));
-    }
     await this.rebuildOutline(tx, scope);
   }
 

@@ -12,6 +12,7 @@ import { useProject, useProjectId } from "@/features/project/useProject";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow, PeriodList, ProjectSettings } from "@/lib/types";
+import { DeleteProjectCard } from "./DeleteProject";
 import { ProjectCustomerCard } from "./ProjectCustomerCard";
 import { SettingsForm } from "./SettingsForm";
 
@@ -74,6 +75,7 @@ export function ProjectSettingsPage() {
           }
         />
       )}
+      {project.data && <DeleteProjectCard project={project.data} />}
     </Page>
   );
 }

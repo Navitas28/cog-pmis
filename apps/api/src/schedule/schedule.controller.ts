@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Post, Put } from "@nestjs/common";
-import { COST_CURVES } from "@pmis/shared";
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put } from "@nestjs/common";
+import { activityDatesInput, boqScheduleInput, COST_CURVES } from "@pmis/shared";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
 import { Redact } from "../common/redact";
 import { Ctx, Permission, type RequestContext } from "../common/request-context";
+import { BoqScheduleService } from "./boq-schedule.service";
 import { ScheduleForecastService } from "./forecast.service";
 import { ScheduleService } from "./schedule.service";
 
@@ -18,6 +19,7 @@ export class ScheduleController {
   constructor(
     private readonly schedule: ScheduleService,
     private readonly forecasts: ScheduleForecastService,
+    private readonly fromBoq: BoqScheduleService,
   ) {}
 
   /** Projected dates, slack, critical path and delay per activity and for the project (ADR 0014). */
@@ -27,11 +29,40 @@ export class ScheduleController {
     return this.forecasts.forProject(ctx, projectId);
   }
 
+  /** The activities a schedule built from the BOQ would get, with nothing saved (ADR 0050). */
+  @Get("schedule/from-boq")
+  @Permission("schedule", "create")
+  boqPreview(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.fromBoq.preview(ctx, projectId);
+  }
+
+  /** Builds the schedule from the BOQ on tentative dates; answers with its import batch ("committing" for a large BOQ). */
+  @Post("schedule/from-boq")
+  @HttpCode(200)
+  @Permission("schedule", "create")
+  buildFromBoq(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.fromBoq.build(ctx, projectId, parseInput(boqScheduleInput, body));
+  }
+
+  /** Whether the schedule still stands on the tentative dates it was built with from the BOQ. */
+  @Get("schedule/origin")
+  @Permission("schedule", "view")
+  origin(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
+    return this.fromBoq.origin(ctx, projectId);
+  }
+
   @Get("activities")
   @Permission("schedule", "view")
   @Redact({ "[]": "activity" })
   list(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string) {
     return this.schedule.list(ctx, projectId);
+  }
+
+  /** Changes planned dates on the schedule page; summaries follow the activities under them. */
+  @Patch("activities/dates")
+  @Permission("schedule", "edit")
+  setDates(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: unknown) {
+    return this.schedule.setDates(ctx, projectId, parseInput(activityDatesInput, body));
   }
 
   @Get("activities/:activityId/allocations")

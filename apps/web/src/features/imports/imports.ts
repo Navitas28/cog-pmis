@@ -1,5 +1,17 @@
 import { ENTITY_DEFINITIONS, type EntityKey, type FieldDef, type ImportAction, type ImportBatchView, type ImportStatus, valueLabel } from "@pmis/shared";
+import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+
+/** Follows a batch being saved in the background until it is no longer running; `seen` gets every state read. */
+export async function followImport(batch: ImportBatchView, seen?: (v: ImportBatchView) => void): Promise<ImportBatchView> {
+  let v = batch;
+  while (isRunning(v.status)) {
+    await new Promise((r) => setTimeout(r, 1500));
+    v = await api.get<ImportBatchView>(`/imports/batches/${v.id}`);
+    seen?.(v);
+  }
+  return v;
+}
 
 /** Where an entity's import starts, its template downloads and its log lives, for a project or the whole company. */
 export function importPaths(entity: EntityKey, projectId: string | null) {

@@ -64,6 +64,8 @@ export interface ImportBatchView {
   mapping: Record<string, number> | null;
   totalRows: number;
   counts: Record<ImportAction, number>;
+  /** Existing records the import removed (ImportReplace); they are no rows of the file. */
+  removed: number;
   warnings: string[];
   /** Runs as background jobs (more than IMPORT_JOB_THRESHOLD rows). */
   background: boolean;
@@ -144,6 +146,57 @@ export interface ImportCalendarChoice {
 export interface ImportCommitInput {
   /** Use the schedule file's calendar for the project (ImportAnalysis.calendar). Off unless asked. */
   adoptCalendar?: boolean;
+  /** What to do with the records that are there already. Left out: rows update the records they match and add the rest. */
+  replace?: ImportReplace;
+  /**
+   * The comparison's revision, sent when there was nothing to ask: the save is refused if records were added or
+   * removed since. With `replace`, its own revision says that.
+   */
+  revision?: string;
+}
+
+/** One choice for all, and the ones it does not hold for. */
+export interface ImportChoice<C extends string, K> {
+  default: C;
+  except: K[];
+}
+
+/**
+ * How an import treats existing records (ADR 0047). Override removes them all and adds the file's. Rebase settles each
+ * difference: records the file does not have (by id), rows that change a record and rows that are new (by row number).
+ * `revision` is the comparison's (ImportComparison), so records added or removed since are compared again first.
+ */
+export type ImportReplace =
+  | { mode: "override"; revision: string }
+  | {
+      mode: "rebase";
+      revision: string;
+      missing: ImportChoice<"keep" | "remove", string>;
+      changed: ImportChoice<"file" | "saved", number>;
+      added: ImportChoice<"add" | "skip", number>;
+    };
+
+/** An existing record the file does not have. */
+export interface ImportMissingRecord {
+  id: string;
+  /** Id of the missing record it sits under, if any: that one stays while this one does. */
+  parentId: string | null;
+  businessKey: string;
+  values: Record<string, unknown>;
+  /** Why it cannot be removed (it is in a baseline, has comments), or null. */
+  inUse: string | null;
+}
+
+/** A checked file against the records that are there already, for the question an import asks. */
+export interface ImportComparison {
+  /** Whether the import asks: there are records, and imports of the entity can remove them. */
+  asks: boolean;
+  revision: string;
+  /** Records there are now. */
+  existing: number;
+  /** Records that cannot be removed, which rule out an override, with the first reasons. */
+  inUse: { count: number; reasons: string[] };
+  missing: ImportMissingRecord[];
 }
 
 /**
@@ -181,4 +234,14 @@ export interface ImportRowView {
 export interface ImportRowsPage {
   rows: ImportRowView[];
   total: number;
+}
+
+/**
+ * The records that stay when a rebase keeps `kept` (ADR 0047): those, and every record above one of them, as a summary
+ * stays with what is under it. The API and the web decide by this one rule.
+ */
+export function keptWithAbove<K>(kept: Iterable<K>, parentOf: (key: K) => K | null | undefined): Set<K> {
+  const out = new Set(kept);
+  for (const start of [...out]) for (let p = parentOf(start); p != null && !out.has(p); p = parentOf(p)) out.add(p);
+  return out;
 }

@@ -21,7 +21,7 @@ function outcome(b: ImportBatchView): string {
   const c = b.counts;
   if (b.sheet === null && (b.status === "uploaded" || b.status === "failed")) return b.error ?? "";
   if (b.status === "uploaded" || b.status === "failed" || b.status === "validating") return `${b.totalRows.toLocaleString("en-IN")} rows`;
-  const parts = [c.create && `${c.create.toLocaleString("en-IN")} new`, c.update && `${c.update.toLocaleString("en-IN")} updated`, c.skip && `${c.skip.toLocaleString("en-IN")} unchanged`, c.error && `${c.error.toLocaleString("en-IN")} with errors`];
+  const parts = [c.create && `${c.create.toLocaleString("en-IN")} new`, c.update && `${c.update.toLocaleString("en-IN")} updated`, b.removed && `${b.removed.toLocaleString("en-IN")} removed`, c.skip && `${c.skip.toLocaleString("en-IN")} unchanged`, c.error && `${c.error.toLocaleString("en-IN")} with errors`];
   return parts.filter(Boolean).join(", ") || "No rows";
 }
 
@@ -39,7 +39,7 @@ export function ImportLog({ projectId }: { projectId: string | null }) {
   const revert = useMutation({
     mutationFn: (b: ImportBatchView) => api.post<ImportBatchView>(`/imports/batches/${b.id}/revert`),
     onSuccess: async (b) => {
-      toast("ok", `Import of ${b.fileName} reverted: ${b.counts.create.toLocaleString("en-IN")} removed, ${b.counts.update.toLocaleString("en-IN")} restored.`);
+      toast("ok", `Import of ${b.fileName} reverted: ${b.counts.create.toLocaleString("en-IN")} removed, ${b.counts.update.toLocaleString("en-IN")} restored${b.removed ? `, ${b.removed.toLocaleString("en-IN")} brought back` : ""}.`);
       setReverting(null);
       await qc.invalidateQueries();
     },
@@ -49,7 +49,7 @@ export function ImportLog({ projectId }: { projectId: string | null }) {
     },
   });
   const what = (entity: EntityKey) => L(ENTITY_DEFINITIONS[entity].labelKey, "many");
-  const mayRevert = (b: ImportBatchView) => b.status === "committed" && can(ENTITY_DEFINITIONS[b.entity].module, "create") && (b.counts.update === 0 || can(ENTITY_DEFINITIONS[b.entity].module, "edit"));
+  const mayRevert = (b: ImportBatchView) => b.status === "committed" && can(ENTITY_DEFINITIONS[b.entity].module, "create") && (b.counts.update + b.removed === 0 || can(ENTITY_DEFINITIONS[b.entity].module, "edit"));
 
   // A step of a project import is reverted with the whole import, never on its own.
   const batchRow = (b: ImportBatchView, nested: boolean) => (
@@ -158,6 +158,7 @@ export function ImportLog({ projectId }: { projectId: string | null }) {
           <p className="text-[0.9375rem]">
             {reverting.counts.create > 0 && `The ${reverting.counts.create.toLocaleString("en-IN")} ${inSentence(what(reverting.entity))} it added are removed. `}
             {reverting.counts.update > 0 && `The ${reverting.counts.update.toLocaleString("en-IN")} it changed get back the values they had before. `}
+            {reverting.removed > 0 && `The ${reverting.removed.toLocaleString("en-IN")} it removed come back as they were. `}
             Nothing is reverted if a record is used elsewhere or was changed since.
           </p>
         </Modal>

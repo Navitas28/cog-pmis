@@ -5,12 +5,9 @@
  * Quantities and money travel as decimal strings and are computed exactly (decimal.ts).
  */
 import { z } from "zod";
+import { isoDate } from "./billing.js";
 import { decimal } from "./decimal.js";
 
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date")
-  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), "Not a real date");
 const quantityText = z.string().trim().regex(/^\d{1,15}(\.\d{1,4})?$/, "Enter a quantity such as 120 or 12.5");
 const moneyText = z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/, "Enter an amount such as 150000 or 1500.50");
 const rateText = z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/, "Enter a rate such as 450 or 450.50");

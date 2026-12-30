@@ -6,6 +6,7 @@ import { GstLookupClient } from "../gst/gst-lookup.client";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { ArchivedProjectInterceptor } from "./archived-project.interceptor";
 import { ProjectAccessService } from "./project-access.service";
+import { ProjectDeletionService } from "./project-deletion.service";
 import { LookupsController, ProjectsController } from "./projects.controller";
 import { ProjectsService } from "./projects.service";
 import { PartyImportAdapter } from "./party-import.adapter";
@@ -14,7 +15,7 @@ import { PartyImportAdapter } from "./party-import.adapter";
 @Module({
   imports: [NotificationsModule],
   controllers: [ProjectsController, LookupsController],
-  providers: [ProjectsService, ProjectAccessService, PartyImportAdapter, PartyGstFetch, { provide: GstLookupClient, useFactory: () => new GstLookupClient(gstLookupConfig()) }, { provide: APP_INTERCEPTOR, useClass: ArchivedProjectInterceptor }],
+  providers: [ProjectsService, ProjectAccessService, ProjectDeletionService, PartyImportAdapter, PartyGstFetch, { provide: GstLookupClient, useFactory: () => new GstLookupClient(gstLookupConfig()) }, { provide: APP_INTERCEPTOR, useClass: ArchivedProjectInterceptor }],
   exports: [ProjectAccessService, ProjectsService],
 })
 export class ProjectsModule {}

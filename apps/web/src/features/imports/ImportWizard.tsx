@@ -1,4 +1,4 @@
-import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportFieldView, type ImportFormatsView, type ImportRowsPage, type ImportUpload, isBlocking, isImportAnalysis } from "@pmis/shared";
+import { ENTITY_DEFINITIONS, type EntityKey, IMPORT_MAX_BYTES, type ImportAction, type ImportAnalysis, type ImportBatchView, type ImportComparison, type ImportFieldView, type ImportFormatsView, type ImportReplace, type ImportRowsPage, type ImportUpload, isBlocking, isImportAnalysis } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, EyeOff, FileSpreadsheet, FolderKanban, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -9,11 +9,14 @@ import { api, downloadFile, invalidateGaps } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inSentence, useLabels, withLabels } from "@/lib/labels";
 import { CalendarChoice } from "./CalendarChoice";
-import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, importPaths, isRunning } from "./imports";
+import { ACTION_LABEL, ACTION_TONE, cellText, colLetter, followImport, importPaths, isRunning } from "./imports";
+import { choose, countChosen, missingOutcome, NO_CHOICES, type RebaseChoices, rebaseInput } from "./rebase";
+import { Choice, MissingRecords, ReplaceQuestion, type ReplaceMode } from "./ReplaceQuestion";
 import { sourceFieldsLine } from "./source-fields";
 
 type Step = "upload" | "project" | "map" | "check";
-type Filter = ImportAction | "all";
+/** "missing" lists the records the file does not have, while the import rebases them. */
+type Filter = ImportAction | "all" | "missing";
 
 const PAGE = 100;
 /** The checked rows' issues column: pinned to the right edge with a soft edge, so it shows however many columns are mapped. */
@@ -84,6 +87,10 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const [project, setProject] = useState<string | null>(null);
   /** Use the schedule file's calendar for the project on import (offered on the check step when they differ). */
   const [adoptCalendar, setAdoptCalendar] = useState(false);
+  /** What to do with the records that are there already (ADR 0047), asked on the check step. */
+  const [mode, setMode] = useState<ReplaceMode | null>(null);
+  const [choices, setChoices] = useState<RebaseChoices>(NO_CHOICES);
+  const [confirming, setConfirming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const batchId = analysis?.batch.id ?? null;
   const extensions = formats?.extensions ?? [];
@@ -101,9 +108,22 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const rows = useQuery({
     queryKey: ["import-rows", batchId, filter, offset, b?.validatedAt, b?.committedAt],
     queryFn: () => api.get<ImportRowsPage>(`/imports/batches/${batchId}/rows?offset=${offset}&limit=${PAGE}${filter === "all" ? "" : `&action=${filter}`}`),
-    enabled: checked,
+    enabled: checked && filter !== "missing",
     placeholderData: (prev) => prev,
   });
+  const comparison = useQuery({
+    queryKey: ["import-comparison", batchId, b?.validatedAt],
+    queryFn: () => api.get<ImportComparison>(`/imports/batches/${batchId}/comparison`),
+    enabled: b?.status === "validated",
+    staleTime: Infinity,
+  });
+  const cmp = comparison.data;
+  // A file that says just what is there leaves nothing to ask.
+  const asks = !!b && !!cmp?.asks && (cmp.missing.length > 0 || b.counts.create + b.counts.update > 0);
+  const rebasing = asks && mode === "rebase";
+  const outcome = rebasing ? [...missingOutcome(choices, cmp.missing).values()] : [];
+  const undecided = outcome.filter((o) => o.choice === null).length;
+  const removing = outcome.filter((o) => o.choice === "remove").length;
   const issuesColumn = rows.data?.rows.some((r) => r.issues.length) ? ISSUES_COLUMN : NO_ISSUES_COLUMN;
   // The rows box never shrinks while one check is shown: a filter with fewer rows would otherwise make the dialog
   // shorter, and the centred dialog would jump under the pointer.
@@ -123,7 +143,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const finish = async (done: ImportBatchView) => {
     const c = done.counts;
     const n = (x: number) => x.toLocaleString("en-IN");
-    toast("ok", `Imported: ${n(c.create)} new, ${n(c.update)} updated${c.skip ? `, ${n(c.skip)} unchanged` : ""}${c.error ? `. ${n(c.error)} ${c.error === 1 ? "row with errors was" : "rows with errors were"} not imported` : ""}.`);
+    toast("ok", `Imported: ${n(c.create)} new, ${n(c.update)} updated${done.removed ? `, ${n(done.removed)} removed` : ""}${c.skip ? `, ${n(c.skip)} unchanged` : ""}${c.error ? `. ${n(c.error)} ${c.error === 1 ? "row with errors was" : "rows with errors were"} not imported` : ""}.`);
     // The import ran in a job after its commit request returned, so the gaps it closed refresh only now.
     await Promise.all([qc.invalidateQueries({ queryKey: ["import-log"] }), invalidateGaps(qc)]);
     await onDone();
@@ -175,6 +195,8 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
       qc.setQueryData(["import-batch", batchId], v);
       setFilter(v.counts.error ? "error" : "all");
       setOffset(0);
+      setMode(null);
+      setChoices(NO_CHOICES);
       setStep("check");
     },
     onError: (e) => toast("error", e.message),
@@ -182,15 +204,12 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   // A large file is saved in the background: follow the batch until the job is done.
   const commit = useMutation({
     mutationFn: async () => {
-      let v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {});
+      const replace: ImportReplace | null = !asks || !mode ? null : mode === "override" ? { mode, revision: cmp.revision } : rebaseInput(choices, cmp);
+      const v = await api.post<ImportBatchView>(`/imports/batches/${batchId}/commit`, { ...(adoptCalendar && analysis?.calendar?.canAdopt ? { adoptCalendar: true } : {}), ...(replace ? { replace } : cmp ? { revision: cmp.revision } : {}) });
       qc.setQueryData(["import-batch", batchId], v);
-      while (isRunning(v.status)) {
-        await new Promise((r) => setTimeout(r, 1500));
-        v = await api.get<ImportBatchView>(`/imports/batches/${batchId}`);
-        qc.setQueryData(["import-batch", batchId], v);
-      }
-      return v;
+      return followImport(v, (next) => qc.setQueryData(["import-batch", batchId], next));
     },
+    onSettled: () => setConfirming(false),
     onSuccess: async (v) => {
       if (v.status === "committed") await finish(v);
       else toast("error", v.error ?? "The import was not saved.");
@@ -205,7 +224,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const extensionList = extensions.join(", ").replace(/, ([^,]*)$/, " or $1");
   const aFile = `${/^[aeiou]/i.test(formatLabel) ? "an" : "a"} ${formatLabel} file`;
   // "Drop your Excel file here"; a schedule, which comes in several formats, by what it is.
-  const fileWord = severalFormats ? inSentence(withLabels(def.title, L)) : formatLabel;
+  const fileWord = (formats?.names.length ?? 0) > 3 ? inSentence(withLabels(def.title, L)) : formatLabel;
   const pick = (f: File | undefined) => {
     if (!f) return;
     // When the formats are not known the API judges the file alone.
@@ -244,7 +263,31 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
   const missingKey = fields.filter((f) => f.businessKey && f.required && mapping[f.key] === undefined);
   // Mapped columns, then the fields the import looks up when the file has no column for them (a vendor's legal name and address).
   const mappedFields = fields.filter((f) => mapping[f.key] !== undefined || f.lookedUp);
-  const toWrite = b ? b.counts.create + b.counts.update : 0;
+  // What the import will do once the choices are followed; an override adds every row it can.
+  const adding = !b ? 0 : rebasing ? countChosen(choices.added, "add", b.counts.create) : b.counts.create;
+  const changing = !b ? 0 : rebasing ? countChosen(choices.changed, "file", b.counts.update) : b.counts.update;
+  const toWrite = asks && mode === "override" && b ? b.counts.create + b.counts.update + b.counts.skip : adding + changing;
+  const n = (x: number) => x.toLocaleString("en-IN");
+  const waiting = !checked
+    ? null
+    : comparison.isLoading
+      ? "Comparing with what is there"
+      : comparison.error
+        ? comparison.error.message
+        : asks && !mode
+          ? "Choose Override or Rebase first"
+          : undecided
+            ? `Choose Keep or Remove for ${n(undecided)} missing in the file`
+            : null;
+  const importLabel = !checked
+    ? "Import"
+    : asks && mode === "override"
+      ? `Override ${n(cmp.existing)} ${many}`
+      : toWrite + removing === 0
+        ? "Nothing to import"
+        : rebasing
+          ? [adding && `${n(adding)} new`, changing && `${n(changing)} changed`, removing && `${n(removing)} removed`].filter(Boolean).join(", ").replace(/^/, "Save: ")
+          : `Import ${n(toWrite)} ${toWrite === 1 ? "row" : "rows"}`;
 
   const footer =
     step === "project" ? (
@@ -266,9 +309,9 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
         <Button disabled={!checked || commit.isPending} onClick={() => setStep("map")}>
           Back to columns
         </Button>
-        <span className="inline-flex" title={pairingBlock ?? undefined /* plan C7, P3 */}>
-          <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite === 0 || !!pairingBlock} loading={commit.isPending || b?.status === "committing"} onClick={() => commit.mutate()}>
-            {!checked ? "Import" : toWrite === 0 ? "Nothing to import" : `Import ${toWrite.toLocaleString("en-IN")} ${toWrite === 1 ? "row" : "rows"}`}
+        <span className="inline-flex" title={pairingBlock /* plan C7, P3 */ ?? waiting ?? undefined}>
+          <Button variant="primary" disabled={!b || b.status !== "validated" || toWrite + removing === 0 || !!waiting || !!pairingBlock} loading={commit.isPending || b?.status === "committing"} onClick={() => (asks && mode === "override" ? setConfirming(true) : commit.mutate())}>
+            {importLabel}
           </Button>
         </span>
       </>
@@ -317,7 +360,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
           {reading && (
             <p className="mt-5 flex items-center gap-2 text-sm text-muted" role="status">
               <Loader2 className="size-4 animate-spin text-brand-600" />
-              {reading.error ?? `Reading ${fileName}. Large schedules can take a minute.`}
+              {reading.error ?? `Reading ${fileName}. Large files can take a minute.`}
             </p>
           )}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -541,6 +584,19 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
               sub={b.counts.error ? "These rows are not imported" : "Every row can be imported"}
             />
           </div>
+          {asks && b.status === "validated" && (
+            <ReplaceQuestion
+              comparison={cmp}
+              many={many}
+              place={inSentence(L("project"))}
+              mode={mode}
+              onChange={(m) => {
+                setMode(m);
+                setOffset(0);
+                setFilter(m === "rebase" && cmp.missing.length ? "missing" : b.counts.error ? "error" : "all");
+              }}
+            />
+          )}
           {analysis?.calendar && b.status === "validated" && <CalendarChoice calendar={analysis.calendar} checked={adoptCalendar} onChange={setAdoptCalendar} />}
           {b.warnings.length > 0 && (
             <div role="note" aria-label="Warnings" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
@@ -577,6 +633,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
                 setOffset(0);
               }}
               options={[
+                ...(rebasing ? [{ value: "missing" as const, label: `Missing in file (${n(cmp.missing.length)})` }] : []),
                 { value: "all" as const, label: `All (${b.totalRows.toLocaleString("en-IN")})` },
                 { value: "error" as const, label: `Errors (${b.counts.error})` },
                 { value: "create" as const, label: `New (${b.counts.create})` },
@@ -584,12 +641,47 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
                 { value: "skip" as const, label: `No change (${b.counts.skip})` },
               ]}
             />
-            {b.counts.error === 0 && (
+            {rebasing && filter === "missing" && cmp.missing.length > 0 ? (
+              <ForAll
+                what="All missing"
+                label="All missing in the file"
+                value={choices.missingOf.size ? null : choices.missing}
+                options={[
+                  { value: "keep", label: "Keep all" },
+                  { value: "remove", label: "Remove all" },
+                ]}
+                onChange={(c) => setChoices((x) => ({ ...x, missing: c, missingOf: new Map() }))}
+              />
+            ) : rebasing && filter === "update" && b.counts.update > 0 ? (
+              <ForAll
+                what="All changed"
+                value={choices.changed.except.length ? null : choices.changed.default}
+                options={[
+                  { value: "file", label: "Use file" },
+                  { value: "saved", label: "Keep old" },
+                ]}
+                onChange={(c) => setChoices((x) => ({ ...x, changed: { default: c, except: [] } }))}
+              />
+            ) : rebasing && filter === "create" && b.counts.create > 0 ? (
+              <ForAll
+                what="All new"
+                value={choices.added.except.length ? null : choices.added.default}
+                options={[
+                  { value: "add", label: "Add all" },
+                  { value: "skip", label: "Leave out all" },
+                ]}
+                onChange={(c) => setChoices((x) => ({ ...x, added: { default: c, except: [] } }))}
+              />
+            ) : b.counts.error === 0 ? (
               <span className="flex items-center gap-2 text-sm text-ok">
                 <CheckCircle2 className="size-4" /> No errors
               </span>
-            )}
+            ) : null}
           </div>
+          {rebasing && filter === "missing" ? (
+            <MissingRecords entity={entity} comparison={cmp} fields={[...mappedFields].filter((f) => !f.hidden).sort((x, y) => Number(y.businessKey) - Number(x.businessKey)).slice(0, 5)} choices={choices} onChange={setChoices} />
+          ) : (
+          <>
           <div ref={rowsBox} style={rowsBoxMin.batchId === (batchId ?? "") && rowsBoxMin.px ? { minHeight: rowsBoxMin.px } : undefined} className="max-h-[26.25rem] overflow-auto rounded-xl border border-line">
             {/* The issues stay in view at the right edge only on a page of rows that has some. */}
             <table className="w-full text-sm" aria-label="Rows">
@@ -597,6 +689,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
                 <tr>
                   <th className="px-3 py-2 font-medium">Row</th>
                   <th className="px-3 py-2 font-medium">Result</th>
+                  {rebasing && <th className="px-3 py-2 font-medium">What to do</th>}
                   {mappedFields.map((f) => (
                     <th key={f.key} className="whitespace-nowrap px-3 py-2 font-medium">
                       {f.header}
@@ -609,7 +702,7 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
               <tbody>
                 {rows.data?.rows.length === 0 && (
                   <tr>
-                    <td colSpan={mappedFields.length + 3} className="px-3 py-8 text-center text-muted">
+                    <td colSpan={mappedFields.length + (rebasing ? 4 : 3)} className="px-3 py-8 text-center text-muted">
                       No rows here.
                     </td>
                   </tr>
@@ -621,6 +714,32 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
                       {/* A skipped row with no record is not a record at all (a total, a note): left out, with the reason. */}
                       <Badge tone={ACTION_TONE[r.action]}>{r.action === "skip" && !r.recordId && !r.businessKey ? "Left out" : ACTION_LABEL[r.action]}</Badge>
                     </td>
+                    {rebasing && (
+                      <td className="px-3 py-1.5">
+                        {r.action === "update" && (
+                          <Choice
+                            label={`What to do with row ${r.rowNumber}`}
+                            value={choices.changed.except.includes(r.rowNumber) === (choices.changed.default === "file") ? "saved" : "file"}
+                            options={[
+                              { value: "file", label: "Use file" },
+                              { value: "saved", label: "Keep old" },
+                            ]}
+                            onChange={(c) => setChoices((x) => ({ ...x, changed: choose(x.changed, r.rowNumber, c) }))}
+                          />
+                        )}
+                        {r.action === "create" && (
+                          <Choice
+                            label={`What to do with row ${r.rowNumber}`}
+                            value={choices.added.except.includes(r.rowNumber) === (choices.added.default === "add") ? "skip" : "add"}
+                            options={[
+                              { value: "add", label: "Add" },
+                              { value: "skip", label: "Leave out" },
+                            ]}
+                            onChange={(c) => setChoices((x) => ({ ...x, added: choose(x.added, r.rowNumber, c) }))}
+                          />
+                        )}
+                      </td>
+                    )}
                     {mappedFields.map((f) => {
                       const issue = r.issues.find((i) => i.field === f.key && isBlocking(i));
                       const changed = r.action === "update" && r.before && f.key in r.before;
@@ -660,8 +779,42 @@ function Wizard({ entity, projectId, onClose, onDone, formats }: WizardProps & {
               </Button>
             </div>
           )}
+          </>
+          )}
         </div>
       )}
+      {confirming && b && cmp && (
+        <Modal
+          open
+          onClose={() => setConfirming(false)}
+          title={`Override the ${n(cmp.existing)} existing ${many}?`}
+          footer={
+            <>
+              <Button disabled={commit.isPending} onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button variant="danger" loading={commit.isPending} disabled={commit.isPending} onClick={() => commit.mutate()}>
+                Override
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[0.9375rem]">
+            All {n(cmp.existing)} {many} are removed, with their links to work, and the {n(toWrite)} in {fileName || "the file"} take their place.
+            {b.counts.error > 0 && ` ${n(b.counts.error)} ${b.counts.error === 1 ? "row with errors is" : "rows with errors are"} not imported.`} You can undo this with Revert in the import log.
+          </p>
+        </Modal>
+      )}
     </Modal>
+  );
+}
+
+/** One choice for every row of the list shown, with what it is for beside it. */
+function ForAll<T extends string>({ what, label = what, ...choice }: { what: string; label?: string; value: T | null; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <span className="flex items-center gap-2 text-sm text-muted">
+      {what}:
+      <Choice label={label} {...choice} />
+    </span>
   );
 }

@@ -2,10 +2,12 @@ import { Module } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
 import { ImportsController } from "./imports.controller";
 import { IMPORT_QUEUE_OPTIONS, IMPORT_QUEUE_POLICY, ImportsService } from "./imports.service";
-import { scheduleConverterConfig } from "../env";
+import { pdfConverterConfig, scheduleConverterConfig } from "../env";
 import { ConvertedScheduleReader } from "./readers/converted-schedule.reader";
 import { ExcelReader } from "./readers/excel.reader";
 import { MsProjectReader } from "./readers/msproject.reader";
+import { PdfConverterClient } from "./readers/pdf-converter.client";
+import { PdfReader } from "./readers/pdf.reader";
 import { ScheduleConverterClient } from "./readers/schedule-converter.client";
 import { TableJsonReader } from "./readers/table-json.reader";
 
@@ -24,6 +26,8 @@ import { TableJsonReader } from "./readers/table-json.reader";
     MsProjectReader,
     ConvertedScheduleReader,
     TableJsonReader,
+    PdfReader,
+    { provide: PdfConverterClient, useFactory: () => new PdfConverterClient(pdfConverterConfig()) },
     { provide: ScheduleConverterClient, useFactory: () => new ScheduleConverterClient(scheduleConverterConfig()) },
   ],
   exports: [ImportsService, ScheduleConverterClient],

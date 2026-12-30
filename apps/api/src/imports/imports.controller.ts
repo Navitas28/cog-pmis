@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { IMPORT_ACTIONS, IMPORT_MAX_BYTES } from "@pmis/shared";
+import { IMPORT_ACTIONS, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS } from "@pmis/shared";
 import type { Response } from "express";
 import { z } from "zod";
 import { parseInput } from "../common/errors";
@@ -16,7 +16,21 @@ const dryRunInput = z.object({
   headerRow: z.number().int().min(0).max(1000),
   mapping: z.record(z.string().max(100), z.number().int().min(0).max(1000)),
 });
-const commitInput = z.object({ adoptCalendar: z.boolean().optional() }).strict();
+const choice = <const C extends readonly [string, string], K extends z.ZodType>(options: C, key: K) => z.object({ default: z.enum(options), except: z.array(key).max(IMPORT_MAX_ROWS) }).strict();
+const revision = z.string().min(1).max(100);
+const rowNumber = z.number().int().min(1);
+const commitInput = z
+  .object({
+    adoptCalendar: z.boolean().optional(),
+    replace: z
+      .discriminatedUnion("mode", [
+        z.object({ mode: z.literal("override"), revision }).strict(),
+        z.object({ mode: z.literal("rebase"), revision, missing: choice(["keep", "remove"], z.string().uuid()), changed: choice(["file", "saved"], rowNumber), added: choice(["add", "skip"], rowNumber) }).strict(),
+      ])
+      .optional(),
+    revision: revision.optional(),
+  })
+  .strict();
 const rowsQuery = z.object({
   action: z.enum(IMPORT_ACTIONS).optional(),
   offset: z.coerce.number().int().min(0).default(0),
@@ -82,6 +96,13 @@ export class ImportsController {
   @HttpCode(200)
   dryRun(@Ctx() ctx: RequestContext, @Param("batchId") batchId: string, @Body() body: unknown) {
     return this.imports.dryRun(ctx, batchId, parseInput(dryRunInput, body));
+  }
+
+  /** The checked file against the records that are there already, for the choice to override or rebase them. */
+  @Get("imports/batches/:batchId/comparison")
+  @SignedIn()
+  comparison(@Ctx() ctx: RequestContext, @Param("batchId") batchId: string) {
+    return this.imports.comparison(ctx, batchId);
   }
 
   @Post("imports/batches/:batchId/commit")
