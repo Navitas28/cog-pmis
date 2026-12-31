@@ -1,6 +1,7 @@
 import { CheckCircle2, X, XCircle } from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { gapConflicts } from "@/lib/gap-conflicts";
 
@@ -177,3 +178,38 @@ export function useToastClearance<T extends HTMLElement>() {
 }
 
 export const useToast = () => useContext(ToastCtx);
+
+/** A button for an action that cannot be taken back: it asks first, and acts only on the second click. */
+export function ConfirmButton({ children, onConfirm, loading, size, warning = "This cannot be undone.", confirmLabel = "Yes, cancel it" }: { children: ReactNode; onConfirm: () => void; loading?: boolean; size?: "sm"; warning?: ReactNode; confirmLabel?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size={size} variant="ghost" loading={loading} onClick={() => setOpen(true)}>
+        {children}
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Are you sure?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              No, keep it
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setOpen(false);
+                onConfirm();
+              }}
+            >
+              {confirmLabel}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[0.9375rem]">{warning}</p>
+      </Modal>
+    </>
+  );
+}

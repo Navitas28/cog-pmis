@@ -5,6 +5,7 @@ import { ApprovalsService } from "../approvals/approvals.service";
 import { moneyPosition } from "../billing/money";
 import { pricedItem } from "../boq/item-gaps";
 import { CashFlowService } from "../cashflow/cash-flow.service";
+import { cashMoves } from "../cashflow/cash-moves";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { GapsService } from "../gaps/gaps.service";
@@ -203,8 +204,8 @@ export class HomeService {
                  coalesce(sum(c.amount) filter (where c.basis = 'invoiced'), 0),
                  coalesce(sum(c.amount) filter (where c.basis = 'paid'), 0)
                )::text as cost
-        from cash_transactions c join projects p on p.id = c.project_id and p.tenant_id = c.tenant_id
-        where c.tenant_id = ${ctx.tenantId} and c.project_id in (${idSql}) and c.direction = 'out'
+        from (${cashMoves(ctx.tenantId, idSql)}) c join projects p on p.id = c.project_id and p.tenant_id = ${ctx.tenantId}
+        where c.direction = 'out'
           and c.txn_date <= (now() at time zone p.timezone)::date
         group by c.project_id
       `),

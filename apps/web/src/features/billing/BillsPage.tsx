@@ -181,6 +181,7 @@ export function BillsPage() {
                         <td className="tabular whitespace-nowrap px-4 py-3 text-right">{money(b.thisBillCertified)}</td>
                         <td className="tabular whitespace-nowrap px-4 py-3 text-right font-medium">
                           {b.status === "certified" ? money(b.netPayable) : <span className="font-normal text-muted">{money(b.netPayable)} claimed</span>}
+                          {invoice && <p className="text-[0.8125rem] font-normal text-muted">{money(invoice.payable)} invoiced with tax</p>}
                         </td>
                         <td className="tabular whitespace-nowrap px-4 py-3 text-right">{decimal.cmp(b.received, "0") === 0 ? "-" : money(b.received)}</td>
                         <td className={cn("whitespace-nowrap px-4 py-3", overdue ? "font-medium text-bad" : "text-muted")}>
@@ -188,7 +189,7 @@ export function BillsPage() {
                           {overdue && <p className="text-[0.8125rem] font-normal">Overdue</p>}
                         </td>
                         <td className="px-4 py-3">
-                          <Badge tone={BILL_STATUS[b.status].tone}>{BILL_STATUS[b.status].label}</Badge>
+                          <Badge tone={BILL_STATUS[b.status].tone}>{invoice && b.status === "certified" ? (unpaid ? "Invoiced" : "Paid") : BILL_STATUS[b.status].label}</Badge>
                         </td>
                       </tr>
                     );

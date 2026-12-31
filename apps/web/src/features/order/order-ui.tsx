@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { decimal } from "@pmis/shared";
 import { Plus, Send, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Modal, useToast } from "@/components/overlay";
+import { ConfirmButton, Modal, useToast } from "@/components/overlay";
 import { Badge, Button, EmptyState, Field, Input, Select } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { textareaClass } from "@/features/approvals/approval-ui";
@@ -243,10 +243,10 @@ export function SubmitButton({ projectId, path, id, label }: { projectId: string
 export function RemoveButton({ projectId, path, id, onDone, label = "Delete draft" }: { projectId: string; path: string; id: string; onDone: () => void; label?: string }) {
   const act = useAction("Deleted");
   return (
-    <Button
-      variant="ghost"
+    <ConfirmButton
       loading={act.isPending}
-      onClick={() =>
+      confirmLabel="Yes, delete it"
+      onConfirm={() =>
         act.mutate(async () => {
           await api.del(`/projects/${projectId}/${path}/${id}`);
           onDone();
@@ -254,7 +254,7 @@ export function RemoveButton({ projectId, path, id, onDone, label = "Delete draf
       }
     >
       <Trash2 className="size-4" /> {label}
-    </Button>
+    </ConfirmButton>
   );
 }
 

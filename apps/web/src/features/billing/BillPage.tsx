@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowUpRight, BadgeCheck, Clock, ReceiptIndianRupee, Save, Send, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Page } from "@/components/Page";
-import { useToast } from "@/components/overlay";
+import { ConfirmButton, useToast } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, HiddenForRole, Input, PageLoading, Select, StatTile } from "@/components/ui";
 import { ApprovalHistory } from "@/features/approvals/ApprovalHistory";
 import { CommentsButton } from "@/features/collaboration/CommentsButton";
@@ -202,9 +202,9 @@ export function BillPage() {
         <>
           <CommentsButton projectId={projectId} entityType="running_bill" entityId={b.id} />
           {draft && canDelete && (
-            <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+            <ConfirmButton loading={remove.isPending} confirmLabel="Yes, delete it" onConfirm={() => remove.mutate()}>
               <Trash2 className="size-4" /> Delete draft
-            </Button>
+            </ConfirmButton>
           )}
           {canEdit && (
             <>

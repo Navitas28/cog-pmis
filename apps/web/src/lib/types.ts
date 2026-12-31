@@ -112,6 +112,7 @@ export interface AllocationRow {
   layer: string | null;
   locationCode: string;
   locationName: string;
+  locationParent: string | null;
   nodeType: string;
   itemCode: string;
   itemName: string;

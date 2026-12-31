@@ -274,9 +274,12 @@ export function gapMessage(rule: GapRuleKey, count: number, label: Label, name?:
   return withLabelsAndName((count === 1 ? m.one : m.many).replace("{count}", String(count)), label, name ?? "");
 }
 
+/** "a employer" reads "an employer": a company's own word for a label may start with a vowel. "u" is left out ("a unit"). */
+const withArticles = (text: string) => text.replace(/\b([Aa]) (?=[aeio])/g, "$1n ");
+
 /** A rule's passed text with the labels filled in: "Every BOQ item has a rate". */
 export function gapPassedMessage(rule: GapRuleKey, label: Label): string {
-  return withLabels(GAP_RULES[rule].passed, label);
+  return withArticles(withLabels(GAP_RULES[rule].passed, label));
 }
 
 /** The sentence of a refused action: "To create a running bill, first fix these: 3 BOQ items have no rate." */

@@ -133,7 +133,7 @@ export function LinkDrawer({ projectId, activity, onClose, onDone }: { projectId
                             {a.itemCode} {a.itemName}
                           </span>
                           <span className="block text-[0.8125rem] text-muted">
-                            {a.locationName}
+                            {a.locationParent ? `${a.locationParent} · ${a.locationName}` : a.locationName}
                             {a.layer && ` · ${L(a.layer)}`}
                             {a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage) && ` · ${formatChainage(Number(a.fromChainage))} to ${formatChainage(Number(a.toChainage))}`}
                             {other && !on && ` · on ${other.activities} other ${other.activities === 1 ? inSentence(L("activity")) : inSentence(L("activity", "many"))}`}

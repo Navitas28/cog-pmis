@@ -581,7 +581,7 @@ function VarianceModal({
       open
       onClose={onClose}
       title="Variance review"
-      subtitle={`${row.itemCode} ${row.itemName} at ${row.locationName}`}
+      subtitle={`${row.itemCode} ${row.itemName} at ${[row.locationTrail, row.locationName].filter(Boolean).join(" › ")}`}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -599,7 +599,7 @@ function VarianceModal({
             (including <b className="tabular">{formatQty(row.carriedOver)}</b> carried over from before this {inSentence(L("period"))})
           </>
         )}
-        {isOpen ? " so far" : ""}: short by <b className="tabular text-bad">{formatQty(short)}</b>.
+        {isOpen ? " so far" : ""}: {short < 0 ? "ahead by" : "short by"} <b className={cn("tabular", short > 0 && "text-bad")}>{formatQty(Math.abs(short))}</b>.
       </p>
       <form
         className="space-y-4"

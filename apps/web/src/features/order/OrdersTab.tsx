@@ -2,6 +2,7 @@ import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageCheck, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ConfirmButton } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, PageLoading, ProgressBar, Select } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
@@ -288,9 +289,9 @@ function OrderDetail({ projectId, id, onClose, onEdit }: { projectId: string; id
             </Button>
           )}
           {(o.status === "draft" || o.status === "approved" || o.status === "sent") && can("vendor_orders", "delete") && o.status !== "draft" && (
-            <Button variant="ghost" loading={act.isPending} onClick={() => post("cancel")}>
+            <ConfirmButton loading={act.isPending} onConfirm={() => post("cancel")}>
               Cancel {inSentence(L("vendor_order"))}
-            </Button>
+            </ConfirmButton>
           )}
           {o.status === "sent" && can("vendor_orders", "edit") && (
             <>

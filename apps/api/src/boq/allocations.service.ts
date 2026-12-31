@@ -42,6 +42,7 @@ export class AllocationsService {
     const res = await this.db.execute(sql`
       select a.id, a.boq_item_id, a.location_node_id, a.quantity, a.from_chainage, a.to_chainage, a.side, a.layer,
              n.code as location_code, n.name as location_name, n.node_type,
+             (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id) as location_parent,
              b.code as item_code, b.name as item_name, b.unit, b.rate, b.category,
              coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
       from allocations a
@@ -52,7 +53,8 @@ export class AllocationsService {
         ${filter.locationNodeId ? sql`and n.path <@ (select path from location_nodes where id = ${filter.locationNodeId} and tenant_id = ${ctx.tenantId})` : sql``}
       -- In the order of the location tree (sibling order from the root down), as the Locations page lists it: Floor 1
       -- to Floor 5, not the order of their ids in the path.
-      order by b.path, a.from_chainage nulls first,
+      order by (select array_agg(lpad(p.sort::text, 10, '0') || p.code || p.id::text order by nlevel(p.path)) from boq_items p where p.tenant_id = a.tenant_id and p.project_id = a.project_id and p.path @> b.path),
+        a.from_chainage nulls first,
         (select array_agg(p.sort order by nlevel(p.path)) from location_nodes p where p.tenant_id = a.tenant_id and p.project_id = a.project_id and p.path @> n.path),
         n.code, a.layer nulls first, a.side nulls first, a.id
     `);
@@ -67,6 +69,8 @@ export class AllocationsService {
       layer: (r.layer as string) ?? null,
       locationCode: String(r.location_code),
       locationName: String(r.location_name),
+      /** The name of the location above, which tells apart places of the same name ("0+000 to 0+500" of two roads). */
+      locationParent: (r.location_parent as string) ?? null,
       nodeType: String(r.node_type),
       itemCode: String(r.item_code),
       itemName: String(r.item_name),

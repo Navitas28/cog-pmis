@@ -2,6 +2,7 @@ import { decimal } from "@pmis/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { useState } from "react";
+import { ConfirmButton } from "@/components/overlay";
 import { Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { DetailModal, Facts, FormModal, NoteField, RemoveButton, rupees, StatusBadge, useAction } from "@/features/order/order-ui";
@@ -133,9 +134,9 @@ export function InvoiceCard({ projectId, bill }: { projectId: string; bill: Bill
               {invoice.status === "draft" && can("client_invoices", "delete") && <RemoveButton projectId={projectId} path="client-invoices" id={invoice.id} onDone={() => setOpen(false)} />}
               {invoice.status === "draft" && can("client_invoices", "edit") && <Button onClick={() => setForm(true)}>Edit</Button>}
               {invoice.status === "issued" && can("client_invoices", "delete") && (
-                <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/client-invoices/${invoice.id}/cancel`, {}))}>
+                <ConfirmButton loading={act.isPending} onConfirm={() => act.mutate(() => api.post(`/projects/${projectId}/client-invoices/${invoice.id}/cancel`, {}))}>
                   Cancel {inSentence(L("client_invoice"))}
-                </Button>
+                </ConfirmButton>
               )}
             </>
           }

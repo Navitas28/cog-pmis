@@ -163,7 +163,7 @@ export function MeasurementModal({ projectId, existing, onClose, onSaved }: { pr
               <option value="">Choose the work measured</option>
               {(allocations.data ?? []).map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.itemCode} {a.itemName} - {a.locationName}
+                  {a.itemCode} {a.itemName} - {placeOf(a)}
                   {a.layer ? ` (${L(a.layer)})` : ""}
                   {a.fromChainage !== null && a.toChainage !== null && Number(a.toChainage) > Number(a.fromChainage)
                     ? `, ${formatChainage(Number(a.fromChainage))} to ${formatChainage(Number(a.toChainage))}`

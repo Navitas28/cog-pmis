@@ -156,4 +156,14 @@ describe("road locations", () => {
       expect(res.body.message).toBe("A structure sits at one chainage: give the same start and end");
     });
   });
+
+  it("refuses a location code already used in the project, on adding and on renaming", async () => {
+    const projectId = await newRoad("T-DUPCODE");
+    const url = `/api/v1/projects/${projectId}/locations`;
+    await pm.post(url).send({ nodeType: "package", name: "First", code: "DUP" }).expect(201);
+    const again = await pm.post(url).send({ nodeType: "package", name: "Second", code: "DUP" }).expect(409);
+    expect(again.body.message).toBe('Code "DUP" is already used in this project');
+    const other = (await pm.post(url).send({ nodeType: "package", name: "Third", code: "OTHER" }).expect(201)).body as Loc;
+    await pm.patch(`${url}/${other.id}`).send({ code: "DUP" }).expect(409);
+  });
 });

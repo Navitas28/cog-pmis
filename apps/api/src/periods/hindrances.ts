@@ -29,7 +29,7 @@ export interface Hindrance {
 export async function openHindrances(db: Db, tenantId: string, projectId: string, today: string, options: { subtreeOf?: string } = {}): Promise<Hindrance[]> {
   const res = await db.execute(sql`
     select ps.period_id, p.start_date::text as period_start, p.end_date::text as period_end, ps.allocation_id, ps.recovery_action,
-           t.id as task_id, t.title, t.due_date::text as due_date, i.name as assignee_name, b.code as item_code, b.name as item_name, n.name as location_name
+           t.id as task_id, t.title, t.due_date::text as due_date, i.name as assignee_name, b.code as item_code, b.name as item_name, concat_ws(' · ', (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id), n.name) as location_name
     from period_snapshots ps
     join periods p on p.id = ps.period_id and p.tenant_id = ps.tenant_id
     join tasks t on t.id = ps.task_id and t.tenant_id = ps.tenant_id

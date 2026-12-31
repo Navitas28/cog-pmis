@@ -1,10 +1,11 @@
 import { percentOf } from "../common/percent";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { type CostCurve, getPack, inSentence, type ProgressInput, type ProgressSource, type RangeAction, type Side, stagesFor } from "@pmis/shared";
+import { type CostCurve, formatChainage, getPack, inSentence, type ProgressInput, type ProgressSource, type RangeAction, type Side, stagesFor } from "@pmis/shared";
 import { sql } from "drizzle-orm";
 import { AuditService } from "../common/audit.service";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
+import { isUuid } from "../common/ids";
 import type { RequestContext } from "../common/request-context";
 import { progressEntries } from "../db/schema";
 import { GapsService } from "../gaps/gaps.service";
@@ -99,6 +100,7 @@ export class ProgressService {
     return this.db.transaction(async (tx) => {
       let created: EntryRow[];
       if (input.mode === "range") {
+        if (input.locationNodeId) await this.refusePastLocation(tx, ctx, projectId, input.locationNodeId, input.fromChainage, input.toChainage);
         created = await this.applyRangeChange(tx, ctx, projectId, { ...input, layer: input.layer ?? null, source, note: base.note });
         if (!created.length) throw new ConflictException(input.action === "remove" ? "Nothing is reported as done over this range" : "This range is already reported as done");
       } else {
@@ -109,6 +111,20 @@ export class ProgressService {
       await this.audit.record(ctx, { action: "record_progress", entityType: "progress_entry", entityId: projectId, after: { mode: input.mode, ...action, workDate: input.workDate, entries: created.map((c) => c.id) } }, tx);
       return { entries: created.map(entryOut) };
     });
+  }
+
+  /**
+   * A range entered by hand against a chosen location stays inside its chainage: what goes past it would be left out
+   * without a word. A location without chainage of its own takes any range.
+   */
+  private async refusePastLocation(tx: Tx, ctx: RequestContext, projectId: string, nodeId: string, from: number, to: number) {
+    if (!isUuid(nodeId)) return;
+    const res = await tx.execute(sql`select name, from_chainage, to_chainage from location_nodes where id = ${nodeId} and project_id = ${projectId} and tenant_id = ${ctx.tenantId}`);
+    const n = res.rows[0] as { name: string; from_chainage: string | null; to_chainage: string | null } | undefined;
+    if (!n || n.from_chainage === null || n.to_chainage === null || Number(n.to_chainage) <= Number(n.from_chainage)) return;
+    if (from < Number(n.from_chainage) - EPS || to > Number(n.to_chainage) + EPS) {
+      throw new BadRequestException(`The range goes past ${n.name} (${formatChainage(Number(n.from_chainage))} to ${formatChainage(Number(n.to_chainage))}). Change the range or choose another location.`);
+    }
   }
 
   /** The BOQ items a site update touches: the items of its allocations, or the item of its range. */
@@ -314,7 +330,8 @@ export class ProgressService {
 
   private async lockAllocations(tx: Tx, ctx: RequestContext, projectId: string, where: ReturnType<typeof sql>): Promise<LockedAllocation[]> {
     const res = await tx.execute(sql`
-      select a.id, a.quantity, a.from_chainage, a.to_chainage, a.side, b.code as item_code, b.category, b.unit, n.name as location_name,
+      select a.id, a.quantity, a.from_chainage, a.to_chainage, a.side, b.code as item_code, b.category, b.unit,
+             concat_ws(' · ', (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id), n.name) as location_name,
              coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done
       from allocations a join boq_items b on b.id = a.boq_item_id join location_nodes n on n.id = a.location_node_id
       where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and ${where}
@@ -340,7 +357,8 @@ export class ProgressService {
     await this.access.get(ctx, projectId);
     const res = await this.db.execute(sql`
       select pe.id, pe.allocation_id, pe.quantity, pe.stage, pe.from_chainage, pe.to_chainage, pe.side, pe.removes_range, pe.work_date, pe.source, pe.note, pe.observation_id, pe.created_at,
-             i.name as author, b.code as item_code, b.name as item_name, b.unit, n.id as location_id, n.name as location_name, n.code as location_code, a.layer
+             i.name as author, b.code as item_code, b.name as item_name, b.unit, n.id as location_id, n.name as location_name, n.code as location_code, a.layer,
+             (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id) as location_parent
       from progress_entries pe
       join allocations a on a.id = pe.allocation_id
       join boq_items b on b.id = a.boq_item_id
@@ -371,6 +389,7 @@ export class ProgressService {
       observationId: (r.observation_id as string) ?? null,
       createdAt: new Date(r.created_at as string).toISOString(),
       author: (r.author as string) ?? null,
+      locationParent: (r.location_parent as string) ?? null,
       itemCode: String(r.item_code),
       itemName: String(r.item_name),
       unit: (r.unit as string) ?? null,

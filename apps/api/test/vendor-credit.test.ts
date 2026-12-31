@@ -98,4 +98,20 @@ describe("vendor credit notes and payments", () => {
     const refused = await pay(req.id).expect(409);
     expect(refused.body.message).toMatch(/credit note/);
   });
+
+  it("shows approved invoices less credit notes, and approved expenses, as invoiced outflow before they are paid", async () => {
+    const invoiced = async () => {
+      const cf = (await pm.get(url("/cash-flow?outflowBasis=invoiced")).expect(200)).body as { periods: { outflow: { actual: string | null } }[] };
+      return cf.periods.reduce((sum, p) => sum + Number(p.outflow.actual ?? 0), 0);
+    };
+    const expense = async (amount: string) => (await pm.post(url("/expenses")).send({ category: "site", description: "Tea", amount, expenseDate: day(0) }).expect(201)).body as { id: string };
+    const rows = (await pm.get(url("/vendor-invoices")).expect(200)).body as { kind: string; status: string; total: string }[];
+    const billed = rows.filter((r) => r.status === "approved").reduce((sum, r) => sum + (r.kind === "credit_note" ? -1 : 1) * Number(r.total), 0);
+    expect(billed).toBeGreaterThan(0);
+    expect(await invoiced()).toBe(billed);
+
+    await expense("999"); // A draft is not a cost yet.
+    await approve("expenses", (await expense("1500")).id);
+    expect(await invoiced()).toBe(billed + 1500);
+  });
 });
