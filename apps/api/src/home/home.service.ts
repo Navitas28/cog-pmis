@@ -5,6 +5,7 @@ import { ApprovalsService } from "../approvals/approvals.service";
 import { moneyPosition } from "../billing/money";
 import { pricedItem } from "../boq/item-gaps";
 import { CashFlowService } from "../cashflow/cash-flow.service";
+import { cashMoves } from "../cashflow/cash-moves";
 import { InjectDb, type Db } from "../common/db.module";
 import { todayIn } from "../common/dates";
 import { GapsService } from "../gaps/gaps.service";
@@ -172,7 +173,7 @@ export class HomeService {
   /**
    * Cost overrun risk per project (domain model 19): the cost incurred to date against the budget cost of the work
    * done, from the same records as the BOQ (budget amounts, done and allocated quantities, budget rates) and the cash
-   * flow report. Cost incurred is what vendors have invoiced, or what was paid where that is more (a company that does
+   * flow report, before tax as budget rates are. Cost incurred is what vendors have invoiced, or what was paid where that is more (a company that does
    * not record invoices). Worst first.
    */
   private async costRisk(ctx: RequestContext, idSql: SQL, list: { id: string; name: string; code: string }[]) {
@@ -203,8 +204,8 @@ export class HomeService {
                  coalesce(sum(c.amount) filter (where c.basis = 'invoiced'), 0),
                  coalesce(sum(c.amount) filter (where c.basis = 'paid'), 0)
                )::text as cost
-        from cash_transactions c join projects p on p.id = c.project_id and p.tenant_id = c.tenant_id
-        where c.tenant_id = ${ctx.tenantId} and c.project_id in (${idSql}) and c.direction = 'out'
+        from (${cashMoves(ctx.tenantId, idSql, { beforeTax: true })}) c join projects p on p.id = c.project_id and p.tenant_id = ${ctx.tenantId}
+        where c.direction = 'out'
           and c.txn_date <= (now() at time zone p.timezone)::date
         group by c.project_id
       `),

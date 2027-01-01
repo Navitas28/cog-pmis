@@ -2,6 +2,7 @@
  * Variation contracts (domain model 10.7, ADR 0012), shared by the API and the web app.
  */
 import { z } from "zod";
+import { ungroup } from "./decimal.js";
 
 /** Why a variation is raised. A fixed list for now (docs/shortcuts.md). */
 export const VARIATION_REASONS = [
@@ -33,9 +34,9 @@ export const BOQ_ITEM_STATUSES = ["draft", "requested", "confirmed", "proposed",
 export type BoqItemStatus = (typeof BOQ_ITEM_STATUSES)[number];
 
 /** Quantity with at most 4 decimals, and rate with at most 2: kept exact, never floating point. */
-const quantityText = z.string().trim().regex(/^-?\d{1,15}(\.\d{1,4})?$/, "Enter a quantity such as 120 or -12.5");
-const rateText = z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/, "Enter a rate such as 1150 or 1150.50");
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date");
+const quantityText = z.string().trim().overwrite(ungroup).regex(/^-?\d{1,15}(\.\d{1,4})?$/, { message: "Enter a quantity such as 120 or -12.5", abort: true });
+const rateText = z.string().trim().overwrite(ungroup).regex(/^\d{1,15}(\.\d{1,2})?$/, { message: "Enter a rate such as 1150 or 1150.50", abort: true });
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date", abort: true });
 
 export const variationLineInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("quantity"), boqItemId: z.string().uuid(), quantityChange: quantityText, note: z.string().trim().max(500).optional() }),

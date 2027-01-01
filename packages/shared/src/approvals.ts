@@ -3,6 +3,7 @@
  * Shared by the API and the web app.
  */
 import { z } from "zod";
+import { ungroup } from "./decimal.js";
 
 /** What an approver can do with a pending step. Hold and delegate come later (docs/shortcuts.md). */
 export const APPROVAL_ACTIONS = ["approve", "reject", "request_changes"] as const;
@@ -30,7 +31,7 @@ export const approverRule = z.discriminatedUnion("kind", [
 export type ApproverRule = z.infer<typeof approverRule>;
 
 /** A money amount in major units as a decimal string with at most two decimals, for example "1000000" or "2500.50". */
-export const amountText = z.string().trim().regex(/^\d{1,18}(\.\d{1,2})?$/, "Enter an amount such as 1000000 or 2500.50");
+export const amountText = z.string().trim().overwrite(ungroup).regex(/^\d{1,18}(\.\d{1,2})?$/, { message: "Enter an amount such as 1000000 or 2500.50", abort: true });
 
 export const approvalStepDef = z.object({
   name: z.string().trim().min(1, "Give the step a name").max(60),

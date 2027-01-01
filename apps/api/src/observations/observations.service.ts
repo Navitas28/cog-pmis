@@ -251,7 +251,8 @@ export class ObservationsService {
       select o.*, ST_Y(o.position) as lat, ST_X(o.position) as lng,
              b.code as item_code, b.name as item_name, b.unit, a.quantity as allocated, a.layer as alloc_layer, a.side as alloc_side,
              coalesce(nullif(ac.source_fields->>'wbsCode', ''), ac.wbs) as activity_wbs, ac.name as activity_name,
-             n.name as location_name, n.code as location_code, an.name as allocation_location_name, i.name as reviewer,
+             concat_ws(' · ', (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id), n.name) as location_name, n.code as location_code,
+             case when an.id is not null then concat_ws(' · ', (select pn.name from location_nodes pn where pn.id = an.parent_id and pn.tenant_id = an.tenant_id), an.name) end as allocation_location_name, i.name as reviewer,
              coalesce((select sum(pe.quantity) from progress_entries pe where pe.allocation_id = a.id and pe.tenant_id = a.tenant_id), 0) as done,
              (o.status in ('pending_review', 'shown') and (${outdatedByProgress} or ${outdatedByNewer})) as stale
       from observations o

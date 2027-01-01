@@ -12,9 +12,16 @@ export class ApiError extends Error {
   }
 }
 
+/** What was wrong with each refused field, when the API's message only says that something was. */
+function issueMessages(data: unknown): string {
+  const issues = data && typeof data === "object" && "issues" in data && Array.isArray(data.issues) ? (data.issues as { message?: unknown }[]) : [];
+  return [...new Set(issues.map((i) => (typeof i?.message === "string" ? i.message : "")).filter(Boolean))].join(". ");
+}
+
 /** The API's refusal as an ApiError, with its message when it sent one. */
 export function apiError(res: Response, data: unknown): ApiError {
-  const msg = (data && typeof data === "object" && "message" in data ? String(data.message) : "") || res.statusText;
+  const sent = data && typeof data === "object" && "message" in data ? String(data.message) : "";
+  const msg = (sent === "Invalid input" && issueMessages(data)) || sent || res.statusText;
   return new ApiError(res.status, msg, data);
 }
 

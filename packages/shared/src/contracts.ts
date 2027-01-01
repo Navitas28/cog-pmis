@@ -100,7 +100,7 @@ export const FORECAST_BASIS_LABELS: Record<ForecastBasis, string> = {
   planned: "Planned",
 };
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Use YYYY-MM-DD", abort: true });
 
 /**
  * Progress entry input (domain model 12.2). Every call adds new entries; nothing is overwritten.

@@ -143,6 +143,19 @@ export async function seedProcurement(tx: Tx, ctx: Ctx) {
     insert into expenses (tenant_id, project_id, number, category, description, amount, expense_date, status, created_by)
     values (${tenantId}, ${projectId}, 2, 'transport', 'Courier of drawings to the architect', 1850, ${d(-1)}, 'draft', ${ctx.site})`);
 
+  // The seeded history already books every vendor and own cost as invoiced and paid (history.ts). What the records
+  // above add is taken off one of those monthly entries, so that each cost is counted once.
+  const counted = [
+    { basis: "invoiced", history: "VI-%", amount: decimal.add(vi1Amounts.total, "8400") },
+    { basis: "paid", history: "VP-%", amount: decimal.add("200000", "8400") },
+  ];
+  for (const c of counted) {
+    await tx.execute(sql`
+      update cash_transactions set amount = amount - ${c.amount}
+      where id = (select id from cash_transactions where tenant_id = ${tenantId} and project_id = ${projectId} and direction = 'out' and basis = ${c.basis}
+        and reference like ${c.history} and vendor_payment_id is null and expense_id is null and amount > ${c.amount} order by txn_date desc limit 1)`);
+  }
+
   // ---------- Sell side ----------
 
   const cp1 = await id(sql`

@@ -1,4 +1,4 @@
-import { decimal, stepsForAmount, VARIATION_REASONS, type VariationLineInput } from "@pmis/shared";
+import { decimal, stepsForAmount, ungroup, VARIATION_REASONS, type VariationLineInput } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Send } from "lucide-react";
@@ -87,7 +87,8 @@ const quantityProblem = (v: string, what: string) => (!v.trim() ? `Enter ${what}
 const rateProblem = (v: string, what: string) => (!v.trim() ? `Enter ${what}` : RATE.test(v.trim()) ? null : "Enter a rate such as 1150 or 1150.50, with at most 2 decimals");
 
 /** The API payload for a line, or the reason it is not complete yet. */
-export function linePayload(d: LineDraft, items: BoqRow[]): VariationLineInput | string {
+export function linePayload(draft: LineDraft, items: BoqRow[]): VariationLineInput | string {
+  const d = { ...draft, quantity: ungroup(draft.quantity), rate: ungroup(draft.rate) };
   const note = d.note.trim() || undefined;
   if (d.kind === "new_item") {
     if (!d.name.trim() || !d.unit.trim()) return "Give the new item a description and a unit";
@@ -256,10 +257,10 @@ export function LineFields({ value, onChange, items, lock = "none" }: { value: L
             <Input value={value.unit} onChange={set("unit")} placeholder="m3" />
           </Field>
           <Field label="Quantity">
-            <Input type="number" min="0" step="any" value={value.quantity} onChange={set("quantity")} />
+            <Input inputMode="decimal" value={value.quantity} onChange={set("quantity")} />
           </Field>
           <Field label="Rate" hint={value.unit.trim() ? `Per ${value.unit.trim()}` : undefined}>
-            <Input type="number" min="0" step="any" value={value.rate} onChange={set("rate")} />
+            <Input inputMode="decimal" value={value.rate} onChange={set("rate")} />
           </Field>
         </>
       ) : (
@@ -280,13 +281,13 @@ export function LineFields({ value, onChange, items, lock = "none" }: { value: L
           )}
           {value.kind === "quantity" && (
             <Field label="New quantity" hint={item ? `The total once approved, in ${item.unit ?? "units"}. Now ${formatQty(item.quantity, 4)}.` : "The total once approved"}>
-              <Input type="number" min="0" step="any" value={value.quantity} onChange={set("quantity")} />
+              <Input inputMode="decimal" value={value.quantity} onChange={set("quantity")} />
             </Field>
           )}
           {value.kind === "rate" && (
             <>
               <Field label="New rate" hint={item?.rate ? `Per ${item.unit ?? "unit"}. Now ${formatRate(item.rate)}.` : undefined}>
-                <Input type="number" min="0" step="any" value={value.rate} onChange={set("rate")} />
+                <Input inputMode="decimal" value={value.rate} onChange={set("rate")} />
               </Field>
               <Field label="Effective from" hint="Work from this day is valued at the new rate">
                 <Input type="date" value={value.effectiveDate} onChange={set("effectiveDate")} />
@@ -552,12 +553,12 @@ export function ApprovedValuesModal({ projectId, variationId, line, onClose }: {
           <div className="grid grid-cols-2 gap-4">
             {hasQty && (
               <Field label={line.kind === "quantity" ? "Approved change" : "Approved quantity"} hint={`Proposed ${formatQty(line.proposedQuantity, 4)}`}>
-                <Input type="number" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                <Input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
               </Field>
             )}
             {hasRate && (
               <Field label="Approved rate" hint={line.proposedRate === null ? undefined : `Proposed ${formatMoney(line.proposedRate)}`}>
-                <Input type="number" min="0" step="any" value={rate} onChange={(e) => setRate(e.target.value)} />
+                <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
               </Field>
             )}
           </div>

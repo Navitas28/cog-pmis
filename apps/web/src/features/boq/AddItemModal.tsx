@@ -1,3 +1,4 @@
+import { typedNumber } from "@pmis/shared";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
@@ -5,6 +6,14 @@ import { Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { inSentence, useLabels } from "@/lib/labels";
 import type { BoqRow } from "@/lib/types";
+
+/** An optional number box: empty is none; text that is not a number is refused rather than saved as none. */
+const numberOrNull = (v: string) => {
+  if (!v.trim()) return null;
+  const n = typedNumber(v);
+  if (Number.isNaN(n)) throw new Error(`"${v}" is not a number. Type it like 1500 or 1,00,000.50`);
+  return n;
+};
 
 export function AddItemModal({ projectId, parent, categories, onClose, onDone }: { projectId: string; parent: BoqRow | null; categories: string[]; onClose: () => void; onDone: () => Promise<void> }) {
   const L = useLabels();
@@ -21,8 +30,8 @@ export function AddItemModal({ projectId, parent, categories, onClose, onDone }:
         name: f.name,
         ...(categories.length ? { category: f.category || null } : {}),
         unit: f.unit || null,
-        quantity: f.quantity === "" ? null : Number(f.quantity),
-        rate: f.rate === "" ? null : Number(f.rate),
+        quantity: numberOrNull(f.quantity),
+        rate: numberOrNull(f.rate),
       }),
     onSuccess: async () => {
       toast("ok", parent ? `${L("sub_item")} added` : "Item added");
@@ -77,10 +86,10 @@ export function AddItemModal({ projectId, parent, categories, onClose, onDone }:
           </div>
         )}
         <Field label="Quantity">
-          <Input type="number" min="0" step="any" value={f.quantity} onChange={set("quantity")} />
+          <Input inputMode="decimal" value={f.quantity} onChange={set("quantity")} />
         </Field>
         <Field label="Rate">
-          <Input type="number" min="0" step="any" value={f.rate} onChange={set("rate")} />
+          <Input inputMode="decimal" value={f.rate} onChange={set("rate")} />
         </Field>
       </form>
     </Modal>

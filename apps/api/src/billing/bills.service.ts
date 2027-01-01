@@ -269,7 +269,7 @@ export class BillsService {
       const allocs = billLineOrder(
         (
           await tx.execute(sql`
-            select a.id, a.boq_item_id, b.code, a.from_chainage::text as "fromChainage", nd.name as "locationName" from allocations a
+            select a.id, a.boq_item_id, b.code, a.from_chainage::text as "fromChainage", concat_ws(' · ', (select pn.name from location_nodes pn where pn.id = nd.parent_id and pn.tenant_id = nd.tenant_id), nd.name) as "locationName" from allocations a
             join boq_items b on b.id = a.boq_item_id and b.tenant_id = a.tenant_id
             join location_nodes nd on nd.id = a.location_node_id and nd.tenant_id = a.tenant_id
             where a.project_id = ${projectId} and a.tenant_id = ${ctx.tenantId} and b.contract_id = ${contract.id}

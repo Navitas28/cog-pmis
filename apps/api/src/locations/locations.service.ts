@@ -29,6 +29,14 @@ export interface LocationRow {
   gaps: GapRuleKey[];
 }
 
+/** Drizzle wraps the database's error, so the broken constraint is on the error's cause. */
+const isDuplicateCode = (e: unknown) => {
+  const err = e as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+  const pg = err?.cause ?? err;
+  return pg?.code === "23505" && pg.constraint === "location_nodes_project_code";
+};
+const duplicateCode = (code: string) => new ConflictException(`Code "${code}" is already used in this project`);
+
 @Injectable()
 export class LocationsService {
   constructor(
@@ -143,7 +151,7 @@ export class LocationsService {
       await this.audit.record(ctx, { action: "create", entityType: "location_node", entityId: id, after: row });
       return row;
     } catch (e) {
-      if (String(e).includes("location_nodes_project_code")) throw new ConflictException(`Code "${code}" is already used in this project`);
+      if (isDuplicateCode(e)) throw duplicateCode(code);
       throw e;
     }
   }
@@ -155,7 +163,11 @@ export class LocationsService {
       .update(locationNodes)
       .set({ ...(input.name ? { name: input.name.trim() } : {}), ...(input.code ? { code: input.code.trim() } : {}) })
       .where(and(eq(locationNodes.id, nodeId), eq(locationNodes.projectId, projectId), eq(locationNodes.tenantId, ctx.tenantId)))
-      .returning();
+      .returning()
+      .catch((e: unknown) => {
+        if (isDuplicateCode(e)) throw duplicateCode(input.code!.trim());
+        throw e;
+      });
     await this.audit.record(ctx, { action: "update", entityType: "location_node", entityId: nodeId, before: node, after: row });
     return row;
   }

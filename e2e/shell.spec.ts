@@ -44,7 +44,7 @@ test("project screens are grouped by stage of work, and the screen open shows as
   const names = (group: string) => nav.getByRole("group", { name: group }).getByRole("link").allTextContents();
   expect(await names("Plan")).toEqual(["Locations", "3D view", "Design", "BOQ", "Variations", "Schedule"]);
   expect(await names("Execution")).toEqual(["Progress", "Daily report", "AI observations", "Measurement book", "Snags", "Statutory approvals"]);
-  expect(await names("Commercial")).toEqual(["Running bills", "Item position", "Cash forecast"]);
+  expect(await names("Commercial")).toEqual(["Running bills", "Client orders", "Item position", "Cash forecast"]);
   expect(await names("Procurement")).toEqual(["Order"]);
   // Overview above the groups, period reviews and project settings below them; company settings stays in the footer.
   const all = await nav.getByRole("link").allTextContents();

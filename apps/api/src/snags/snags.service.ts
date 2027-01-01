@@ -172,9 +172,11 @@ export class SnagsService {
       this.refs.people(ctx.tenantId, projectId, "snags", "approve"),
       this.db.select({ id: parties.id, name: parties.name, roles: parties.roles }).from(parties).where(eq(parties.tenantId, ctx.tenantId)).orderBy(parties.name),
       this.db.execute(sql`
-        select id, name, nlevel(path) - 1 as depth from location_nodes
-        where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-        order by path
+        select n.id, n.name, nlevel(n.path) - 1 as depth from location_nodes n
+        where n.tenant_id = ${ctx.tenantId} and n.project_id = ${projectId}
+        -- In the order of the location tree, as the Locations page lists it, not the order of the ids in the path.
+        order by (select array_agg(lpad(p.sort::text, 10, '0') || p.code || p.id::text order by nlevel(p.path)) from location_nodes p
+          where p.tenant_id = n.tenant_id and p.project_id = n.project_id and p.path @> n.path)
       `),
       can(ctx.access, "boq", "view")
         ? this.db
@@ -202,7 +204,7 @@ export class SnagsService {
              s.created_by, c.name as created_by_name, s.created_at, s.resolved_by, r.name as resolved_by_name, s.resolved_at,
              s.closed_by, x.name as closed_by_name, s.closed_at, ck.assignee_id as checker_id, ci.name as checker_name,
              (select string_agg(up.name, ' > ' order by nlevel(up.path)) from location_nodes up
-               where up.tenant_id = s.tenant_id and up.project_id = s.project_id and up.path @> n.path and (nlevel(up.path) > 1 or nlevel(n.path) = 1)) as location_name,
+               where up.tenant_id = s.tenant_id and up.project_id = s.project_id and up.path @> n.path) as location_name,
              ph.first_id as photo_id, coalesce(ph.n, 0) as photo_count
       from snags s
       join location_nodes n on n.id = s.location_node_id and n.tenant_id = s.tenant_id

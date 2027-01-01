@@ -1,16 +1,30 @@
 import { CheckCircle2, X, XCircle } from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { gapConflicts } from "@/lib/gap-conflicts";
 
+/** The open dialogs and drawers, oldest first: Escape closes only the last, which is the one on top. */
+const escapeStack: object[] = [];
+
 function useEscape(onClose: () => void, open: boolean) {
+  // Callers pass a new function on every render, which must not move their dialog to the top of the stack.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const me = {};
+    escapeStack.push(me);
+    const h = (e: KeyboardEvent) => e.key === "Escape" && escapeStack.at(-1) === me && close.current();
     window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose, open]);
+    return () => {
+      window.removeEventListener("keydown", h);
+      escapeStack.splice(escapeStack.indexOf(me), 1);
+    };
+  }, [open]);
 }
 
 export function Modal({ open, onClose, title, subtitle, children, footer, size = "md" }: { open: boolean; onClose: () => void; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; size?: "md" | "lg" | "xl" }) {
@@ -177,3 +191,42 @@ export function useToastClearance<T extends HTMLElement>() {
 }
 
 export const useToast = () => useContext(ToastCtx);
+
+/** A button for an action that cannot be taken back: it asks first, and acts only on the second click. */
+export function ConfirmButton({ children, trigger, onConfirm, loading, size, warning = "This cannot be undone.", confirmLabel = "Yes, cancel it" }: { children?: ReactNode; /** A control of another shape, which asks by calling `ask`. */ trigger?: (ask: () => void) => ReactNode; onConfirm: () => void; loading?: boolean; size?: "sm"; warning?: ReactNode; confirmLabel?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {trigger ? (
+        trigger(() => setOpen(true))
+      ) : (
+        <Button size={size} variant="ghost" loading={loading} onClick={() => setOpen(true)}>
+          {children}
+        </Button>
+      )}
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Are you sure?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              No, keep it
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setOpen(false);
+                onConfirm();
+              }}
+            >
+              {confirmLabel}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[0.9375rem]">{warning}</p>
+      </Modal>
+    </>
+  );
+}

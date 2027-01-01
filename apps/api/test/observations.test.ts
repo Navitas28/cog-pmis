@@ -128,7 +128,7 @@ describe("AI observations", () => {
   it("lists open observations with the site's figure next to the AI's", async () => {
     const list = (await pm.get(url("/observations")).expect(200)).body as { allocationId: string; status: string; estimatedPercent: number; reportedPercent: number; locationName: string; itemCode: string }[];
     expect(list.map((o) => o.status).sort()).toEqual(["pending_review", "shown"]);
-    expect(list.find((o) => o.allocationId === floor1Rcc)).toMatchObject({ estimatedPercent: 20, reportedPercent: 90, locationName: "Floor 1", itemCode: "2.2" });
+    expect(list.find((o) => o.allocationId === floor1Rcc)).toMatchObject({ estimatedPercent: 20, reportedPercent: 90, locationName: expect.stringMatching(/ · Floor 1$/), itemCode: "2.2" });
   });
 
   it("accepting an observation records an AI accepted progress entry that brings progress to the AI estimate", async () => {

@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { InjectDb, type Db } from "../common/db.module";
 import type { RequestContext } from "../common/request-context";
 import { cashFlow, type MonthAmounts } from "./cash-flow";
+import { cashMoves } from "./cash-moves";
 import { CashForecastService } from "./cash-forecast.service";
 import { spreadByMonth } from "./spread";
 
@@ -20,7 +21,8 @@ export interface CashFlowQuery {
  * Project cash flow (domain model 13.1). Baseline inflow is the cost-loaded planned value of the active baseline;
  * baseline outflow is its planned cost at budget rates. Actual inflow on the billed and certified bases comes from
  * running bills (each bill's increase on the previous one, so cumulative bills are not counted twice), received from
- * receipts; actual outflow from recorded cash movements (ADR 0013). The forecast is cash: received and paid up to
+ * receipts. Actual outflow paid comes from recorded cash movements (ADR 0013); invoiced is approved vendor invoices less
+ * credit notes, with tax, plus approved and paid expenses. The forecast is cash: received and paid up to
  * today, then the cash forecast lines (ADR 0015).
  */
 @Injectable()
@@ -50,6 +52,9 @@ export class CashFlowService {
           select status, bill_date, certified_on, claimed_amount, certified_amount, previous_amount,
                  claimed_amount - coalesce(lag(claimed_amount) over (partition by contract_id order by number), 0) as billed
           from running_bills where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and status in ('claimed', 'certified')
+        ),
+        moves as (
+          ${cashMoves(ctx.tenantId, sql`${projectId}`)}
         )
         select 'in' as series, to_char(bill_date, 'YYYY-MM') as month, sum(billed)::text as amount from bills
         where ${q.inflowBasis} = 'billed' and bill_date <= ${q.asOf} group by 2
@@ -58,8 +63,8 @@ export class CashFlowService {
         where ${q.inflowBasis} = 'certified' and status = 'certified' and certified_on <= ${q.asOf} group by 2
         union all
         select direction, to_char(txn_date, 'YYYY-MM'), sum(amount)::text
-        from cash_transactions
-        where project_id = ${projectId} and tenant_id = ${ctx.tenantId} and txn_date <= ${q.asOf}
+        from moves
+        where txn_date <= ${q.asOf}
           and ((direction = 'in' and basis = ${q.inflowBasis}) or (direction = 'out' and basis = ${q.outflowBasis}))
         group by 1, 2
         union all

@@ -2,7 +2,7 @@ import type { DailyNote } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { Modal, useToast } from "@/components/overlay";
+import { ConfirmButton, Modal, useToast } from "@/components/overlay";
 import { Button, Field } from "@/components/ui";
 import { textareaClass } from "@/features/approvals/approval-ui";
 import { useLabels } from "@/lib/labels";
@@ -34,6 +34,15 @@ export function DailyNoteModal({ projectId, date, onClose }: { projectId: string
   const removePhoto = useMutation({
     mutationFn: (mediaId: string) => api.del(`/projects/${projectId}/daily-notes/${mine!.id}/photos/${mediaId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["daily-notes", projectId, date] }),
+    onError: (e) => toast("error", e.message),
+  });
+  const removeNote = useMutation({
+    mutationFn: () => api.del(`/projects/${projectId}/daily-notes/${mine!.id}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries();
+      toast("ok", "Note deleted");
+      onClose();
+    },
     onError: (e) => toast("error", e.message),
   });
   const save = useMutation({
@@ -84,6 +93,13 @@ export function DailyNoteModal({ projectId, date, onClose }: { projectId: string
       subtitle={`${formatDate(date)}. Everything here is optional; it appears on the daily report next to your name.`}
       footer={
         <>
+          {mine && (
+            <div className="mr-auto">
+              <ConfirmButton loading={removeNote.isPending} confirmLabel="Yes, delete it" warning="The note and its photos are deleted. This cannot be undone." onConfirm={() => removeNote.mutate()}>
+                Delete note
+              </ConfirmButton>
+            </div>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -110,9 +126,16 @@ export function DailyNoteModal({ projectId, date, onClose }: { projectId: string
             {(mine?.photos ?? []).map((p) => (
               <div key={p.id} className="group relative size-20 overflow-hidden rounded-lg border border-line bg-slate-50">
                 <img src={mediaUrl(projectId, p.id, "thumb")} alt={p.fileName} className="size-full object-cover" />
-                <button type="button" aria-label={`Remove photo ${p.fileName}`} onClick={() => removePhoto.mutate(p.id)} className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-muted shadow hover:text-bad">
-                  <X className="size-3.5" />
-                </button>
+                <ConfirmButton
+                  confirmLabel="Yes, remove it"
+                  warning="The photo is deleted. This cannot be undone."
+                  onConfirm={() => removePhoto.mutate(p.id)}
+                  trigger={(ask) => (
+                    <button type="button" aria-label={`Remove photo ${p.fileName}`} onClick={ask} className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-muted shadow hover:text-bad">
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                />
               </div>
             ))}
             {files.map((f, i) => (

@@ -107,7 +107,7 @@ export function CostRiskCard({ rows }: { rows: CostRisk[] }) {
           </ul>
         )}
         <p className="mt-2 text-[0.8125rem] text-muted">
-          Cost is what {inSentence(L("vendor", "many"))} have invoiced, or what was paid where that is more.
+          Cost is what {inSentence(L("vendor", "many"))} have invoiced plus other expenses, or what was paid where that is more, before tax.
         </p>
       </CardBody>
     </Card>

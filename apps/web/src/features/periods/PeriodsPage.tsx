@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatChainage, varianceReasonLabel, type VarianceReasonDef } from "@pmis/shared";
+import { formatChainage, varianceReasonLabel, type VarianceReasonDef, typedNumber } from "@pmis/shared";
 import { CalendarCheck, CalendarPlus, Check, FileDown, FileText, ListChecks, Lock, RotateCcw, Save } from "lucide-react";
 import { useState } from "react";
 import { Dropdown } from "@/components/dropdown";
@@ -202,11 +202,15 @@ function ReviewBody({ projectId, review, canManage, today, onChanged }: { projec
   const shown = filter === "behind" ? behind : rows;
   const dirty = Object.entries(edits).filter(([id, v]) => {
     const row = rows.find((r) => r.allocationId === id);
-    return row && v.trim() !== "" && Number(v) !== shownTarget(row.target);
+    return row && v.trim() !== "" && typedNumber(v) !== shownTarget(row.target);
   });
 
   const save = useMutation({
-    mutationFn: () => api.put(`/projects/${projectId}/periods/${period.id}/targets`, { targets: dirty.map(([allocationId, v]) => ({ allocationId, targetQuantity: Number(v) })) }),
+    mutationFn: () => {
+      const targets = dirty.map(([allocationId, v]) => ({ allocationId, targetQuantity: typedNumber(v) }));
+      if (targets.some((t) => Number.isNaN(t.targetQuantity))) throw new Error("Enter each target as a number, such as 1500 or 1,500.50");
+      return api.put(`/projects/${projectId}/periods/${period.id}/targets`, { targets });
+    },
     onSuccess: async () => {
       toast("ok", `${dirty.length} ${dirty.length === 1 ? inSentence(L("target")) : inSentence(L("target", "many"))} saved`);
       setEdits({});
@@ -397,10 +401,9 @@ function ReviewTable({
                   {isOpen && canManage ? (
                     <Input
                       aria-label={`Target for ${r.itemCode} at ${r.locationName}`}
-                      type="number"
-                      min={0}
+                      inputMode="decimal"
+                      // A text box does not enforce this; the API refuses more than what is left. It tells the most that fits.
                       max={left}
-                      step="any"
                       className="-my-1 ml-auto h-8 w-24 px-2.5 text-right"
                       // Shown to two places like the plan; the stored target changes only when someone edits it.
                       value={edits[r.allocationId] ?? String(shownTarget(r.target))}
@@ -581,7 +584,7 @@ function VarianceModal({
       open
       onClose={onClose}
       title="Variance review"
-      subtitle={`${row.itemCode} ${row.itemName} at ${row.locationName}`}
+      subtitle={`${row.itemCode} ${row.itemName} at ${[row.locationTrail, row.locationName].filter(Boolean).join(" › ")}`}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -599,7 +602,7 @@ function VarianceModal({
             (including <b className="tabular">{formatQty(row.carriedOver)}</b> carried over from before this {inSentence(L("period"))})
           </>
         )}
-        {isOpen ? " so far" : ""}: short by <b className="tabular text-bad">{formatQty(short)}</b>.
+        {isOpen ? " so far" : ""}: {short < 0 ? "ahead by" : "short by"} <b className={cn("tabular", short > 0 && "text-bad")}>{formatQty(Math.abs(short))}</b>.
       </p>
       <form
         className="space-y-4"

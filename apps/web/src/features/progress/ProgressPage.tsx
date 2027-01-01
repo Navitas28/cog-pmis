@@ -237,7 +237,7 @@ function EntryItem({ e, projectId }: { e: ProgressEntryRow; projectId: string })
             {e.itemCode} {e.itemName}
           </p>
           <p className="text-[0.8125rem] text-muted">
-            {e.locationName}
+            {e.locationParent ? `${e.locationParent} · ${e.locationName}` : e.locationName}
             {e.layer && ` · ${L(e.layer)}`}
             {what && ` · ${what}`}
           </p>

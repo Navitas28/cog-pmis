@@ -124,7 +124,8 @@ export async function seedBilling(tx: Tx, ctx: BillingSeed) {
     const last = i === billMonths.length - 1;
     const short = i === billMonths.length - 2;
     const upTo = monthEnd(month);
-    const billDate = day(upTo, 3);
+    // Never after today: in the first days of a month a later date could not be certified and would not count yet.
+    const billDate = day(upTo, 3) < today ? day(upTo, 3) : today;
     const certifiedOn = last ? null : day(billDate, 10);
     const billId = newId();
     const lines: (typeof s.runningBillLines.$inferInsert & { claimedQuantity: string; claimedAmount: string })[] = [];

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ConfirmButton } from "@/components/overlay";
 import { Page } from "@/components/Page";
 import { Button, Card, CardBody, CardHeader, ErrorNote, Field, HiddenForRole, Input, PageLoading, Segmented, Select } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
@@ -316,9 +317,9 @@ function OrdersTab({ projectId }: { projectId: string }) {
                   </>
                 )}
                 {o.status === "active" && can("client_orders", "delete") && (
-                  <Button size="sm" variant="ghost" onClick={() => act.mutate(() => api.post(`/projects/${projectId}/client-orders/${o.id}/cancel`, {}))}>
+                  <ConfirmButton size="sm" onConfirm={() => act.mutate(() => api.post(`/projects/${projectId}/client-orders/${o.id}/cancel`, {}))}>
                     Cancel
-                  </Button>
+                  </ConfirmButton>
                 )}
               </td>
             </Row>

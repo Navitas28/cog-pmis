@@ -88,7 +88,7 @@ export class PeriodsService {
           itemName: a?.itemName ?? "",
           unit: a?.unit ?? null,
           locationName: a?.locationName ?? "",
-          /** Names of the location's parents below the top level, for example "Tower 1". */
+          /** Names of the location's parents from the top, for example "Building A › Tower 1". */
           locationTrail: a?.locationTrail ?? "",
           locationOrder: a?.locationOrder ?? 0,
           layer: a?.layer ?? null,
@@ -228,7 +228,7 @@ export class PeriodsService {
         throw new BadRequestException("Choose a variance reason from the project's list");
       }
       const info = (await this.allocationInfo(ctx, projectId, allocationId)).get(allocationId);
-      const title = `${input.recoveryAction} (${info?.itemCode ?? ""} at ${info?.locationName ?? ""})`;
+      const title = `${input.recoveryAction} (${info?.itemCode ?? ""} at ${[info?.locationTrail, info?.locationName].filter(Boolean).join(" › ")})`;
       let taskId = f.taskId;
       // Through TasksService, so the owner is told when the action becomes theirs (ADR 0022).
       if (taskId) {
@@ -458,7 +458,7 @@ export class PeriodsService {
   }
 }
 
-/** Depth-first location order (siblings by sort, then code) and each node's parent names below the top level. */
+/** Depth-first location order (siblings by sort, then code) and each node's parent names from the top. */
 function locationOrder(nodes: { id: string; parent_id: string | null; name: string; code: string; sort: number }[]) {
   const children = new Map<string | null, typeof nodes>();
   for (const n of nodes) children.set(n.parent_id ?? null, [...(children.get(n.parent_id ?? null) ?? []), n]);
@@ -467,7 +467,7 @@ function locationOrder(nodes: { id: string; parent_id: string | null; name: stri
   const walk = (parent: string | null, names: string[]) => {
     const kids = (children.get(parent) ?? []).sort((a, b) => Number(a.sort) - Number(b.sort) || a.code.localeCompare(b.code, undefined, { numeric: true }));
     for (const n of kids) {
-      out.set(n.id, { name: n.name, trail: names.slice(1).join(" › "), order: order++ });
+      out.set(n.id, { name: n.name, trail: names.join(" › "), order: order++ });
       walk(n.id, [...names, n.name]);
     }
   };

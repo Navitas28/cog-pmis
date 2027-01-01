@@ -2,6 +2,7 @@ import { decimal, OTHER_EXPENSE_CATEGORY, otherCategoryLast } from "@pmis/shared
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Plus } from "lucide-react";
 import { useState } from "react";
+import { ConfirmButton } from "@/components/overlay";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, PageLoading, Select } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { useProject } from "@/features/project/useProject";
@@ -175,9 +176,9 @@ function InvoiceDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
           {i.status === "draft" && can("vendor_invoices", "delete") && <RemoveButton projectId={projectId} path="vendor-invoices" id={id} onDone={onClose} />}
           {i.status === "draft" && can("vendor_invoices", "edit") && <Button onClick={() => onEdit(i)}>Edit</Button>}
           {(i.status === "draft" || i.status === "approved") && can("vendor_invoices", "delete") && i.status !== "draft" && (
-            <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/vendor-invoices/${id}/cancel`, {}))}>
+            <ConfirmButton loading={act.isPending} onConfirm={() => act.mutate(() => api.post(`/projects/${projectId}/vendor-invoices/${id}/cancel`, {}))}>
               Cancel {inSentence(L("vendor_invoice"))}
-            </Button>
+            </ConfirmButton>
           )}
           {i.status === "draft" && can("vendor_invoices", "create") && <SubmitButton projectId={projectId} path="vendor-invoices" id={id} />}
         </>
@@ -304,9 +305,9 @@ export function VendorPaymentsTab({ projectId, openId, setOpenId }: { projectId:
             <>
               {open.status === "draft" && can("vendor_payments", "delete") && <RemoveButton projectId={projectId} path="vendor-payments" id={open.id} onDone={() => setOpenId(null)} />}
               {open.status === "approved" && can("vendor_payments", "delete") && (
-                <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/vendor-payments/${open.id}/cancel`, {}))}>
+                <ConfirmButton loading={act.isPending} onConfirm={() => act.mutate(() => api.post(`/projects/${projectId}/vendor-payments/${open.id}/cancel`, {}))}>
                   Cancel request
-                </Button>
+                </ConfirmButton>
               )}
               {open.status === "draft" && can("vendor_payments", "create") && <SubmitButton projectId={projectId} path="vendor-payments" id={open.id} />}
               {open.status === "approved" && can("vendor_payments", "edit") && (
@@ -451,9 +452,9 @@ export function ExpensesTab({ projectId, openId, setOpenId }: { projectId: strin
               {open.status === "draft" && can("expenses", "delete") && <RemoveButton projectId={projectId} path="expenses" id={open.id} onDone={() => setOpenId(null)} />}
               {open.status === "draft" && can("expenses", "edit") && <Button onClick={() => setForm(open)}>Edit</Button>}
               {open.status === "approved" && can("expenses", "delete") && (
-                <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate(() => api.post(`/projects/${projectId}/expenses/${open.id}/cancel`, {}))}>
+                <ConfirmButton loading={act.isPending} onConfirm={() => act.mutate(() => api.post(`/projects/${projectId}/expenses/${open.id}/cancel`, {}))}>
                   Cancel {inSentence(L("expense"))}
-                </Button>
+                </ConfirmButton>
               )}
               {open.status === "draft" && can("expenses", "create") && <SubmitButton projectId={projectId} path="expenses" id={open.id} />}
               {open.status === "approved" && can("expenses", "edit") && (

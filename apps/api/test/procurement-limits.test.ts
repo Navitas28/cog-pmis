@@ -85,6 +85,20 @@ describe("order stage money limits", () => {
     await pm.put(url(`/vendor-invoices/${id}`)).send(invoiceBody(orderId, lineId, "10", { rate: "1001" })).expect(409);
   });
 
+  it("records a vendor's bill number once, until that record is cancelled", async () => {
+    const { orderId, lineId } = await sentOrder("100");
+    const other = await sentOrder("100");
+    const body = invoiceBody(orderId, lineId, "10");
+    const first = (await pm.post(url("/vendor-invoices")).send(body).expect(201)).body as Invoice;
+    const again = { ...invoiceBody(other.orderId, other.lineId, "10"), vendorInvoiceNumber: ` ${body.vendorInvoiceNumber.toLowerCase()} ` };
+    const refused = await pm.post(url("/vendor-invoices")).send(again).expect(409);
+    expect(refused.body.message).toMatch(/already recorded as VI-\d{3} on .+\. If that record is wrong/);
+    // Editing the record itself keeps its number.
+    await pm.put(url(`/vendor-invoices/${first.id}`)).send(body).expect(200);
+    await pm.post(url(`/vendor-invoices/${first.id}/cancel`)).send({}).expect(201);
+    await pm.post(url("/vendor-invoices")).send(again).expect(201);
+  });
+
   it("flags an invoice that bills beyond what was received or executed (three-way match)", async () => {
     const { orderId, lineId } = await sentOrder("100");
     const get = async (id: string) => ((await pm.get(url(`/vendor-invoices/${id}`)).expect(200)).body as Invoice).match;

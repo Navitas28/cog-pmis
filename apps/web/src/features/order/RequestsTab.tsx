@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ConfirmButton } from "@/components/overlay";
 import { Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, PageLoading, Select } from "@/components/ui";
 import { useAccess } from "@/features/auth/session";
 import { api } from "@/lib/api";
@@ -166,9 +167,9 @@ function RequestDetail({ projectId, id, onClose, onEdit }: { projectId: string; 
             <Button onClick={() => onEdit(r)}>Edit</Button>
           )}
           {r.status === "approved" && can("purchase_requests", "delete") && (
-            <Button variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(() => api.post(`/projects/${projectId}/purchase-requests/${id}/cancel`, {}))}>
+            <ConfirmButton loading={cancel.isPending} onConfirm={() => cancel.mutate(() => api.post(`/projects/${projectId}/purchase-requests/${id}/cancel`, {}))}>
               Cancel {inSentence(L("purchase_request"))}
-            </Button>
+            </ConfirmButton>
           )}
           {r.status === "draft" && can("purchase_requests", "create") && <SubmitButton projectId={projectId} path="purchase-requests" id={id} />}
         </>

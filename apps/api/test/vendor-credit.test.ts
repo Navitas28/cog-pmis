@@ -98,4 +98,42 @@ describe("vendor credit notes and payments", () => {
     const refused = await pay(req.id).expect(409);
     expect(refused.body.message).toMatch(/credit note/);
   });
+
+  it("shows approved invoices less credit notes, and approved expenses, as invoiced outflow before they are paid", async () => {
+    const invoiced = async () => {
+      const cf = (await pm.get(url("/cash-flow?outflowBasis=invoiced")).expect(200)).body as { periods: { outflow: { actual: string | null } }[] };
+      return cf.periods.reduce((sum, p) => sum + Number(p.outflow.actual ?? 0), 0);
+    };
+    const expense = async (amount: string) => (await pm.post(url("/expenses")).send({ category: "site", description: "Tea", amount, expenseDate: day(0) }).expect(201)).body as { id: string };
+    const rows = (await pm.get(url("/vendor-invoices")).expect(200)).body as { kind: string; status: string; total: string }[];
+    const billed = rows.filter((r) => r.status === "approved").reduce((sum, r) => sum + (r.kind === "credit_note" ? -1 : 1) * Number(r.total), 0);
+    expect(billed).toBeGreaterThan(0);
+    expect(await invoiced()).toBe(billed);
+
+    await expense("999"); // A draft is not a cost yet.
+    await approve("expenses", (await expense("1500")).id);
+    expect(await invoiced()).toBe(billed + 1500);
+  });
+
+  it("leaves tax out of the cost set against the budget, both when invoiced and when paid", async () => {
+    const admin = await loginAs(app, "admin@navkar.demo");
+    const cost = async () => {
+      const home = (await admin.get("/api/v1/portfolio").expect(200)).body as { costRisk: { projectId: string; costToDate: string }[] };
+      return Number(home.costRisk.find((p) => p.projectId === projectId)!.costToDate);
+    };
+    const vendors = (await pm.get("/api/v1/parties").expect(200)).body as { id: string; name: string }[];
+    const vendor = vendors.find((v) => v.name === "Shree Ready Mix Concrete")!;
+    const before = await cost();
+    const order = (await pm.post(url("/vendor-orders")).send({ partyId: vendor.id, issueDate: day(0), lines: [{ costCode: "CEM", description: "Taxed cement", quantity: "1000", rate: "1000", gstPercent: "18" }] }).expect(201)).body as { id: string; lines: { id: string }[] };
+    await approve("vendor-orders", order.id);
+    await pm.post(url(`/vendor-orders/${order.id}/send`)).send({}).expect(201);
+    const made = (await pm.post(url("/vendor-invoices")).send({ orderId: order.id, kind: "invoice", vendorInvoiceNumber: "TAX/1", invoiceDate: day(0), lines: [{ orderLineId: order.lines[0]!.id, quantity: "1000" }] }).expect(201)).body as Invoice;
+    await approve("vendor-invoices", made.id);
+    expect(await cost()).toBe(before + 1_000_000);
+
+    const payment = (await request(made.id, "1180000").expect(201)).body as { id: string };
+    await approve("vendor-payments", payment.id);
+    await pay(payment.id).expect(201);
+    expect(await cost()).toBe(before + 1_000_000);
+  });
 });

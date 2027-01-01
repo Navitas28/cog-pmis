@@ -7,15 +7,15 @@
 import { z } from "zod";
 import { isoDate } from "./billing.js";
 import { OTHER_EXPENSE_CATEGORY } from "./settings.js";
-import { decimal } from "./decimal.js";
+import { decimal, ungroup } from "./decimal.js";
 
-const quantityText = z.string().trim().regex(/^\d{1,15}(\.\d{1,4})?$/, "Enter a quantity such as 120 or 12.5");
-const moneyText = z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/, "Enter an amount such as 150000 or 1500.50");
-const rateText = z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/, "Enter a rate such as 450 or 450.50");
+const quantityText = z.string().trim().overwrite(ungroup).regex(/^\d{1,15}(\.\d{1,4})?$/, { message: "Enter a quantity such as 120 or 12.5", abort: true });
+const moneyText = z.string().trim().overwrite(ungroup).regex(/^\d{1,15}(\.\d{1,2})?$/, { message: "Enter an amount such as 150000 or 1500.50", abort: true });
+const rateText = z.string().trim().overwrite(ungroup).regex(/^\d{1,15}(\.\d{1,2})?$/, { message: "Enter a rate such as 450 or 450.50", abort: true });
 const percentText = z
   .string()
   .trim()
-  .regex(/^\d{1,3}(\.\d{1,2})?$/, "Enter a percentage such as 18 or 2.5")
+  .regex(/^\d{1,3}(\.\d{1,2})?$/, { message: "Enter a percentage such as 18 or 2.5", abort: true })
   .refine((p) => decimal.cmp(p, "100") <= 0, "A percentage can be at most 100");
 const shortText = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => shortText(max).optional();

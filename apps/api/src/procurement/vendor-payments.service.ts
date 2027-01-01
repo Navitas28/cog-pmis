@@ -168,6 +168,7 @@ export class VendorPaymentsService implements OnModuleInit {
     if (input.paidOn > todayIn(project.timezone)) throw new BadRequestException("The payment date cannot be in the future");
     await this.db.transaction(async (tx) => {
       const row = await findRow(tx, "vendor_payments", "Vendor payment", ctx.tenantId, projectId, id, true);
+      if (row.status === "paid") throw new ConflictException("This payment is already recorded");
       if (row.status !== "approved") throw new ConflictException("Record the payment once the request is approved");
       const amount = decimal.norm(String(row.amount));
       // Both limits hold when money leaves: this invoice (without counting this request twice) and the whole order.
@@ -351,6 +352,7 @@ export class ExpensesService implements OnModuleInit {
     if (input.paidOn > todayIn(project.timezone)) throw new BadRequestException("The payment date cannot be in the future");
     await this.db.transaction(async (tx) => {
       const row = await findRow(tx, "expenses", "Expense", ctx.tenantId, projectId, id, true);
+      if (row.status === "paid") throw new ConflictException("This expense is already recorded as paid");
       if (row.status !== "approved") throw new ConflictException("Record the payment once the expense is approved");
       const amount = decimal.norm(String(row.amount));
       await tx.execute(sql`update expenses set status = 'paid', paid_on = ${input.paidOn}, reference = ${input.reference || null} where id = ${id} and tenant_id = ${ctx.tenantId}`);
