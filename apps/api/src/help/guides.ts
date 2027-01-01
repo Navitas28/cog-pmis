@@ -107,6 +107,7 @@ function sectionsOf(body: string): GuideSection[] {
 
 /** Splits `---` front matter from the body; null front matter when the file has none. */
 function splitFrontMatter(text: string): { frontMatter: string | null; body: string } {
+  text = text.replaceAll("\r\n", "\n");
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   if (!m) return { frontMatter: null, body: text };
   return { frontMatter: m[1]!, body: text.slice(m[0].length).replace(/^\s*\n/, "") };
@@ -192,7 +193,7 @@ export function loadGuides(dir: string): GuideLibrary {
     if (!known.has(name)) problem(name, `not a known guide: walkthrough steps go in ${STEP_FOLDER}/, and a new single-file guide needs adding to the help module (apps/api/src/help/guides.ts)`);
   }
 
-  if (problems.length) throw new Error(`Invalid tester guides in ${dir} (ADR 0029):\n${problems.map((p) => `- ${p}`).join("\n")}`);
+  if (problems.length) throw new Error(`Invalid tester guides in ${dir} (ADR 0029):\n${problems.map((p) => `- ${p.replaceAll("\\", "/")}`).join("\n")}`);
 
   const routes: HelpRouteMap = {};
   for (const s of steps) for (const r of s.routes) if (!(routes[r] ??= []).includes(s.stepId!)) routes[r]!.push(s.stepId!);

@@ -72,11 +72,11 @@ describe("project dashboards", () => {
     it("matches the recorded actuals on the chosen basis, month by month", async () => {
       // Received and paid come from cash records; billed and certified from running bills, each bill's increase.
       const sources = {
-        received: `select to_char(txn_date, 'YYYY-MM') as m, sum(amount) as v from cash_transactions where project_id = $1 and direction = 'in' and basis = 'received' group by 1`,
-        paid: `select to_char(txn_date, 'YYYY-MM') as m, sum(amount) as v from cash_transactions where project_id = $1 and direction = 'out' and basis = 'paid' group by 1`,
+        received: `select to_char(txn_date, 'YYYY-MM') as m, sum(amount) as v from cash_transactions where project_id = $1 and direction = 'in' and basis = 'received' and txn_date <= $2 group by 1`,
+        paid: `select to_char(txn_date, 'YYYY-MM') as m, sum(amount) as v from cash_transactions where project_id = $1 and direction = 'out' and basis = 'paid' and txn_date <= $2 group by 1`,
         billed: `select to_char(bill_date, 'YYYY-MM') as m, sum(claimed_amount - coalesce((select p.claimed_amount from running_bills p where p.contract_id = b.contract_id and p.number = b.number - 1), 0)) as v
-                 from running_bills b where project_id = $1 and status in ('claimed', 'certified') group by 1`,
-        certified: `select to_char(certified_on, 'YYYY-MM') as m, sum(certified_amount - previous_amount) as v from running_bills where project_id = $1 and status = 'certified' group by 1`,
+                 from running_bills b where project_id = $1 and status in ('claimed', 'certified') and bill_date <= $2 group by 1`,
+        certified: `select to_char(certified_on, 'YYYY-MM') as m, sum(certified_amount - previous_amount) as v from running_bills where project_id = $1 and status = 'certified' and certified_on <= $2 group by 1`,
       };
       for (const [basis, param] of [
         ["received", "inflowBasis"],
@@ -84,8 +84,9 @@ describe("project dashboards", () => {
         ["certified", "inflowBasis"],
         ["paid", "outflowBasis"],
       ] as const) {
-        const cf = (await pm.get(`/api/v1/projects/${building}/cash-flow?granularity=month&${param}=${basis}`).expect(200)).body as { periods: Period[] };
-        const rows = await db.query(sources[basis], [building]);
+        const cf = (await pm.get(`/api/v1/projects/${building}/cash-flow?granularity=month&${param}=${basis}`).expect(200)).body as { periods: Period[]; asOf: string };
+        // A record dated after today is not an actual yet.
+        const rows = await db.query(sources[basis], [building, cf.asOf]);
         expect(rows.rows.length).toBeGreaterThan(2);
         for (const r of rows.rows) {
           const p = cf.periods.find((x) => x.key === r.m)!;

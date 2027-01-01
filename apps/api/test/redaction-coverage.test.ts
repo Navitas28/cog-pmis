@@ -118,7 +118,7 @@ function moneyPathsByHandler(): Map<string, { money: string[]; all: Set<string> 
 
   const out = new Map<string, { money: string[]; all: Set<string> }>();
   for (const sf of program.getSourceFiles()) {
-    if (sf.isDeclarationFile || !sf.fileName.startsWith(path.join(root, "src"))) continue;
+    if (sf.isDeclarationFile || !path.resolve(sf.fileName).startsWith(path.join(root, "src"))) continue;
     ts.forEachChild(sf, (node) => {
       if (!ts.isClassDeclaration(node) || !node.name) return;
       const isController = (ts.getDecorators(node) ?? []).some((d) => ts.isCallExpression(d.expression) && d.expression.expression.getText() === "Controller");
