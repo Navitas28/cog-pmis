@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { decimal } from "@pmis/shared";
+import { decimal, ungroup } from "@pmis/shared";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowUpRight, BadgeCheck, Clock, ReceiptIndianRupee, Save, Send, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -34,7 +34,7 @@ const STATUS_TILE: Record<BillDetail["status"], string> = {
   certified: "Certified",
 };
 
-const isQty = (v: string) => /^\d{1,15}(\.\d{1,4})?$/.test(v.trim());
+const isQty = (v: string) => /^\d{1,15}(\.\d{1,4})?$/.test(ungroup(v));
 
 /**
  * One running bill (ADR 0013): per allocation, measured, up-to-previous, claimed up to date, this bill and certified,
@@ -147,8 +147,8 @@ export function BillPage() {
       const c = cert[l.id];
       if (!c) continue;
       if (!isQty(c.quantity)) return `${l.itemCode} at ${placeOf(l)}: enter a quantity`;
-      if (decimal.cmp(c.quantity, l.claimedQuantity) > 0) return `${l.itemCode} at ${placeOf(l)}: cannot certify more than claimed`;
-      if (decimal.cmp(c.quantity, l.claimedQuantity) < 0) {
+      if (decimal.cmp(ungroup(c.quantity), l.claimedQuantity) > 0) return `${l.itemCode} at ${placeOf(l)}: cannot certify more than claimed`;
+      if (decimal.cmp(ungroup(c.quantity), l.claimedQuantity) < 0) {
         const r = reasons.find((x) => x.key === c.reason);
         if (!r) return `${l.itemCode} at ${placeOf(l)}: choose why less was certified`;
         if (r.needsComment && !c.comment.trim()) return `${l.itemCode} at ${placeOf(l)}: "${r.label}" needs a comment`;
@@ -358,8 +358,8 @@ export function BillPage() {
                   const c = certOf(l);
                   const certQty = certifying ? c.quantity : l.certifiedQuantity;
                   const upToDate = certQty ?? claim;
-                  const thisQty = isQty(upToDate) ? decimal.sub(upToDate, l.previousQuantity) : null;
-                  const short = certifying ? isQty(c.quantity) && decimal.cmp(c.quantity, l.claimedQuantity) < 0 : l.uncertifiedQuantity !== null && decimal.cmp(l.uncertifiedQuantity, "0") > 0;
+                  const thisQty = isQty(upToDate) ? decimal.sub(ungroup(upToDate), l.previousQuantity) : null;
+                  const short = certifying ? isQty(c.quantity) && decimal.cmp(ungroup(c.quantity), l.claimedQuantity) < 0 : l.uncertifiedQuantity !== null && decimal.cmp(l.uncertifiedQuantity, "0") > 0;
                   const label = `${l.itemCode} at ${placeOf(l)}`;
                   return (
                     <tr key={l.id} className={cn("border-t border-line", short && "bg-amber-50/50")} aria-label={label}>

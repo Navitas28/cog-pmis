@@ -3,24 +3,24 @@
  * Quantities and money travel as decimal strings and are computed exactly (decimal.ts), never as floating point.
  */
 import { z } from "zod";
-import { decimal } from "./decimal.js";
+import { decimal, ungroup } from "./decimal.js";
 
 /** A calendar date as YYYY-MM-DD that exists (not 2026-02-31). Shared with the other modules that take dates. */
 export const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date")
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date", abort: true })
   .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), "Not a real date");
 /** A quantity with at most 4 decimals; negative only where a correction is allowed. */
-const quantityText = z.string().trim().regex(/^-?\d{1,15}(\.\d{1,4})?$/, "Enter a quantity such as 120 or 12.5");
-const positiveQuantityText = z.string().trim().regex(/^\d{1,15}(\.\d{1,4})?$/, "Enter a quantity of 0 or more, such as 120 or 12.5");
-const moneyText = z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/, "Enter an amount such as 150000 or 1500.50");
+const quantityText = z.string().trim().overwrite(ungroup).regex(/^-?\d{1,15}(\.\d{1,4})?$/, { message: "Enter a quantity such as 120 or 12.5", abort: true });
+const positiveQuantityText = z.string().trim().overwrite(ungroup).regex(/^\d{1,15}(\.\d{1,4})?$/, { message: "Enter a quantity of 0 or more, such as 120 or 12.5", abort: true });
+const moneyText = z.string().trim().overwrite(ungroup).regex(/^\d{1,15}(\.\d{1,2})?$/, { message: "Enter an amount such as 150000 or 1500.50", abort: true });
 const percentText = z
   .string()
   .trim()
-  .regex(/^\d{1,3}(\.\d{1,2})?$/, "Enter a percentage such as 5 or 2.5")
+  .regex(/^\d{1,3}(\.\d{1,2})?$/, { message: "Enter a percentage such as 5 or 2.5", abort: true })
   .refine((p) => decimal.cmp(p, "100") <= 0, "A percentage can be at most 100");
 /** One measurement dimension (nos, length, breadth, height): up to 4 decimals; nos may be negative for a deduction. */
-const dimensionText = z.string().trim().regex(/^-?\d{1,9}(\.\d{1,4})?$/, "Enter a number such as 2 or 3.45");
+const dimensionText = z.string().trim().overwrite(ungroup).regex(/^-?\d{1,9}(\.\d{1,4})?$/, { message: "Enter a number such as 2 or 3.45", abort: true });
 
 // ---------- Measurement book ----------
 

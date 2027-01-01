@@ -37,6 +37,18 @@ function rescale(n: bigint, from: number, to: number): bigint {
   return divRound(n, 10n ** BigInt(from - to));
 }
 
+/** Thousands commas in the Indian (1,00,000) or the international (100,000) grouping. */
+const GROUPED = /^-?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d*)?$/;
+
+/**
+ * A typed number without its thousands commas. A comma anywhere else stays, so the number is refused rather than
+ * guessed: "1,5" may well mean one and a half.
+ */
+export const ungroup = (v: string): string => {
+  const t = v.trim();
+  return GROUPED.test(t) ? t.replaceAll(",", "") : t;
+};
+
 /** Exact arithmetic on decimal strings with up to 6 decimals. */
 export const decimal = {
   add: (a: string, b: string) => fromScaled(toScaled(a) + toScaled(b)),

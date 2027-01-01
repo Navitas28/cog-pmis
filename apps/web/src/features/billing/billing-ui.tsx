@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { decimal, formatChainage, measurementRowQuantity, paymentTerms as paymentTermsSchema } from "@pmis/shared";
+import { decimal, formatChainage, measurementRowQuantity, paymentTerms as paymentTermsSchema, ungroup } from "@pmis/shared";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Modal, useToast } from "@/components/overlay";
@@ -61,15 +61,16 @@ const toDraft = (r: MeasurementRow): RowDraft => ({
 });
 const cleanRow = (r: RowDraft): MeasurementRow => {
   const t = (v?: string) => (v === undefined || v.trim() === "" ? undefined : v.trim());
+  const num = (v?: string) => t(v === undefined ? v : ungroup(v));
   const base = { description: t(r.description) };
   return r.mode === "qty"
-    ? { ...base, quantity: t(r.quantity) }
+    ? { ...base, quantity: num(r.quantity) }
     : {
         ...base,
-        nos: t(r.nos),
-        length: t(r.length),
-        breadth: t(r.breadth),
-        height: t(r.height),
+        nos: num(r.nos),
+        length: num(r.length),
+        breadth: num(r.breadth),
+        height: num(r.height),
       };
 };
 const rowQty = (r: RowDraft): string | null => {

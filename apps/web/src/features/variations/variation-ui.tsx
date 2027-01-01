@@ -1,4 +1,4 @@
-import { decimal, stepsForAmount, VARIATION_REASONS, type VariationLineInput } from "@pmis/shared";
+import { decimal, stepsForAmount, ungroup, VARIATION_REASONS, type VariationLineInput } from "@pmis/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Send } from "lucide-react";
@@ -87,7 +87,8 @@ const quantityProblem = (v: string, what: string) => (!v.trim() ? `Enter ${what}
 const rateProblem = (v: string, what: string) => (!v.trim() ? `Enter ${what}` : RATE.test(v.trim()) ? null : "Enter a rate such as 1150 or 1150.50, with at most 2 decimals");
 
 /** The API payload for a line, or the reason it is not complete yet. */
-export function linePayload(d: LineDraft, items: BoqRow[]): VariationLineInput | string {
+export function linePayload(draft: LineDraft, items: BoqRow[]): VariationLineInput | string {
+  const d = { ...draft, quantity: ungroup(draft.quantity), rate: ungroup(draft.rate) };
   const note = d.note.trim() || undefined;
   if (d.kind === "new_item") {
     if (!d.name.trim() || !d.unit.trim()) return "Give the new item a description and a unit";
