@@ -38,7 +38,7 @@ function rescale(n: bigint, from: number, to: number): bigint {
 }
 
 /** Thousands commas in the Indian (1,00,000) or the international (100,000) grouping. */
-const GROUPED = /^-?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d*)?$/;
+const GROUPED = /^-?([1-9]\d{0,2}(,\d{3})+|[1-9]\d?(,\d{2})*,\d{3})(\.\d*)?$/;
 
 /**
  * A typed number without its thousands commas. A comma anywhere else stays, so the number is refused rather than
@@ -47,6 +47,12 @@ const GROUPED = /^-?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d*)?$/;
 export const ungroup = (v: string): string => {
   const t = v.trim();
   return GROUPED.test(t) ? t.replaceAll(",", "") : t;
+};
+
+/** A typed number, with or without thousands commas, for the APIs that take numbers; NaN when it is not one. */
+export const typedNumber = (v: string): number => {
+  const t = ungroup(v);
+  return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN;
 };
 
 /** Exact arithmetic on decimal strings with up to 6 decimals. */

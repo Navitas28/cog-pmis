@@ -116,7 +116,7 @@ export class VendorInvoicesService implements OnModuleInit {
             const view = (await this.views(tx, ctx.tenantId, String(row.project_id), String(row.id), true))[0]!;
             if (!view.lines!.length) throw new ConflictException("Add at least one line before submitting");
             const order = await findRow(tx, "vendor_orders", "Vendor order", ctx.tenantId, String(row.project_id), view.orderId);
-            await this.refuseSameNumber(tx, ctx.tenantId, String(order.party_id), view.kind, view.vendorInvoiceNumber, String(row.id));
+            await this.refuseSameNumber(tx, ctx, String(order.party_id), view.kind, view.vendorInvoiceNumber, String(row.id));
             await this.checkQuantities(tx, ctx.tenantId, String(row.project_id), view.orderId, String(row.id), view.kind, view.lines!.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity })));
             const kindWord = view.kind === "credit_note" ? "Credit note" : "Invoice";
             return { title: `${view.code} ${kindWord} ${view.vendorInvoiceNumber}${view.match === "short" ? " (billed beyond what was received)" : ""}`, amount: view.total };
@@ -209,7 +209,7 @@ export class VendorInvoicesService implements OnModuleInit {
   private async prepare(tx: Tx, ctx: RequestContext, projectId: string, input: VendorInvoiceInput, invoiceId: string | null) {
     const order = await findRow(tx, "vendor_orders", "Vendor order", ctx.tenantId, projectId, input.orderId, true);
     if (order.status !== "sent" && order.status !== "closed") throw new ConflictException("Invoices are recorded against a sent order");
-    await this.refuseSameNumber(tx, ctx.tenantId, String(order.party_id), input.kind, input.vendorInvoiceNumber, invoiceId);
+    await this.refuseSameNumber(tx, ctx, String(order.party_id), input.kind, input.vendorInvoiceNumber, invoiceId);
     const lines = await orderLineViews(tx, ctx.tenantId, projectId, input.orderId);
     const priced = input.lines.map((l) => {
       const ol = lines.find((x) => x.id === l.orderLineId);
@@ -228,19 +228,32 @@ export class VendorInvoicesService implements OnModuleInit {
    * A vendor's own bill number is recorded once, on any project of the company, so one bill cannot be paid twice. A cancelled
    * or rejected record frees its number. The lock makes two requests sent together wait for each other.
    */
-  private async refuseSameNumber(tx: Tx, tenantId: string, partyId: string, kind: VendorInvoiceKind, number: string, invoiceId: string | null) {
+  private async refuseSameNumber(tx: Tx, ctx: RequestContext, partyId: string, kind: VendorInvoiceKind, number: string, invoiceId: string | null) {
+    const { tenantId } = ctx;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vendor-invoice:${tenantId}:${partyId}`}))`);
+    const member = ctx.access.allProjects
+      ? sql`true`
+      : sql`exists (select 1 from project_members m where m.project_id = i.project_id and m.membership_id = ${ctx.membershipId} and m.tenant_id = i.tenant_id)`;
     const same = await tx.execute(sql`
-      select i.number from vendor_invoices i
+      select i.number, i.status, p.name as project, ${member} as visible from vendor_invoices i
       join vendor_orders o on o.id = i.order_id and o.tenant_id = i.tenant_id
+      join projects p on p.id = i.project_id and p.tenant_id = i.tenant_id
       where i.tenant_id = ${tenantId} and o.party_id = ${partyId} and i.kind = ${kind}
         and lower(trim(i.vendor_invoice_number)) = lower(trim(${number})) and i.status not in ('cancelled', 'rejected')
         ${invoiceId ? sql`and i.id <> ${invoiceId}` : sql``}
       limit 1`);
-    if (same.rows.length) {
-      const kindWord = kind === "credit_note" ? "credit note" : "invoice";
-      throw new ConflictException(`This vendor's ${kindWord} ${number.trim()} is already recorded. Cancel that record first if it was wrong`);
-    }
+    const found = same.rows[0] as { number: number; status: string; project: string; visible: boolean } | undefined;
+    if (!found) return;
+    const kindWord = kind === "credit_note" ? "credit note" : "invoice";
+    const where = found.visible ? `as VI-${String(found.number).padStart(3, "0")} on ${found.project}` : "on a project you cannot see";
+    // A submitted record cannot be cancelled: it waits for its approver.
+    const advice =
+      found.status === "submitted"
+        ? "It is waiting for approval: if it is wrong, ask the approver to reject it"
+        : found.status === "approved"
+          ? "If that record is wrong, cancel it first"
+          : "If that record is wrong, delete or cancel it first";
+    throw new ConflictException(`This vendor's ${kindWord} ${number.trim()} is already recorded ${where}. ${advice}`);
   }
 
   /** An invoice bills at most the ordered quantity less what other invoices billed; a credit note credits at most what was billed. */

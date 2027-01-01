@@ -21,7 +21,7 @@ import { formatCount, formatMoney, formatMoneyShort, formatQty, formatRate } fro
 import { inSentence, useLabels } from "@/lib/labels";
 import type { ApprovalRequestRow, BoqRow } from "@/lib/types";
 import { emptyLine, type LineDraft, type LineLock, RaiseVariationModal } from "@/features/variations/variation-ui";
-import { type BoqItemStatus, categoriesOf, decimal, ENTITY_DEFINITIONS, getPack, stagesFor } from "@pmis/shared";
+import { type BoqItemStatus, categoriesOf, decimal, ENTITY_DEFINITIONS, getPack, stagesFor, typedNumber } from "@pmis/shared";
 import { BuildFromBoqOffer } from "@/features/schedule/BuildFromBoq";
 import { AddItemModal } from "./AddItemModal";
 import { draftDeletion } from "./boq-delete";
@@ -52,7 +52,6 @@ const STATUS_LABEL: Record<BoqItemStatus, string> = {
 /** On the confirmed contract: description, unit, quantity and rate change only through a variation (ADR 0012). */
 const ON_CONTRACT = new Set(["confirmed", "proposed", "cancelled"]);
 
-const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 /** A number typed in the grid as an exact decimal string (at most 6 decimals, the precision of the money math). */
 const decimalText = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? decimal.norm(v.toFixed(6)) : null);
 const isMoneyField = (field: string): field is LeafMoneyField => (LEAF_MONEY_FIELDS as readonly string[]).includes(field);
@@ -155,6 +154,19 @@ export function BoqPage() {
   const tree = useTreeRows(rows, search, searchText, filter);
   const fixRule = fix.rule;
 
+  // Text that is not a number keeps the old value: sent as NaN it would reach the API as null and erase the saved one.
+  const parseNumber = useCallback(
+    (p: { newValue: unknown; oldValue: unknown }) => {
+      const text = String(p.newValue ?? "").trim();
+      if (!text) return null;
+      const n = typedNumber(text);
+      if (!Number.isNaN(n)) return n;
+      toast("error", `"${text}" is not a number. Type it like 1500 or 1,00,000.50`);
+      return p.oldValue as number;
+    },
+    [toast],
+  );
+
   const columns = useMemo<ColDef<BoqRow>[]>(() => {
     // Items waiting for approval keep their contract fields until the decision; the internal budget stays editable.
     const locked = (p: { data?: BoqRow }) => p.data?.status === "requested" || ON_CONTRACT.has(p.data?.status ?? "");
@@ -213,7 +225,7 @@ export function BoqPage() {
         editable: quantityEditable,
         ...fillable("quantity", quantityEditable),
         valueFormatter: (p) => (p.data?.isLeaf ? formatQty(p.value) : ""),
-        valueParser: (p) => numOrNull(p.newValue),
+        valueParser: parseNumber,
         tooltipValueGetter: (p) =>
           p.data?.originalQuantity && Number(p.data.originalQuantity) !== Number(p.data.quantity) ? `Original ${formatQty(p.data.originalQuantity)}; changed by approved ${inSentence(L("variation", "many"))}` : "",
         cellClassRules: {
@@ -232,7 +244,7 @@ export function BoqPage() {
           editable: rateEditable,
           ...fillable("rate", rateEditable),
           valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""),
-          valueParser: (p) => numOrNull(p.newValue),
+          valueParser: parseNumber,
         },
         // A cellClass replaces the class the rightAligned type gives, so it is named again here.
         { headerName: "Amount", field: "amount", width: 140, type: "rightAligned", valueFormatter: (p) => formatMoney(p.value), cellClass: (p) => (p.data?.isLeaf ? "ag-right-aligned-cell" : "ag-right-aligned-cell font-semibold") },
@@ -247,7 +259,7 @@ export function BoqPage() {
           type: "rightAligned",
           editable: budgetEditable,
           valueFormatter: (p) => (p.data?.isLeaf && p.value !== null ? formatRate(p.value) : ""),
-          valueParser: (p) => numOrNull(p.newValue),
+          valueParser: parseNumber,
           cellClassRules: { "text-bad": (p) => !!p.data && p.data.isLeaf && p.data.rate !== null && p.data.budgetRate !== null && Number(p.data.budgetRate) > Number(p.data.rate) },
         },
       );
@@ -331,7 +343,7 @@ export function BoqPage() {
       },
     );
     return cols;
-  }, [canEdit, canCreate, canRaise, seesContract, seesCost, categories, defaultStages, L, fixRule]);
+  }, [canEdit, canCreate, canRaise, seesContract, seesCost, categories, defaultStages, L, fixRule, parseNumber]);
 
   const onCellValueChanged = (e: CellValueChangedEvent<BoqRow>) => {
     const field = e.colDef.field as keyof BoqRow;

@@ -86,7 +86,7 @@ test("building: target, close, variance review and recovery task", async ({ page
 
   // The owner sees it on their home screen.
   await page.getByRole("link", { name: "Portfolio" }).click();
-  const task = page.getByRole("listitem", { name: /Add a second shuttering gang \(2\.2 at Floor 3\)/ });
+  const task = page.getByRole("listitem", { name: /Add a second shuttering gang \(2\.2 at .*Floor 3\)/ });
   await expect(task).toBeVisible();
 
   // Next review: the action is carried over and checked off.

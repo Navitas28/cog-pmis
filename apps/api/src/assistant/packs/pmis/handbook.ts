@@ -73,7 +73,7 @@ export const HANDBOOK: Section[] = [
     heading: "Cost against budget",
     terms: ["cost overrun", "budget of work done"],
     keys: /cost|budget|overrun|margin|profit|loss/,
-    text: "cost overrun compares the cost to date with the budget of the work already done, not with the whole budget. A positive overrun means the work done has cost more than was budgeted for it. Cost to date is what vendors invoiced, or what was paid where that is more, so invoices not entered yet make it look too low. It is not a profit figure.",
+    text: "cost overrun compares the cost to date with the budget of the work already done, not with the whole budget. A positive overrun means the work done has cost more than was budgeted for it. Cost to date is what vendors invoiced plus other expenses, or what was paid where that is more, before tax, so invoices not entered yet make it look too low. It is not a profit figure.",
   },
   {
     heading: "AI observations",

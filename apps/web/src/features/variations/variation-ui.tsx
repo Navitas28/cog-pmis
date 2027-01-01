@@ -257,10 +257,10 @@ export function LineFields({ value, onChange, items, lock = "none" }: { value: L
             <Input value={value.unit} onChange={set("unit")} placeholder="m3" />
           </Field>
           <Field label="Quantity">
-            <Input type="number" min="0" step="any" value={value.quantity} onChange={set("quantity")} />
+            <Input inputMode="decimal" value={value.quantity} onChange={set("quantity")} />
           </Field>
           <Field label="Rate" hint={value.unit.trim() ? `Per ${value.unit.trim()}` : undefined}>
-            <Input type="number" min="0" step="any" value={value.rate} onChange={set("rate")} />
+            <Input inputMode="decimal" value={value.rate} onChange={set("rate")} />
           </Field>
         </>
       ) : (
@@ -281,13 +281,13 @@ export function LineFields({ value, onChange, items, lock = "none" }: { value: L
           )}
           {value.kind === "quantity" && (
             <Field label="New quantity" hint={item ? `The total once approved, in ${item.unit ?? "units"}. Now ${formatQty(item.quantity, 4)}.` : "The total once approved"}>
-              <Input type="number" min="0" step="any" value={value.quantity} onChange={set("quantity")} />
+              <Input inputMode="decimal" value={value.quantity} onChange={set("quantity")} />
             </Field>
           )}
           {value.kind === "rate" && (
             <>
               <Field label="New rate" hint={item?.rate ? `Per ${item.unit ?? "unit"}. Now ${formatRate(item.rate)}.` : undefined}>
-                <Input type="number" min="0" step="any" value={value.rate} onChange={set("rate")} />
+                <Input inputMode="decimal" value={value.rate} onChange={set("rate")} />
               </Field>
               <Field label="Effective from" hint="Work from this day is valued at the new rate">
                 <Input type="date" value={value.effectiveDate} onChange={set("effectiveDate")} />
@@ -553,12 +553,12 @@ export function ApprovedValuesModal({ projectId, variationId, line, onClose }: {
           <div className="grid grid-cols-2 gap-4">
             {hasQty && (
               <Field label={line.kind === "quantity" ? "Approved change" : "Approved quantity"} hint={`Proposed ${formatQty(line.proposedQuantity, 4)}`}>
-                <Input type="number" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                <Input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
               </Field>
             )}
             {hasRate && (
               <Field label="Approved rate" hint={line.proposedRate === null ? undefined : `Proposed ${formatMoney(line.proposedRate)}`}>
-                <Input type="number" min="0" step="any" value={rate} onChange={(e) => setRate(e.target.value)} />
+                <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
               </Field>
             )}
           </div>

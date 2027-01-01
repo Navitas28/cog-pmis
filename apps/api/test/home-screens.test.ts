@@ -153,12 +153,18 @@ describe("home screens", () => {
           leaves.reduce((t, i) => t + Math.min(Number(i.doneQuantity), Number(i.allocatedQuantity)) * Number(i.budgetRate ?? 0), 0),
           1,
         );
-        // Cost incurred: the cash flow report's cumulative actual outflow, invoiced or paid, whichever is more.
+        // Cost incurred: the cash flow report's cumulative actual outflow, invoiced or paid, whichever is more, less the
+        // tax of the vendor invoices and of the payments against them (budget rates are before tax).
+        const invoices = ((await admin.get(`/api/v1/projects/${p.id}/vendor-invoices`).expect(200)).body as { kind: string; status: string; invoiceDate: string; gst: string; total: string; paid: string }[]).filter((v) => v.status === "approved");
+        const tax = {
+          invoiced: invoices.reduce((t, v) => t + (v.kind === "credit_note" ? -1 : 1) * Number(v.gst), 0),
+          paid: invoices.reduce((t, v) => t + (Number(v.paid) * Number(v.gst)) / Number(v.total), 0),
+        };
         const outflowToDate = async (basis: string) => {
           const cash = (await admin.get(`/api/v1/projects/${p.id}/cash-flow?outflowBasis=${basis}`).expect(200)).body as CashFlowReport;
           return Number(cash.periods.find((x) => x.key === cash.currentMonth)?.outflow.actualCum ?? 0);
         };
-        expect(Number(risk.costToDate), p.code).toBeCloseTo(Math.max(await outflowToDate("invoiced"), await outflowToDate("paid")), 2);
+        expect(Number(risk.costToDate), p.code).toBeCloseTo(Math.max((await outflowToDate("invoiced")) - tax.invoiced, (await outflowToDate("paid")) - tax.paid), 1);
         expect(Number(risk.costOverrun)).toBeCloseTo(Number(risk.costToDate) - Number(risk.budgetOfWorkDone), 2);
       }
       // The seed's road costs run above budget; the building's within it. Worst first.

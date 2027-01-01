@@ -92,7 +92,7 @@ describe("order stage money limits", () => {
     const first = (await pm.post(url("/vendor-invoices")).send(body).expect(201)).body as Invoice;
     const again = { ...invoiceBody(other.orderId, other.lineId, "10"), vendorInvoiceNumber: ` ${body.vendorInvoiceNumber.toLowerCase()} ` };
     const refused = await pm.post(url("/vendor-invoices")).send(again).expect(409);
-    expect(refused.body.message).toMatch(/already recorded/);
+    expect(refused.body.message).toMatch(/already recorded as VI-\d{3} on .+\. If that record is wrong/);
     // Editing the record itself keeps its number.
     await pm.put(url(`/vendor-invoices/${first.id}`)).send(body).expect(200);
     await pm.post(url(`/vendor-invoices/${first.id}/cancel`)).send({}).expect(201);

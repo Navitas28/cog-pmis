@@ -126,9 +126,16 @@ export function DailyNoteModal({ projectId, date, onClose }: { projectId: string
             {(mine?.photos ?? []).map((p) => (
               <div key={p.id} className="group relative size-20 overflow-hidden rounded-lg border border-line bg-slate-50">
                 <img src={mediaUrl(projectId, p.id, "thumb")} alt={p.fileName} className="size-full object-cover" />
-                <button type="button" aria-label={`Remove photo ${p.fileName}`} onClick={() => removePhoto.mutate(p.id)} className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-muted shadow hover:text-bad">
-                  <X className="size-3.5" />
-                </button>
+                <ConfirmButton
+                  confirmLabel="Yes, remove it"
+                  warning="The photo is deleted. This cannot be undone."
+                  onConfirm={() => removePhoto.mutate(p.id)}
+                  trigger={(ask) => (
+                    <button type="button" aria-label={`Remove photo ${p.fileName}`} onClick={ask} className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-muted shadow hover:text-bad">
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                />
               </div>
             ))}
             {files.map((f, i) => (

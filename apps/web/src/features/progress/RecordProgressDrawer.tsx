@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { categoriesOf, formatChainageRange, getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack } from "@pmis/shared";
+import { categoriesOf, formatChainageRange, getPack, parseChainage, type RangeAction, SIDES, type Side, stagesFor, type VerticalPack, typedNumber } from "@pmis/shared";
 import { type FormEvent, useMemo, useState } from "react";
 import { PhotoPicker } from "@/components/media/PhotoPicker";
 import { Drawer, useToast } from "@/components/overlay";
@@ -103,11 +103,11 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
         const entries = here.flatMap((a): EntryInput[] => {
           const r = rows[a.id];
           if (r?.stage) return [{ allocationId: a.id, stage: r.stage }];
-          if (r?.quantity && Number(r.quantity) !== 0) return [{ allocationId: a.id, quantity: Number(r.quantity) }];
+          if (r?.quantity && Number.isNaN(typedNumber(r.quantity))) throw new Error(`Enter the quantity done for ${a.itemCode} as a number, such as 1500 or 1,500.50`);
+          if (r?.quantity && typedNumber(r.quantity) !== 0) return [{ allocationId: a.id, quantity: typedNumber(r.quantity) }];
           return [];
         });
         if (!entries.length) throw new Error("Enter a stage or a quantity for at least one item");
-        if (entries.some((e) => "quantity" in e && Number.isNaN(e.quantity))) throw new Error("Quantities must be numbers");
         created = await api.post<Created>(`/projects/${projectId}/progress-entries`, { mode: "allocations", workDate, note: note || undefined, entries });
       }
       // The update is saved first; photos follow. A failed photo never loses the update, it is reported instead.
@@ -146,7 +146,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
   };
   const loading = locations.isLoading || allocations.isLoading;
   const removing = mode === "range" && action === "remove";
-  const needsReason = removing || (mode === "location" && Object.values(rows).some((r) => Number(r.quantity) < 0));
+  const needsReason = removing || (mode === "location" && Object.values(rows).some((r) => typedNumber(r.quantity) < 0));
 
   return (
     <Drawer
@@ -298,7 +298,7 @@ export function RecordProgressDrawer({ projectId, vertical, initialLocationId, o
                           </Select>
                         </Field>
                         <Field label={`Or quantity done${a.unit ? ` (${a.unit})` : ""}`}>
-                          <Input type="number" step="any" value={r.quantity} onChange={(e) => set({ quantity: e.target.value, stage: "" })} disabled={!!r.stage} aria-label={`Quantity done for ${a.itemCode}`} />
+                          <Input inputMode="decimal" value={r.quantity} onChange={(e) => set({ quantity: e.target.value, stage: "" })} disabled={!!r.stage} aria-label={`Quantity done for ${a.itemCode}`} />
                         </Field>
                       </div>
                       )}

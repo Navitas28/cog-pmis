@@ -212,7 +212,7 @@ export class DailyReportService {
 
   private async observationsOf(tenantId: string, projectId: string, day: string, timezone: string) {
     const res = await this.db.execute(sql`
-      select o.id, o.estimated_percent, o.confidence, o.status, b.code, n.name as location_name
+      select o.id, o.estimated_percent, o.confidence, o.status, b.code, concat_ws(' · ', (select pn.name from location_nodes pn where pn.id = n.parent_id and pn.tenant_id = n.tenant_id), n.name) as location_name
       from observations o
       left join allocations a on a.id = o.allocation_id and a.tenant_id = o.tenant_id
       left join boq_items b on b.id = a.boq_item_id and b.tenant_id = o.tenant_id

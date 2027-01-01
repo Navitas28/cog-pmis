@@ -60,7 +60,7 @@ test("the raise form starts empty, shows the effect as it is filled in, and fixe
   await expect(dialog.getByLabel("Line started from")).toContainText("2.1 PCC M10 below foundations");
   await expect(dialog.getByRole("combobox", { name: "BOQ item" })).toHaveCount(0);
   await expect(dialog.getByRole("combobox", { name: "Change" }).locator("option")).toHaveText(["Quantity change", "Rate change", "Cancel item"]);
-  const quantity = dialog.getByRole("spinbutton", { name: /^New quantity/ });
+  const quantity = dialog.getByRole("textbox", { name: /^New quantity/ });
   await expect(quantity).toHaveValue("");
   await expect(effect).toHaveText("Enter the new quantity");
   await quantity.fill("520");
@@ -71,7 +71,7 @@ test("the raise form starts empty, shows the effect as it is filled in, and fixe
   await expect(effect).toHaveText("Enter a quantity such as 120 or 12.5, with at most 4 decimals");
 
   await dialog.getByRole("combobox", { name: "Change" }).selectOption("rate");
-  await dialog.getByRole("spinbutton", { name: /^New rate/ }).fill("6000");
+  await dialog.getByRole("textbox", { name: /^New rate/ }).fill("6000");
   await expect(effect).toHaveText("₹5,600.00 to ₹6,000.00 per m3 (+₹400.00 per m3, +₹2,08,000 over 520 m3)");
   await pm.page.screenshot({ path: info.outputPath("raise-rate-change.png") });
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -84,8 +84,8 @@ test("the raise form starts empty, shows the effect as it is filled in, and fixe
   await dialog.getByRole("combobox", { name: "Change" }).selectOption("new_item");
   await dialog.getByLabel("Description").fill("Plinth protection, PCC 75 mm");
   await dialog.getByLabel("Unit").fill("m2");
-  await dialog.getByRole("spinbutton", { name: /^Quantity/ }).fill("300");
-  await dialog.getByRole("spinbutton", { name: /^Rate/ }).fill("450");
+  await dialog.getByRole("textbox", { name: /^Quantity/ }).fill("300");
+  await dialog.getByRole("textbox", { name: /^Rate/ }).fill("450");
   await expect(effect).toHaveText("300 m2 at ₹450.00 per m2 (+₹1,35,000)");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   pm.noErrors();
@@ -110,7 +110,7 @@ test("editing quantity on a confirmed item offers a variation; approved, it chan
   await expect(fixed).toContainText("Now 520 m3 at ₹5,600.00 per m3. Fixed here: started from this BOQ row.");
   await expect(dialog.getByRole("combobox", { name: "Change" })).toHaveCount(0);
   await expect(dialog.getByRole("combobox", { name: "BOQ item" })).toHaveCount(0);
-  await expect(dialog.getByRole("spinbutton", { name: /^New quantity/ })).toHaveValue("560");
+  await expect(dialog.getByRole("textbox", { name: /^New quantity/ })).toHaveValue("560");
   await expect(dialog.getByRole("status", { name: "Effect of this line" })).toHaveText("520 m3 to 560 m3 (+40 m3, +₹2,24,000)");
   // Nothing was saved: the grid still shows the confirmed quantity.
   await expect(pcc.locator('[col-id="quantity"]')).toHaveText("520");

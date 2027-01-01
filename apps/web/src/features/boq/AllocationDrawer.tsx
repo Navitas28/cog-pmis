@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatChainage, getPack, parseChainage } from "@pmis/shared";
+import { formatChainage, getPack, parseChainage, typedNumber } from "@pmis/shared";
 import { Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
-import { Drawer, useToast } from "@/components/overlay";
+import { ConfirmButton, Drawer, useToast } from "@/components/overlay";
 import {
   Button,
   Field,
@@ -196,7 +196,7 @@ export function AllocationDrawer({
                     className="flex items-center gap-3 px-4 py-3 text-sm"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{a.locationName}</p>
+                      <p className="truncate font-medium">{a.locationParent ? `${a.locationParent} · ${a.locationName}` : a.locationName}</p>
                       <p className="truncate text-[0.8125rem] text-muted">
                         {a.locationCode}
                         {isRoad &&
@@ -216,21 +216,28 @@ export function AllocationDrawer({
                       </p>
                     </div>
                     {canRemove && (
-                      <button
-                        className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-bad disabled:opacity-30"
-                        title={
-                          Number(a.doneQuantity) > 0
-                            ? `${L("progress")} reported, cannot remove`
-                            : "Remove"
-                        }
-                        disabled={
-                          Number(a.doneQuantity) > 0 || remove.isPending
-                        }
-                        onClick={() => remove.mutate(a.id)}
-                        aria-label="Remove assignment"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      <ConfirmButton
+                        confirmLabel="Yes, remove it"
+                        warning="The assignment is removed. This cannot be undone."
+                        onConfirm={() => remove.mutate(a.id)}
+                        trigger={(ask) => (
+                          <button
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-bad disabled:opacity-30"
+                            title={
+                              Number(a.doneQuantity) > 0
+                                ? `${L("progress")} reported, cannot remove`
+                                : "Remove"
+                            }
+                            disabled={
+                              Number(a.doneQuantity) > 0 || remove.isPending
+                            }
+                            onClick={ask}
+                            aria-label="Remove assignment"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        )}
+                      />
                     )}
                   </div>
                 ))}
@@ -406,7 +413,7 @@ function SingleForm({
       const body: Record<string, unknown> = {
         boqItemId: itemId,
         locationNodeId: nodeId,
-        quantity: Number(quantity),
+        quantity: typedNumber(quantity),
         layer: layer || undefined,
       };
       if (from || to) {
@@ -440,9 +447,7 @@ function SingleForm({
       </Field>
       <Field label="Quantity" hint={`Up to ${formatQty(remaining)}`}>
         <Input
-          type="number"
-          min="0"
-          step="any"
+          inputMode="decimal"
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
         />
@@ -490,7 +495,7 @@ function SingleForm({
         type="submit"
         variant="primary"
         loading={run.isPending}
-        disabled={!(Number(quantity) > 0)}
+        disabled={!(typedNumber(quantity) > 0)}
       >
         Assign
       </Button>

@@ -190,9 +190,16 @@ export function VariationPage() {
                       </td>
                       <td className="whitespace-nowrap px-2 py-2">
                         {draft && canEdit && (
-                          <Button size="sm" variant="ghost" aria-label={`Remove line ${l.itemCode ?? ""}`} onClick={() => removeLine.mutate(l.id)}>
-                            <Trash2 className="size-4" />
-                          </Button>
+                          <ConfirmButton
+                            confirmLabel="Yes, remove it"
+                            warning="The line is removed from this draft. This cannot be undone."
+                            onConfirm={() => removeLine.mutate(l.id)}
+                            trigger={(ask) => (
+                              <Button size="sm" variant="ghost" aria-label={`Remove line ${l.itemCode ?? ""}`} onClick={ask}>
+                                <Trash2 className="size-4" />
+                              </Button>
+                            )}
+                          />
                         )}
                         {canDecide && (
                           <Button size="sm" variant="ghost" aria-label={`Approved values for ${l.itemCode ?? ""}`} onClick={() => setDeciding(l)}>
